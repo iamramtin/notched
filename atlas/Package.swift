@@ -1,0 +1,48 @@
+// swift-tools-version: 6.0
+import PackageDescription
+
+// NotchAtlasCore and NotchAtlasDesign are Foundation only and build on Linux. The Mac, SwiftUI, and AppKit adapters
+// exist only when the manifest is evaluated on macOS, so `swift build` and `swift test` on Linux cover exactly the
+// portable modules.
+
+var products: [Product] = [
+  .library(name: "NotchAtlasCore", targets: ["NotchAtlasCore"]),
+  .library(name: "NotchAtlasDesign", targets: ["NotchAtlasDesign"]),
+  .executable(name: "notchatlas", targets: ["notchatlas"]),
+]
+
+var targets: [Target] = [
+  .target(name: "NotchAtlasCore"),
+  .target(name: "NotchAtlasDesign", dependencies: ["NotchAtlasCore"]),
+  .testTarget(name: "NotchAtlasCoreTests", dependencies: ["NotchAtlasCore"]),
+  .testTarget(name: "NotchAtlasDesignTests", dependencies: ["NotchAtlasDesign"]),
+  .testTarget(name: "notchatlasTests", dependencies: ["notchatlas"]),
+]
+
+var cliDependencies: [Target.Dependency] = ["NotchAtlasCore", "NotchAtlasDesign"]
+
+#if os(macOS)
+  products += [
+    .library(name: "NotchAtlasMac", targets: ["NotchAtlasMac"]),
+    .library(name: "NotchAtlasSwiftUI", targets: ["NotchAtlasSwiftUI"]),
+    .library(name: "NotchAtlasAppKit", targets: ["NotchAtlasAppKit"]),
+  ]
+  targets += [
+    .target(name: "NotchAtlasMac", dependencies: ["NotchAtlasCore"]),
+    .target(name: "NotchAtlasSwiftUI", dependencies: ["NotchAtlasDesign"]),
+    .target(name: "NotchAtlasAppKit", dependencies: ["NotchAtlasDesign"]),
+    .testTarget(name: "NotchAtlasMacTests", dependencies: ["NotchAtlasMac"]),
+    .testTarget(name: "NotchAtlasSwiftUITests", dependencies: ["NotchAtlasSwiftUI"]),
+    .testTarget(name: "NotchAtlasAppKitTests", dependencies: ["NotchAtlasAppKit"]),
+  ]
+  cliDependencies.append("NotchAtlasMac")
+#endif
+
+targets.append(.executableTarget(name: "notchatlas", dependencies: cliDependencies))
+
+let package = Package(
+  name: "NotchAtlas",
+  platforms: [.macOS(.v13)],
+  products: products,
+  targets: targets
+)

@@ -1,0 +1,7 @@
+.DS_Store
+.build/
+.swiftpm/
+DerivedData/
+
+# Seed profiles made on the owner's hardware; never published.
+profiles/local/

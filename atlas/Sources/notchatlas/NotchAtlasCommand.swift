@@ -6,6 +6,7 @@
 import ArgumentParser
 import Foundation
 import NotchAtlasCore
+import NotchAtlasDesign
 
 #if canImport(NotchAtlasMac)
   import NotchAtlasMac
@@ -17,7 +18,7 @@ struct NotchAtlasCommand: ParsableCommand {
     commandName: "notchatlas",
     abstract: "Measured display cut-out geometry: profiles, validation, reduction, and export.",
     version: NotchAtlas.version,
-    subcommands: [Identify.self, Show.self, Validate.self, Reduce.self, Export.self])
+    subcommands: [Identify.self, Show.self, Validate.self, Reduce.self, Export.self, Design.self])
 
   /// Runs the command; parse errors exit 2, failures 1.
   static func main() {
@@ -406,5 +407,207 @@ struct Export: ParsableCommand {
       let doc = svg.document.replacingOccurrences(of: "<path ", with: "<metadata>\(meta)</metadata>\n<path ")
       try writeOutput(Array(doc.utf8), to: out)
     }
+  }
+}
+
+struct Design: ParsableCommand {
+  static let configuration = CommandConfiguration(
+    abstract:
+      "Design geometry from a profile: segments, offsets by both methods, a ring, a smooth union, clearance, and fits.",
+    discussion: """
+      Negative offsets need the --name=value form: --offsets=-4,8,32. Every result names the profile and carries its \
+      status; a seed stays a seed.
+      """)
+
+  @Argument(help: "A profile file.") var profile: String
+  @Option(help: "Offsets in px, comma separated; negative shrinks.") var offsets = "-4,4,8,16,32"
+  @Option(help: "A ring between two offsets: INNER,OUTER.") var ring: String?
+  @Option(help: "A disc to join to the cut-out: X,Y,RADIUS in panel px.") var disc: String?
+  @Option(help: "The smooth union's blend radius, px.") var blend = 8.0
+  @Option(help: "The clearance for free rectangles, px.") var clearance = 4.0
+  @Flag(help: "Fit the superellipse, two-radius, and Bézier models.") var fit = false
+  @Option(help: "Write an SVG preview here.") var svg: String?
+  @Flag(help: "Print one JSON object.") var json = false
+
+  func numbers(_ text: String, _ name: String, count: Int? = nil) throws -> [Double] {
+    let v = text.split(separator: ",").map { Double($0.trimmingCharacters(in: .whitespaces)) }
+    guard !v.isEmpty, v.allSatisfy({ $0 != nil }), count == nil || v.count == count else {
+      throw AtlasError(.usage, "--\(name) \(text): expected \(count.map { "\($0) " } ?? "")comma-separated numbers")
+    }
+    return v.map { $0! }
+  }
+
+  func run() throws {
+    let p = try loadValidProfile(profile)
+    let c = try NotchContour(profile: p)
+    let distances = try numbers(offsets, "offsets")
+    let polygon = try c.offsets(distances, method: .polygon)
+    let field = try c.offsets(distances, method: .distanceField)
+    let agreement = zip(polygon, field).map { hausdorff($0.loops, $1.loops) }
+    var ringShape: RingShape?
+    if let ring {
+      let r = try numbers(ring, "ring", count: 2)
+      ringShape = try c.ring(inner: r[0], outer: r[1])
+    }
+    var union: FieldShape?
+    if let disc {
+      let d = try numbers(disc, "disc", count: 3)
+      union = try c.smoothUnion(with: Disc(centre: Point(x: d[0], y: d[1]), radius: d[2]), radius: blend)
+    }
+    let rects = try c.freeRectangles(clearance: clearance)
+    let models = fit ? try ModelFit.Kind.allCases.map { try c.fitModel($0) } : []
+    let bezier = fit ? try c.fitBezier() : nil
+
+    if let svg { try writeOutput(Array(try preview(c, polygon, ringShape, union, rects, bezier).utf8), to: svg) }
+
+    if json {
+      func rect(_ r: Rect<PanelPixels>) -> JSONValue {
+        .object(["x": .number(r.x), "y": .number(r.y), "width": .number(r.width), "height": .number(r.height)])
+      }
+      var doc: [String: JSONValue] = [
+        "ok": .bool(true), "profile": .string(p.id), "digest": .string(p.digest),
+        "residual": .object(["rms": .number(c.residual.rms), "max": .number(c.residual.max)]),
+        "segments": .array(
+          c.segments.map {
+            .object([
+              "name": .string($0.name), "from": .number($0.range.lowerBound), "to": .number($0.range.upperBound),
+              "meanCurvature": .number($0.meanCurvature), "peakCurvature": .number($0.peakCurvature),
+            ])
+          }),
+        "length": .number(c.arcLength(from: 0, to: c.length)),
+        "offsets": .array(
+          polygon.indices.map { i in
+            .object([
+              "distance": .number(distances[i]), "area": .number(area(polygon[i].loops)),
+              "maxDeviation": .object([
+                "polygon": .number(polygon[i].maxDeviation), "distanceField": .number(field[i].maxDeviation),
+              ]),
+              "agreement": .number(agreement[i]), "derivation": polygon[i].derivation.json,
+            ])
+          }),
+        "freeRectangles": .array(rects.map { .object(["side": .string($0.side.rawValue), "rect": rect($0.rect)]) }),
+      ]
+      doc.merge(statusJSON(p)) { $1 }
+      if let ringShape {
+        doc["ring"] = .object([
+          "area": .number(area(ringShape.loops)), "maxDeviation": .number(ringShape.maxDeviation),
+          "derivation": ringShape.derivation.json,
+        ])
+      }
+      if let union {
+        doc["union"] = .object([
+          "loops": .integer(union.loops.count), "area": .number(area(union.loops)),
+          "maxDeviation": .number(union.maxDeviation), "derivation": union.derivation.json,
+        ])
+      }
+      if fit {
+        doc["fits"] = .array(
+          models.map { m in
+            .object([
+              "kind": .string(m.kind.rawValue), "maxDeviation": .number(m.maxDeviation), "rms": .number(m.rms),
+              "model": m.derivation.parameters["model"] ?? .null,
+            ])
+          }
+            + (bezier.map {
+              [
+                .object([
+                  "kind": .string("bezier"), "curves": .integer($0.curves.count),
+                  "maxDeviation": .number($0.maxDeviation),
+                ])
+              ]
+            } ?? []))
+      }
+      printJSON(.object(doc))
+      return
+    }
+
+    var lines = ["\(p.id): status \(p.status.rawValue)\(p.status.isAuthoritative ? "" : ", not authoritative")"]
+    lines.append(String(format: "spline residual: rms %.3f px, max %.3f px", c.residual.rms, c.residual.max))
+    for s in c.segments {
+      lines.append(
+        String(
+          format: "%@ %.2f to %.2f px, mean curvature %.4f /px", s.name, s.range.lowerBound, s.range.upperBound,
+          s.meanCurvature))
+    }
+    for i in polygon.indices {
+      lines.append(
+        String(
+          format:
+            "offset %+.2f px: area %.1f px², deviation %.4f (polygon) %.4f (distance field), methods agree within %.4f px",
+          distances[i], area(polygon[i].loops), polygon[i].maxDeviation, field[i].maxDeviation, agreement[i]))
+    }
+    if let ringShape {
+      lines.append(
+        String(format: "ring %.2f to %.2f px: area %.1f px²", ringShape.inner, ringShape.outer, area(ringShape.loops)))
+    }
+    if let union {
+      lines.append(
+        String(
+          format: "smooth union, blend %.2f px: %d loop(s), area %.1f px², deviation %.4f px", blend, union.loops.count,
+          area(union.loops), union.maxDeviation))
+    }
+    for r in rects {
+      lines.append(
+        String(
+          format: "free %@ at %.2f px clearance: x %.3f, y %.3f, %.3f × %.3f px", r.side.rawValue, clearance, r.rect.x,
+          r.rect.y, r.rect.width, r.rect.height))
+    }
+    for m in models {
+      let v = m.model
+      lines.append(
+        String(
+          format:
+            "fit %@: left %.3f, right %.3f, depth %.3f, corner %.3f (n %.3f), shoulder %.3f; max deviation %.3f px",
+          m.kind.rawValue, v.left, v.right, v.depth, v.cornerRadius, v.exponent, v.shoulderRadius, m.maxDeviation))
+    }
+    if let bezier {
+      lines.append(
+        String(format: "fit bezier: %d curves, max deviation %.3f px", bezier.curves.count, bezier.maxDeviation))
+    }
+    print(lines.joined(separator: "\n"))
+  }
+
+  func preview(
+    _ c: NotchContour, _ offsets: [OffsetShape], _ ring: RingShape?, _ union: FieldShape?, _ rects: [FreeRectangle],
+    _ bezier: BezierFit?
+  ) throws -> String {
+    let reach = max(16, (offsets.map(\.distance).max() ?? 0) + 16)
+    let xs = c.curve.map(\.x)
+    let view = Rect<PanelPixels>(
+      x: xs.min()! - reach, y: 0, width: xs.max()! - xs.min()! + 2 * reach, height: c.depth + reach)
+    var layers: [SVGLayer] = []
+    for r in rects where r.side != .below {
+      layers.append(
+        SVGLayer(
+          DesignPath(loops: [
+            [
+              Point(x: r.rect.minX, y: r.rect.minY), Point(x: r.rect.maxX, y: r.rect.minY),
+              Point(x: r.rect.maxX, y: r.rect.maxY), Point(x: r.rect.minX, y: r.rect.maxY),
+            ]
+          ]), fill: "#d8ecd8", label: "free-\(r.side.rawValue)"))
+    }
+    if let ring { layers.append(SVGLayer(ring.path, fill: "#f2c879", label: "ring")) }
+    if let union { layers.append(SVGLayer(union.path, fill: "#9fc3e8", label: "smooth-union")) }
+    layers.append(SVGLayer(try c.offset(0).path, fill: "#000000", label: "cut-out"))
+    for o in offsets {
+      layers.append(
+        SVGLayer(
+          o.path, stroke: o.distance < 0 ? "#e05050" : "#2060c0", strokeWidth: 0.3, label: "offset \(o.distance)"))
+    }
+    if let bezier { layers.append(SVGLayer(bezier.path, stroke: "#20a040", strokeWidth: 0.2, label: "bezier")) }
+    let palette = ["#ff8c00", "#00b4c8", "#c040c0", "#80c000"]
+    for (i, s) in c.segments.enumerated() {
+      let pts = stride(from: s.range.lowerBound, through: s.range.upperBound, by: 0.25).map { c.point(at: $0) }
+      layers.append(
+        SVGLayer(
+          DesignPath(elements: [.move(pts[0])] + pts.dropFirst().map { .line($0) }), stroke: palette[i % palette.count],
+          strokeWidth: 0.8, label: s.name))
+    }
+    let doc = try svgDocument(layers: layers, viewBox: view, scale: 2, background: "#ffffff")
+    let meta = String(
+      decoding: try JSONValue.object([
+        "profile": .string(c.profile.id), "digest": .string(c.profile.digest), "status": .string(c.status.rawValue),
+      ]).canonicalCompact(), as: UTF8.self)
+    return doc.replacingOccurrences(of: "<rect ", with: "<metadata>\(meta)</metadata>\n<rect ")
   }
 }

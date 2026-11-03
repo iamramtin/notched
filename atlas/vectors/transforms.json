@@ -1,0 +1,30 @@
+{
+  "cases": [
+    {
+      "framebuffer": [0, 0],
+      "global": [-1280000000, 1132000000],
+      "panel": [0, 0],
+      "points": [0, 0]
+    },
+    {
+      "framebuffer": [2560000000, 1664000000],
+      "global": [0, 300000000],
+      "panel": [3024000000, 1964000000],
+      "points": [1280000000, 832000000]
+    },
+    {
+      "framebuffer": [1280000000, 27112016],
+      "global": [-640000000, 1118443992],
+      "panel": [1512000000, 32000000],
+      "points": [640000000, 13556008]
+    },
+    {
+      "framebuffer": [1124656085, 53588595],
+      "global": [-717671958, 1105205703],
+      "panel": [1328500000, 63250000],
+      "points": [562328042, 26794297]
+    }
+  ],
+  "description": "Panel pixels to framebuffer pixels, display points (top-left, y down), and AppKit global points (bottom-left, y up), in millionths.",
+  "display": {"framebufferHeight": 1664, "framebufferWidth": 2560, "globalOriginX": -1280, "globalOriginY": 300, "panelHeight": 1964, "panelWidth": 3024, "pointHeight": 832, "pointWidth": 1280}
+}

@@ -14,7 +14,8 @@ var products: [Product] = [
 var targets: [Target] = [
   .target(name: "NotchAtlasCore"),
   .target(name: "NotchAtlasDesign", dependencies: ["NotchAtlasCore"]),
-  .testTarget(name: "NotchAtlasCoreTests", dependencies: ["NotchAtlasCore"]),
+  .testTarget(
+    name: "NotchAtlasCoreTests", dependencies: ["NotchAtlasCore"], resources: [.copy("Resources")]),
   .testTarget(name: "NotchAtlasDesignTests", dependencies: ["NotchAtlasDesign"]),
   .testTarget(name: "notchatlasTests", dependencies: ["notchatlas"]),
 ]

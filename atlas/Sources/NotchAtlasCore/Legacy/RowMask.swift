@@ -327,3 +327,35 @@ public func densify<Space>(_ polygon: [Point<Space>], spacing: Double) -> [Point
   }
   return out
 }
+
+extension RowMask {
+  /// A smooth outline through the mask's row edges, for a seed: down the right side through each row's right edge at
+  /// the row's mid-height, along the bottom edge, and up the left side, clockwise as seen on the panel, vertices at
+  /// most `spacing` apart. Unlike `staircase`, its normals follow the shape, which matching needs. It approximates
+  /// the shape between row centres: `areaError` is the largest difference, in px², between any row's area under the
+  /// outline and under the mask.
+  public func rowContour(spacing: Double = 0.2) throws -> (contour: [Point<PanelPixels>], areaError: Double) {
+    let full = try staircase(spacing: 1)
+    guard rows.count >= 2 else { return (resampleClosed(full, spacing: spacing), 0) }
+    let last = rows.count - 1
+    let bottom = Double(last) + (rows[last].count > 2 ? min(1, max(0, rows[last][2])) : 1)
+    var pts: [Point<PanelPixels>] = [Point(x: rows[0][0], y: 0), Point(x: rows[0][1], y: 0)]
+    for y in rows.indices { pts.append(Point(x: rows[y][1], y: Double(y) + 0.5)) }
+    pts.append(Point(x: rows[last][1], y: bottom))
+    pts.append(Point(x: rows[last][0], y: bottom))
+    for y in rows.indices.reversed() { pts.append(Point(x: rows[y][0], y: Double(y) + 0.5)) }
+    let contour = resampleClosed(pts, spacing: spacing)
+    let box = PixelRect(
+      x: Int(pts.map(\.x).min()!.rounded(.down)), y: 0,
+      width: Int(pts.map(\.x).max()!.rounded(.up)) - Int(pts.map(\.x).min()!.rounded(.down)),
+      height: rows.count)
+    let raster = rasterize(contour, bounds: box)
+    var worst = 0.0
+    for y in rows.indices {
+      let area = (0..<box.width).reduce(0) { $0 + raster[y * box.width + $1] }
+      let part = rows[y].count > 2 ? min(1, max(0, rows[y][2])) : 1
+      worst = max(worst, abs(area - (rows[y][1] - rows[y][0]) * part))
+    }
+    return (contour, worst)
+  }
+}

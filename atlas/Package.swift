@@ -14,13 +14,14 @@ var products: [Product] = [
 var targets: [Target] = [
   .target(name: "NotchAtlasCore"),
   .target(name: "NotchAtlasDesign", dependencies: ["NotchAtlasCore"]),
-  .testTarget(
-    name: "NotchAtlasCoreTests", dependencies: ["NotchAtlasCore"], resources: [.copy("Resources")]),
+  .testTarget(name: "NotchAtlasCoreTests", dependencies: ["NotchAtlasCore"], resources: [.copy("Resources")]),
   .testTarget(name: "NotchAtlasDesignTests", dependencies: ["NotchAtlasDesign"]),
   .testTarget(name: "notchatlasTests", dependencies: ["notchatlas"]),
 ]
 
-var cliDependencies: [Target.Dependency] = ["NotchAtlasCore", "NotchAtlasDesign"]
+var cliDependencies: [Target.Dependency] = [
+  "NotchAtlasCore", "NotchAtlasDesign", .product(name: "ArgumentParser", package: "swift-argument-parser"),
+]
 
 #if os(macOS)
   products += [
@@ -45,5 +46,6 @@ let package = Package(
   name: "NotchAtlas",
   platforms: [.macOS(.v13)],
   products: products,
+  dependencies: [.package(url: "https://github.com/apple/swift-argument-parser", from: "1.5.0")],
   targets: targets
 )

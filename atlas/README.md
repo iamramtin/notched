@@ -50,7 +50,9 @@ Every command takes `--json` and then prints one JSON object. Failures print `{"
 | `NotchAtlasAppKit` | macOS | `CGPath` and `CAShapeLayer` adapters |
 | `notchatlas` | macOS, Linux | The command-line tool |
 
-On Linux, the package contains only the portable modules and the command-line tool. The only dependency is `swift-argument-parser`, used by the command-line tool.
+On Linux, the package contains only the portable modules and the command-line tool.
+
+`apps/Measure` is NotchAtlas Measure, a macOS 15 app that runs the observer method on the built-in display: the probe for a seed, the sessions, and the report. See `docs/measuring.md`. The only dependency is `swift-argument-parser`, used by the command-line tool.
 
 ## How it works
 
@@ -65,6 +67,8 @@ On Linux, the package contains only the portable modules and the command-line to
 
 - `docs/definition.md`: coordinates, parallax, status, error figures, canonical form.
 - `docs/contributing-profiles.md`: making and submitting a profile.
+- `docs/measuring.md`: running an observer session, and what its profiles claim.
+- `docs/signing.md`: the signing identity the Measure app needs.
 - `docs/manual-checklist.md`: the test suite and checks on hardware.
 - `schema/profile.schema.json`: the profile schema (JSON Schema 2020-12).
 - `vectors/`: cases for other implementations.

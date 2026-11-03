@@ -189,14 +189,25 @@ func finishPhoto(_ img: [Double], width w: Int, height h: Int, options o: PhotoO
 
 /// A notch-like outline: `width`×`height` px at (`x`, 0), lower corners superellipses of exponent `n` and radius
 /// `radius` (n = 2 is a circle; a different `rightRadius` or `rightExponent` makes it asymmetric), traced clockwise on
-/// screen with vertices at most 0.25 px apart. Its top edge lies on the panel's top border when `y` is 0.
+/// screen with vertices at most 0.25 px apart. Its top edge lies on the panel's top border when `y` is 0. A positive
+/// `shoulder` flares each side outwards into the top edge along a concave quarter circle of that radius, so the top
+/// edge runs from `x − shoulder` to `x + width + shoulder`.
 public func notchOutline(
   x: Double, y: Double = 0, width: Double, height: Double, radius: Double, exponent n: Double = 2,
-  rightRadius: Double? = nil, rightExponent: Double? = nil
+  rightRadius: Double? = nil, rightExponent: Double? = nil, shoulder: Double = 0
 ) -> [Point<PanelPixels>] {
   let rr = rightRadius ?? radius
   let rn = rightExponent ?? n
-  var pts: [Point<PanelPixels>] = [Point(x: x, y: y), Point(x: x + width, y: y)]
+  let s = max(0, shoulder)
+  var pts: [Point<PanelPixels>] = [Point(x: x - s, y: y), Point(x: x + width + s, y: y)]
+  func arc(cx: Double, cy: Double, from a0: Double, to a1: Double) -> [Point<PanelPixels>] {
+    let steps = max(8, Int((s * abs(a1 - a0) / 0.1).rounded(.up)))
+    return (0...steps).map { k in
+      let a = a0 + (a1 - a0) * Double(k) / Double(steps)
+      return Point(x: cx + s * cos(a), y: cy + s * sin(a))
+    }
+  }
+  if s > 0 { pts += arc(cx: x + width + s, cy: y + s, from: -Double.pi / 2, to: -Double.pi) }
   func corner(cx: Double, cy: Double, r: Double, e: Double, from a0: Double, to a1: Double) -> [Point<PanelPixels>] {
     let steps = max(8, Int((r * 2 * Double.pi / 4 / 0.1).rounded(.up)))
     return (0...steps).map { k in
@@ -211,6 +222,7 @@ public func notchOutline(
   // right side down to the right corner, around it, along the bottom, around the left corner, up the left side
   pts += corner(cx: x + width - rr, cy: y + height - rr, r: rr, e: rn, from: 0, to: Double.pi / 2)
   pts += corner(cx: x + radius, cy: y + height - radius, r: radius, e: n, from: Double.pi / 2, to: Double.pi)
+  if s > 0 { pts += arc(cx: x - s, cy: y + s, from: 0, to: -Double.pi / 2).dropLast() }
   var cleaned: [Point<PanelPixels>] = []
   for p in pts where cleaned.last.map({ $0.distance(to: p) > 1e-9 }) ?? true { cleaned.append(p) }
   return resampleClosed(cleaned, spacing: 0.2)

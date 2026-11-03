@@ -18,12 +18,14 @@ swift build -c release
 ```
 
 ```
-synthetic-seed  sha256:04e8fa5e7af80b476d3f0275d5a1e8f58d1838d5c6df18a8c53a296a033a6d4f
+synthetic-seed  sha256:887d6da1d358827f514823ee900e946fdddfd168569eeb1468e2d7fd98dba966
 status: seed (not authoritative: never presented as the real outline)
 key: Test1,1, panel 3024×1964, vendor 1552, product 41227
 contour: 3480 vertices, area 23381.082 px²
 error (95th percentile): straight not measured, corner not measured, coverage RMS not measured
 parallax: not measured
+alignment: none
+Instrument verification: none
 measurements: row-mask 0.0.0 2026-11-03 by test
 ```
 
@@ -32,7 +34,7 @@ measurements: row-mask 0.0.0 2026-11-03 by test
 | `identify` | Lists the displays (model, native panel size, vendor, product, and the notch macOS reports) and any matching profile; macOS only |
 | `show PROFILE` | Summarises a profile |
 | `validate PROFILE...` | Checks profiles against the schema and the semantic rules, the digest included |
-| `reduce SESSION` | Reduces a measurement session to a profile with status `measured` |
+| `reduce EVIDENCE...` | Reduces observer trial logs (`.jsonl`), or a camera session file, to a profile, and reports its checks |
 | `export PROFILE --format coverage\|rows\|svg` | Derives geometry, with a derivation record naming the profile's digest |
 
 Every command takes `--json` and then prints one JSON object. Failures print `{"ok": false, "error": CODE, "message": TEXT}`. Exit status: 0 ok, 1 failed, 2 usage. No command needs Screen Recording permission.
@@ -53,6 +55,7 @@ On Linux, the package contains only the portable modules and the command-line to
 ## How it works
 
 - **Definition.** A profile is the orthographic occlusion in panel pixels, as a closed contour with per-vertex sigma. See `docs/definition.md`.
+- **Observer method.** A person at the Mac measures the cut-out on the panel with two tasks, vernier alignment and occlusion matching, about 35 judgements per point, each adaptive. Calibration against on-screen shapes of known geometry measures and removes the observer's own bias. No camera is needed. See `docs/definition.md`.
 - **Edge integration.** Fiducials on three or more sides of the region fix a homography from panel to photo. Along the contour's normal at every 0.2 px, the photo's normalised brightness is integrated across the edge, which places the edge to a fraction of a pixel under any symmetric blur.
 - **Occlusion photometry.** The panel lights a sparse grid of single pixels at each of 16 phases. Each pixel's light, against reference pixels far from the edge, gives its coverage directly. Colour channels are measured separately and averaged, so each subpixel counts equally.
 - **Parallax.** The edge's depth above the pixels is solved from several viewing angles and corrected for.

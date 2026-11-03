@@ -28,7 +28,7 @@ jobs:
     runs-on: ubuntu-latest
     container: swift:6.0
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: swift --version
       # Tests are compiled here and run locally.
       - run: swift build --build-tests
@@ -37,7 +37,7 @@ jobs:
     name: macOS (all modules)
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: swift --version
       # Tests are compiled here and run locally.
       - run: swift build --build-tests

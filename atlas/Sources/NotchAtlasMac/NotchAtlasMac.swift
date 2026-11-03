@@ -135,7 +135,7 @@ public func loadEvidenceImage(_ url: URL) throws -> (bytes: [UInt8], image: Line
   let h = image.height
   let info = CGBitmapInfo(
     rawValue: CGImageAlphaInfo.noneSkipLast.rawValue | CGBitmapInfo.floatComponents.rawValue
-      | CGImageByteOrderInfo.order32Host.rawValue)
+      | CGImageByteOrderInfo.order32Little.rawValue)  // host order: every supported Mac is little-endian
   guard
     let ctx = CGContext(
       data: nil, width: w, height: h, bitsPerComponent: 32, bytesPerRow: w * 16, space: space, bitmapInfo: info.rawValue

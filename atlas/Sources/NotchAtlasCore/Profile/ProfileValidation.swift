@@ -74,10 +74,12 @@ public func semanticProblems(_ p: Profile) -> [String] {
       }
     }
   }
+  let observerMethods = p.measurements.filter { $0.method.isObserver }
+  if !observerMethods.isEmpty && p.observer == nil { out.append("observer methods need an observer record") }
+  if observerMethods.isEmpty && p.observer != nil { out.append("an observer record needs an observer method") }
   if p.status.isAuthoritative {
-    let reductions: Set<MeasurementMethod> = [.edgeIntegration, .photometry]
-    if !p.measurements.contains(where: { reductions.contains($0.method) }) {
-      out.append("status \(p.status.rawValue) needs a measurement by edge-integration or photometry")
+    if !p.measurements.contains(where: { $0.method.isReduction }) {
+      out.append("status \(p.status.rawValue) needs a measurement by a reduction method")
     }
     if p.error.contourMax95Straight == nil || p.error.contourMax95Corner == nil {
       out.append("status \(p.status.rawValue) needs contourMax95Straight and contourMax95Corner")
@@ -89,6 +91,16 @@ public func semanticProblems(_ p: Profile) -> [String] {
   }
   if p.status >= .corroborated && p.measurements.count < 2 {
     out.append("status \(p.status.rawValue) needs at least two measurements")
+  }
+  if p.status >= .corroborated && !observerMethods.isEmpty {
+    let methods = Set(observerMethods.map(\.method))
+    let dates = Set(observerMethods.map(\.date))
+    if methods.count < 2 || dates.count < 2 {
+      out.append("status \(p.status.rawValue) by the observer method needs both tasks on two or more dates")
+    }
+    if p.observer?.canCorroborate == false {
+      out.append("status \(p.status.rawValue): the observer's calibration does not allow corroboration")
+    }
   }
   return out
 }

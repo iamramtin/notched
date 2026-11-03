@@ -44,6 +44,9 @@ extension Profile {
           ])
         }),
       "evidenceDigest": evidenceDigest.map(JSONValue.string) ?? .null,
+      "observer": observer.map(\.json) ?? .null,
+      "alignment": .string(alignment.rawValue),
+      "instrumentVerification": .string(instrumentVerification.rawValue),
     ]
     if let coverage {
       o["coverage"] = .array(
@@ -144,10 +147,63 @@ extension Profile {
         contributor: try str(m["contributor"], "contributor"))
     }
     let evidence = v["evidenceDigest"].flatMap { $0.isNull ? nil : $0.stringValue }
+    var observer: ObserverSummary?
+    if let o = v["observer"], !o.isNull { observer = try ObserverSummary.decode(o) }
+    guard let alignment = Alignment(rawValue: try str(v["alignment"], "alignment")) else {
+      throw fail("unknown alignment")
+    }
+    guard
+      let verification = InstrumentVerification(
+        rawValue: try str(v["instrumentVerification"], "instrumentVerification"))
+    else { throw fail("unknown instrumentVerification") }
     return Profile(
       id: try str(v["id"], "id"), key: key, fingerprint: fingerprint, contour: contour, coverage: coverage,
-      status: status,
-      scope: scope, error: error, parallax: parallax, measurements: measurements, evidenceDigest: evidence,
+      status: status, scope: scope, error: error, parallax: parallax, measurements: measurements,
+      evidenceDigest: evidence, observer: observer, alignment: alignment, instrumentVerification: verification,
       digest: digest)
+  }
+}
+
+extension Interval {
+  var json: JSONValue { .object(["value": .number(value), "lower": .number(lower), "upper": .number(upper)]) }
+  static func decode(_ v: JSONValue?) throws -> Interval? {
+    guard let v, !v.isNull else { return nil }
+    guard let a = v["value"]?.doubleValue, let l = v["lower"]?.doubleValue, let u = v["upper"]?.doubleValue else {
+      throw AtlasError(.profile, "profile: bad interval")
+    }
+    return Interval(value: a, lower: l, upper: u)
+  }
+}
+
+extension ObserverSummary {
+  var json: JSONValue {
+    .object([
+      "handle": .string(handle),
+      "vernierCalibration": .array(
+        vernier.map {
+          .object(["configuration": .string($0.configuration), "bias": $0.bias.json, "sigma": .number($0.sigma)])
+        }),
+      "matchingCalibration": .object([
+        "offset": .number(matching.offset), "gain": .number(matching.gain), "maxBias": .number(matching.maxBias),
+      ]),
+      "width": width?.json ?? .null, "centre": centre?.json ?? .null, "canCorroborate": .bool(canCorroborate),
+    ])
+  }
+
+  static func decode(_ v: JSONValue) throws -> ObserverSummary {
+    func fail() -> AtlasError { AtlasError(.profile, "profile: bad observer record") }
+    guard let handle = v["handle"]?.stringValue, let vs = v["vernierCalibration"]?.arrayValue,
+      let m = v["matchingCalibration"], let offset = m["offset"]?.doubleValue, let gain = m["gain"]?.doubleValue,
+      let maxBias = m["maxBias"]?.doubleValue, let can = v["canCorroborate"]?.boolValue
+    else { throw fail() }
+    let vernier = try vs.map { c -> VernierCalibration in
+      guard let config = c["configuration"]?.stringValue, let bias = try Interval.decode(c["bias"]),
+        let sigma = c["sigma"]?.doubleValue
+      else { throw fail() }
+      return VernierCalibration(configuration: config, bias: bias, sigma: sigma)
+    }
+    return ObserverSummary(
+      handle: handle, vernier: vernier, matching: MatchingCalibration(offset: offset, gain: gain, maxBias: maxBias),
+      width: try Interval.decode(v["width"]), centre: try Interval.decode(v["centre"]), canCorroborate: can)
   }
 }

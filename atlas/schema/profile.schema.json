@@ -2,12 +2,12 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/iamramtin/notched/atlas/schema/profile.schema.json",
   "title": "NotchAtlas display cut-out profile",
-  "description": "Schema 0.1. The cut-out as orthographic occlusion in panel pixels, origin at the panel's top-left, y down. See docs/definition.md.",
+  "description": "Schema 0.2. The cut-out as orthographic occlusion in panel pixels, origin at the panel's top-left, y down. See docs/definition.md.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema", "id", "key", "fingerprint", "definition", "contour", "status", "scope", "error", "parallax", "units", "measurements", "evidenceDigest", "digest"],
+  "required": ["schema", "id", "key", "fingerprint", "definition", "contour", "status", "scope", "error", "parallax", "units", "measurements", "evidenceDigest", "observer", "alignment", "instrumentVerification", "digest"],
   "properties": {
-    "schema": { "const": "0.1" },
+    "schema": { "const": "0.2" },
     "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9,._-]{0,127}$" },
     "key": { "$ref": "#/$defs/key" },
     "fingerprint": { "$ref": "#/$defs/fingerprint" },
@@ -40,9 +40,67 @@
         { "$ref": "#/$defs/digest" }
       ]
     },
+    "observer": {
+      "oneOf": [
+        { "type": "null" },
+        { "$ref": "#/$defs/observer" }
+      ]
+    },
+    "alignment": {
+      "description": "How the observer's line of sight was held square to the glass: the eye's reflection centred in a ring, a fixed head position, or none.",
+      "enum": ["reflection", "fixed", "none"]
+    },
+    "instrumentVerification": {
+      "description": "What checked the measuring instrument: none, or an artefact of known shape.",
+      "enum": ["none", "artefact"]
+    },
     "digest": { "$ref": "#/$defs/digest" }
   },
   "$defs": {
+    "interval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["value", "lower", "upper"],
+      "properties": {
+        "value": { "type": "number" },
+        "lower": { "type": "number" },
+        "upper": { "type": "number" }
+      }
+    },
+    "observer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["handle", "vernierCalibration", "matchingCalibration", "width", "centre", "canCorroborate"],
+      "properties": {
+        "handle": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,38}$" },
+        "vernierCalibration": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["configuration", "bias", "sigma"],
+            "properties": {
+              "configuration": { "type": "string", "minLength": 1 },
+              "bias": { "$ref": "#/$defs/interval" },
+              "sigma": { "type": "number", "minimum": 0 }
+            }
+          }
+        },
+        "matchingCalibration": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["offset", "gain", "maxBias"],
+          "properties": {
+            "offset": { "type": "number" },
+            "gain": { "type": "number" },
+            "maxBias": { "type": "number", "minimum": 0 }
+          }
+        },
+        "width": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/interval" }] },
+        "centre": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/interval" }] },
+        "canCorroborate": { "type": "boolean" }
+      }
+    },
     "digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
     "key": {
       "type": "object",
@@ -138,7 +196,7 @@
       "additionalProperties": false,
       "required": ["method", "version", "date", "contributor"],
       "properties": {
-        "method": { "enum": ["reported", "row-mask", "probe", "edge-integration", "photometry"] },
+        "method": { "enum": ["reported", "row-mask", "probe", "edge-integration", "photometry", "observer-vernier", "observer-matching"] },
         "version": { "type": "string", "pattern": "^[0-9]+[.][0-9]+[.][0-9]+$" },
         "date": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
         "contributor": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,38}$" }

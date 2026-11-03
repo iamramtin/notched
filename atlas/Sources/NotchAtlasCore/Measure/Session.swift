@@ -57,6 +57,7 @@ public struct Session: Sendable {
         "schema": .string(Profile.schemaVersion), "definition": .string(Profile.definition), "id": .string("x"),
         "key": key, "fingerprint": fp, "contour": .array([]), "status": .string("seed"), "scope": .string("model"),
         "error": .object([:]), "parallax": .null, "measurements": .array([]), "evidenceDigest": .null,
+        "observer": .null, "alignment": .string("none"), "instrumentVerification": .string("none"),
         "digest": .string(""),
       ]))
     let t = o["target"]?.objectValue ?? [:]

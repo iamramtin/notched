@@ -114,6 +114,52 @@ func p95(_ v: [Double]) -> Double { percentile95(v.map(abs)) ?? .nan }
     }
   }
 
+  @Test func appendedLinesMakeTheLog() throws {
+    var o = ObserverRig.observer(seed: 1)
+    var h = try ObserverRig.header(seed: 1)
+    h.trialsPerPoint = 2
+    h.calibrationTrials = 2
+    let run = try simulateSession(header: h, observer: &o)
+    let appended = try run.headerLine() + run.records.flatMap { try run.line(for: $0) }
+    let whole = try run.logBytes()
+    #expect(appended == whole)
+  }
+
+  @Test func probeSeedIsAValidSeedProfile() throws {
+    let start = probeStart(
+      reported: rect(1328, 0, 368, 64), model: "Test1,1", panelWidth: 3024, panelHeight: 1964, radius: 16)
+    var probe = Probe(start: start, rows: defaultProbeRows(start))
+    _ = runProbe(&probe, truth: ObserverRig.truthRows)
+    let p = try seedProfile(
+      from: probe.result(updated: ""), key: ObserverRig.key, fingerprint: ObserverRig.fingerprint, method: .probe,
+      contributor: "sim", date: "2026-11-03")
+    #expect(p.status == .seed && !p.status.isAuthoritative)
+    #expect(try validateProfile(bytes: try p.fileBytes()).problems == [])
+    #expect(p.contour.allSatisfy { abs(signedDistance($0.point, ObserverRig.truth)) < 1.5 })
+  }
+
+  @Test func keysMapToAnswersPerTask() throws {
+    let plan = try samplePlan(contour: ObserverRig.start, panelWidth: 3024, panelHeight: 1964)
+    let left = plan.first { $0.id == "V-side-left-1" }!
+    let right = plan.first { $0.id == "V-side-right-1" }!
+    let bottom = plan.first { $0.id == "V-bottom-1" }!
+    let m = plan.first { $0.id == "M-corner-left-1" }!
+    // outward: left on the left side, right on the right side, down on the bottom, the reference brighter
+    #expect(answer(for: .left, at: left) == .positive && answer(for: .right, at: left) == .negative)
+    #expect(answer(for: .right, at: right) == .positive && answer(for: .left, at: right) == .negative)
+    #expect(answer(for: .down, at: bottom) == .positive && answer(for: .up, at: bottom) == .negative)
+    #expect(answer(for: .up, at: m) == .positive && answer(for: .down, at: m) == .negative)
+    #expect(
+      answer(for: .up, at: left) == nil && answer(for: .left, at: bottom) == nil && answer(for: .left, at: m) == nil)
+    #expect(plan.allSatisfy { answer(for: .space, at: $0) == .cantTell })
+  }
+
+  @Test func matchingTrialsSitOnMidGrey() throws {
+    let plan = try samplePlan(contour: ObserverRig.start, panelWidth: 3024, panelHeight: 1964)
+    #expect(stimulus(for: plan.first { $0.task == .matching }!, at: 0.5).background == matchingSurround)
+    #expect(stimulus(for: plan.first { $0.task == .vernier }!, at: 0).background == 0)
+  }
+
   @Test func pentadiagonalSolverMatchesDense() {
     var rng = SplitMix64(seed: 2)
     let n = 12
@@ -230,6 +276,22 @@ func p95(_ v: [Double]) -> Double { percentile95(v.map(abs)) ?? .nan }
     #expect(abs(offset.width - aligned.width) < 0.1, "width \(aligned.width) then \(offset.width)")
     // parallax d·tanθ = 5 px × 300 / 5000 = 0.3 px, away from the eye
     #expect(abs((offset.centre - aligned.centre) + 0.3) < 0.15, "centre \(aligned.centre) then \(offset.centre)")
+  }
+
+  /// Without reflection alignment, intervals widen by the parallax a fixed head position could carry.
+  @Test func fixedAlignmentWidensIntervals() throws {
+    let log = try ObserverRig.log(seed: 9)
+    var header = log.header
+    header.alignment = .fixed
+    var o = ObserverRig.observer(seed: 9 ^ 0xabcdef)
+    let fixed = try TrialLog.parse(try simulateSession(header: header, observer: &o).logBytes())
+    let a = try reduceObserverLogs([log])
+    let b = try reduceObserverLogs([fixed])
+    let side = "V-side-left-1"
+    let wa = a.estimates.first { $0.point.id == side }!
+    let wb = b.estimates.first { $0.point.id == side }!
+    #expect(wb.upper - wb.lower > wa.upper - wa.lower + 0.05, "\(wa.upper - wa.lower) then \(wb.upper - wb.lower)")
+    #expect(b.profile?.alignment == .fixed)
   }
 
   @Test func fatigueTripsItsCheck() throws {

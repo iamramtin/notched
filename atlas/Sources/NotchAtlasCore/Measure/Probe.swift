@@ -163,3 +163,23 @@ public struct Probe: Sendable {
     }
   }
 }
+
+/// The probe's starting window: the rectangle macOS reports, in panel pixels, with its lower corners rounded at
+/// `radius` px. Only where the probe begins its searches; never used as geometry.
+public func probeStart(reported r: PixelRect, model: String, panelWidth: Int, panelHeight: Int, radius: Double)
+  -> RowMask
+{
+  var rows: [[Double]] = []
+  for y in 0..<r.height {
+    let fromBottom = Double(r.height) - (Double(y) + 0.5)
+    var inset = 0.0
+    if fromBottom < radius {
+      let dy = radius - fromBottom
+      inset = radius - (radius * radius - dy * dy).squareRoot()
+    }
+    rows.append([Double(r.x) + inset, Double(r.maxX) - inset])
+  }
+  return RowMask(
+    model: model, panelWidth: panelWidth, panelHeight: panelHeight, rows: rows, source: "probe start", updated: "",
+    confidence: "approximate")
+}

@@ -152,6 +152,11 @@ public struct ObserverReductionOptions: Sendable {
   public var vernierPrecision = 0.3
   /// Matching bias above this, in visible fraction, blocks the profile.
   public var matchingBias = 0.1
+  /// Without reflection alignment the line of sight is not square at each point, so every point's interval is
+  /// widened by the parallax d·tan θ it could carry: with the edge assumed at most `assumedDepth` px above the pixels
+  /// (0.5 mm at a 0.1 mm pitch) and the eye `assumedDistance` px away (50 cm), over the cut-out's centre.
+  public var assumedDepth = 5.0
+  public var assumedDistance = 5000.0
   public init() {}
 }
 
@@ -240,6 +245,20 @@ func estimateSession(_ log: TrialLog, options o: ObserverReductionOptions) -> Se
     }
   }
 
+  // without reflection alignment, widen each measured point by the parallax it could carry
+  if log.header.alignment != .reflection {
+    let xs = log.header.start.map(\.x)
+    let ys = log.header.start.map(\.y)
+    let centre = Point<PanelPixels>(x: (xs.min()! + xs.max()!) / 2, y: (ys.min()! + ys.max()!) / 2)
+    estimates = estimates.map { e in
+      guard !e.point.task.isCalibration else { return e }
+      let allowance = o.assumedDepth * e.point.point.distance(to: centre) / o.assumedDistance
+      let half = (pow((e.upper - e.lower) / 2, 2) + allowance * allowance).squareRoot()
+      return PointEstimate(
+        point: e.point, fit: e.fit, cantTell: e.cantTell, offset: e.offset, lower: e.offset - half,
+        upper: e.offset + half, inRange: e.inRange)
+    }
+  }
   // width and centre from paired vernier side points
   let left = estimates.filter { $0.point.task == .vernier && $0.point.segment == .sideLeft }
   let right = estimates.filter { $0.point.task == .vernier && $0.point.segment == .sideRight }
@@ -740,4 +759,29 @@ func distanceToPolygon(_ p: Point<PanelPixels>, _ poly: [Point<PanelPixels>]) ->
     best = min(best, p.distance(to: a + ab * t))
   }
   return best
+}
+
+/// One segment's figure for a report: the 95th percentile of the points' 95% half-intervals, and how many points.
+public struct SegmentBound: Equatable, Sendable {
+  public let segment: ContourSegment
+  public let task: ObserverTask
+  public let bound: Double
+  public let points: Int
+}
+
+extension ObserverReport {
+  /// Per segment and task, the 95th percentile of the in-range points' 95% half-intervals, px.
+  public var segmentBounds: [SegmentBound] {
+    var out: [SegmentBound] = []
+    for segment in ContourSegment.allCases where segment != .calibration {
+      for task in [ObserverTask.vernier, .matching] {
+        let e = estimates.filter { $0.point.segment == segment && $0.point.task == task && $0.inRange }
+        guard !e.isEmpty else { continue }
+        out.append(
+          SegmentBound(
+            segment: segment, task: task, bound: percentile95(e.map { 1.96 * $0.sigma }) ?? 0, points: e.count))
+      }
+    }
+    return out
+  }
 }

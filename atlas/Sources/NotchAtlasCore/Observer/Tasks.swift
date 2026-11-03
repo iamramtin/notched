@@ -36,7 +36,8 @@ public enum ContourSegment: String, Sendable, CaseIterable {
   public var isStraight: Bool { self == .sideLeft || self == .sideRight || self == .bottom }
 }
 
-/// The surround level for matching trials: mid-grey keeps local dimming similar at the test and the reference.
+/// The background and surround level for matching trials: mid-grey keeps local dimming similar at the test and the
+/// reference.
 public let matchingSurround = 0.18
 
 /// One sample point: where on the contour, along which outward normal, by which task.
@@ -115,7 +116,8 @@ public func stimulus(for p: SamplePoint, at x: Double) -> Stimulus {
       prims.append(halfPlane(at: p.point, normal: n, offset: k, reach: 6))
     }
     prims.append(.bar(centre: ref, axis: n, length: 3, width: 1, level: min(1, max(0, x))))
-    return Stimulus(background: 0, primitives: prims)
+    // mid-grey across the screen keeps local dimming even between the test and the reference
+    return Stimulus(background: matchingSurround, primitives: prims)
   }
 }
 
@@ -184,4 +186,39 @@ public func crossingOffset(_ polygon: [Point<PanelPixels>], from p: Point<PanelP
     if best == nil || abs(t) < abs(best!) { best = t }
   }
   return best
+}
+
+/// The observer's keys, as the task runner reads them.
+public enum ObserverKey: String, Sendable, CaseIterable {
+  case left, right, up, down, space
+}
+
+/// The answer a key gives for a trial at `p`, or nil when the key does not answer this task:
+/// - vernier on a side: ← or → says the lower (rendered) boundary lies left or right of the edge above it;
+/// - vernier on the bottom: ↑ or ↓ says the rendered boundary beside the cut-out lies above or below the edge;
+/// - matching: ↑ says the outer bar (the reference) looks brighter, ↓ the inner bar (the test);
+/// - Space: "can't tell", for every task.
+public func answer(for key: ObserverKey, at p: SamplePoint) -> Answer? {
+  if key == .space { return .cantTell }
+  if p.task.isVernier {
+    // outward is the normal's direction: left on the left side, right on the right side, down on the bottom
+    if p.normal.dy == 0 {
+      guard key == .left || key == .right else { return nil }
+      return (key == .right) == (p.normal.dx > 0) ? .positive : .negative
+    }
+    guard key == .up || key == .down else { return nil }
+    return (key == .down) == (p.normal.dy > 0) ? .positive : .negative
+  }
+  guard key == .up || key == .down else { return nil }
+  return key == .up ? .positive : .negative
+}
+
+/// What the observer is asked, for the instructions shown before a block.
+public func question(for p: SamplePoint) -> String {
+  if p.task.isVernier {
+    return p.normal.dy == 0
+      ? "Is the lower edge left (←) or right (→) of the edge above it?"
+      : "Is the edge beside the notch above (↑) or below (↓) the notch's bottom edge?"
+  }
+  return "Which dot looks brighter: the outer one (↑) or the inner one (↓)?"
 }

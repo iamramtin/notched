@@ -1,0 +1,43 @@
+name: atlas
+
+on:
+  push:
+    paths:
+      - "atlas/**"
+      - ".github/workflows/atlas.yml"
+  pull_request:
+    paths:
+      - "atlas/**"
+      - ".github/workflows/atlas.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: atlas-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: atlas
+
+jobs:
+  linux:
+    name: Linux (Core, Design, CLI)
+    runs-on: ubuntu-latest
+    container: swift:6.0
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift --version
+      # Tests are compiled here and run locally.
+      - run: swift build --build-tests
+
+  macos:
+    name: macOS (all modules)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift --version
+      # Tests are compiled here and run locally.
+      - run: swift build --build-tests

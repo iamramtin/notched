@@ -12,7 +12,7 @@ public enum Answer: String, Sendable {
   case cantTell = "cant"
 }
 
-public enum Glass: String, Sendable {
+public enum CoverGlass: String, Sendable {
   case glossy
   case nanoTexture = "nano-texture"
 }
@@ -23,7 +23,7 @@ public struct SessionHeader: Sendable {
   public var observer: String
   /// Answers came from a simulated observer: such a log never yields a profile above `seed`.
   public var simulated: Bool
-  public var glass: Glass
+  public var glass: CoverGlass
   public var alignment: Alignment
   /// The display's colour profile name, as the app read it.
   public var colourProfile: String
@@ -38,7 +38,7 @@ public struct SessionHeader: Sendable {
   public var blocks: Int
 
   public init(
-    tool: String = NotchAtlas.version, date: String, observer: String, simulated: Bool, glass: Glass,
+    tool: String = NotchAtlas.version, date: String, observer: String, simulated: Bool, glass: CoverGlass,
     alignment: Alignment, colourProfile: String, key: ProfileKey, fingerprint: Fingerprint,
     start: [Point<PanelPixels>], plan: [SamplePoint], seed: UInt64, trialsPerPoint: Int = 35,
     calibrationTrials: Int = 70,
@@ -158,7 +158,8 @@ extension SessionHeader {
       throw fail("the first line is not a session header")
     }
     guard let date = v["date"]?.stringValue, let observer = v["observer"]?.stringValue,
-      let simulated = v["simulated"]?.boolValue, let glass = v["glass"]?.stringValue.flatMap(Glass.init(rawValue:)),
+      let simulated = v["simulated"]?.boolValue,
+      let glass = v["glass"]?.stringValue.flatMap(CoverGlass.init(rawValue:)),
       let alignment = v["alignment"]?.stringValue.flatMap(Alignment.init(rawValue:)),
       let colour = v["colourProfile"]?.stringValue, let tool = v["tool"]?.stringValue,
       let seed = v["seed"]?.stringValue.flatMap({ UInt64($0) }), let tpp = v["trialsPerPoint"]?.intValue,
@@ -300,6 +301,15 @@ public struct ObserverRun: Sendable {
         aligned: aligned.contains(t.block)))
     position += 1
     pending = nil
+  }
+
+  /// The log's first line, with its newline.
+  public func headerLine() throws -> [UInt8] { try header.json.canonicalCompact() + [0x0a] }
+
+  /// The line for trial record `r`, with its newline: appended after each trial, the lines make `logBytes`.
+  public func line(for r: TrialRecord) throws -> [UInt8] {
+    let vernier = header.plan.first { $0.id == r.point }?.task.isVernier ?? true
+    return try r.json(vernier: vernier).canonicalCompact() + [0x0a]
   }
 
   /// The log so far: the header, then one line per trial, each line compact canonical JSON.

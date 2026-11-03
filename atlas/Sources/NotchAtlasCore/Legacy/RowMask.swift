@@ -359,3 +359,17 @@ extension RowMask {
     return (contour, worst)
   }
 }
+
+/// A seed profile from a row mask (a probe result or an imported mask): its outline traced through the row edges,
+/// status `seed`, the method recorded.
+public func seedProfile(
+  from mask: RowMask, key: ProfileKey, fingerprint: Fingerprint, method: MeasurementMethod, contributor: String,
+  date: String
+) throws -> Profile {
+  let (contour, _) = try mask.rowContour(spacing: 0.2)
+  return try Profile(
+    id: "\(key.modelIdentifier)-\(key.panelWidth)x\(key.panelHeight)-seed-\(date)", key: key, fingerprint: fingerprint,
+    contour: contour.map { ContourVertex(x: $0.x, y: $0.y, sigma: 0.5) }, status: .seed, scope: .device,
+    measurements: [Measurement(method: method, version: NotchAtlas.version, date: date, contributor: contributor)]
+  ).sealed()
+}

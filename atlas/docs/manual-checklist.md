@@ -12,7 +12,7 @@ swift test -c release
 docker run --rm -v "$PWD":/src:ro swift:6.0 bash -c 'cp -r /src /tmp/a && cd /tmp/a && rm -rf .build && swift test -c release'
 ```
 
-Expected: every test passes on both. Four tests are skipped unless `NOTCHATLAS_SHOT_MASK` is set (see below).
+Expected: every test passes on both. Four tests are skipped unless `NOTCHATLAS_SHOT_MASK` is set (see below). The typed-space tests run `swiftc -typecheck` against the modules the build just made, so they need `swiftc` on the path.
 
 ## Hardware checks
 
@@ -41,5 +41,12 @@ Build it signed (see `signing.md`), then on the built-in display at its default 
 | Live estimate | Finish a block | The contour, interval bars, and the reported rectangle appear; Continue starts the next block's alignment |
 | Report and export | Finish the session | The report shows status, width, centre, segment bounds, calibration, and checks; Export profile writes a profile that `notchatlas validate` accepts |
 | Session length and comfort | A full session, V0 trials included | About an hour in six blocks; blocks short enough to keep attention; note anything uncomfortable |
+
+## Design geometry
+
+| Check | How | Expected |
+| --- | --- | --- |
+| Preview of a seed | Save a seed with the Measure app's probe, then `notchatlas design "<seed file>" --offsets=-4,4,8,16,32 --ring 2,6 --disc X,Y,10 --fit --svg preview.svg`, with X the notch's centre and Y a few px below it | Offsets follow the outline; the two methods agree within 0.05 px; the status line says seed, not authoritative |
+| Adapters on screen | Draw a `DesignShape` in a SwiftUI view and a `CAShapeLayer(path:)` in an AppKit view over the notch's frame | Both shapes line up with the preview; the AppKit one is not upside down |
 
 UNVERIFIED: any reduction of real photographs or of a real observer's judgements. The synthetic tests check the algorithms against their own forward models only.

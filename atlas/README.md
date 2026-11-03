@@ -1,6 +1,6 @@
 # NotchAtlas
 
-NotchAtlas holds measured, versioned geometry for display cut-outs (the notch on recent MacBook displays), and the tools to make and use it. It defines the profile format, reduces photographs of a target on the panel to a profile, and derives coverage rasters, row spans, and SVG paths from any profile.
+NotchAtlas holds measured, versioned geometry for display cut-outs (the notch on recent MacBook displays), and the tools to make and use it. It defines the profile format, reduces measurements to a profile, derives coverage rasters, row spans, and SVG paths from any profile, and builds design geometry on it: offsets, rings, smooth unions, clearance, morphs, and fitted models.
 
 macOS reports only a rectangle for the notch: its height and the menu bar space beside it. Screen capture never sees the notch either, so a screenshot shows content the panel hides. NotchAtlas replaces the rectangle with a measured outline, a stated error, and a status that says how far to trust it.
 
@@ -36,6 +36,7 @@ measurements: row-mask 0.0.0 2026-11-03 by test
 | `validate PROFILE...` | Checks profiles against the schema and the semantic rules, the digest included |
 | `reduce EVIDENCE...` | Reduces observer trial logs (`.jsonl`), or a camera session file, to a profile, and reports its checks |
 | `export PROFILE --format coverage\|rows\|svg` | Derives geometry, with a derivation record naming the profile's digest |
+| `design PROFILE` | Segments, offsets by both methods, a ring, a smooth union, free rectangles, and fits, with an optional SVG preview |
 
 Every command takes `--json` and then prints one JSON object. Failures print `{"ok": false, "error": CODE, "message": TEXT}`. Exit status: 0 ok, 1 failed, 2 usage. No command needs Screen Recording permission.
 
@@ -44,7 +45,7 @@ Every command takes `--json` and then prints one JSON object. Failures print `{"
 | Module | Platforms | Purpose |
 | --- | --- | --- |
 | `NotchAtlasCore` | macOS, Linux | Profiles, canonical serialisation, transforms, derived geometry, measurement and reduction |
-| `NotchAtlasDesign` | macOS, Linux | Design geometry over a contour |
+| `NotchAtlasDesign` | macOS, Linux | Design geometry over a contour: offsets, rings, smooth unions, clearance, morphs, fits, SVG |
 | `NotchAtlasMac` | macOS | Display identification and evidence images |
 | `NotchAtlasSwiftUI` | macOS | SwiftUI adapters |
 | `NotchAtlasAppKit` | macOS | `CGPath` and `CAShapeLayer` adapters |
@@ -68,6 +69,7 @@ On Linux, the package contains only the portable modules and the command-line to
 - `docs/definition.md`: coordinates, parallax, status, error figures, canonical form.
 - `docs/contributing-profiles.md`: making and submitting a profile.
 - `docs/measuring.md`: running an observer session, and what its profiles claim.
+- `docs/design.md`: design geometry, its two offset methods, and the adapters.
 - `docs/signing.md`: the signing identity the Measure app needs.
 - `docs/manual-checklist.md`: the test suite and checks on hardware.
 - `schema/profile.schema.json`: the profile schema (JSON Schema 2020-12).

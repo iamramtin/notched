@@ -174,7 +174,8 @@ struct Show: ParsableCommand {
       "ok": .bool(true), "id": .string(p.id), "digest": .string(p.digest), "scope": .string(p.scope.rawValue),
       "key": p.json["key"]!, "vertices": .integer(p.contour.count), "area": .number(signedArea(p.polygon)),
       "bounds": bounds, "coveragePixels": .integer(p.coverage?.count ?? 0),
-      "error": p.json["error"]!, "parallax": p.json["parallax"]!,
+      "error": p.json["error"]!, "parallax": p.json["parallax"]!, "observer": p.json["observer"]!,
+      "alignment": .string(p.alignment.rawValue), "instrumentVerification": .string(p.instrumentVerification.rawValue),
       "methods": .array(p.measurements.map { .string($0.method.rawValue) }),
     ]
     o.merge(statusJSON(p)) { a, _ in a }
@@ -192,8 +193,21 @@ struct Show: ParsableCommand {
       contour: \(p.contour.count) vertices, area \(String(format: "%.3f", signedArea(p.polygon))) px²
       error (95th percentile): straight \(f(e.contourMax95Straight)), corner \(f(e.contourMax95Corner)), coverage RMS \(e.coverageRMS.map { String(format: "%.3f", $0) } ?? "not measured")
       parallax: \(p.parallax.map { String(format: "d %.3f ± %.3f mm", $0.d, $0.sigma) } ?? "not measured")
+      alignment: \(p.alignment.rawValue)
+      Instrument verification: \(p.instrumentVerification.rawValue)\(p.measurements.contains { $0.method.isObserver } ? " (observer method)" : "")
       measurements: \(p.measurements.map { "\($0.method.rawValue) \($0.version) \($0.date) by \($0.contributor)" }.joined(separator: "; "))
       """)
+    if let o = p.observer {
+      let v = o.vernier.map { String(format: "%@ %+.3f px (spread %.3f)", $0.configuration, $0.bias.value, $0.sigma) }
+      print("observer: \(o.handle); V0 bias \(v.joined(separator: ", "))")
+      print(
+        String(
+          format: "M0: known = %.3f + %.3f × matched, largest bias %.3f", o.matching.offset, o.matching.gain,
+          o.matching.maxBias))
+      if let w = o.width { print(String(format: "width %.3f px (95%%: %.3f to %.3f)", w.value, w.lower, w.upper)) }
+      if let c = o.centre { print(String(format: "centre %.3f px (95%%: %.3f to %.3f)", c.value, c.lower, c.upper)) }
+      print("may corroborate: \(o.canCorroborate ? "yes" : "no")")
+    }
   }
 }
 
@@ -227,13 +241,20 @@ struct Validate: ParsableCommand {
 
 struct Reduce: ParsableCommand {
   static let configuration = CommandConfiguration(
-    abstract: "Reduce a measurement session (photos and their session file) to a profile with status measured.")
+    abstract: "Reduce evidence to a profile: observer trial logs (.jsonl), or a camera session file.",
+    discussion: """
+      Observer trial logs of one display reduce together: one log gives status measured, logs from two or more days
+      may give corroborated. A camera session file names its photos relative to itself.
+      """)
 
-  @Argument(help: "The session file; evidence paths in it are relative to it.") var session: String
+  @Argument(help: "Trial logs (.jsonl), or one camera session file.") var evidence: [String]
   @Option(name: .shortAndLong, help: "Where to write the profile; standard output when omitted.") var out: String?
   @Flag(help: "Print a JSON summary (the profile goes to --out).") var json = false
 
   func run() throws {
+    guard let session = evidence.first else { throw AtlasError(.usage, "give trial logs or a session file") }
+    if session.hasSuffix(".jsonl") { return try reduceLogs() }
+    guard evidence.count == 1 else { throw AtlasError(.usage, "a camera session reduces one session file at a time") }
     let base = URL(fileURLWithPath: session).deletingLastPathComponent()
     let s = try Session.decode(try JSONValue.parse(try readFile(session)))
     let start = try loadValidProfile(base.appendingPathComponent(s.start).path)
@@ -261,6 +282,69 @@ struct Reduce: ParsableCommand {
     } else {
       try writeOutput(bytes, to: out)
     }
+  }
+}
+
+extension Reduce {
+  func reduceLogs() throws {
+    let logs = try evidence.map { try TrialLog.parse(try readFile($0)) }
+    let r = try reduceObserverLogs(logs)
+    func interval(_ i: Interval?) -> JSONValue {
+      i.map { .object(["value": .number($0.value), "lower": .number($0.lower), "upper": .number($0.upper)]) } ?? .null
+    }
+    var o: [String: JSONValue] = [
+      "ok": .bool(r.profile != nil), "eligibleStatus": .string(r.eligibleStatus.rawValue), "trials": .integer(r.trials),
+      "checks": .array(
+        r.checks.map {
+          .object([
+            "name": .string($0.name), "passed": .bool($0.passed), "blocking": .bool($0.blocking),
+            "detail": .string($0.detail),
+          ])
+        }),
+      "width": interval(r.summary.width), "centre": interval(r.summary.centre),
+      "lapseByBlock": .array(r.lapseByBlock.map(JSONValue.number)),
+      "symmetry": .object([
+        "chi2": .number(r.symmetry.chi2), "dof": .integer(r.symmetry.dof), "p": .number(r.symmetry.p),
+      ]),
+      "centred": .object(["z": .number(r.centred.z), "p": .number(r.centred.p)]),
+    ]
+    if let p = r.profile {
+      o["id"] = .string(p.id)
+      o["digest"] = .string(p.digest)
+      o.merge(statusJSON(p)) { a, _ in a }
+      if json {
+        guard out != nil else { throw AtlasError(.usage, "--json needs --out for the profile") }
+        try writeOutput(try p.fileBytes(), to: out)
+        printJSON(.object(o))
+        return
+      }
+      try writeOutput(try p.fileBytes(), to: out)
+      if out != nil { printReport(r) }
+      return
+    }
+    if json {
+      printJSON(.object(o))
+    } else {
+      printReport(r)
+    }
+    let failed = r.checks.filter { $0.blocking && !$0.passed }.map(\.name).joined(separator: ", ")
+    throw AtlasError(.profile, "no profile: blocking check failed: \(failed)")
+  }
+
+  func printReport(_ r: ObserverReport) {
+    var lines = ["trials: \(r.trials); status the evidence supports: \(r.eligibleStatus.rawValue)"]
+    if let w = r.summary.width {
+      lines.append(String(format: "width %.3f px (95%%: %.3f to %.3f)", w.value, w.lower, w.upper))
+    }
+    if let c = r.summary.centre {
+      lines.append(
+        String(
+          format: "centre %.3f px (95%%: %.3f to %.3f); centred on the panel: p %.3f", c.value, c.lower, c.upper,
+          r.centred.p))
+    }
+    lines.append(String(format: "symmetry: χ² %.2f on %d, p %.3f", r.symmetry.chi2, r.symmetry.dof, r.symmetry.p))
+    for c in r.checks { lines.append("\(c.passed ? "pass" : "FAIL") \(c.name): \(c.detail)") }
+    FileHandle.standardError.write(Data((lines.joined(separator: "\n") + "\n").utf8))
   }
 }
 

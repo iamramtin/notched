@@ -165,6 +165,32 @@ private func scratch() throws -> URL {
     #expect(profile.measurements.first?.method == .edgeIntegration)
   }
 
+  /// A simulated observer session's trial log reduces through the command: a valid profile, never above seed.
+  @Test func reduceAnObserverLog() throws {
+    let dir = try scratch()
+    let truth = notchOutline(x: 1328, width: 368, height: 64, radius: 20)
+    let start = notchOutline(x: 1328.25, width: 367.5, height: 63.75, radius: 20.5)
+    let key = ProfileKey(
+      modelIdentifier: "Test1,1", panelWidth: 3024, panelHeight: 1964, displayVendor: 0, displayProduct: 0)
+    let header = SessionHeader(
+      date: "2026-11-03", observer: "sim", simulated: true, glass: .glossy, alignment: .reflection,
+      colourProfile: "simulated", key: key,
+      fingerprint: Fingerprint(reportedNotch: Rect(x: 664, y: 0, width: 184, height: 32), scale: 2),
+      start: start, plan: try samplePlan(contour: start, panelWidth: 3024, panelHeight: 1964), seed: 3,
+      trialsPerPoint: 20, calibrationTrials: 30)
+    var observer = SimulatedObserver(truth: truth, eye: CameraCentre(x: 1512, y: 32, z: 5000), seed: 4)
+    let run = try simulateSession(header: header, observer: &observer)
+    let log = dir.appendingPathComponent("session.jsonl")
+    try Data(try run.logBytes()).write(to: log)
+    let out = dir.appendingPathComponent("observer.json").path
+    let r = try runCLI(["reduce", log.path, "--out", out, "--json"])
+    #expect(r.status == 0, "\(r.stdout) \(r.stderr)")
+    let summary = try JSONValue.parse(r.stdout)
+    #expect(summary["status"] == .string("seed") && summary["eligibleStatus"] == .string("measured"))
+    #expect(try runCLI(["validate", out]).status == 0)
+    #expect(try runCLI(["show", out]).stdout.contains("Instrument verification: none (observer method)"))
+  }
+
   #if !os(macOS)
     @Test func identifyNeedsMacOS() throws {
       let r = try runCLI(["identify", "--json"])

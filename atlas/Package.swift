@@ -15,7 +15,7 @@ var targets: [Target] = [
   .target(name: "NotchAtlasCore"),
   .target(name: "NotchAtlasDesign", dependencies: ["NotchAtlasCore"]),
   .testTarget(name: "NotchAtlasCoreTests", dependencies: ["NotchAtlasCore"], resources: [.copy("Resources")]),
-  .testTarget(name: "NotchAtlasDesignTests", dependencies: ["NotchAtlasDesign"]),
+  .testTarget(name: "NotchAtlasDesignTests", dependencies: ["NotchAtlasCore", "NotchAtlasDesign"]),
   .testTarget(name: "notchatlasTests", dependencies: ["notchatlas"]),
 ]
 
@@ -31,11 +31,13 @@ var cliDependencies: [Target.Dependency] = [
   ]
   targets += [
     .target(name: "NotchAtlasMac", dependencies: ["NotchAtlasCore"]),
-    .target(name: "NotchAtlasSwiftUI", dependencies: ["NotchAtlasDesign"]),
-    .target(name: "NotchAtlasAppKit", dependencies: ["NotchAtlasDesign"]),
+    .target(name: "NotchAtlasSwiftUI", dependencies: ["NotchAtlasCore", "NotchAtlasDesign"]),
+    .target(name: "NotchAtlasAppKit", dependencies: ["NotchAtlasCore", "NotchAtlasDesign"]),
     .testTarget(name: "NotchAtlasMacTests", dependencies: ["NotchAtlasMac"]),
-    .testTarget(name: "NotchAtlasSwiftUITests", dependencies: ["NotchAtlasSwiftUI"]),
-    .testTarget(name: "NotchAtlasAppKitTests", dependencies: ["NotchAtlasAppKit"]),
+    .testTarget(
+      name: "NotchAtlasSwiftUITests", dependencies: ["NotchAtlasCore", "NotchAtlasDesign", "NotchAtlasSwiftUI"]),
+    .testTarget(
+      name: "NotchAtlasAppKitTests", dependencies: ["NotchAtlasCore", "NotchAtlasDesign", "NotchAtlasAppKit"]),
   ]
   cliDependencies.append("NotchAtlasMac")
 #endif

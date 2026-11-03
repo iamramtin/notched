@@ -1,0 +1,153 @@
+// Profile <-> JSON. Encoding writes every length at 0.001 px through JSONValue's canonical forms; decoding expects a
+// document that already passed the schema, and reports anything else as a profile error.
+
+extension Profile {
+  /// The profile as JSON, `digest` included.
+  public var json: JSONValue {
+    var o = jsonWithoutDigest
+    o["digest"] = .string(digest)
+    return .object(o)
+  }
+
+  private var jsonWithoutDigest: [String: JSONValue] {
+    func n(_ d: Double) -> JSONValue { .number(d) }
+    func opt(_ d: Double?) -> JSONValue { d.map(JSONValue.number) ?? .null }
+    var o: [String: JSONValue] = [
+      "schema": .string(Profile.schemaVersion),
+      "id": .string(id),
+      "key": .object([
+        "modelIdentifier": .string(key.modelIdentifier), "panelWidth": .integer(key.panelWidth),
+        "panelHeight": .integer(key.panelHeight), "displayVendor": .integer(key.displayVendor),
+        "displayProduct": .integer(key.displayProduct),
+      ]),
+      "fingerprint": .object([
+        "reportedNotch": fingerprint.reportedNotch.map {
+          .object(["x": n($0.x), "y": n($0.y), "width": n($0.width), "height": n($0.height)])
+        } ?? .null,
+        "scale": n(fingerprint.scale),
+      ]),
+      "definition": .string(Profile.definition),
+      "contour": .array(contour.map { .object(["x": n($0.x), "y": n($0.y), "sigma": n($0.sigma)]) }),
+      "status": .string(status.rawValue),
+      "scope": .string(scope.rawValue),
+      "error": .object([
+        "contourMax95Straight": opt(error.contourMax95Straight),
+        "contourMax95Corner": opt(error.contourMax95Corner), "coverageRMS": opt(error.coverageRMS),
+      ]),
+      "parallax": parallax.map { .object(["d": n($0.d), "sigma": n($0.sigma)]) } ?? .null,
+      "units": .object(["length": .string("panel-px"), "parallax": .string("mm")]),
+      "measurements": .array(
+        measurements.map {
+          .object([
+            "method": .string($0.method.rawValue), "version": .string($0.version), "date": .string($0.date),
+            "contributor": .string($0.contributor),
+          ])
+        }),
+      "evidenceDigest": evidenceDigest.map(JSONValue.string) ?? .null,
+    ]
+    if let coverage {
+      o["coverage"] = .array(
+        coverage.map {
+          .object(["x": .integer($0.x), "y": .integer($0.y), "value": n($0.value), "sigma": n($0.sigma)])
+        })
+    }
+    return o
+  }
+
+  /// SHA-256 of the compact canonical serialisation without the `digest` field.
+  public func computedDigest() throws -> String {
+    SHA256.hash(try JSONValue.object(jsonWithoutDigest).canonicalCompact()).prefixed
+  }
+
+  /// The profile as it serialises: every number at 0.001 resolution, and `digest` computed. What a file holds.
+  public func sealed() throws -> Profile {
+    var p = try Profile.decode(JSONValue.parse(JSONValue.object(jsonWithoutDigest).canonicalCompact()), digest: "")
+    p.digest = try p.computedDigest()
+    return p
+  }
+
+  /// The file form: pretty canonical JSON.
+  public func fileBytes() throws -> [UInt8] { try json.canonicalPretty() }
+
+  /// Decodes a document that conforms to the schema. Does not check the digest; see `validate`.
+  public static func decode(_ v: JSONValue) throws -> Profile {
+    guard let digest = v["digest"]?.stringValue else { throw AtlasError(.profile, "no digest") }
+    return try decode(v, digest: digest)
+  }
+
+  private static func decode(_ v: JSONValue, digest: String) throws -> Profile {
+    func fail(_ what: String) -> AtlasError { AtlasError(.profile, "profile: \(what)") }
+    func num(_ x: JSONValue?, _ what: String) throws -> Double {
+      guard let d = x?.doubleValue else { throw fail("\(what) is not a number") }
+      return d
+    }
+    func optNum(_ x: JSONValue?, _ what: String) throws -> Double? {
+      guard let x, !x.isNull else { return nil }
+      return try num(x, what)
+    }
+    func int(_ x: JSONValue?, _ what: String) throws -> Int {
+      guard let i = x?.intValue else { throw fail("\(what) is not an integer") }
+      return i
+    }
+    func str(_ x: JSONValue?, _ what: String) throws -> String {
+      guard let s = x?.stringValue else { throw fail("\(what) is not a string") }
+      return s
+    }
+    guard v["schema"]?.stringValue == schemaVersion else { throw fail("schema is not \(schemaVersion)") }
+    guard v["definition"]?.stringValue == definition else { throw fail("definition is not \(definition)") }
+    let k = v["key"]
+    let key = ProfileKey(
+      modelIdentifier: try str(k?["modelIdentifier"], "key.modelIdentifier"),
+      panelWidth: try int(k?["panelWidth"], "key.panelWidth"),
+      panelHeight: try int(k?["panelHeight"], "key.panelHeight"),
+      displayVendor: try int(k?["displayVendor"], "key.displayVendor"),
+      displayProduct: try int(k?["displayProduct"], "key.displayProduct"))
+    let f = v["fingerprint"]
+    var notch: Rect<DisplayPoints>?
+    if let r = f?["reportedNotch"], !r.isNull {
+      notch = Rect(
+        x: try num(r["x"], "x"), y: try num(r["y"], "y"), width: try num(r["width"], "width"),
+        height: try num(r["height"], "height"))
+    }
+    let fingerprint = Fingerprint(reportedNotch: notch, scale: try num(f?["scale"], "fingerprint.scale"))
+    guard let contourItems = v["contour"]?.arrayValue else { throw fail("contour is not a list") }
+    let contour = try contourItems.map {
+      ContourVertex(
+        x: try num($0["x"], "contour x"), y: try num($0["y"], "contour y"), sigma: try num($0["sigma"], "sigma"))
+    }
+    var coverage: [CoveragePixel]?
+    if let items = v["coverage"]?.arrayValue {
+      coverage = try items.map {
+        CoveragePixel(
+          x: try int($0["x"], "coverage x"), y: try int($0["y"], "coverage y"), value: try num($0["value"], "value"),
+          sigma: try num($0["sigma"], "sigma"))
+      }
+    }
+    guard let status = ProfileStatus(rawValue: try str(v["status"], "status")) else { throw fail("unknown status") }
+    guard let scope = ProfileScope(rawValue: try str(v["scope"], "scope")) else { throw fail("unknown scope") }
+    let e = v["error"]
+    let error = ProfileError(
+      contourMax95Straight: try optNum(e?["contourMax95Straight"], "error"),
+      contourMax95Corner: try optNum(e?["contourMax95Corner"], "error"),
+      coverageRMS: try optNum(e?["coverageRMS"], "error"))
+    var parallax: Parallax?
+    if let p = v["parallax"], !p.isNull {
+      parallax = Parallax(d: try num(p["d"], "d"), sigma: try num(p["sigma"], "sigma"))
+    }
+    guard let ms = v["measurements"]?.arrayValue else { throw fail("measurements is not a list") }
+    let measurements = try ms.map { m -> Measurement in
+      guard let method = MeasurementMethod(rawValue: try str(m["method"], "method")) else {
+        throw fail("unknown method")
+      }
+      return Measurement(
+        method: method, version: try str(m["version"], "version"), date: try str(m["date"], "date"),
+        contributor: try str(m["contributor"], "contributor"))
+    }
+    let evidence = v["evidenceDigest"].flatMap { $0.isNull ? nil : $0.stringValue }
+    return Profile(
+      id: try str(v["id"], "id"), key: key, fingerprint: fingerprint, contour: contour, coverage: coverage,
+      status: status,
+      scope: scope, error: error, parallax: parallax, measurements: measurements, evidenceDigest: evidence,
+      digest: digest)
+  }
+}

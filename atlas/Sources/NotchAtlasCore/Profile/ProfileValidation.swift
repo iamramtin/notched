@@ -1,0 +1,157 @@
+// Profile validation: the schema, then the rules a schema cannot express.
+
+/// The result of validating one profile document.
+public struct ProfileReport: Equatable, Sendable {
+  /// Schema violations, then semantic problems; empty when the profile is valid.
+  public var problems: [String]
+  /// The decoded profile when the document matched the schema.
+  public var profile: Profile?
+  public var ok: Bool { problems.isEmpty }
+}
+
+/// Largest gap allowed between consecutive contour vertices, the closing edge included.
+public let maximumContourSpacing = 0.25
+
+/// Validates a profile document against `schema/profile.schema.json` and the semantic rules:
+/// - the digest matches the canonical serialisation;
+/// - the contour is closed by its last edge, spaced at most 0.25 px, clockwise as seen on the panel (positive area in
+///   y-down coordinates), simple (no edge crosses another), and inside the panel;
+/// - coverage pixels lie inside the panel, each listed once;
+/// - `measured` and above carry a measurement by a reduction method and every error figure for it.
+public func validateProfile(_ document: JSONValue) throws -> ProfileReport {
+  let schema = try JSONSchema(try JSONValue.parse(profileSchemaText))
+  let violations = try schema.validate(document)
+  guard violations.isEmpty else { return ProfileReport(problems: violations.map(\.description), profile: nil) }
+  let profile = try Profile.decode(document)
+  return ProfileReport(problems: semanticProblems(profile), profile: profile)
+}
+
+public func validateProfile(bytes: [UInt8]) throws -> ProfileReport {
+  do {
+    return try validateProfile(JSONValue.parse(bytes))
+  } catch let e as JSONParseError {
+    return ProfileReport(problems: [e.description], profile: nil)
+  }
+}
+
+/// The semantic rules alone, for a decoded profile; `validateProfile` runs these after the schema.
+public func semanticProblems(_ p: Profile) -> [String] {
+  var out: [String] = []
+  if let computed = try? p.computedDigest(), computed != p.digest {
+    out.append("digest is \(p.digest), the content hashes to \(computed)")
+  }
+  let pts = p.polygon
+  let w = Double(p.key.panelWidth)
+  let h = Double(p.key.panelHeight)
+  for (i, a) in pts.enumerated() {
+    let b = pts[(i + 1) % pts.count]
+    let gap = a.distance(to: b)
+    if gap > maximumContourSpacing + 1e-9 {
+      out.append(
+        "contour vertices \(i) and \((i + 1) % pts.count) are \(gap) px apart, more than \(maximumContourSpacing)")
+      break
+    }
+    if gap == 0 {
+      out.append("contour vertex \(i) repeats the next one")
+      break
+    }
+  }
+  if let outside = pts.firstIndex(where: { $0.x < 0 || $0.y < 0 || $0.x > w || $0.y > h }) {
+    out.append("contour vertex \(outside) lies outside the \(p.key.panelWidth)×\(p.key.panelHeight) panel")
+  }
+  if signedArea(pts) <= 0 { out.append("contour is not clockwise as seen on the panel (its area is not positive)") }
+  if let (i, j) = firstCrossing(pts) { out.append("contour edges \(i) and \(j) cross") }
+  if let coverage = p.coverage {
+    var seen = Set<Int>()
+    for c in coverage {
+      if c.x >= p.key.panelWidth || c.y >= p.key.panelHeight {
+        out.append("coverage pixel (\(c.x), \(c.y)) lies outside the panel")
+        break
+      }
+      if !seen.insert(c.y * p.key.panelWidth + c.x).inserted {
+        out.append("coverage pixel (\(c.x), \(c.y)) is listed twice")
+        break
+      }
+    }
+  }
+  if p.status.isAuthoritative {
+    let reductions: Set<MeasurementMethod> = [.edgeIntegration, .photometry]
+    if !p.measurements.contains(where: { reductions.contains($0.method) }) {
+      out.append("status \(p.status.rawValue) needs a measurement by edge-integration or photometry")
+    }
+    if p.error.contourMax95Straight == nil || p.error.contourMax95Corner == nil {
+      out.append("status \(p.status.rawValue) needs contourMax95Straight and contourMax95Corner")
+    }
+    if p.coverage != nil && p.error.coverageRMS == nil {
+      out.append("status \(p.status.rawValue) with coverage needs coverageRMS")
+    }
+    if p.evidenceDigest == nil { out.append("status \(p.status.rawValue) needs an evidenceDigest") }
+  }
+  if p.status >= .corroborated && p.measurements.count < 2 {
+    out.append("status \(p.status.rawValue) needs at least two measurements")
+  }
+  return out
+}
+
+/// Shoelace area in y-down coordinates: positive for a contour clockwise as seen on screen.
+public func signedArea<Space>(_ pts: [Point<Space>]) -> Double {
+  var s = 0.0
+  for i in pts.indices {
+    let a = pts[i]
+    let b = pts[(i + 1) % pts.count]
+    s += a.x * b.y - b.x * a.y
+  }
+  return s / 2
+}
+
+/// The first pair of non-adjacent edges that intersect, by edge index (edge i joins vertex i to i + 1); nil when the
+/// closed polyline is simple. Buckets edges on a grid, so the cost grows with the number of nearby edge pairs.
+func firstCrossing<Space>(_ pts: [Point<Space>]) -> (Int, Int)? {
+  let n = pts.count
+  guard n >= 4 else { return nil }
+  let cell = 2.0
+  var grid: [Int64: [Int]] = [:]
+  func key(_ cx: Int, _ cy: Int) -> Int64 { Int64(cx) << 32 ^ Int64(UInt32(bitPattern: Int32(truncatingIfNeeded: cy))) }
+  for i in 0..<n {
+    let a = pts[i]
+    let b = pts[(i + 1) % n]
+    let x0 = Int((min(a.x, b.x) / cell).rounded(.down))
+    let x1 = Int((max(a.x, b.x) / cell).rounded(.down))
+    let y0 = Int((min(a.y, b.y) / cell).rounded(.down))
+    let y1 = Int((max(a.y, b.y) / cell).rounded(.down))
+    for cx in x0...x1 { for cy in y0...y1 { grid[key(cx, cy), default: []].append(i) } }
+  }
+  var best: (Int, Int)?
+  for edges in grid.values {
+    for (ai, i) in edges.enumerated() {
+      for j in edges[(ai + 1)...] {
+        let lo = min(i, j)
+        let hi = max(i, j)
+        if hi - lo <= 1 || (lo == 0 && hi == n - 1) { continue }
+        if segmentsCross(pts[lo], pts[(lo + 1) % n], pts[hi], pts[(hi + 1) % n]) {
+          if best == nil || (lo, hi) < best! { best = (lo, hi) }
+        }
+      }
+    }
+  }
+  return best
+}
+
+private func segmentsCross<Space>(_ p: Point<Space>, _ q: Point<Space>, _ r: Point<Space>, _ s: Point<Space>) -> Bool {
+  func orient(_ a: Point<Space>, _ b: Point<Space>, _ c: Point<Space>) -> Double {
+    (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
+  }
+  let d1 = orient(r, s, p)
+  let d2 = orient(r, s, q)
+  let d3 = orient(p, q, r)
+  let d4 = orient(p, q, s)
+  if ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0)) { return true }
+  func onSegment(_ a: Point<Space>, _ b: Point<Space>, _ c: Point<Space>) -> Bool {
+    min(a.x, b.x) <= c.x && c.x <= max(a.x, b.x) && min(a.y, b.y) <= c.y && c.y <= max(a.y, b.y)
+  }
+  if d1 == 0 && onSegment(r, s, p) { return true }
+  if d2 == 0 && onSegment(r, s, q) { return true }
+  if d3 == 0 && onSegment(p, q, r) { return true }
+  if d4 == 0 && onSegment(p, q, s) { return true }
+  return false
+}

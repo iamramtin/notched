@@ -65,3 +65,32 @@ private func writeImage(_ type: UTType, width: Int, height: Int, value: (Int, In
     }
   }
 }
+
+@Suite struct StimulusImageTests {
+  @Test func linearValuesSurviveTheImage() throws {
+    let space = try #require(
+      LinearDisplaySpace(screen: CGColorSpace(name: CGColorSpace.displayP3)!, name: "Display P3"))
+    let s = Stimulus(
+      background: 0.18, primitives: [.rect(Rect(x: 1.5, y: 0, width: 2, height: 1), level: 1)])
+    let image = try #require(stimulusImage(s, bounds: PixelRect(x: 0, y: 0, width: 5, height: 1), space: space))
+    let back = try #require(linearValues(image))
+    // pixel 1 half covered: 0.18 · 0.5 + 1 · 0.5; pixel 2 covered; pixel 3 half
+    let want = [0.18, 0.59, 1, 0.59, 0.18]
+    for (a, b) in zip(back, want) { #expect(abs(a - b) < 1e-6, "\(back)") }
+  }
+
+  /// The image converts to the display's encoding through its transfer curve: linear 0.5 encodes above 0.5.
+  @Test func linearHalfEncodesThroughTheTransferCurve() throws {
+    let p3 = CGColorSpace(name: CGColorSpace.displayP3)!
+    let space = try #require(LinearDisplaySpace(screen: p3, name: "Display P3"))
+    let image = try #require(linearImage([0.5], width: 1, height: 1, space: space.linear))
+    let ctx = try #require(
+      CGContext(
+        data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: p3,
+        bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+    ctx.draw(image, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+    let byte = ctx.data!.load(as: UInt8.self)
+    // the sRGB curve, which Display P3 uses, encodes linear 0.5 as about 188 of 255
+    #expect(abs(Int(byte) - 188) <= 2, "\(byte)")
+  }
+}

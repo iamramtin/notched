@@ -93,7 +93,7 @@ import Testing
     p.evidenceDigest = nil
     p.measurements = [Measurement(method: .probe, version: "0.0.0", date: "2026-11-03", contributor: "test")]
     let problems = semanticProblems(try p.sealed())
-    #expect(problems.contains { $0.contains("edge-integration or photometry") })
+    #expect(problems.contains { $0.contains("needs a measurement by a reduction method") })
     #expect(problems.contains { $0.contains("contourMax95") })
     #expect(problems.contains { $0.contains("evidenceDigest") })
   }

@@ -1,4 +1,5 @@
 {
+  "alignment": "none",
   "contour": [
     {"sigma": 0.250, "x": 1328.000, "y": 0.000},
     {"sigma": 0.250, "x": 1328.250, "y": 0.000},
@@ -3482,7 +3483,7 @@
     {"sigma": 0.250, "x": 1328.000, "y": 0.250}
   ],
   "definition": "orthographic-occlusion/1",
-  "digest": "sha256:04e8fa5e7af80b476d3f0275d5a1e8f58d1838d5c6df18a8c53a296a033a6d4f",
+  "digest": "sha256:887d6da1d358827f514823ee900e946fdddfd168569eeb1468e2d7fd98dba966",
   "error": {"contourMax95Corner": null, "contourMax95Straight": null, "coverageRMS": null},
   "evidenceDigest": null,
   "fingerprint": {
@@ -3490,12 +3491,14 @@
     "scale": 2.000
   },
   "id": "synthetic-seed",
+  "instrumentVerification": "none",
   "key": {"displayProduct": 41227, "displayVendor": 1552, "modelIdentifier": "Test1,1", "panelHeight": 1964, "panelWidth": 3024},
   "measurements": [
     {"contributor": "test", "date": "2026-11-03", "method": "row-mask", "version": "0.0.0"}
   ],
+  "observer": null,
   "parallax": null,
-  "schema": "0.1",
+  "schema": "0.2",
   "scope": "model",
   "status": "seed",
   "units": {"length": "panel-px", "parallax": "mm"}

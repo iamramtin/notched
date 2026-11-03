@@ -116,6 +116,94 @@ public enum MeasurementMethod: String, Sendable, CaseIterable {
   case probe
   case edgeIntegration = "edge-integration"
   case photometry
+  case observerVernier = "observer-vernier"
+  case observerMatching = "observer-matching"
+
+  /// Methods that reduce evidence to a measured contour.
+  public var isReduction: Bool { [.edgeIntegration, .photometry, .observerVernier, .observerMatching].contains(self) }
+  public var isObserver: Bool { self == .observerVernier || self == .observerMatching }
+}
+
+/// How the observer's line of sight was held square to the glass.
+public enum Alignment: String, Sendable, CaseIterable {
+  /// The open eye's reflection centred in a ring at the region measured, before each block.
+  case reflection
+  /// The head at a fixed, measured position.
+  case fixed
+  case none
+}
+
+/// What checked the measuring instrument itself: `none` for the observer method, whose only check is the observer's
+/// own calibration against on-screen shapes of known geometry.
+public enum InstrumentVerification: String, Sendable, CaseIterable {
+  case none
+  /// The method's error confirmed against a physical artefact of known shape.
+  case artefact
+}
+
+/// A value with its 95% interval.
+public struct Interval: Equatable, Sendable {
+  public var value: Double
+  public var lower: Double
+  public var upper: Double
+  public init(value: Double, lower: Double, upper: Double) {
+    self.value = value
+    self.lower = lower
+    self.upper = upper
+  }
+}
+
+/// The observer's calibration against the virtual housing (V0), for one window geometry.
+public struct VernierCalibration: Equatable, Sendable {
+  /// The V0 sample point, such as `V0-side-left`.
+  public var configuration: String
+  /// Point of subjective alignment minus the known edge, outward positive, px.
+  public var bias: Interval
+  /// The fitted psychometric spread, px.
+  public var sigma: Double
+  public init(configuration: String, bias: Interval, sigma: Double) {
+    self.configuration = configuration
+    self.bias = bias
+    self.sigma = sigma
+  }
+}
+
+/// The observer's matching calibration (M0): `known = offset + gain × matched` over the visible fractions tested.
+public struct MatchingCalibration: Equatable, Sendable {
+  public var offset: Double
+  public var gain: Double
+  /// The largest |matched − known| visible fraction before correction.
+  public var maxBias: Double
+  public init(offset: Double, gain: Double, maxBias: Double) {
+    self.offset = offset
+    self.gain = gain
+    self.maxBias = maxBias
+  }
+}
+
+/// Who measured by the observer method and how well they did on known shapes.
+public struct ObserverSummary: Equatable, Sendable {
+  /// A pseudonymous handle.
+  public var handle: String
+  public var vernier: [VernierCalibration]
+  public var matching: MatchingCalibration
+  /// Notch width at the side sample points' mean height, px: free of lateral parallax to first order.
+  public var width: Interval?
+  /// Notch centre, px from the panel's left edge: affected by lateral head offset.
+  public var centre: Interval?
+  /// Whether this observer's calibration allows the profile to count towards `corroborated`.
+  public var canCorroborate: Bool
+  public init(
+    handle: String, vernier: [VernierCalibration], matching: MatchingCalibration, width: Interval?, centre: Interval?,
+    canCorroborate: Bool
+  ) {
+    self.handle = handle
+    self.vernier = vernier
+    self.matching = matching
+    self.width = width
+    self.centre = centre
+    self.canCorroborate = canCorroborate
+  }
 }
 
 public struct Measurement: Equatable, Sendable {
@@ -138,7 +226,7 @@ public struct Measurement: Equatable, Sendable {
 /// A display cut-out profile. Immutable once published: derived geometry never changes it. `digest` covers every
 /// other field; `Profile.sealed` computes it.
 public struct Profile: Equatable, Sendable {
-  public static let schemaVersion = "0.1"
+  public static let schemaVersion = "0.2"
   public static let definition = "orthographic-occlusion/1"
 
   public var id: String
@@ -152,12 +240,17 @@ public struct Profile: Equatable, Sendable {
   public var parallax: Parallax?
   public var measurements: [Measurement]
   public var evidenceDigest: String?
+  /// For the observer method: the observer's handle and calibration; nil otherwise.
+  public var observer: ObserverSummary?
+  public var alignment: Alignment
+  public var instrumentVerification: InstrumentVerification
   public var digest: String
 
   public init(
     id: String, key: ProfileKey, fingerprint: Fingerprint, contour: [ContourVertex], coverage: [CoveragePixel]? = nil,
     status: ProfileStatus, scope: ProfileScope, error: ProfileError = ProfileError(), parallax: Parallax? = nil,
-    measurements: [Measurement] = [], evidenceDigest: String? = nil, digest: String = ""
+    measurements: [Measurement] = [], evidenceDigest: String? = nil, observer: ObserverSummary? = nil,
+    alignment: Alignment = .none, instrumentVerification: InstrumentVerification = .none, digest: String = ""
   ) {
     self.id = id
     self.key = key
@@ -170,6 +263,9 @@ public struct Profile: Equatable, Sendable {
     self.parallax = parallax
     self.measurements = measurements
     self.evidenceDigest = evidenceDigest
+    self.observer = observer
+    self.alignment = alignment
+    self.instrumentVerification = instrumentVerification
     self.digest = digest
   }
 

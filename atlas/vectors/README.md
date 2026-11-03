@@ -1,0 +1,15 @@
+# Test vectors
+
+Language-neutral cases for checking an implementation of the profile format, released under CC0-1.0 (see `../LICENSE-DATA`). The rules they test are in `../docs/definition.md`.
+
+| File | Cases |
+| --- | --- |
+| `canonical-json.json` | JSON text, its compact canonical form, and that form's SHA-256 |
+| `rasterize.json` | Polygons and the exact area coverage of each pixel, in millionths |
+| `transforms.json` | Points in panel pixels, framebuffer pixels, display points, and AppKit global points, in millionths |
+| `profile-synthetic-seed.json` | A synthetic seed profile; its bytes are its own canonical form |
+| `profile-synthetic-seed.expected.json` | That profile's digest, coverage rasters for three modes, row spans, and SVG path digest |
+
+The synthetic profile describes no real display, and its status is `seed`.
+
+The Swift test suite checks itself against these files. To regenerate them after an intended change, run the tests with `NOTCHATLAS_WRITE_VECTORS=1` and review the diff before keeping it.

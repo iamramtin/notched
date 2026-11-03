@@ -1,0 +1,11 @@
+{
+  "cases": [
+    {"canonical": "{\"a\":[true,false,null],\"b\":1,\"c\":{\"y\":\"a\\\"b\",\"z\":\"é\"}}", "input": "{\"b\":1,\"a\":[true,false,null],\"c\":{\"z\":\"é\",\"y\":\"a\\\"b\"}}", "sha256": "d284af01b4ba7a2b87afed61665eecf736ccccfaa09e516908c7e930bd11e3d8"},
+    {"canonical": "[0.001,0.000,1.250,-3,100.000,0.100]", "input": "[0.0005,-0.0004,1.25,-3,1e2,0.1]", "sha256": "de9f6b72edf7127743cb6ad055ff0eab75586a080e92d5b1a0a5bc030e95bdea"},
+    {"canonical": "{\"key\":\"tab\\tnewline\\ncontrol\\u0001\"}", "input": "{\"key\":\"tab\\tnewline\\ncontrol\\u0001\"}", "sha256": "c97b359f274d2236c2c7199b93743c70744862feafae698609e19eee657b026c"},
+    {"canonical": "{\"Z\":1,\"a\":2,\"z\":4,\"é\":3}", "input": "{\"Z\":1,\"a\":2,\"é\":3,\"z\":4}", "sha256": "4e06dc1f50c0984893ed09ad80b841564053c73b46b57f8602df65d037dfd3ec"},
+    {"canonical": "[]", "input": "[]", "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"},
+    {"canonical": "{}", "input": "{}", "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"}
+  ],
+  "description": "JSON text, its compact canonical form, and that form's SHA-256."
+}

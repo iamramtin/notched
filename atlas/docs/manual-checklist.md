@@ -25,4 +25,21 @@ Expected: every test passes on both. Four tests are skipped unless `NOTCHATLAS_S
 | JPEG refused | List a camera JPEG in a session's `photos`, then `notchatlas reduce` | Exit 1, error `file`, message naming tone curves |
 | Shot mask checks | `NOTCHATLAS_SHOT_MASK=<path to a Shot mask file> swift test -c release --filter savedM` | The four mask tests run and pass on the Mac the mask was made for |
 
-UNVERIFIED: any reduction of real photographs. The synthetic tests check the algorithms against their own forward model only.
+## Measure app
+
+Build it signed (see `signing.md`), then on the built-in display at its default size:
+
+| Check | How | Expected |
+| --- | --- | --- |
+| The app needs no permission | Open it with Screen Recording revoked | The Display section shows the model, panel, mode, reported notch, and colour profile, with no prompt |
+| A scaled mode is refused | Choose another size in System Settings > Displays | The Display section explains why; Run probe and Start a session are disabled |
+| Probe | Run probe; answer about 200 questions | A seed is saved; the Measure tab names it |
+| Reflection alignment works on this display | Start a session; at the ring, close one eye and find its reflection | The open eye's reflection can be placed inside the ring; Return starts the block |
+| Rendered edges move smoothly in 1/16 px steps | During vernier trials, watch the lower edge across several trials | It appears at many positions, with no visible jumps of a whole pixel or more between neighbouring trials |
+| Grey matching trials | During matching trials | Two small dots on an even grey background; nothing else lit |
+| Pause and resume | P during a trial, then Return | The answers so far are kept; the ring returns before trials resume |
+| Live estimate | Finish a block | The contour, interval bars, and the reported rectangle appear; Continue starts the next block's alignment |
+| Report and export | Finish the session | The report shows status, width, centre, segment bounds, calibration, and checks; Export profile writes a profile that `notchatlas validate` accepts |
+| Session length and comfort | A full session, V0 trials included | About an hour in six blocks; blocks short enough to keep attention; note anything uncomfortable |
+
+UNVERIFIED: any reduction of real photographs or of a real observer's judgements. The synthetic tests check the algorithms against their own forward models only.

@@ -1,0 +1,207 @@
+// The full-screen window on the built-in panel. One image pixel lands on one panel pixel: the display must run at
+// the panel's own size, and images are scaled by the backing factor with nearest-neighbour filtering. Everything is
+// drawn in linear light through the screen's colour profile.
+import AppKit
+import NotchAtlasCore
+import NotchAtlasMac
+import QuartzCore
+
+/// Keys the runners read.
+enum RunnerKey {
+  case left, right, up, down, space, enter, escape
+  case character(Character)
+
+  init?(_ event: NSEvent) {
+    switch event.keyCode {
+    case 123: self = .left
+    case 124: self = .right
+    case 125: self = .down
+    case 126: self = .up
+    case 49: self = .space
+    case 36, 76: self = .enter
+    case 53: self = .escape
+    default:
+      guard let c = event.charactersIgnoringModifiers?.lowercased().first else { return nil }
+      self = .character(c)
+    }
+  }
+
+  var observerKey: ObserverKey? {
+    switch self {
+    case .left: return .left
+    case .right: return .right
+    case .up: return .up
+    case .down: return .down
+    case .space: return .space
+    default: return nil
+    }
+  }
+}
+
+@MainActor
+protocol PanelInput: AnyObject {
+  func key(_ key: RunnerKey)
+}
+
+private final class KeyWindow: NSWindow {
+  override var canBecomeKey: Bool { true }
+}
+
+private final class PanelView: NSView {
+  weak var input: PanelInput?
+  override var acceptsFirstResponder: Bool { true }
+  override func keyDown(with event: NSEvent) {
+    if let k = RunnerKey(event) { input?.key(k) } else { super.keyDown(with: event) }
+  }
+}
+
+/// The window and its layers: a background, the stimulus image, an alignment ring, a progress bar, and text.
+@MainActor
+final class PanelWindow {
+  let screen: NSScreen
+  let space: LinearDisplaySpace
+  let scale: CGFloat
+  /// The panel's size in pixels.
+  let pixelWidth: Int
+  let pixelHeight: Int
+  private let window: NSWindow
+  private let view: PanelView
+  private let stimulusLayer = CALayer()
+  private let ringLayer = CAShapeLayer()
+  private let progressLayer = CALayer()
+  private let textLayer = CATextLayer()
+
+  init(screen: NSScreen, space: LinearDisplaySpace, input: PanelInput) {
+    self.screen = screen
+    self.space = space
+    scale = screen.backingScaleFactor
+    pixelWidth = Int((screen.frame.width * scale).rounded())
+    pixelHeight = Int((screen.frame.height * scale).rounded())
+    window = KeyWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
+    window.setFrame(screen.frame, display: false)
+    window.level = .screenSaver
+    window.isOpaque = true
+    window.backgroundColor = .black
+    window.colorSpace = NSColorSpace(cgColorSpace: space.screen)
+    window.isReleasedWhenClosed = false
+    window.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary]
+    view = PanelView(frame: NSRect(origin: .zero, size: screen.frame.size))
+    view.wantsLayer = true
+    view.input = input
+    window.contentView = view
+    let root = view.layer!
+    root.backgroundColor = space.grey(0)
+    // y down, one unit per point
+    root.isGeometryFlipped = true
+    for l in [stimulusLayer, ringLayer, progressLayer, textLayer] as [CALayer] { root.addSublayer(l) }
+    stimulusLayer.magnificationFilter = .nearest
+    stimulusLayer.minificationFilter = .nearest
+    stimulusLayer.contentsScale = scale
+    ringLayer.fillColor = nil
+    ringLayer.lineWidth = 2 / scale * 2
+    textLayer.contentsScale = scale
+    textLayer.isWrapped = true
+    textLayer.alignmentMode = .center
+    textLayer.font = NSFont.systemFont(ofSize: 18, weight: .medium)
+    textLayer.fontSize = 18
+  }
+
+  func show() {
+    NSApp.activate()
+    window.makeKeyAndOrderFront(nil)
+    window.makeFirstResponder(view)
+    NSCursor.hide()
+  }
+
+  func close() {
+    window.orderOut(nil)
+    NSCursor.unhide()
+  }
+
+  private func quiet(_ body: () -> Void) {
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    body()
+    CATransaction.commit()
+  }
+
+  /// Panel pixels to the layer's points.
+  private func rect(_ r: PixelRect) -> CGRect {
+    CGRect(
+      x: CGFloat(r.x) / scale, y: CGFloat(r.y) / scale, width: CGFloat(r.width) / scale,
+      height: CGFloat(r.height) / scale)
+  }
+
+  /// Shows a stimulus, a faint progress bar, and optionally text far below the cut-out.
+  func showStimulus(_ s: Stimulus, progress: Double?, text: String? = nil) {
+    let bounds = s.bounds.intersection(PixelRect(x: 0, y: 0, width: pixelWidth, height: pixelHeight))
+    let image = bounds.isEmpty ? nil : stimulusImage(s, bounds: bounds, space: space)
+    quiet {
+      view.layer?.backgroundColor = space.grey(s.background)
+      stimulusLayer.contents = image
+      stimulusLayer.frame = rect(bounds)
+      ringLayer.path = nil
+      if let text { setText(text) } else { textLayer.string = nil }
+      setProgress(progress)
+    }
+  }
+
+  /// A dark screen: the gap between trials.
+  func blank(progress: Double?) {
+    quiet {
+      view.layer?.backgroundColor = space.grey(0)
+      stimulusLayer.contents = nil
+      ringLayer.path = nil
+      textLayer.string = nil
+      setProgress(progress)
+    }
+  }
+
+  /// A dark screen with a ring at `centre` (panel pixels) and instructions near the bottom.
+  func showRing(at centre: Point<PanelPixels>?, radius: Double, text: String) {
+    quiet {
+      view.layer?.backgroundColor = space.grey(0)
+      stimulusLayer.contents = nil
+      if let c = centre {
+        let r = CGFloat(radius) / scale
+        let p = CGPoint(x: CGFloat(c.x) / scale, y: CGFloat(c.y) / scale)
+        ringLayer.path = CGPath(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r), transform: nil)
+        ringLayer.strokeColor = space.grey(0.35)
+      } else {
+        ringLayer.path = nil
+      }
+      setText(text)
+      setProgress(nil)
+    }
+  }
+
+  /// A dark screen with text: pauses and instructions.
+  func showText(_ text: String) {
+    quiet {
+      view.layer?.backgroundColor = space.grey(0)
+      stimulusLayer.contents = nil
+      ringLayer.path = nil
+      setText(text)
+      setProgress(nil)
+    }
+  }
+
+  private func setText(_ text: String) {
+    let w = screen.frame.width * 0.6
+    textLayer.frame = CGRect(
+      x: (screen.frame.width - w) / 2, y: screen.frame.height * 0.62, width: w, height: screen.frame.height * 0.3)
+    textLayer.foregroundColor = space.grey(0.5)
+    textLayer.string = text
+  }
+
+  private func setProgress(_ fraction: Double?) {
+    guard let fraction else {
+      progressLayer.backgroundColor = nil
+      return
+    }
+    // a dim bar along the bottom edge, far from the cut-out
+    progressLayer.backgroundColor = space.grey(0.06)
+    progressLayer.frame = CGRect(
+      x: 0, y: screen.frame.height - 2, width: screen.frame.width * CGFloat(min(1, max(0, fraction))), height: 2)
+  }
+}

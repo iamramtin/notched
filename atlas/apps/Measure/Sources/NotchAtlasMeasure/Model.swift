@@ -1,0 +1,274 @@
+// The app's state: the built-in display, the observer's settings, the seed, the session in progress, and reports.
+import AppKit
+import NotchAtlasCore
+import NotchAtlasMac
+import Observation
+
+@MainActor
+@Observable
+final class AppModel {
+  enum Activity: Equatable {
+    case idle
+    case probing
+    case measuring
+    case betweenBlocks(next: Int)
+  }
+
+  var facts: DisplayFacts?
+  var screen: NSScreen?
+  var space: LinearDisplaySpace?
+  var problem: String?
+  var activity = Activity.idle
+  var seed: Profile?
+  var logs: [URL] = []
+  var selected: Set<URL> = []
+  var report: ObserverReport?
+  var reportLogs: [TrialLog] = []
+  var reducing = false
+  var message: String?
+  /// The live estimate between blocks.
+  var estimate: ObserverReport?
+  var inspected: Profile?
+
+  var glass: CoverGlass? {
+    didSet { UserDefaults.standard.set(glass?.rawValue, forKey: "glass") }
+  }
+  var handle: String {
+    didSet { UserDefaults.standard.set(handle, forKey: "handle") }
+  }
+
+  private var probeRunner: ProbeRunner?
+  private var taskRunner: TaskRunner?
+  private var sessionLog: URL?
+
+  init() {
+    glass = UserDefaults.standard.string(forKey: "glass").flatMap(CoverGlass.init(rawValue:))
+    handle = UserDefaults.standard.string(forKey: "handle") ?? ""
+    refresh()
+  }
+
+  var handleValid: Bool { handle.range(of: #"^[A-Za-z0-9][A-Za-z0-9_-]{0,38}$"#, options: .regularExpression) != nil }
+
+  /// The alignment protocol the glass allows: reflection on glossy glass, a fixed head position on nano-texture.
+  var alignment: Alignment { glass == .nanoTexture ? .fixed : .reflection }
+
+  func refresh() {
+    try? Storage.ensure()
+    logs = Storage.sessionLogs()
+    problem = nil
+    guard let built = activeDisplayFacts().first(where: \.isBuiltIn) else {
+      facts = nil
+      problem = "No built-in display is active. Open the lid."
+      return
+    }
+    facts = built
+    screen = NSScreen.screens.first {
+      ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == built.displayID
+    }
+    space = screen.flatMap { LinearDisplaySpace(screen: $0) }
+    if !built.geometry.isNative {
+      problem =
+        "The built-in display runs at \(built.geometry.framebufferWidth)×\(built.geometry.framebufferHeight) px, not the panel's own \(built.key.panelWidth)×\(built.key.panelHeight). Choose its default size in System Settings > Displays: only there does each screen pixel sit on one panel pixel."
+    } else if built.fingerprint.reportedNotch == nil {
+      problem = "macOS reports no notch on the built-in display."
+    } else if space == nil {
+      problem = "The display's colour profile cannot be made linear, so stimuli cannot be drawn in linear light."
+    }
+    seed = Storage.loadSeed(built.key)
+  }
+
+  var ready: Bool { problem == nil && facts != nil && screen != nil && space != nil }
+
+  // MARK: seed
+
+  /// Runs the panel probe, starting from the reported rectangle with rounded corners, or from a Shot mask file.
+  func startProbe(from shotMask: URL? = nil) {
+    guard ready, let f = facts, let screen, let space, let n = f.fingerprint.reportedNotch else { return }
+    var start: RowMask
+    if let url = shotMask, let data = FileManager.default.contents(atPath: url.path),
+      let m = RowMask.decodeShot([UInt8](data)),
+      m.panelWidth == f.key.panelWidth, m.panelHeight == f.key.panelHeight
+    {
+      start = m
+    } else {
+      if shotMask != nil {
+        message = "That file is not a Shot mask for this panel; starting from the reported rectangle."
+      }
+      let s = f.fingerprint.scale
+      let r = PixelRect(
+        x: Int((n.x * s).rounded()), y: 0, width: Int((n.width * s).rounded()), height: Int((n.height * s).rounded()))
+      start = probeStart(
+        reported: r, model: f.key.modelIdentifier, panelWidth: f.key.panelWidth, panelHeight: f.key.panelHeight,
+        radius: Double(r.height) / 4)
+    }
+    start.model = f.key.modelIdentifier
+    activity = .probing
+    probeRunner = ProbeRunner(screen: screen, space: space, start: start) { [weak self] result, unresolved in
+      guard let self else { return }
+      self.activity = .idle
+      self.probeRunner = nil
+      guard let result else {
+        self.message = "Probe left without saving."
+        return
+      }
+      do {
+        let p = try seedProfile(
+          from: result, key: f.key, fingerprint: f.fingerprint, method: .probe,
+          contributor: self.handleValid ? self.handle : "observer", date: today())
+        try Storage.saveSeed(p)
+        self.seed = p
+        self.message =
+          "Seed saved" + (unresolved.isEmpty ? "." : "; \(unresolved.count) edge(s) kept their start value.")
+      } catch {
+        self.message = "The probe result is not a valid seed: \(error)"
+      }
+    }
+    probeRunner?.begin()
+  }
+
+  /// Uses a Shot mask file directly as the seed, without probing.
+  func importSeed(_ url: URL) {
+    guard let f = facts, let data = FileManager.default.contents(atPath: url.path),
+      let m = RowMask.decodeShot([UInt8](data))
+    else {
+      message = "That file is not a Shot mask."
+      return
+    }
+    guard m.panelWidth == f.key.panelWidth, m.panelHeight == f.key.panelHeight else {
+      message = "That mask is for a \(m.panelWidth)×\(m.panelHeight) panel."
+      return
+    }
+    do {
+      let p = try seedProfile(
+        from: m, key: f.key, fingerprint: f.fingerprint, method: .rowMask,
+        contributor: handleValid ? handle : "observer", date: today())
+      try Storage.saveSeed(p)
+      seed = p
+      message = "Seed imported. A probe from it gives a closer start."
+    } catch {
+      message = "That mask does not make a valid seed: \(error)"
+    }
+  }
+
+  // MARK: session
+
+  func startSession() {
+    guard ready, let f = facts, let screen, let space, let seed, handleValid, let glass else { return }
+    do {
+      var rng = SystemRandomNumberGenerator()
+      let header = SessionHeader(
+        date: today(), observer: handle, simulated: false, glass: glass, alignment: alignment,
+        colourProfile: space.name,
+        key: f.key, fingerprint: f.fingerprint, start: seed.polygon,
+        plan: try samplePlan(contour: seed.polygon, panelWidth: f.key.panelWidth, panelHeight: f.key.panelHeight),
+        seed: rng.next())
+      let run = try ObserverRun(header: header)
+      let url = Storage.newSessionURL(date: header.date)
+      sessionLog = url
+      activity = .measuring
+      estimate = nil
+      taskRunner = try TaskRunner(
+        screen: screen, space: space, run: run, log: url,
+        onBlockEnd: { [weak self] next in self?.blockEnded(next: next) },
+        onFinished: { [weak self] in self?.sessionFinished() })
+      taskRunner?.beginBlock()
+    } catch {
+      activity = .idle
+      message = "The session could not start: \(error)"
+    }
+  }
+
+  func continueSession() {
+    activity = .measuring
+    taskRunner?.beginBlock()
+  }
+
+  private func blockEnded(next: Int) {
+    activity = .betweenBlocks(next: next)
+    guard let url = sessionLog else { return }
+    reduceInBackground([url]) { [weak self] report, _ in self?.estimate = report }
+  }
+
+  private func sessionFinished() {
+    activity = .idle
+    taskRunner = nil
+    logs = Storage.sessionLogs()
+    if let url = sessionLog {
+      selected = [url]
+      reduceSelected()
+    }
+  }
+
+  // MARK: reports
+
+  func reduceSelected() {
+    let urls = Array(selected).sorted { $0.lastPathComponent < $1.lastPathComponent }
+    guard !urls.isEmpty else { return }
+    reduceInBackground(urls) { [weak self] report, logs in
+      self?.report = report
+      self?.reportLogs = logs
+    }
+  }
+
+  private func reduceInBackground(_ urls: [URL], done: @escaping @MainActor (ObserverReport?, [TrialLog]) -> Void) {
+    reducing = true
+    Task.detached {
+      var result: (ObserverReport?, [TrialLog], String?) = (nil, [], nil)
+      do {
+        let logs = try urls.map { url -> TrialLog in
+          guard let data = FileManager.default.contents(atPath: url.path) else {
+            throw AtlasError(.file, "cannot read the log")
+          }
+          return try TrialLog.parse([UInt8](data))
+        }
+        result = (try reduceObserverLogs(logs), logs, nil)
+      } catch {
+        result.2 = "\(error)"
+      }
+      let r = result
+      await MainActor.run {
+        self.reducing = false
+        if let m = r.2 { self.message = "Reduction failed: \(m)" }
+        done(r.0, r.1)
+      }
+    }
+  }
+
+  func export(profile: Profile) {
+    let panel = NSSavePanel()
+    panel.nameFieldStringValue = "\(profile.id).json"
+    guard panel.runModal() == .OK, let url = panel.url else { return }
+    do { try Data(try profile.fileBytes()).write(to: url, options: .atomic) } catch {
+      message = "Could not save: \(error)"
+    }
+  }
+
+  func exportLogs() {
+    let panel = NSOpenPanel()
+    panel.canChooseDirectories = true
+    panel.canChooseFiles = false
+    panel.prompt = "Export logs here"
+    guard panel.runModal() == .OK, let dir = panel.url else { return }
+    for url in selected {
+      try? FileManager.default.copyItem(at: url, to: dir.appendingPathComponent(url.lastPathComponent))
+    }
+  }
+
+  func inspect() {
+    let panel = NSOpenPanel()
+    panel.allowedContentTypes = [.json]
+    guard panel.runModal() == .OK, let url = panel.url, let data = FileManager.default.contents(atPath: url.path) else {
+      return
+    }
+    do {
+      let r = try validateProfile(bytes: [UInt8](data))
+      guard r.ok, let p = r.profile else {
+        message = "Not a valid profile: " + r.problems.prefix(3).joined(separator: "; ")
+        return
+      }
+      inspected = p
+    } catch {
+      message = "Not a profile: \(error)"
+    }
+  }
+}

@@ -1,0 +1,280 @@
+// The main window: display and settings, the seed, sessions, the live estimate, the report, and the inspector. No
+// view edits a result by hand.
+import AppKit
+import NotchAtlasCore
+import SwiftUI
+
+@main
+struct MeasureApp: App {
+  @State private var model = AppModel()
+
+  var body: some Scene {
+    WindowGroup("NotchAtlas Measure") {
+      ContentView(model: model).frame(minWidth: 760, minHeight: 620)
+    }
+  }
+}
+
+struct ContentView: View {
+  @Bindable var model: AppModel
+
+  var body: some View {
+    TabView {
+      MeasureTab(model: model).tabItem { Text("Measure") }
+      ReportTab(model: model).tabItem { Text("Report") }
+      InspectorTab(model: model).tabItem { Text("Inspector") }
+    }
+    .padding()
+    .alert(
+      model.message ?? "", isPresented: Binding(get: { model.message != nil }, set: { if !$0 { model.message = nil } })
+    ) {
+      Button("OK") { model.message = nil }
+    }
+  }
+}
+
+struct MeasureTab: View {
+  @Bindable var model: AppModel
+
+  var body: some View {
+    Form {
+      Section("Display") {
+        if let f = model.facts {
+          LabeledContent("Model", value: f.key.modelIdentifier)
+          LabeledContent("Panel", value: "\(f.key.panelWidth)×\(f.key.panelHeight) px")
+          LabeledContent("Mode", value: "\(f.geometry.framebufferWidth)×\(f.geometry.framebufferHeight) px")
+          if let n = f.fingerprint.reportedNotch {
+            LabeledContent("Reported notch", value: "\(fmt(n.width))×\(fmt(n.height)) pt at x \(fmt(n.x))")
+          }
+          LabeledContent("Colour profile", value: model.space?.name ?? "unknown")
+        }
+        if let p = model.problem { Text(p).foregroundStyle(.red) }
+        Button("Check again") { model.refresh() }
+      }
+      Section("Observer") {
+        TextField("Handle (letters, digits, - or _)", text: $model.handle)
+        Picker("Display glass", selection: $model.glass) {
+          Text("Not chosen").tag(Optional<CoverGlass>.none)
+          Text("Glossy").tag(Optional<CoverGlass>.some(.glossy))
+          Text("Nano-texture (matte)").tag(Optional<CoverGlass>.some(.nanoTexture))
+        }
+        if model.glass == .nanoTexture {
+          Text(
+            "Nano-texture glass shows no reflection, so sessions use a fixed head position and every interval is widened by the parallax it could carry."
+          )
+          .font(.caption)
+        }
+      }
+      Section("Seed") {
+        if let s = model.seed {
+          Text(
+            "Seed \(s.id): \(s.contour.count) vertices, from \(s.measurements.first?.method.rawValue ?? "unknown"). A seed starts a session; it is never presented as the outline."
+          )
+        } else {
+          Text("No seed yet. The probe makes one: about 200 yes or no questions, each about a single lit pixel.")
+        }
+        HStack {
+          Button("Run probe") { model.startProbe() }.disabled(!model.ready)
+          Button("Probe from a Shot mask…") {
+            if let url = openFile() { model.startProbe(from: url) }
+          }.disabled(!model.ready)
+          Button("Import a Shot mask as seed…") {
+            if let url = openFile() { model.importSeed(url) }
+          }.disabled(model.facts == nil)
+        }
+      }
+      Section("Session") {
+        switch model.activity {
+        case .betweenBlocks(let next):
+          Text("Block \(next - 1) done. Rest the eyes, then continue with block \(next).")
+          if let e = model.estimate {
+            EstimateView(report: e, reported: reportedPixels).frame(height: 220)
+          } else if model.reducing {
+            ProgressView("Updating the estimate")
+          }
+          Button("Continue with block \(next)") { model.continueSession() }
+        case .measuring:
+          Text("A session is running on the built-in display.")
+        case .probing:
+          Text("The probe is running on the built-in display.")
+        case .idle:
+          Text(
+            "About an hour in six blocks of about 10 minutes, in a dark room, one eye open, about 50 cm from the screen."
+          )
+          Button("Start a session") { model.startSession() }
+            .disabled(!model.ready || model.seed == nil || !model.handleValid || model.glass == nil)
+        }
+      }
+    }
+    .formStyle(.grouped)
+  }
+
+  var reportedPixels: Rect<PanelPixels>? {
+    guard let f = model.facts, let n = f.fingerprint.reportedNotch else { return nil }
+    let s = f.fingerprint.scale
+    return Rect(x: n.x * s, y: n.y * s, width: n.width * s, height: n.height * s)
+  }
+}
+
+struct ReportTab: View {
+  @Bindable var model: AppModel
+
+  var body: some View {
+    HSplitView {
+      List(model.logs, id: \.self, selection: $model.selected) { url in Text(url.lastPathComponent) }
+        .frame(minWidth: 200)
+      VStack(alignment: .leading, spacing: 8) {
+        HStack {
+          Button("Reduce selected") { model.reduceSelected() }.disabled(model.selected.isEmpty || model.reducing)
+          Button("Export logs…") { model.exportLogs() }.disabled(model.selected.isEmpty)
+          if model.reducing { ProgressView().controlSize(.small) }
+        }
+        if let r = model.report {
+          ReportView(model: model, report: r)
+        } else {
+          Text("Select one session, or sessions from different days, and reduce.").foregroundStyle(.secondary)
+        }
+        Spacer()
+      }
+      .frame(minWidth: 480)
+    }
+  }
+}
+
+struct ReportView: View {
+  let model: AppModel
+  let report: ObserverReport
+
+  var body: some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: 6) {
+        EstimateView(report: report, reported: nil).frame(height: 220)
+        Text(
+          "Status: \(report.profile?.status.rawValue ?? "none") (the evidence supports \(report.eligibleStatus.rawValue))"
+        ).bold()
+        Text("Instrument verification: none (observer method)")
+        if let w = report.summary.width { Text("Width \(fmt(w.value)) px, 95% \(fmt(w.lower)) to \(fmt(w.upper))") }
+        if let c = report.summary.centre {
+          Text(
+            "Centre \(fmt(c.value)) px, 95% \(fmt(c.lower)) to \(fmt(c.upper)); centred on the panel: p \(fmt(report.centred.p))"
+          )
+        }
+        Text("Bounds per segment (95%)").font(.headline)
+        ForEach(report.segmentBounds, id: \.segment.rawValue.hashValue) { b in
+          Text("\(b.segment.rawValue), \(b.task.rawValue): \(fmt(b.bound)) px over \(b.points) points")
+        }
+        Text("Calibration").font(.headline)
+        ForEach(report.summary.vernier, id: \.configuration) { v in
+          Text(
+            "\(v.configuration): bias \(fmt(v.bias.value)) px (95% \(fmt(v.bias.lower)) to \(fmt(v.bias.upper))), spread \(fmt(v.sigma)) px"
+          )
+        }
+        let m = report.summary.matching
+        Text("M0: known = \(fmt(m.offset)) + \(fmt(m.gain)) × matched; largest bias \(fmt(m.maxBias))")
+        Text("Checks").font(.headline)
+        ForEach(report.checks, id: \.name) { c in
+          Text("\(c.passed ? "Pass" : "Fail") \(c.name): \(c.detail)").foregroundStyle(
+            c.passed ? Color.primary : Color.red)
+        }
+        HStack {
+          if let p = report.profile { Button("Export profile…") { model.export(profile: p) } }
+        }
+      }
+      .textSelection(.enabled)
+    }
+  }
+}
+
+struct InspectorTab: View {
+  @Bindable var model: AppModel
+
+  var body: some View {
+    VStack(alignment: .leading) {
+      Button("Open a profile…") { model.inspect() }
+      if let p = model.inspected {
+        ProfileShape(profile: p).frame(height: 260)
+        Text("\(p.id)").bold()
+        Text(
+          "Status \(p.status.rawValue)\(p.status.isAuthoritative ? "" : " (not authoritative)"); instrument verification \(p.instrumentVerification.rawValue); alignment \(p.alignment.rawValue)"
+        )
+        Text(
+          "Error, 95th percentile: straight \(p.error.contourMax95Straight.map(fmt) ?? "not measured"), corner \(p.error.contourMax95Corner.map(fmt) ?? "not measured") px"
+        )
+        Text(p.measurements.map { "\($0.method.rawValue) \($0.date) by \($0.contributor)" }.joined(separator: "; "))
+      }
+      Spacer()
+    }
+  }
+}
+
+/// The measured points with their 95% intervals along the normal, the contour, and the reported rectangle.
+struct EstimateView: View {
+  let report: ObserverReport
+  let reported: Rect<PanelPixels>?
+
+  var body: some View {
+    Canvas { ctx, size in
+      let contour = report.profile?.polygon ?? []
+      let points = report.estimates.filter { !$0.point.task.isCalibration && $0.inRange }
+      let all = contour + points.map(\.point.point)
+      guard let fit = Fit(all, size: size) else { return }
+      if let r = reported {
+        ctx.stroke(Path(fit.rect(r)), with: .color(.secondary), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+      }
+      if !contour.isEmpty {
+        var path = Path()
+        path.addLines(contour.map(fit.point))
+        path.closeSubpath()
+        ctx.stroke(path, with: .color(.primary), lineWidth: 1)
+      }
+      for e in points {
+        let a = e.point.point + e.point.normal * e.lower
+        let b = e.point.point + e.point.normal * e.upper
+        var bar = Path()
+        bar.move(to: fit.point(a))
+        bar.addLine(to: fit.point(b))
+        ctx.stroke(bar, with: .color(e.point.task == .vernier ? .blue : .orange), lineWidth: 2)
+      }
+    }
+  }
+}
+
+struct ProfileShape: View {
+  let profile: Profile
+  var body: some View {
+    Canvas { ctx, size in
+      guard let fit = Fit(profile.polygon, size: size) else { return }
+      var path = Path()
+      path.addLines(profile.polygon.map(fit.point))
+      path.closeSubpath()
+      ctx.fill(path, with: .color(.primary.opacity(0.8)))
+    }
+  }
+}
+
+/// Panel pixels to a view, keeping the aspect ratio, with a margin.
+struct Fit {
+  let x0: Double, y0: Double, k: Double
+  init?(_ pts: [Point<PanelPixels>], size: CGSize) {
+    guard let minX = pts.map(\.x).min(), let maxX = pts.map(\.x).max(), let minY = pts.map(\.y).min(),
+      let maxY = pts.map(\.y).max()
+    else { return nil }
+    let m = 6.0
+    x0 = minX - m
+    y0 = minY - m
+    k = min(Double(size.width) / (maxX - minX + 2 * m), Double(size.height) / (maxY - minY + 2 * m))
+  }
+  func point(_ p: Point<PanelPixels>) -> CGPoint { CGPoint(x: (p.x - x0) * k, y: (p.y - y0) * k) }
+  func rect(_ r: Rect<PanelPixels>) -> CGRect {
+    CGRect(x: (r.x - x0) * k, y: (r.y - y0) * k, width: r.width * k, height: r.height * k)
+  }
+}
+
+func fmt(_ v: Double) -> String { String(format: "%.3f", v) }
+
+@MainActor
+func openFile() -> URL? {
+  let panel = NSOpenPanel()
+  panel.allowedContentTypes = [.json]
+  return panel.runModal() == .OK ? panel.url : nil
+}

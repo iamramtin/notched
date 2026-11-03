@@ -1,6 +1,6 @@
 # Definition
 
-A NotchAtlas profile describes a display cut-out as **orthographic occlusion in panel pixels**: the set of points on the panel's pixel plane that the cut-out hides when viewed straight on, perpendicular to the panel. Schema 0.1 names this definition `orthographic-occlusion/1`.
+A NotchAtlas profile describes a display cut-out as **orthographic occlusion in panel pixels**: the set of points on the panel's pixel plane that the cut-out hides when viewed straight on, perpendicular to the panel. Schema 0.2 names this definition `orthographic-occlusion/1`.
 
 ## Coordinates
 
@@ -36,11 +36,29 @@ Even a straight-on photograph sees each side of the cut-out at a different angle
 | --- | --- | --- |
 | `reported` | Only what macOS reports: a rectangle, never the real outline | no |
 | `seed` | A starting point: a probe on the panel, an imported mask, or a shape not measured by a reduction method | no |
-| `measured` | One session reduced by edge integration or photometry, with its error figures and evidence digest | yes |
-| `corroborated` | Two independent sessions or methods that agree within their errors | yes |
+| `measured` | One session reduced by a reduction method (observer vernier and matching, edge integration, or photometry), with its error figures and evidence digest | yes |
+| `corroborated` | Two independent sessions or methods that agree within their errors. By the observer method: both tasks, on two or more days, agreeing on the straight edges, by an observer whose calibration allows it | yes |
 | `validated` | Corroborated, with the method's error confirmed against an artefact of known shape | yes |
 
 Code that presents geometry as the real outline requires an `AuthoritativeProfile`, which only `authoritative(_:)` produces, and only for `measured` or better. Every command and export reports the status beside the geometry. No code path falls back to the rectangle macOS reports.
+
+## Instrument verification
+
+`instrumentVerification` records what checked the measuring instrument itself:
+
+- `none`: nothing outside the session. The observer method's only check is the observer's own calibration against on-screen shapes of known geometry (V0 and M0). Such a profile states "Instrument verification: none (observer method)".
+- `artefact`: the method's error was confirmed against a physical artefact of known shape.
+
+`alignment` records how the line of sight was held square to the glass: `reflection` (the open eye's reflection centred in a ring at the region measured, before each block), `fixed` (a head position fixed and measured), or `none`.
+
+## Observer method
+
+An observer measures the cut-out on the panel itself, with two tasks at each sample point:
+
+- **Vernier (V).** A rendered boundary, beyond the cut-out and in line with the hardware edge, moves in 1/16 px steps; the observer says whether it lies outward or inward of the edge. Used on the straight sides and the bottom.
+- **Occlusion matching (M).** A 1 × 3 px bar straddles the contour estimate, partly hidden by the housing, beside an unhidden reference bar at a linear level the procedure varies; the observer says which looks brighter. At the match, the reference level is the bar's visible fraction, which gives the edge's offset along the normal. Used everywhere, and primary on the corners and shoulders.
+
+Each point's trials are fitted by a cumulative Gaussian with a lapse rate, by maximum likelihood, and its 95% interval comes from a seeded bootstrap, so reduction is deterministic. The same tasks against a virtual housing of known shape (V0 and M0) measure the observer's bias, which is subtracted and recorded in the profile's `observer` record with the width and centre. Width is reported apart from position: a sideways head offset moves both sides the same way, so it cancels in the width but not in the centre.
 
 ## Error figures
 

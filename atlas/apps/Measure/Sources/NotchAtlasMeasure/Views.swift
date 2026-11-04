@@ -74,6 +74,17 @@ struct MeasureTab: View {
         } else {
           Text("No seed yet. The probe makes one: about 200 yes or no questions, each about a single lit pixel.")
         }
+        TextField(
+          "Shot mask file", text: $model.shotMaskPath,
+          prompt: Text("~/.config/shot/notch/Mac17,2-3024x1964.json")
+        )
+        .textFieldStyle(.roundedBorder)
+        HStack {
+          Button("Probe from this file") { model.startProbe(from: model.shotMaskURL) }
+            .disabled(!model.ready || model.shotMaskURL == nil)
+          Button("Import this file as seed") { if let url = model.shotMaskURL { model.importSeed(url) } }
+            .disabled(model.facts == nil || model.shotMaskURL == nil)
+        }
         HStack {
           Button("Run probe") { model.startProbe() }.disabled(!model.ready)
           Button("Probe from a Shot mask…") {
@@ -281,5 +292,7 @@ func fmt(_ v: Double) -> String { String(format: "%.3f", v) }
 func openFile() -> URL? {
   let panel = NSOpenPanel()
   panel.allowedContentTypes = [.json]
+  // Shot keeps its masks under ~/.config, which the panel hides otherwise
+  panel.showsHiddenFiles = true
   return panel.runModal() == .OK ? panel.url : nil
 }

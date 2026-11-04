@@ -37,7 +37,7 @@ final class ProbeRunner: PanelInput {
         ? ""
         : "\nCould not place: "
           + probe.unresolved.map { "row \($0.row + 1) \($0.side.rawValue)" }.joined(separator: ", ")
-      let problems = probe.refusal.map { [$0] } ?? seedProblems(probe.result(updated: today()))
+      let problems = probe.seedProblems(updated: today())
       if !problems.isEmpty {
         note +=
           "\n\nThis can't be a seed: " + problems.joined(separator: "; ")

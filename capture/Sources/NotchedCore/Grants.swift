@@ -3,11 +3,12 @@
 // Grants live in the config file's [grants] table, one line per client:
 //
 //     [grants]
-//     "notched-mcp@cert:3f2a9c0d1e4b5a67" = "allow"
+//     "com.iamramtin.notched.mcp@cert:3f2a9c0d1e4b5a67" = "allow"
 //     "my-tool@cdhash:0b1c2d3e4f5a6b7c" = "deny"
 //
-// Clients signed with the same certificate as the app need no grant. Reading status, the last result, and settings
-// needs no grant either; captures, recordings, and changing a setting do.
+// Clients signed with the same certificate as the app need no grant, except the capture MCP server: it acts for
+// agents, so the person grants it once like any other client. Reading status, the last result, and settings needs no
+// grant either; captures, recordings, and changing a setting do.
 import NotchAtlasCore
 
 /// A client, as its code signature identifies it.
@@ -32,9 +33,20 @@ public struct ClientIdentity: Hashable, Sendable {
     return "\(signingID)@cdhash:\((cdhash ?? "unknown").prefix(16))"
   }
 
-  /// A short name for prompts: the signing identifier's last part.
-  public var name: String { String(signingID.split(separator: ".").last ?? Substring(signingID)) }
+  /// A short name for prompts and pills: the command's own name for the app's command line and MCP server, otherwise
+  /// the signing identifier's last part.
+  public var name: String {
+    switch signingID {
+    case cliSigningID: return "notched"
+    case mcpSigningID: return "notched-mcp"
+    default: return String(signingID.split(separator: ".").last ?? Substring(signingID))
+    }
+  }
 }
+
+/// The signing identifiers of the command line and the MCP server in the app bundle.
+public let cliSigningID = "com.iamramtin.notched.cli"
+public let mcpSigningID = "com.iamramtin.notched.mcp"
 
 public enum GrantDecision: String, Sendable {
   case allow
@@ -75,13 +87,13 @@ public enum Authorisation: Equatable, Sendable {
 
 /// Whether a client may call `method`.
 /// - Parameters:
-///   - sameSigner: the client is signed with the app's own certificate.
+///   - sameSigner: the client is signed with the app's own certificate; enough for any client but the MCP server.
 public func authorise(
   _ method: Method, client: ClientIdentity?, sameSigner: Bool, grants: [String: GrantDecision]
 ) -> Authorisation {
   guard needsGrant(method) else { return .allowed }
-  if sameSigner { return .allowed }
   guard let client else { return .denied("the client has no valid code signature") }
+  if sameSigner && client.signingID != mcpSigningID { return .allowed }
   switch grants[client.key] {
   case .allow: return .allowed
   case .deny: return .denied("\(client.name) is denied in [grants] (\(client.key))")

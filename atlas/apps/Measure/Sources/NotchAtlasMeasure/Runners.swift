@@ -4,16 +4,19 @@ import NotchAtlasCore
 import NotchAtlasMac
 
 /// The probe: one lit pixel per question, answered visible or hidden. Its result is a seed, never a measurement.
+/// Return saves only once every edge is placed or given up on; `done` gets the probe, or nil when left with Esc.
 @MainActor
 final class ProbeRunner: PanelInput {
   private var probe: Probe
   private let start: RowMask
   private var panel: PanelWindow!
-  private let done: @MainActor (RowMask?, [ProbeUnresolved]) -> Void
+  private let done: @MainActor (Probe?) -> Void
+  /// Return was pressed before the probe finished.
+  private var earlyReturn = false
 
   init(
     screen: NSScreen, space: LinearDisplaySpace, start: RowMask,
-    done: @escaping @MainActor (RowMask?, [ProbeUnresolved]) -> Void
+    done: @escaping @MainActor (Probe?) -> Void
   ) {
     self.start = start
     probe = Probe(start: start, rows: defaultProbeRows(start))
@@ -29,11 +32,17 @@ final class ProbeRunner: PanelInput {
   private func draw() {
     let box = maskBounds(start) ?? PixelRect(x: start.panelWidth / 2, y: 0, width: 1, height: 1)
     guard let q = probe.question else {
-      let note =
+      var note =
         probe.unresolved.isEmpty
         ? ""
         : "\nCould not place: "
           + probe.unresolved.map { "row \($0.row + 1) \($0.side.rawValue)" }.joined(separator: ", ")
+      let problems = probe.refusal.map { [$0] } ?? seedProblems(probe.result(updated: today()))
+      if !problems.isEmpty {
+        note +=
+          "\n\nThis can't be a seed: " + problems.joined(separator: "; ")
+          + ".\nReturn keeps the answers for checking, without a seed. U undoes answers to correct them."
+      }
       panel.showText(
         "Probe finished.\nReturn saves the seed · U undoes the last answer · Esc leaves without saving" + note)
       return
@@ -51,7 +60,8 @@ final class ProbeRunner: PanelInput {
     panel.showStimulus(
       Stimulus(background: 0, primitives: prims), progress: Double(asked) / Double(max(1, about)),
       text:
-        "Is the white dot visible? Y or → yes · N or ← no\n\(side) · question \(asked + 1) of about \(about)\nU undo · Return save · Esc leave"
+        "Is the white dot visible? Y or → yes · N or ← no\n\(side) · question \(asked + 1) of about \(about)\nU undo · Esc leave"
+        + (earlyReturn ? "\nReturn saves once the last question is answered." : "")
     )
   }
 
@@ -61,12 +71,16 @@ final class ProbeRunner: PanelInput {
     case .left, .character("n"): probe.answer(visible: false)
     case .character("u"): probe.undo()
     case .enter:
+      guard probe.isFinished else {
+        earlyReturn = true
+        break
+      }
       panel.close()
-      done(probe.result(updated: today()), probe.unresolved)
+      done(probe)
       return
     case .escape:
       panel.close()
-      done(nil, [])
+      done(nil)
       return
     default: return
     }

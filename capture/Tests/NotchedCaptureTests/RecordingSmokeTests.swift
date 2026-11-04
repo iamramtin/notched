@@ -27,6 +27,18 @@ import Testing
     #expect(facts.seconds > 0.5 && facts.seconds < 2)
   }
 
+  @Test @MainActor func aOnePixelRegionIsRefused() async throws {
+    let main = try #require(activeDisplayFacts().first { $0.isMain })
+    let dir = try scratch()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    // at scale 2 a whole point is 2 px, so only a 1x display makes a 1-pixel side; force one through the rect
+    await #expect(throws: AtlasError.self) {
+      _ = try await Recorder.start(
+        .rect(PixelRect(x: 0, y: 0, width: 1, height: 1)), on: main, settings: resolveSettings(file: nil).settings,
+        to: dir.appendingPathComponent("tiny.mp4"))
+    }
+  }
+
   @Test @MainActor func aWindowIsNotRecorded() async throws {
     let main = try #require(activeDisplayFacts().first { $0.isMain })
     let dir = try scratch()

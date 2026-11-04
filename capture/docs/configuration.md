@@ -48,11 +48,11 @@ File names: `{date}` is `2026-11-01` and `{time}` is `15-45-09`, in local time w
 
 ## Shortcuts
 
-Each `[[hotkeys.binding]]` table is one shortcut: `keys`, and a `tap` action, a `hold` action, or both. With both, a press shorter than `hotkeys.hold` runs the tap action when the keys are released; held longer, it runs the hold action. With only a tap action, it runs on press.
+Each `[[hotkeys.binding]]` table is one shortcut: `keys`, and a `tap` action, a `hold` action, or both. With both, a press shorter than `hotkeys.hold` runs the tap action when the keys are released; held longer, it runs the hold action. With only a tap action, it runs on press. While a recording runs, pressing any shortcut whose tap or hold action is `record` stops it at once, so a tap stops a recording that a hold started.
 
 Keys are modifiers and one key joined by `+`: `cmd` (`command`), `shift`, `opt` (`option`, `alt`), `ctrl` (`control`), and `hyper` (all four, as Caps Lock set up as Hyper sends), then a letter, a digit, `f1` to `f12`, `space`, `return`, or `tab`. At least one modifier is required. Keys are positions on the keyboard, so a shortcut stays on the same key whatever the layout.
 
-Actions: `full` (the whole display), `region` (draw one), `window` (choose one), `screenshot` (the preset region, after `capture.delayed`), `record` (start, or stop the running recording), `repeat` (the last capture again), and `notch` (turn `notch.copy` on or off).
+Actions: `full` (the whole display), `region` (draw one), `window` (choose one), `screenshot` (the preset region, after `capture.delayed`), `record` (record the preset region, or stop the running recording), `repeat` (the last capture again), and `notch` (turn `notch.copy` on or off).
 
 Defaults:
 
@@ -66,7 +66,17 @@ Defaults:
 | ⌃⇧⌘N | notch | |
 | Hyper+R | screenshot | record |
 
-macOS uses ⌃⇧⌘3 and ⌃⇧⌘4 for its own screenshots to the clipboard. While those are on (System Settings > Keyboard > Keyboard Shortcuts > Screenshots), Notched cannot register them and reports which ones failed. A binding list in the file replaces the defaults entirely.
+macOS uses ⌃⇧⌘3 and ⌃⇧⌘4 for its own screenshots to the clipboard, and macOS gets a shortcut first while it is on there (System Settings > Keyboard > Keyboard Shortcuts > Screenshots). Notched reports every shortcut that macOS also uses, or that another app has registered: in a pill when the shortcuts are loaded, under the menu's problems, in Settings, and in `notched status`. A binding list in the file replaces the defaults entirely. Shortcuts are reloaded when the menu opens or a setting changes through the app.
+
+## Grants
+
+The `[grants]` table records which clients of the app's socket may capture, record, or change settings, one line per client, `"allow"` or `"deny"`. The app writes it when a client asks for the first time and lists it in Settings, where a grant can be revoked. See `cli.md`.
+
+```toml
+[grants]
+"notched-mcp@cert:3f2a9c0d1e4b5a67" = "allow"
+"my-tool@cdhash:0b1c2d3e4f5a6b7c" = "deny"
+```
 
 ## Per display
 

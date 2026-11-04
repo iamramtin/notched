@@ -53,10 +53,34 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     } catch {
       pill.show("Settings could not be created\n\(error)", on: nil, seconds: 8)
     }
+    // a menu bar manager, or a full menu bar on a display with a notch, can hide the icon
+    DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.reportHiddenIcon() }
     // a grant in System Settings is noticed when Notched is next active, without relaunching
     NotificationCenter.default.addObserver(
       forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
     ) { [weak self] _ in MainActor.assumeIsolated { self?.updateIcon() } }
+  }
+
+  /// Opening Notched again while it runs shows its menu at the pointer, for when the icon is hidden.
+  func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+    showMenuAtPointer()
+    return false
+  }
+
+  func showMenuAtPointer() {
+    guard let menu = statusItem.menu else { return }
+    NSApp.activate(ignoringOtherApps: true)
+    menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+  }
+
+  /// Says so when the menu bar icon can't be seen.
+  func reportHiddenIcon() {
+    guard let w = statusItem.button?.window else { return }
+    let onScreen = NSScreen.screens.contains { $0.frame.intersects(w.frame) }
+    guard !onScreen || !w.occlusionState.contains(.visible) else { return }
+    pill.show(
+      "Notched is running, but its menu bar icon is hidden (behind the notch, or by a menu bar manager).\nOpen Notched again to show its menu here.",
+      on: nil, seconds: 12)
   }
 
   func updateIcon() {

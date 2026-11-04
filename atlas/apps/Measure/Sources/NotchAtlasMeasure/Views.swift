@@ -52,7 +52,8 @@ struct MeasureTab: View {
         Button("Check again") { model.refresh() }
       }
       Section("Observer") {
-        TextField("Handle (letters, digits, - or _)", text: $model.handle)
+        TextField("Handle", text: $model.handle, prompt: Text("Type a name: letters, digits, - or _"))
+          .textFieldStyle(.roundedBorder)
         Picker("Display glass", selection: $model.glass) {
           Text("Not chosen").tag(Optional<CoverGlass>.none)
           Text("Glossy").tag(Optional<CoverGlass>.some(.glossy))

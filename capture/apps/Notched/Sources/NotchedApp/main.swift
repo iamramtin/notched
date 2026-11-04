@@ -1,6 +1,6 @@
-// Notched: the menu bar app. From the menu: still captures of the full display, a region or a window chosen on the
-// overlay, the preset region after a delay, and the last capture again; recordings of the full display or a region,
-// with the time shown in the menu bar; and the notch copy on or off.
+// Notched: the menu bar app. From the menu, shortcuts, or the socket: still captures of the full display, a region or
+// a window chosen on the overlay, the preset region after a delay, and the last capture again; recordings of the full
+// display or a region, with the time shown in the menu bar; and the notch copy on or off.
 import AppKit
 import NotchAtlasCore
 import NotchAtlasMac
@@ -19,6 +19,8 @@ struct CaptureRequest {
   var displayID: UInt32
   var delayed: Bool
   var record = false
+  /// Settings from the request, as the command-line layer.
+  var flags: [String: String] = [:]
 }
 
 @MainActor
@@ -37,6 +39,14 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
   var recordingTimer: Timer?
   /// The last capture's result, as the app reports it.
   var lastResult: JSONValue?
+  /// Answers the request that started the capture in progress, if one did; and the client that sent it.
+  var reply: ((Result<JSONValue, AtlasError>) -> Void)?
+  var client: String?
+  var hotkeys: Hotkeys!
+  var installed: (bindings: [HotkeyBinding], hold: Double)?
+  var server: LineServer?
+  let own = ownIdentity()
+  var settingsWindow: NSWindow?
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -53,6 +63,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     } catch {
       pill.show("Settings could not be created\n\(error)", on: nil, seconds: 8)
     }
+    hotkeys = Hotkeys(
+      perform: { [weak self] in self?.perform($0) }, isRecording: { [weak self] in self?.recorder != nil })
+    reloadHotkeys()
+    startServer()
     // a menu bar manager, or a full menu bar on a display with a notch, can hide the icon
     DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.reportHiddenIcon() }
     // a grant in System Settings is noticed when Notched is next active, without relaunching
@@ -93,8 +107,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
   func menuNeedsUpdate(_ menu: NSMenu) {
     updateIcon()
+    reloadHotkeys()
     menu.removeAllItems()
-    let (settings, warnings) = store.settings()
+    let (settings, settingsWarnings) = store.settings()
+    let warnings = settingsWarnings + hotkeys.problems
     if !ScreenRecording.allowed {
       menu.addItem(item("Allow Screen Recording…", #selector(allowScreenRecording)))
       menu.addItem(.separator())
@@ -124,11 +140,15 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     status.isEnabled = false
     menu.addItem(status)
     menu.addItem(.separator())
+    let prefs = item("Settings…", #selector(showSettings))
+    prefs.keyEquivalent = ","
+    menu.addItem(prefs)
     menu.addItem(item("Open Settings File", #selector(openSettings)))
     menu.addItem(item("Open Profiles Folder", #selector(openProfiles)))
     if !warnings.isEmpty {
       let w = NSMenuItem(
-        title: "⚠︎ \(warnings.count) settings problem(s)", action: #selector(showWarnings), keyEquivalent: "")
+        title: "⚠︎ \(warnings.count) settings or shortcut problem(s)", action: #selector(showWarnings),
+        keyEquivalent: "")
       w.target = self
       menu.addItem(w)
     }
@@ -165,8 +185,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
   @objc func openProfiles() { NSWorkspace.shared.open(ProfileStore.folder()) }
   @objc func showWarnings() {
     let alert = NSAlert()
-    alert.messageText = "Settings problems"
-    alert.informativeText = store.settings().warnings.joined(separator: "\n")
+    alert.messageText = "Settings and shortcut problems"
+    alert.informativeText = (store.settings().warnings + hotkeys.problems).joined(separator: "\n")
     alert.runModal()
   }
 
@@ -193,28 +213,33 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
   @objc func captureWindow() { choose(windowMode: true) }
 
   /// Starts a capture of the display the settings name.
-  func start(kind: CaptureRequest.Kind, delayed: Bool, record: Bool = false) {
+  func start(kind: CaptureRequest.Kind, delayed: Bool, record: Bool = false, flags: [String: String] = [:]) {
     let displays = activeDisplayFacts()
-    guard let d = chooseDisplay(store.settings().settings.display, among: displays, pointer: NSEvent.mouseLocation)
-    else {
-      fail(AtlasError(.display, "the display in capture.display is not active"))
+    let setting = store.settings(flags: flags).settings.display
+    guard let d = chooseDisplay(setting, among: displays, pointer: NSEvent.mouseLocation) else {
+      abort(AtlasError(.display, "the display in capture.display (\(setting)) is not active"))
       return
     }
-    run(CaptureRequest(kind: kind, displayID: d.displayID, delayed: delayed, record: record))
+    run(CaptureRequest(kind: kind, displayID: d.displayID, delayed: delayed, record: record, flags: flags))
   }
 
-  func choose(windowMode: Bool, record: Bool = false) {
-    guard !busy, !(record && recorder != nil), permitted() else { return }
+  func choose(windowMode: Bool, record: Bool = false, flags: [String: String] = [:]) {
+    guard !busy else { return abort(AtlasError(.capture, "Notched is busy with another capture")) }
+    guard !(record && recorder != nil) else { return abort(AtlasError(.capture, "a recording is already running")) }
+    guard permitted() else { return abort(AtlasError(.permission, "Screen Recording is not allowed for Notched")) }
     busy = true
     overlay.begin(displays: activeDisplayFacts(), windowMode: windowMode, windows: !record) { [weak self] choice in
       guard let self else { return }
       self.busy = false
       switch choice {
-      case .cancelled: return
+      case .cancelled:
+        self.finish(.failure(AtlasError(.capture, "cancelled on the overlay")))
       case .region(let d, let r, let delayed):
-        self.run(CaptureRequest(kind: .region(r), displayID: d.displayID, delayed: delayed, record: record))
+        self.run(
+          CaptureRequest(
+            kind: .region(r), displayID: d.displayID, delayed: delayed, record: record, flags: flags))
       case .window(let d, let id, let delayed):
-        self.run(CaptureRequest(kind: .window(id), displayID: d.displayID, delayed: delayed))
+        self.run(CaptureRequest(kind: .window(id), displayID: d.displayID, delayed: delayed, flags: flags))
       }
     }
   }
@@ -235,12 +260,16 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
   /// Makes a capture: the countdown, if any, then the capture, the files, and the feedback.
   func run(_ request: CaptureRequest) {
-    guard !busy, !(request.record && recorder != nil), permitted() else { return }
+    guard !busy else { return abort(AtlasError(.capture, "Notched is busy with another capture")) }
+    guard !(request.record && recorder != nil) else {
+      return abort(AtlasError(.capture, "a recording is already running"))
+    }
+    guard permitted() else { return abort(AtlasError(.permission, "Screen Recording is not allowed for Notched")) }
     guard let display = activeDisplayFacts().first(where: { $0.displayID == request.displayID }) else {
-      fail(AtlasError(.display, "display \(request.displayID) is no longer active"))
+      abort(AtlasError(.display, "display \(request.displayID) is no longer active"))
       return
     }
-    let (settings, _) = store.settings(sections: display.settingsSections)
+    let (settings, _) = store.settings(sections: display.settingsSections, flags: request.flags)
     let scale = display.geometry.scale
     let target: CaptureTarget
     var regionLabel = "full"
@@ -258,13 +287,13 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let px = snappedRect(
           r, pointWidth: Int(display.geometry.pointWidth), pointHeight: Int(display.geometry.pointHeight), scale: scale)
       else {
-        fail(AtlasError(.usage, "the region is not on the display"))
+        abort(AtlasError(.usage, "the region is not on the display"))
         return
       }
       target = .rect(px)
     case .window(let id):
       guard !request.record else {
-        fail(AtlasError(.usage, "windows are captured as screenshots only"))
+        abort(AtlasError(.usage, "windows are captured as screenshots only"))
         return
       }
       regionLabel = "window"
@@ -359,14 +388,16 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
           let result = try deliver(still, settings: settings, profile: profile, region: region)
           self.lastResult = result.json
           play("Tink", if: settings.sound)
-          if settings.hud {
+          if settings.hud || self.client != nil {
             self.pill.show(
-              self.summary(result), on: NSScreen.screens.first { screenID($0) == display.displayID }, seconds: 6)
+              self.forClient(self.summary(result)), on: NSScreen.screens.first { screenID($0) == display.displayID },
+              seconds: 6)
           }
+          self.finish(.success(result.json))
         } catch let e as AtlasError {
-          self.fail(e)
+          self.abort(e)
         } catch {
-          self.fail(AtlasError(.capture, "\(error)"))
+          self.abort(AtlasError(.capture, "\(error)"))
         }
       }
     }
@@ -410,19 +441,26 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
       Task { @MainActor in
         do {
           let r = try await Recorder.start(target, on: display, settings: settings, to: url) { [weak self] _ in
-            Task { @MainActor in self?.stopRecording() }
+            Task { @MainActor in self?.stop() }
           }
           self.recorder = r
           self.recording = (display, settings)
           self.busy = false
           play("Tink", if: settings.sound)
+          if self.client != nil { self.pill.show(self.forClient("Recording started"), on: nil, seconds: 3) }
           self.startRecordingTimer()
+          self.finish(
+            .success(
+              .object([
+                "recording": .bool(true), "path": .string(url.path), "width": .integer(r.plan.size.width),
+                "height": .integer(r.plan.size.height),
+              ])))
         } catch let e as AtlasError {
           self.outline.hide()
-          self.fail(e)
+          self.abort(e)
         } catch {
           self.outline.hide()
-          self.fail(AtlasError(.capture, "\(error)"))
+          self.abort(AtlasError(.capture, "\(error)"))
         }
       }
     }
@@ -438,12 +476,18 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     guard let recorder, let recording else { return }
     let t = recorder.elapsed
     setTitle(elapsedText(t))
-    if recording.settings.recordingLimit > 0 && t >= recording.settings.recordingLimit { stopRecording() }
+    if recording.settings.recordingLimit > 0 && t >= recording.settings.recordingLimit { stop() }
   }
 
-  /// Stops the recording and reports the file: on the clipboard, opened, and summed up, as the settings say.
-  @objc func stopRecording() {
-    guard let recorder, let (display, settings) = recording else { return }
+  @objc func stopRecording() { stop() }
+
+  /// Stops the recording and reports the file: on the clipboard, opened, and summed up, as the settings say; `done`
+  /// gets the result.
+  func stop(by requester: String? = nil, done: ((Result<JSONValue, AtlasError>) -> Void)? = nil) {
+    guard let recorder, let (display, settings) = recording else {
+      done?(.failure(AtlasError(.capture, "no recording is running")))
+      return
+    }
     self.recorder = nil
     self.recording = nil
     recordingTimer?.invalidate()
@@ -471,7 +515,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         lastResult = json
         play("Glass", if: settings.sound)
-        if settings.hud {
+        done?(.success(json))
+        if settings.hud || requester != nil {
           var lines = [
             "\(result.plan.size.width)×\(result.plan.size.height) px · \(elapsedText(result.seconds)) · \(result.url.lastPathComponent)"
               + (settings.clipboard ? " · copied" : "")
@@ -479,25 +524,71 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
           if notch["refusal"] == .string("recording"), let reason = notch["reason"]?.stringValue {
             lines.append("No notch copy: \(reason)")
           }
+          if let requester { lines.insert("For \(requester)", at: 0) }
           pill.show(
             lines.joined(separator: "\n"), on: NSScreen.screens.first { screenID($0) == display.displayID },
             seconds: 6)
         }
       } catch let e as AtlasError {
         fail(e)
+        done?(.failure(e))
       } catch {
-        fail(AtlasError(.capture, "\(error)"))
+        let e = AtlasError(.capture, "\(error)")
+        fail(e)
+        done?(.failure(e))
       }
+    }
+  }
+
+  /// A failure shown, and sent to the request that started the capture.
+  func abort(_ e: AtlasError) {
+    fail(e)
+    finish(.failure(e))
+  }
+
+  /// Answers the request that started the capture in progress, if any.
+  func finish(_ r: Result<JSONValue, AtlasError>) {
+    let r0 = reply
+    reply = nil
+    client = nil
+    r0?(r)
+  }
+
+  /// Pill text, saying who the capture was for when a client asked for it.
+  func forClient(_ text: String) -> String { client.map { "For \($0)\n\(text)" } ?? text }
+
+  // MARK: shortcuts
+
+  /// Registers the shortcuts in the settings when they have changed.
+  func reloadHotkeys() {
+    let s = store.settings().settings
+    guard installed.map({ $0.bindings != s.bindings || $0.hold != s.holdSeconds }) ?? true else { return }
+    hotkeys.install(s.bindings, holdSeconds: s.holdSeconds)
+    installed = (s.bindings, s.holdSeconds)
+    let problems = hotkeys.problems
+    if !problems.isEmpty {
+      pill.show("Shortcut problems:\n" + problems.joined(separator: "\n"), on: nil, seconds: 10)
+    }
+  }
+
+  func perform(_ action: Action) {
+    switch action {
+    case .full: captureFull()
+    case .region: captureRegion()
+    case .window: captureWindow()
+    case .screenshot: capturePreset()
+    case .record:
+      if recorder != nil { stop() } else { start(kind: .preset, delayed: false, record: true) }
+    case .repeat: repeatLast()
+    case .notch: toggleNotch()
     }
   }
 
   func fail(_ e: AtlasError) {
     busy = false
     play("Basso", if: store.settings().settings.sound)
-    if e.code == .permission {
-      _ = permitted()
-      return
-    }
+    // without Screen Recording, permitted() has already explained; a refusal despite it shows as any failure
+    if e.code == .permission && !ScreenRecording.allowed { return }
     pill.show("Capture failed (\(e.code.rawValue))\n\(e.message)", on: nil, seconds: 8)
   }
 }

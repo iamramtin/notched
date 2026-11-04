@@ -1,6 +1,6 @@
 # Measuring a cut-out
 
-NotchAtlas Measure measures the notch on a Mac's built-in display with no camera: the observer judges stimuli on the panel itself, about 2,240 times in a session of about an hour, and the app reduces those judgements to a profile with stated bounds.
+NotchAtlas Measure measures the notch on a Mac's built-in display with no camera: the observer judges stimuli on the panel itself, about 2,975 times in a session of about 90 minutes, and the app reduces those judgements to a profile with stated bounds.
 
 What a profile made this way says, and does not say, is set out under [Claims](#claims).
 
@@ -21,7 +21,7 @@ A seed is never presented as the outline. If the seed is too far from the edge s
 
 ## A session
 
-The session runs in six blocks of about 10 minutes, each covering one region of the notch. Before each block:
+The session runs in eight blocks of about 11 minutes, each covering one region of the notch. Before each block:
 
 1. The screen goes dark and shows a ring where the block's points are.
 2. Close one eye and move the head until the open eye's reflection sits inside the ring. The line of sight is then square to the glass there.
@@ -41,7 +41,11 @@ Space means "can't tell". It is recorded, kept out of the fit, and counted towar
 
 Between blocks the app shows the current estimate: the contour, each point's 95% interval, and the rectangle macOS reports. Rest the eyes before continuing.
 
-Some trials are calibration: the same tasks against a black shape drawn away from the notch, whose edge the app knows. They measure the observer's own bias and precision on this screen that day, and the reduction removes the bias.
+Some trials are calibration: the same tasks against a virtual housing drawn away from the notch, whose edge the app knows. The app draws it by switching individual subpixel colours off, so its edge cuts the panel's red, green, and blue stripes the way the real housing does. Each vernier point has its own calibration point with the same gap between the two edges, since judgements across a wider gap are less precise. They measure the observer's own bias and precision on this screen that day, and the reduction removes the bias.
+
+Where the edges are compared differs by place. On the sides, the second edge is drawn below the notch. On the bottom, it is drawn beside the notch, so vernier points stay within 40 px of a corner, and the bottom's middle is measured by the brightness task alone.
+
+The stripe layout the app assumes, RGB stripes with a black matrix around each, is UNVERIFIED for every panel; the session's log records it, so a log can be reduced again under a corrected layout.
 
 ## The report
 
@@ -59,11 +63,26 @@ Export the profile, and the trial logs as its evidence. The logs are text and ho
 | `matching-bias` | Calibration shows matching off by more than 0.1 in visible fraction | No profile: dimming or the transfer curve needs fixing before corner data counts |
 | `matching-transfer` | Matching against known fractions is not linear | No profile |
 | `simple-curve` | The contour crosses itself | No profile |
-| `vernier-precision` | Calibration spread above 0.3 px | The profile cannot help corroborate; practise and repeat |
+| `vernier-precision` | The calibration spread for edges with no gap between them, fitted across the calibration points' gaps, is above 0.3 px | The profile cannot help corroborate; practise and repeat |
 | `fatigue` | A block's lapse rate above 0.1; blocks above 0.15 are left out | The profile cannot help corroborate |
 | `task-agreement` | Vernier and matching disagree on the straight edges (χ², p < 0.05) | No corroboration |
 | `range` | A point's edge lies beyond its stimulus | The point is left out |
-| `monotonic`, `reported-rectangle` | The insets shrink going down; the contour is more than 1 pt from the reported rectangle | Reported for review |
+| `monotonic`, `reported-rectangle` | The insets shrink going down by more than the rows' own uncertainty; the sides or bottom are more than 1 pt from the reported rectangle (shoulders left out) | Reported for review |
+
+## Expected precision
+
+These figures are from simulated sessions, not from any observer or panel. The simulation assumes an observer whose vernier spread is 0.15 px for edges with no gap and grows by 1% of the gap beyond, as published vernier thresholds do (Westheimer and McKee 1977; Whitaker and colleagues 2002; Levi and Klein 1992). It also assumes the stripe layout above, an edge 0.5 mm above the pixels, and reflection alignment within 5 mm. A real observer's calibration measures their own figures.
+
+| Quantity | 95th percentile of the error, px (12 sessions) |
+| --- | --- |
+| Width | 0.33 |
+| Centre | 0.21 |
+| Sides (vernier) | 0.43 |
+| Bottom near the corners (vernier) | 0.31 |
+| Bottom's middle (matching) | 0.23 |
+| Corners and shoulders (matching) | 0.43 |
+
+Over 50 simulated sessions, every task and segment's reported 95% intervals held the true edge for at least 94% of points.
 
 ## Claims
 

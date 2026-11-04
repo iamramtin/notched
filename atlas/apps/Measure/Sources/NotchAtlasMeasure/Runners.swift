@@ -3,16 +3,25 @@ import AppKit
 import NotchAtlasCore
 import NotchAtlasMac
 
-/// The probe: one lit pixel per question, answered visible or hidden. Its result is a seed, never a measurement.
-/// Return saves only once every edge is placed or given up on; `done` gets the probe, or nil when left with Esc.
+/// The probe: an explanation, a practice dot well clear of the notch, then one question per lit pixel, answered
+/// visible or hidden. The asked pixel blinks, so a single pixel is easy to find and can't be mistaken for anything
+/// else, and a steady grey line beside it, on the side away from the notch, points to it. Its result is a seed,
+/// never a measurement. Return saves only once every edge is placed or given up on; `done` gets the probe, or nil
+/// when left with Esc.
 @MainActor
 final class ProbeRunner: PanelInput {
+  private enum Stage { case intro, practice, questions }
+
   private var probe: Probe
   private let start: RowMask
   private var panel: PanelWindow!
   private let done: @MainActor (Probe?) -> Void
+  private var stage = Stage.intro
+  /// The practice dot was answered not seen, so its screen adds a hint.
+  private var practiceMissed = false
   /// Return was pressed before the probe finished.
   private var earlyReturn = false
+  private var blink: Timer?
 
   init(
     screen: NSScreen, space: LinearDisplaySpace, start: RowMask,
@@ -30,61 +39,158 @@ final class ProbeRunner: PanelInput {
   }
 
   private func draw() {
-    let box = maskBounds(start) ?? PixelRect(x: start.panelWidth / 2, y: 0, width: 1, height: 1)
-    guard let q = probe.question else {
-      var note =
-        probe.unresolved.isEmpty
-        ? ""
-        : "\nCould not place: "
-          + probe.unresolved.map { "row \($0.row + 1) \($0.side.rawValue)" }.joined(separator: ", ")
-      let problems = probe.seedProblems(updated: today())
-      if !problems.isEmpty {
-        note +=
-          "\n\nThis can't be a seed: " + problems.joined(separator: "; ")
-          + ".\nReturn keeps the answers for checking, without a seed. U undoes answers to correct them."
+    blink?.invalidate()
+    blink = nil
+    switch stage {
+    case .intro:
+      panel.showText(Self.introText(questions: probe.progress.about))
+    case .practice:
+      // well left of the notch, a few pixels down from the top edge, where nothing hides it
+      let box = maskBounds(start) ?? PixelRect(x: start.panelWidth / 2, y: 0, width: 1, height: 1)
+      let q = ProbeQuestion(row: 12, side: .left, column: max(40, box.x - 160))
+      showBlinking(q, progress: nil, text: Self.practiceText(missed: practiceMissed))
+    case .questions:
+      guard let q = probe.question else {
+        panel.showText(finishedText())
+        return
       }
-      panel.showText(
-        "Probe finished.\nReturn saves the seed · U undoes the last answer · Esc leaves without saving" + note)
-      return
+      let (asked, about) = probe.progress
+      showBlinking(
+        q, progress: Double(asked) / Double(max(1, about)),
+        text: Self.questionText(q, number: asked + 1, about: about, earlyReturn: earlyReturn))
     }
-    var prims: [Primitive] = [.rect(Rect(x: Double(q.column), y: Double(q.row), width: 1, height: 1), level: 1)]
-    // dim marks on the asked row, on the asked side, out where the screen shows
-    if q.side != .right {
-      prims.append(.rect(Rect(x: Double(box.x - 12), y: Double(q.row), width: 4, height: 1), level: 0.4))
+  }
+
+  /// Shows the pointer steadily and the pixel blinking: 0.4 s lit, 0.4 s dark.
+  private func showBlinking(_ q: ProbeQuestion, progress: Double?, text: String) {
+    let pointer = Self.pointer(for: q)
+    let lit = Stimulus(
+      background: 0,
+      primitives: [pointer, .rect(Rect(x: Double(q.column), y: Double(q.row), width: 1, height: 1), level: 1)])
+    let dark = Stimulus(background: 0, primitives: [pointer])
+    var on = true
+    panel.showStimulus(lit, progress: progress, text: text)
+    let timer = Timer(timeInterval: 0.4, repeats: true) { [weak self] _ in
+      MainActor.assumeIsolated {
+        on.toggle()
+        self?.panel.showStimulus(on ? lit : dark, progress: progress, text: text)
+      }
     }
-    if q.side != .left {
-      prims.append(.rect(Rect(x: Double(box.maxX + 8), y: Double(q.row), width: 4, height: 1), level: 0.4))
+    RunLoop.main.add(timer, forMode: .common)
+    blink = timer
+  }
+
+  /// A steady grey line 6 px from the pixel, on the side away from the notch: left of a left edge, right of a right
+  /// edge, below the bottom edge.
+  static func pointer(for q: ProbeQuestion) -> Primitive {
+    let r: Rect<PanelPixels>
+    switch q.side {
+    case .left: r = Rect(x: Double(q.column - 30), y: Double(q.row), width: 24, height: 2)
+    case .right: r = Rect(x: Double(q.column + 7), y: Double(q.row), width: 24, height: 2)
+    case .bottom: r = Rect(x: Double(q.column), y: Double(q.row + 7), width: 2, height: 24)
     }
-    let (asked, about) = probe.progress
-    let side = q.side == .bottom ? "bottom edge, under the notch" : "\(q.side.rawValue) edge, row \(q.row + 1)"
-    panel.showStimulus(
-      Stimulus(background: 0, primitives: prims), progress: Double(asked) / Double(max(1, about)),
-      text:
-        "Is the white dot visible? Y or → yes · N or ← no\n\(side) · question \(asked + 1) of about \(about)\nU undo · Esc leave"
-        + (earlyReturn ? "\nReturn saves once the last question is answered." : "")
-    )
+    return .rect(r, level: 0.35)
+  }
+
+  static func introText(questions: Int) -> String {
+    """
+    FINDING THE EDGE OF THE NOTCH
+
+    Each question shows ONE tiny white dot, blinking, right at the edge of the notch.
+    A steady grey line beside it points to it. The grey line is only a pointer: ignore it.
+    Some dots sit just outside the notch and show. Others sit just under its edge and don't.
+
+    →   I see the blinking dot, even faintly
+    ←   I don't see it, or I'm not sure
+
+    About \(questions) questions, a few minutes. U undoes a wrong answer. Esc stops.
+    Press → for a practice dot.
+    """
+  }
+
+  static func practiceText(missed: Bool) -> String {
+    let hint =
+      missed
+      ? "\n\nHINT: look at the very top edge of the screen, about 1.5 cm to the left of the notch,"
+        + "\nat the right-hand end of the grey line. The dot is one pixel; lean in a little."
+      : ""
+    return """
+      PRACTICE: this dot is well away from the notch, so it always shows.
+      It blinks at the top edge of the screen, left of the notch, at the end of the grey line.
+
+      →   I see it: start the real questions
+      ←   I can't find it: show a hint
+      """ + hint
+  }
+
+  static func questionText(_ q: ProbeQuestion, number: Int, about: Int, earlyReturn: Bool) -> String {
+    let place =
+      switch q.side {
+      case .left: "LEFT edge of the notch, at the right-hand end of the grey line"
+      case .right: "RIGHT edge of the notch, at the left-hand end of the grey line"
+      case .bottom: "just UNDER the middle of the notch, at the top end of the grey line"
+      }
+    return """
+      Can you see the blinking white dot?
+
+      →   yes, I see it          ←   no, or not sure
+
+      Look at the \(place).
+      Question \(number) of about \(about) · U undo · Esc stop
+      """ + (earlyReturn ? "\nReturn saves once the last question is answered." : "")
+  }
+
+  private func finishedText() -> String {
+    var note =
+      probe.unresolved.isEmpty
+      ? ""
+      : "\nCould not place: " + probe.unresolved.map { "row \($0.row + 1) \($0.side.rawValue)" }.joined(separator: ", ")
+    let problems = probe.seedProblems(updated: today())
+    if !problems.isEmpty {
+      note +=
+        "\n\nThis can't be a seed: " + problems.joined(separator: "; ")
+        + ".\nReturn keeps the answers for checking, without a seed. U undoes answers to correct them."
+    }
+    return
+      "DONE: every question is answered.\n\nPress Return to save.\nU undoes the last answer · Esc leaves without saving"
+      + note
   }
 
   func key(_ key: RunnerKey) {
-    switch key {
-    case .right, .character("y"): probe.answer(visible: true)
-    case .left, .character("n"): probe.answer(visible: false)
-    case .character("u"): probe.undo()
-    case .enter:
+    switch (stage, key) {
+    case (_, .escape):
+      close()
+      done(nil)
+      return
+    case (.intro, .right), (.intro, .enter), (.intro, .space), (.intro, .character("y")):
+      stage = .practice
+    case (.practice, .right), (.practice, .character("y")):
+      stage = .questions
+    case (.practice, .left), (.practice, .character("n")):
+      practiceMissed = true
+    case (.questions, .right), (.questions, .character("y")):
+      probe.answer(visible: true)
+    case (.questions, .left), (.questions, .character("n")):
+      probe.answer(visible: false)
+    case (.questions, .character("u")):
+      probe.undo()
+    case (.questions, .enter):
       guard probe.isFinished else {
         earlyReturn = true
         break
       }
-      panel.close()
+      close()
       done(probe)
-      return
-    case .escape:
-      panel.close()
-      done(nil)
       return
     default: return
     }
     draw()
+  }
+
+  private func close() {
+    blink?.invalidate()
+    blink = nil
+    panel.close()
   }
 }
 

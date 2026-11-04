@@ -11,6 +11,11 @@ public struct ProbeQuestion: Equatable, Sendable {
   public let row: Int
   public let side: ProbeSide
   public let column: Int
+  public init(row: Int, side: ProbeSide, column: Int) {
+    self.row = row
+    self.side = side
+    self.column = column
+  }
 }
 
 /// One answer: the pixel lit, and whether any of it showed.

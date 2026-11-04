@@ -72,7 +72,9 @@ struct MeasureTab: View {
             "Seed \(s.id): \(s.contour.count) vertices, from \(s.measurements.first?.method.rawValue ?? "unknown"). A seed starts a session; it is never presented as the outline."
           )
         } else {
-          Text("No seed yet. The probe makes one: about 200 yes or no questions, each about a single lit pixel.")
+          Text(
+            "No seed yet. The probe makes one: a few hundred quick yes-or-no questions about a blinking dot at the notch's edge. It explains itself on screen, with a practice dot first."
+          )
         }
         HStack {
           Button("Run probe") { model.startProbe() }.disabled(!model.ready)

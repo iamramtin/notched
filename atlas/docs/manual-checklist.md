@@ -33,7 +33,7 @@ Build it signed (see `signing.md`), then on the built-in display at its default 
 | --- | --- | --- |
 | The app needs no permission | Open it with Screen Recording revoked | The Display section shows the model, panel, mode, reported notch, and colour profile, with no prompt |
 | A scaled mode is refused | Choose another size in System Settings > Displays | The Display section explains why; Run probe and Start a session are disabled |
-| Probe | Run probe; answer about 200 questions | A seed is saved; the Measure tab names it |
+| Probe | Run probe; read the explanation, press →; find the practice dot, press →; answer each question | The asked pixel blinks with a steady grey line beside it, away from the notch; a seed is saved; the Measure tab names it |
 | Probe not finished | Press Return before the last question | Nothing is saved; the screen says Return saves once the last question is answered |
 | Probe refused | Answer N to every question, then Return at the end | The finished screen and the message say only 0 of N edges were placed; no seed is saved; `<display>.probe.json` holds the answers |
 | Seed checked | Import a Shot mask with one row's edge moved 10 px | Refused, naming the row and side |

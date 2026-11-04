@@ -15,7 +15,9 @@ Build and open the app (see `apps/Measure/scripts/build-app.sh` and [signing](si
 
 ## The seed
 
-A session starts from a seed: a contour within about a pixel of the edge everywhere. The probe makes one: it lights one pixel at a time beside the notch and asks whether any of it shows (Y or → for yes, N or ← for no, U to undo, Return to save). It takes about 200 questions. A Shot mask file can start the probe instead of the reported rectangle, or serve as the seed directly.
+A session starts from a seed: a contour within about a pixel of the edge everywhere. The probe makes one: it lights one pixel at a time beside the notch and asks whether any of it shows (Y or → for yes, N or ← for no, U to undo). It takes about 200 questions; Return saves once the last one is answered. A Shot mask file can start the probe instead of the reported rectangle, or serve as the seed directly.
+
+An edge is placed where the answers change from hidden to visible. When every answer in an edge's window is the same, even after widening it, the edge keeps its start value. No seed is saved when more than a quarter of the edges kept their start value, when a row's edge stands more than 2 px out from both neighbours in the same direction (a wrong answer, since a cut-out's edges change steadily from row to row), or when the session's sample plan can't place its points on the contour. The finished probe's screen says which, before Return. Each probe's answers are kept beside the seeds as `<display>.probe.json`, whether or not a seed is saved.
 
 A seed is never presented as the outline. If the seed is too far from the edge somewhere, the session reports those points as out of range and leaves them out; plan the next session from the result.
 

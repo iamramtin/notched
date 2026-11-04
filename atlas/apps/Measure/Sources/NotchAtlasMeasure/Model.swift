@@ -113,12 +113,22 @@ final class AppModel {
     }
     start.model = f.key.modelIdentifier
     activity = .probing
-    probeRunner = ProbeRunner(screen: screen, space: space, start: start) { [weak self] result, unresolved in
+    probeRunner = ProbeRunner(screen: screen, space: space, start: start) { [weak self] probe in
       guard let self else { return }
       self.activity = .idle
       self.probeRunner = nil
-      guard let result else {
+      guard let probe else {
         self.message = "Probe left without saving."
+        return
+      }
+      let answers = try? Storage.saveProbeRecord(probe.record(date: today()), key: f.key)
+      let kept = answers.map { "\n\nThe answers are in \($0.lastPathComponent), beside the seeds." } ?? ""
+      let result = probe.result(updated: today())
+      let problems = probe.refusal.map { [$0] } ?? seedProblems(result)
+      guard problems.isEmpty else {
+        self.message =
+          "No seed saved: " + problems.joined(separator: "; ")
+          + ".\n\nProbe again, or use Probe from a Shot mask to start from a closer outline." + kept
         return
       }
       do {
@@ -128,7 +138,8 @@ final class AppModel {
         try Storage.saveSeed(p)
         self.seed = p
         self.message =
-          "Seed saved" + (unresolved.isEmpty ? "." : "; \(unresolved.count) edge(s) kept their start value.")
+          "Seed saved: \(probe.placed) of \(probe.edgeCount) edges placed"
+          + (probe.unresolved.isEmpty ? "." : "; \(probe.unresolved.count) kept their start value.") + kept
       } catch {
         self.message = "The probe result is not a valid seed: \(error)"
       }
@@ -146,6 +157,11 @@ final class AppModel {
     }
     guard m.panelWidth == f.key.panelWidth, m.panelHeight == f.key.panelHeight else {
       message = "That mask is for a \(m.panelWidth)×\(m.panelHeight) panel."
+      return
+    }
+    let problems = seedProblems(m)
+    guard problems.isEmpty else {
+      message = "That mask can't seed a session: " + problems.joined(separator: "; ") + "."
       return
     }
     do {
@@ -185,7 +201,9 @@ final class AppModel {
       taskRunner?.beginBlock()
     } catch {
       activity = .idle
-      message = "The session could not start: \(error)"
+      let reason = (error as? AtlasError)?.message ?? "\(error)"
+      message =
+        "The session could not start: \(reason).\n\nThe seed decides where the session measures. Probe again, or use Probe from a Shot mask to make a new one."
     }
   }
 

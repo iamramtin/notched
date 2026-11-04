@@ -25,6 +25,15 @@ enum Storage {
     try Data(try p.fileBytes()).write(to: seedURL(p.key), options: .atomic)
   }
 
+  /// Keeps a probe's answers beside the seeds, as `<display>.probe.json`, replacing the last probe's.
+  @discardableResult
+  static func saveProbeRecord(_ record: JSONValue, key: ProfileKey) throws -> URL {
+    try ensure()
+    let url = seeds.appendingPathComponent("\(key.modelIdentifier)-\(key.panelWidth)x\(key.panelHeight).probe.json")
+    try Data(try record.canonicalCompact()).write(to: url, options: .atomic)
+    return url
+  }
+
   static func loadSeed(_ key: ProfileKey) -> Profile? {
     guard let data = FileManager.default.contents(atPath: seedURL(key).path),
       let report = try? validateProfile(bytes: [UInt8](data)), report.ok

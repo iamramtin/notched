@@ -102,7 +102,11 @@ struct MeasureTab: View {
             "About an hour in six blocks of about 10 minutes, in a dark room, one eye open, about 50 cm from the screen."
           )
           Button("Start a session") { model.startSession() }
-            .disabled(!model.ready || model.seed == nil || !model.handleValid || model.glass == nil)
+            .disabled(!model.sessionNeeds.isEmpty)
+          if !model.sessionNeeds.isEmpty {
+            Text("To start a session: \(model.sessionNeeds.joined(separator: "; ")).").font(.caption)
+              .foregroundStyle(.secondary)
+          }
         }
       }
     }

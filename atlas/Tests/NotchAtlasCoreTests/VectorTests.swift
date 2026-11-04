@@ -31,6 +31,14 @@ private let canonicalCases: [String] = [
   #"{}"#,
 ]
 
+/// Numbers as they appear in a profile field of each type: JSON text in, canonical text out. Decimal output rounds the
+/// binary64 product x × 1000 half away from zero, so 1.0005 (stored as 1.000499…, whose product rounds to exactly
+/// 1000.5) is written 1.001.
+private let numberCases: [(input: String, type: String)] = [
+  ("1.0005", "decimal"), ("2.675", "decimal"), ("1328", "decimal"), ("-0.0005", "decimal"), ("-0.0004", "decimal"),
+  ("1e2", "decimal"), ("1328", "integer"), ("1328.0", "integer"), ("-3", "integer"),
+]
+
 private let polygons: [(name: String, points: [(Double, Double)], bounds: PixelRect)] = [
   (
     "unit square offset by a quarter", [(0.25, 0.25), (1.25, 0.25), (1.25, 1.25), (0.25, 1.25)],
@@ -45,6 +53,60 @@ private let polygons: [(name: String, points: [(Double, Double)], bounds: PixelR
 ]
 
 @Suite struct VectorTests {
+  @Test func canonicalNumbers() throws {
+    let cases: [JSONValue] = try numberCases.map { c in
+      let v = try JSONValue.parse(Array(c.input.utf8))
+      let typed: JSONValue
+      if c.type == "integer" {
+        typed = .integer(try #require(v.intValue, "\(c.input) is not an integer"))
+      } else {
+        typed = .number(try #require(v.doubleValue))
+      }
+      return .object([
+        "input": .string(c.input), "type": .string(c.type),
+        "canonical": .string(String(decoding: try typed.canonicalCompact(), as: UTF8.self)),
+      ])
+    }
+    try check(
+      "canonical-numbers.json",
+      .object([
+        "description": .string(
+          "A number's JSON text in a profile field of the given schema type, and its canonical text. The field's type, not the text, decides between integer and decimal output; decimal output is round half away from zero of the IEEE 754 binary64 product x × 1000."
+        ),
+        "cases": .array(cases),
+      ]))
+    // the stored cases this text names
+    let byInput = Dictionary(
+      cases.map { (($0["input"]!.stringValue! + "/" + $0["type"]!.stringValue!), $0["canonical"]!.stringValue!) },
+      uniquingKeysWith: { a, _ in a })
+    #expect(byInput["1.0005/decimal"] == "1.001")
+    #expect(byInput["2.675/decimal"] == "2.675")
+    #expect(byInput["1328/decimal"] == "1328.000")
+    #expect(byInput["1328.0/integer"] == "1328")
+    #expect(byInput["-0.0004/decimal"] == "0.000")
+  }
+
+  /// A profile written with an integer in a decimal field has the same digest and canonical bytes as its canonical
+  /// form: the schema field's type decides the output.
+  @Test func integerInADecimalFieldIsCanonicalised() throws {
+    let url = vectorDir.appendingPathComponent("profile-synthetic-seed.json")
+    let bytes = [UInt8](try #require(FileManager.default.contents(atPath: url.path)))
+    let text = String(decoding: bytes, as: UTF8.self)
+    let original = try #require(validateProfile(bytes: bytes).profile)
+    // the first vertex's x, written as 1328.000, becomes the integer 1328
+    let first = try fixedDecimal(original.contour[0].x)
+    #expect(first.hasSuffix(".000"))
+    let marker = "\"x\": \(first)"
+    let range = try #require(text.range(of: marker))
+    let rewritten = text.replacingCharacters(in: range, with: "\"x\": \(first.dropLast(4))")
+    let report = try validateProfile(bytes: Array(rewritten.utf8))
+    #expect(report.ok, "\(report.problems)")
+    let p = try #require(report.profile)
+    #expect(p.digest == original.digest)
+    #expect(try p.computedDigest() == original.digest)
+    #expect(try p.fileBytes() == bytes)
+  }
+
   @Test func canonicalJSON() throws {
     let cases: [JSONValue] = try canonicalCases.map { text in
       let v = try JSONValue.parse(text)

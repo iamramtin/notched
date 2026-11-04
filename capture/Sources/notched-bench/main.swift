@@ -7,8 +7,10 @@
 //   1  live, CPU: SCStream frames drawn into in place, then AVAssetWriter
 //   2  live, Core Image: SCStream frames composited by Core Image into new buffers, then AVAssetWriter
 //   3  afterwards: the plain file from way 0 read back, drawn into, and written again
+//   4  live, both: SCRecordingOutput writing the plain file while each frame is copied, drawn into, and written by
+//      AVAssetWriter, so the raw recording is kept as well
 //
-// Usage: notched-bench [--seconds 10] [--fps 60] [--ways 0,1,2,3] [--profile FILE | --vectors DIR] [--json] [--keep]
+// Usage: notched-bench [--seconds 10] [--fps 60] [--ways 0,1,2,3,4] [--profile FILE | --vectors DIR] [--json] [--keep]
 import AVFoundation
 import AppKit
 import CoreImage
@@ -23,7 +25,7 @@ import NotchedCore
 struct Options {
   var seconds = 10.0
   var fps = 60
-  var ways = [0, 1, 2, 3]
+  var ways = [0, 1, 2, 3, 4]
   var profile: String?
   var vectors = "../atlas/vectors"
   var json = false
@@ -35,7 +37,7 @@ func usage(_ message: String) -> Never {
     Data(
       """
       notched-bench: \(message)
-      usage: notched-bench [--seconds N] [--fps N] [--ways 0,1,2,3] [--profile FILE | --vectors DIR] [--json] [--keep]
+      usage: notched-bench [--seconds N] [--fps N] [--ways 0,1,2,3,4] [--profile FILE | --vectors DIR] [--json] [--keep]
 
       """.utf8))
   exit(2)
@@ -59,7 +61,7 @@ func parseOptions() -> Options {
       o.fps = f
     case "--ways":
       let w = value(a).split(separator: ",").compactMap { Int($0) }
-      guard !w.isEmpty, w.allSatisfy({ (0...3).contains($0) }) else { usage("--ways lists 0 to 3") }
+      guard !w.isEmpty, w.allSatisfy({ (0...4).contains($0) }) else { usage("--ways lists 0 to 4") }
       o.ways = w
     case "--profile": o.profile = value(a)
     case "--vectors": o.vectors = value(a)
@@ -99,8 +101,12 @@ struct Usage {
       }
     }
     if kr == KERN_SUCCESS {
-      u.cpu = Double(power.cpu_energy.total_user + power.cpu_energy.total_system) / 1e9
-      u.gpu = Double(power.gpu_energy.task_gpu_utilisation) / 1e9
+      // CPU and GPU times are in Mach absolute-time ticks; energy is in nanojoules
+      var base = mach_timebase_info_data_t()
+      mach_timebase_info(&base)
+      let tick = Double(base.numer) / Double(base.denom) / 1e9
+      u.cpu = Double(power.cpu_energy.total_user + power.cpu_energy.total_system) * tick
+      u.gpu = Double(power.gpu_energy.task_gpu_utilisation) * tick
       u.energy = Double(power.task_energy) / 1e9
     }
     var load = host_cpu_load_info()
@@ -176,60 +182,59 @@ final class FrameLog: @unchecked Sendable {
 
 // MARK: the notch, drawn and checked
 
-/// Bytes of a frame's mask rows, and rows just below them, copied before drawing so the result can be checked.
+/// A frame's mask rows, and 16 rows just below them, copied before drawing so the result can be checked. Rows are
+/// stored packed, `width` × 4 bytes each, so frames with different row strides compare alike.
 struct Before {
   let mask: [UInt8]
   let below: [UInt8]
 }
 
-func copyRows(_ base: UnsafeRawPointer, bytesPerRow: Int, from y0: Int, count: Int, height: Int) -> [UInt8] {
-  let rows = max(0, min(count, height - y0))
-  return Array(UnsafeRawBufferPointer(start: base + y0 * bytesPerRow, count: rows * bytesPerRow))
+/// `count` rows from `y0`, packed to `width` × 4 bytes each.
+func copyRows(_ base: UnsafeRawPointer, bytesPerRow: Int, width: Int, from y0: Int, count: Int, height: Int)
+  -> [UInt8]
+{
+  var out: [UInt8] = []
+  for y in max(0, y0)..<min(height, y0 + count) {
+    out += UnsafeRawBufferPointer(start: base + y * bytesPerRow, count: width * 4)
+  }
+  return out
 }
 
-/// Compares a drawn frame with the rule applied to its copy: bytes that differ inside the mask's rows, the largest
-/// difference, and bytes changed in the rows below the mask, which nothing should touch.
+func before(_ base: UnsafeRawPointer, mask: NotchMask, bytesPerRow: Int, width: Int, height: Int) -> Before {
+  Before(
+    mask: copyRows(
+      base, bytesPerRow: bytesPerRow, width: width, from: mask.rect.y, count: mask.rect.height, height: height),
+    below: copyRows(base, bytesPerRow: bytesPerRow, width: width, from: mask.rect.maxY, count: 16, height: height))
+}
+
+/// Compares a drawn frame with the rule applied to its copy: colour bytes that differ in the mask's rows, the largest
+/// difference, and colour bytes changed in the 16 rows below the mask, which nothing should touch.
 func check(
   _ before: Before, after base: UnsafeRawPointer, mask: NotchMask, bytesPerRow: Int, width: Int, height: Int,
   log: FrameLog
 ) {
   var want = before.mask
-  let rows = want.count / bytesPerRow
+  let rows = want.count / (width * 4)
   want.withUnsafeMutableBytes { p in
     // the copy starts at the mask's first row
-    let shifted = NotchMask.shifted(mask, up: mask.rect.y)
-    shifted.draw(into: p.baseAddress!, bytesPerRow: bytesPerRow, width: width, height: rows)
+    let shifted = NotchMask(
+      rect: PixelRect(x: mask.rect.x, y: 0, width: mask.rect.width, height: mask.rect.height), alpha: mask.alpha)
+    shifted.draw(into: p.baseAddress!, bytesPerRow: width * 4, width: width, height: rows)
   }
-  let got = copyRows(base, bytesPerRow: bytesPerRow, from: mask.rect.y, count: rows, height: height)
+  let got = copyRows(base, bytesPerRow: bytesPerRow, width: width, from: mask.rect.y, count: rows, height: height)
   var mismatched = 0
   var worst = 0
-  for i in 0..<min(want.count, got.count) where i % 4 != 3 && (i % bytesPerRow) < width * 4 {
+  for i in 0..<min(want.count, got.count) where i % 4 != 3 {
     let d = abs(Int(want[i]) - Int(got[i]))
     if d > 0 {
       mismatched += 1
       worst = max(worst, d)
     }
   }
-  let below = copyRows(base, bytesPerRow: bytesPerRow, from: mask.rect.maxY, count: 16, height: height)
+  let below = copyRows(base, bytesPerRow: bytesPerRow, width: width, from: mask.rect.maxY, count: 16, height: height)
   var outside = 0
-  for i in 0..<min(below.count, before.below.count) where i % 4 != 3 && (i % bytesPerRow) < width * 4 {
-    if below[i] != before.below[i] { outside += 1 }
-  }
+  for i in 0..<min(below.count, before.below.count) where i % 4 != 3 && below[i] != before.below[i] { outside += 1 }
   log.compared(mismatched: mismatched, maxDifference: worst, outsideChanged: outside)
-}
-
-extension NotchMask {
-  /// The same mask with its rows moved up by `rows`, for drawing into a copy that starts at the mask's first row.
-  static func shifted(_ m: NotchMask, up rows: Int) -> NotchMask {
-    NotchMask(
-      rect: PixelRect(x: m.rect.x, y: m.rect.y - rows, width: m.rect.width, height: m.rect.height), alpha: m.alpha)
-  }
-}
-
-func before(_ base: UnsafeRawPointer, mask: NotchMask, bytesPerRow: Int, height: Int) -> Before {
-  Before(
-    mask: copyRows(base, bytesPerRow: bytesPerRow, from: mask.rect.y, count: mask.rect.height, height: height),
-    below: copyRows(base, bytesPerRow: bytesPerRow, from: mask.rect.maxY, count: 16, height: height))
 }
 
 // MARK: Core Image
@@ -314,11 +319,29 @@ final class LiveWay: NSObject, SCStreamOutput, SCStreamDelegate, SCRecordingOutp
     CVPixelBufferLockBaseAddress(pb, [])
     let base = CVPixelBufferGetBaseAddress(pb)!
     let bpr = CVPixelBufferGetBytesPerRow(pb)
-    let copy = sampleThis ? before(base, mask: mask, bytesPerRow: bpr, height: height) : nil
+    let copy = sampleThis ? before(base, mask: mask, bytesPerRow: bpr, width: width, height: height) : nil
     if way == 1 {
       mask.draw(into: base, bytesPerRow: bpr, width: width, height: height)
       if let copy { check(copy, after: base, mask: mask, bytesPerRow: bpr, width: width, height: height, log: log) }
       CVPixelBufferUnlockBaseAddress(pb, [])
+    } else if way == 4 {
+      // the stream's buffer also goes to the plain recording, so it is copied before drawing
+      var made: CVPixelBuffer?
+      if let pool = adaptor.pixelBufferPool { CVPixelBufferPoolCreatePixelBuffer(nil, pool, &made) }
+      guard let target = made else {
+        CVPixelBufferUnlockBaseAddress(pb, [])
+        log.dropped()
+        return
+      }
+      CVPixelBufferLockBaseAddress(target, [])
+      let tbase = CVPixelBufferGetBaseAddress(target)!
+      let tbpr = CVPixelBufferGetBytesPerRow(target)
+      for y in 0..<height { memcpy(tbase + y * tbpr, base + y * bpr, width * 4) }
+      CVPixelBufferUnlockBaseAddress(pb, [])
+      mask.draw(into: tbase, bytesPerRow: tbpr, width: width, height: height)
+      if let copy { check(copy, after: tbase, mask: mask, bytesPerRow: tbpr, width: width, height: height, log: log) }
+      CVPixelBufferUnlockBaseAddress(target, [])
+      out = target
     } else {
       CVPixelBufferUnlockBaseAddress(pb, [])
       guard let pool = adaptor.pixelBufferPool else {
@@ -439,7 +462,7 @@ struct WayResult {
 
 let wayNames = [
   0: "plain SCRecordingOutput (baseline)", 1: "live, CPU in place", 2: "live, Core Image",
-  3: "afterwards, from the plain file",
+  3: "afterwards, from the plain file", 4: "live, both: plain file kept, copy drawn on the CPU",
 ]
 
 func countFrames(_ url: URL) async -> Int {
@@ -499,23 +522,23 @@ func live(
   var recording: SCRecordingOutput?
   do {
     try stream.addStreamOutput(w, type: .screen, sampleHandlerQueue: w.queue)
-    if way == 0 {
+    if way == 0 || way == 4 {
       let oc = SCRecordingOutputConfiguration()
-      oc.outputURL = url
+      oc.outputURL = way == 4 ? url.deletingPathExtension().appendingPathExtension("raw.mp4") : url
       oc.outputFileType = .mp4
       oc.videoCodecType = .h264
       let r = SCRecordingOutput(configuration: oc, delegate: w)
       try stream.addRecordingOutput(r)
       recording = r
-    } else {
-      try w.makeWriter(url, fps: options.fps)
     }
+    if way != 0 { try w.makeWriter(url, fps: options.fps) }
     let u0 = Usage.now()
     let t0 = Date()
     try await stream.startCapture()
     try await Task.sleep(nanoseconds: UInt64(options.seconds * 1e9))
     try await stream.stopCapture()
     if way != 0 {
+      if way == 4 { try await Task.sleep(nanoseconds: 500_000_000) }
       await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
         w.queue.async {
           w.input?.markAsFinished()
@@ -533,7 +556,9 @@ func live(
     result.failure = error.localizedDescription
   }
   if let f = w.failure ?? w.writer?.error?.localizedDescription { result.failure = f }
-  result.bytes = fileSize(url)
+  // way 4 writes two files: both count
+  result.bytes =
+    fileSize(url) + (way == 4 ? fileSize(url.deletingPathExtension().appendingPathExtension("raw.mp4")) : 0)
   result.fileFrames = await countFrames(url)
   if way != 0 { result.notchInFile = await centreValue(url, x: centre.0, y: centre.1) }
   return result
@@ -585,7 +610,7 @@ func afterwards(from source: URL, mask: NotchMask, width: Int, height: Int, fps:
       CVPixelBufferLockBaseAddress(pb, [])
       let base = CVPixelBufferGetBaseAddress(pb)!
       let bpr = CVPixelBufferGetBytesPerRow(pb)
-      let copy = index % 30 == 1 ? before(base, mask: mask, bytesPerRow: bpr, height: height) : nil
+      let copy = index % 30 == 1 ? before(base, mask: mask, bytesPerRow: bpr, width: width, height: height) : nil
       mask.draw(into: base, bytesPerRow: bpr, width: width, height: height)
       if let copy { check(copy, after: base, mask: mask, bytesPerRow: bpr, width: width, height: height, log: log) }
       CVPixelBufferUnlockBaseAddress(pb, [])
@@ -653,7 +678,19 @@ func run(_ o: Options) async {
   case .failure(let r): fail(r.message)
   }
   let mask = NotchMask(plan)
-  guard let solid = mask.alpha.firstIndex(of: 255) else { fail("the outline covers no pixel fully") }
+  // the fully covered pixel nearest the mask's middle, where compression can't blend in content from outside
+  let mid = (mask.rect.width / 2, mask.rect.height / 2)
+  guard
+    let solid = mask.alpha.indices.filter({ mask.alpha[$0] == 255 }).min(by: { a, b in
+      let da =
+        (a % mask.rect.width - mid.0) * (a % mask.rect.width - mid.0) + (a / mask.rect.width - mid.1)
+        * (a / mask.rect.width - mid.1)
+      let db =
+        (b % mask.rect.width - mid.0) * (b % mask.rect.width - mid.0) + (b / mask.rect.width - mid.1)
+        * (b / mask.rect.width - mid.1)
+      return da < db
+    })
+  else { fail("the outline covers no pixel fully") }
   let centre = (mask.rect.x + solid % mask.rect.width, mask.rect.y + solid / mask.rect.width)
 
   let content: SCShareableContent
@@ -717,9 +754,14 @@ func printTable(_ results: [WayResult], options o: Options, files: String?) {
     let host = r.usage.hostTotal > 0 ? Double(r.usage.hostBusy) / Double(r.usage.hostTotal) * 100 : 0
     print("way \(r.way): \(r.name)")
     if let failure = r.failure { print("  FAILED: \(failure)") }
-    print(
-      "  frames    \(r.log.complete) delivered of \(r.expected) expected, \(r.log.gaps) gaps, \(r.log.late) late, \(r.log.writerDrops) dropped by the writer, \(r.fileFrames) in the file"
-    )
+    if r.way == 3 {
+      print(
+        "  frames    \(r.log.complete) read, \(r.log.writerDrops) refused by the writer, \(r.fileFrames) in the file")
+    } else {
+      print(
+        "  frames    \(r.log.complete) delivered of \(r.expected) expected, \(r.log.gaps) gaps, \(r.log.late) late, \(r.log.writerDrops) dropped by the writer, \(r.fileFrames) in the file"
+      )
+    }
     if !r.log.work.isEmpty {
       print(
         "  per frame \(f(r.log.percentile(0.5) * 1000, 2)) ms median, \(f(r.log.percentile(0.95) * 1000, 2)) ms 95th, \(f(r.log.percentile(1) * 1000, 2)) ms max"
@@ -738,7 +780,9 @@ func printTable(_ results: [WayResult], options o: Options, files: String?) {
     print("")
   }
   if let files { print("files kept in \(files)") }
-  print("Way 3's time is after recording stops; ways 0 to 2 run in real time. Energy counts this process only.")
+  print(
+    "Way 3's time is after recording stops; the others run in real time. Energy and GPU count this process only; the encoder's work shows only in machine CPU."
+  )
 }
 
 let options = parseOptions()

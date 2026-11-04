@@ -199,3 +199,85 @@ private func scratch() throws -> URL {
     }
   #endif
 }
+
+/// The MCP server's tools and the command line's --json give the same documents, byte for byte.
+@Suite struct AgentInterfaceTests {
+  private func mcpBinary() throws -> URL {
+    let url = try binary().deletingLastPathComponent().appendingPathComponent("notchatlas-mcp")
+    try #require(FileManager.default.isExecutableFile(atPath: url.path), "no notchatlas-mcp at \(url.path)")
+    return url
+  }
+
+  /// Runs the server on `lines`, returning its output lines.
+  private func runServer(_ lines: [String]) throws -> [String] {
+    let process = Process()
+    process.executableURL = try mcpBinary()
+    process.arguments = ["--profiles", atlasRoot.appendingPathComponent("vectors").path]
+    let input = Pipe()
+    let out = Pipe()
+    process.standardInput = input
+    process.standardOutput = out
+    try process.run()
+    input.fileHandleForWriting.write(Data((lines.joined(separator: "\n") + "\n").utf8))
+    try input.fileHandleForWriting.close()
+    let data = out.fileHandleForReading.readDataToEndOfFile()
+    process.waitUntilExit()
+    #expect(process.terminationStatus == 0)
+    return String(decoding: data, as: UTF8.self).split(separator: "\n").map(String.init)
+  }
+
+  @Test func toolsMatchTheCommandLine() throws {
+    let calls: [(tool: String, arguments: String, cli: [String])] = [
+      ("get_profile", #"{"profile":"\#(seedVector)"}"#, ["show", seedVector, "--json"]),
+      (
+        "export_path", #"{"profile":"\#(seedVector)","format":"svg-path","offset":-2}"#,
+        ["export", seedVector, "--format", "svg-path", "--offset=-2", "--json"]
+      ),
+      (
+        "transform",
+        #"{"points":[[1328,0]],"from":"panel-px","to":"display-pt","geometry":{"panelWidth":3024,"panelHeight":1964,"framebufferWidth":1512,"framebufferHeight":982,"pointWidth":1512,"pointHeight":982}}"#,
+        [
+          "transform", "--from", "panel-px", "--to", "display-pt", "--geometry", "3024x1964,1512x982,1512x982",
+          "--json", "1328,0",
+        ]
+      ),
+      (
+        "validate_shape", #"{"profile":"\#(seedVector)","svg_or_path":"M1328 0 H1696 V64 H1328 Z","tolerance":10}"#,
+        ["validate-shape", seedVector, "--path", "M1328 0 H1696 V64 H1328 Z", "--tolerance", "10", "--json"]
+      ),
+    ]
+    var lines = [#"{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}"#]
+    for (i, c) in calls.enumerated() {
+      lines.append(
+        #"{"jsonrpc":"2.0","id":\#(i + 1),"method":"tools/call","params":{"name":"\#(c.tool)","arguments":\#(c.arguments)}}"#
+      )
+    }
+    let replies = try runServer(lines)
+    #expect(replies.count == calls.count + 1)
+    for (i, c) in calls.enumerated() {
+      let reply = try JSONValue.parse(replies[i + 1])
+      let text = try #require(reply["result"]?["content"]?[0]?["text"]?.stringValue, "\(c.tool): \(reply)")
+      let cli = try runCLI(c.cli)
+      #expect(cli.status == 0, "\(c.cli): \(cli.stderr)")
+      #expect(text + "\n" == cli.stdout, "\(c.tool) differs from \(c.cli.first!)")
+    }
+  }
+
+  @Test func validateShapeExitsOneOutsideTheTolerance() throws {
+    let r = try runCLI(["validate-shape", seedVector, "--path", "M1328 0 H1696 V70 H1328 Z", "--tolerance", "0.5"])
+    #expect(r.status == 1)
+    #expect(r.stdout.hasPrefix("outside"))
+  }
+
+  @Test func serverReportsItsVersion() throws {
+    let process = Process()
+    process.executableURL = try mcpBinary()
+    process.arguments = ["--version"]
+    let out = Pipe()
+    process.standardOutput = out
+    try process.run()
+    let data = out.fileHandleForReading.readDataToEndOfFile()
+    process.waitUntilExit()
+    #expect(String(decoding: data, as: UTF8.self) == NotchAtlas.version + "\n")
+  }
+}

@@ -7,6 +7,7 @@ import ArgumentParser
 import Foundation
 import NotchAtlasCore
 import NotchAtlasDesign
+import NotchAtlasTools
 
 #if canImport(NotchAtlasMac)
   import NotchAtlasMac
@@ -18,7 +19,10 @@ struct NotchAtlasCommand: ParsableCommand {
     commandName: "notchatlas",
     abstract: "Measured display cut-out geometry: profiles, validation, reduction, and export.",
     version: NotchAtlas.version,
-    subcommands: [Identify.self, Show.self, Validate.self, Reduce.self, Export.self, Design.self])
+    subcommands: [
+      Identify.self, Show.self, Validate.self, Reduce.self, Export.self, Design.self, TransformPoints.self,
+      ValidateShape.self,
+    ])
 
   /// Runs the command; parse errors exit 2, failures 1.
   static func main() {
@@ -93,17 +97,9 @@ func writeOutput(_ bytes: [UInt8], to path: String?) throws {
 }
 
 /// A profile file, validated; throws a profile error listing its problems when it is not valid.
-func loadValidProfile(_ path: String) throws -> Profile {
-  let report = try validateProfile(bytes: try readFile(path))
-  guard report.ok, let p = report.profile else {
-    throw AtlasError(.profile, "\(path) is not a valid profile: " + report.problems.prefix(5).joined(separator: "; "))
-  }
-  return p
-}
+func loadValidProfile(_ path: String) throws -> Profile { try Operations.loadProfile(path) }
 
-func statusJSON(_ p: Profile) -> [String: JSONValue] {
-  ["status": .string(p.status.rawValue), "authoritative": .bool(p.status.isAuthoritative)]
-}
+func statusJSON(_ p: Profile) -> [String: JSONValue] { Operations.status(p) }
 
 struct Identify: ParsableCommand {
   static let configuration = CommandConfiguration(
@@ -116,13 +112,7 @@ struct Identify: ParsableCommand {
     #if canImport(NotchAtlasMac)
       let displays = MainActor.assumeIsolated { activeDisplayFacts() }
       guard !displays.isEmpty else { throw AtlasError(.display, "no active displays") }
-      var known: [Profile] = []
-      if let dir = profiles {
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []
-        for name in names.sorted() where name.hasSuffix(".json") {
-          if let p = try? loadValidProfile((dir as NSString).appendingPathComponent(name)) { known.append(p) }
-        }
-      }
+      let known = Operations.profiles(in: profiles.map { [$0] } ?? [])
       var items: [JSONValue] = []
       var lines: [String] = []
       for d in displays {
@@ -146,7 +136,7 @@ struct Identify: ParsableCommand {
         lines.append(line)
       }
       if json {
-        printJSON(.object(["ok": .bool(true), "displays": .array(items)]))
+        printJSON(try Operations.displays(profileDirectories: profiles.map { [$0] } ?? []))
       } else {
         print(lines.joined(separator: "\n"))
       }
@@ -164,24 +154,8 @@ struct Show: ParsableCommand {
 
   func run() throws {
     let p = try loadValidProfile(profile)
-    let xs = p.contour.map(\.x)
-    let ys = p.contour.map(\.y)
-    let bounds: JSONValue = .object([
-      "x": .number(xs.min()!), "y": .number(ys.min()!), "width": .number(xs.max()! - xs.min()!),
-      "height": .number(ys.max()! - ys.min()!),
-    ])
-    func opt(_ d: Double?) -> JSONValue { d.map(JSONValue.number) ?? .null }
-    var o: [String: JSONValue] = [
-      "ok": .bool(true), "id": .string(p.id), "digest": .string(p.digest), "scope": .string(p.scope.rawValue),
-      "key": p.json["key"]!, "vertices": .integer(p.contour.count), "area": .number(signedArea(p.polygon)),
-      "bounds": bounds, "coveragePixels": .integer(p.coverage?.count ?? 0),
-      "error": p.json["error"]!, "parallax": p.json["parallax"]!, "observer": p.json["observer"]!,
-      "alignment": .string(p.alignment.rawValue), "instrumentVerification": .string(p.instrumentVerification.rawValue),
-      "methods": .array(p.measurements.map { .string($0.method.rawValue) }),
-    ]
-    o.merge(statusJSON(p)) { a, _ in a }
     if json {
-      printJSON(.object(o))
+      printJSON(Operations.describe(p))
       return
     }
     let e = p.error
@@ -351,62 +325,165 @@ extension Reduce {
 
 struct Export: ParsableCommand {
   static let configuration = CommandConfiguration(
-    abstract: "Derive geometry from a profile: a coverage raster for a display mode, row spans, or an SVG path.")
+    abstract:
+      "Derive geometry from a profile: a coverage raster for a display mode, row spans, or the outline (optionally offset) as SVG, SVG path data, or points.",
+    discussion: """
+      coverage and rows always print JSON. svg writes the SVG document, svg-path the path data, and points JSON loops;
+      with --json each prints one JSON object with the derivation record, as the MCP server's export_path does.
+      Negative offsets need the --name=value form: --offset=-4.
+      """)
 
-  enum Format: String, ExpressibleByArgument, CaseIterable { case coverage, rows, svg }
+  enum Format: String, ExpressibleByArgument, CaseIterable {
+    case coverage, rows, svg
+    case svgPath = "svg-path"
+    case points
+  }
 
   @Argument(help: "A profile file.") var profile: String
-  @Option(help: "coverage, rows, or svg.") var format: Format
+  @Option(help: "coverage, rows, svg, svg-path, or points.") var format: Format
   @Option(help: "The framebuffer size for coverage, such as 3024x1964; the panel's own size when omitted.") var mode:
     String?
+  @Option(help: "For svg, svg-path, and points: grow the outline by this many px (shrink when negative).") var offset:
+    Double?
+  @Flag(help: "Print one JSON object.") var json = false
   @Option(name: .shortAndLong, help: "Where to write; standard output when omitted.") var out: String?
 
   func run() throws {
     let p = try loadValidProfile(profile)
     switch format {
     case .coverage:
-      let m: DisplayMode
+      var m: DisplayMode?
       if let mode {
         guard let parsed = DisplayMode(mode) else { throw AtlasError(.usage, "--mode \(mode): use WIDTHxHEIGHT") }
         m = parsed
-      } else {
-        m = DisplayMode(width: p.key.panelWidth, height: p.key.panelHeight)
       }
-      let r = try coverageRaster(p, mode: m)
-      let doc: JSONValue = .object([
-        "derivation": r.derivation.json, "native": .bool(r.native),
-        "bounds": .object([
-          "x": .integer(r.bounds.x), "y": .integer(r.bounds.y), "width": .integer(r.bounds.width),
-          "height": .integer(r.bounds.height),
-        ]),
-        "values": .array(r.values.map(JSONValue.number)), "resolution": .number(0.001),
-        "status": .string(p.status.rawValue), "authoritative": .bool(p.status.isAuthoritative),
-      ])
-      try writeOutput(try doc.canonicalPretty(), to: out)
+      try writeOutput(try Operations.coverage(p, mode: m).canonicalPretty(), to: out)
     case .rows:
-      let r = try rowSpans(p)
-      let doc: JSONValue = .object([
-        "derivation": r.derivation.json, "status": .string(p.status.rawValue),
-        "authoritative": .bool(p.status.isAuthoritative),
-        "rows": .array(
-          r.rows.map {
-            .object([
-              "row": .integer($0.row), "left": .number($0.left), "right": .number($0.right),
-              "rowCoverage": .number($0.rowCoverage),
-            ])
-          }),
-      ])
-      try writeOutput(try doc.canonicalPretty(), to: out)
-    case .svg:
-      let svg = try svgPath(p)
-      let meta = String(
-        decoding: try JSONValue.object(["derivation": svg.derivation.json, "status": .string(p.status.rawValue)])
-          .canonicalCompact(), as: UTF8.self
-      )
-      .replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
-      let doc = svg.document.replacingOccurrences(of: "<path ", with: "<metadata>\(meta)</metadata>\n<path ")
-      try writeOutput(Array(doc.utf8), to: out)
+      try writeOutput(try Operations.rows(p).canonicalPretty(), to: out)
+    case .svg, .svgPath, .points:
+      let f = Operations.PathFormat(rawValue: format.rawValue)!
+      if format == .svg && offset == nil && !json {
+        // the contour itself, with the derivation record in the document's metadata
+        let svg = try svgPath(p)
+        let meta = String(
+          decoding: try JSONValue.object(["derivation": svg.derivation.json, "status": .string(p.status.rawValue)])
+            .canonicalCompact(), as: UTF8.self
+        )
+        .replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
+        let doc = svg.document.replacingOccurrences(of: "<path ", with: "<metadata>\(meta)</metadata>\n<path ")
+        try writeOutput(Array(doc.utf8), to: out)
+        return
+      }
+      let doc = try Operations.path(p, format: f, offset: offset ?? 0)
+      if json || format == .points {
+        try writeOutput(try doc.canonicalCompact() + [0x0a], to: out)
+      } else {
+        try writeOutput(Array((doc["data"]?.stringValue ?? "").utf8) + (format == .svgPath ? [0x0a] : []), to: out)
+      }
     }
+  }
+}
+
+struct TransformPoints: ParsableCommand {
+  static let configuration = CommandConfiguration(
+    commandName: "transform",
+    abstract: "Move points between panel-px, framebuffer-px, display-pt, and global-pt by a display's geometry.",
+    discussion: """
+      Points are X,Y pairs. The geometry comes from an active display (--display, macOS) or is given as
+      --geometry PANELWxPANELH,FBWxFBH,PTWxPTH[,ORIGINX,ORIGINY]. Negative coordinates need -- before them.
+      """)
+
+  @Option(help: "panel-px, framebuffer-px, display-pt, or global-pt.") var from: String
+  @Option(help: "panel-px, framebuffer-px, display-pt, or global-pt.") var to: String
+  @Option(help: "An active display's id, from identify.") var display: UInt32?
+  @Option(help: "PANELWxPANELH,FBWxFBH,PTWxPTH[,ORIGINX,ORIGINY]") var geometry: String?
+  @Flag(help: "Print JSON.") var json = false
+  @Argument(help: "Points as X,Y.") var points: [String]
+
+  func run() throws {
+    guard let f = Operations.Space(rawValue: from), let t = Operations.Space(rawValue: to) else {
+      throw AtlasError(.usage, "spaces are panel-px, framebuffer-px, display-pt, and global-pt")
+    }
+    let g: DisplayGeometry
+    if let geometry {
+      g = try parseGeometry(geometry)
+    } else if let display {
+      g = try Operations.displayGeometry(display)
+    } else {
+      throw AtlasError(.usage, "give --display or --geometry")
+    }
+    let xy = try points.map { s -> [Double] in
+      let v = s.split(separator: ",").compactMap { Double($0) }
+      guard v.count == 2 else { throw AtlasError(.usage, "point \(s): use X,Y") }
+      return v
+    }
+    let doc = try Operations.transform(xy, from: f, to: t, geometry: g)
+    if json {
+      printJSON(doc)
+    } else {
+      for p in doc["points"]?.arrayValue ?? [] {
+        print((p.arrayValue ?? []).map { String(format: "%.3f", $0.doubleValue ?? 0) }.joined(separator: ","))
+      }
+    }
+  }
+
+  func parseGeometry(_ text: String) throws -> DisplayGeometry {
+    let parts = text.split(separator: ",").map(String.init)
+    func pair(_ s: String) -> (Double, Double)? {
+      let v = s.lowercased().split(separator: "x").compactMap { Double($0) }
+      return v.count == 2 ? (v[0], v[1]) : nil
+    }
+    guard parts.count == 3 || parts.count == 5, let panel = pair(parts[0]), let fb = pair(parts[1]),
+      let pt = pair(parts[2])
+    else { throw AtlasError(.usage, "--geometry: use PANELWxPANELH,FBWxFBH,PTWxPTH[,ORIGINX,ORIGINY]") }
+    let origin = parts.count == 5 ? (Double(parts[3]), Double(parts[4])) : (0, 0)
+    guard let ox = origin.0, let oy = origin.1 else { throw AtlasError(.usage, "--geometry: bad origin") }
+    return try Operations.geometry(
+      from: .object([
+        "panelWidth": .integer(Int(panel.0)), "panelHeight": .integer(Int(panel.1)),
+        "framebufferWidth": .integer(Int(fb.0)), "framebufferHeight": .integer(Int(fb.1)),
+        "pointWidth": .number(pt.0), "pointHeight": .number(pt.1), "originX": .number(ox), "originY": .number(oy),
+      ]))
+  }
+}
+
+struct ValidateShape: ParsableCommand {
+  static let configuration = CommandConfiguration(
+    commandName: "validate-shape",
+    abstract: "Compare a drawn shape (SVG path data or an SVG file) with a profile's outline, within a tolerance.",
+    discussion: "Exit status 1 when the shape departs from the outline by more than the tolerance.")
+
+  @Argument(help: "A profile file.") var profile: String
+  @Option(help: "An SVG file whose first path is the shape.") var shape: String?
+  @Option(help: "SVG path data.") var path: String?
+  @Option(help: "The largest acceptable distance, panel pixels.") var tolerance = 0.5
+  @Flag(help: "Print JSON.") var json = false
+
+  func run() throws {
+    let p = try loadValidProfile(profile)
+    let text: String
+    if let shape {
+      text = String(decoding: try readFile(shape), as: UTF8.self)
+    } else if let path {
+      text = path
+    } else {
+      throw AtlasError(.usage, "give --shape FILE or --path DATA")
+    }
+    let doc = try Operations.validateShape(p, shape: text, tolerance: tolerance)
+    if json {
+      printJSON(doc)
+    } else {
+      let within = doc["within"]?.boolValue ?? false
+      print(
+        String(
+          format: "%@: largest distance %.3f px from %@ (tolerance %.3f)", within ? "within" : "outside",
+          doc["maxDeviation"]?.doubleValue ?? 0, p.id, tolerance))
+      for (k, v) in (doc["segments"]?.objectValue ?? [:]).sorted(by: { $0.key < $1.key }) {
+        print(String(format: "  %@ %.3f px", k, v.doubleValue ?? 0))
+      }
+      if let note = doc["note"]?.stringValue { print("note: \(note)") }
+    }
+    if doc["within"]?.boolValue != true { throw ExitCode(1) }
   }
 }
 

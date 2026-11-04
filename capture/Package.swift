@@ -26,6 +26,10 @@ var products: [Product] = [
       name: "NotchedCapture",
       dependencies: ["NotchedCore", .product(name: "NotchAtlasMac", package: "atlas")]),
     .testTarget(name: "NotchedCaptureTests", dependencies: ["NotchedCapture"]),
+    // measures ways of recording with the notch drawn in; run from capture/, never shipped
+    .executableTarget(
+      name: "notched-bench",
+      dependencies: ["NotchedCapture", "NotchedCore", .product(name: "NotchAtlasMac", package: "atlas")]),
   ]
 #endif
 

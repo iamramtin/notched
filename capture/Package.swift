@@ -7,7 +7,7 @@ import PackageDescription
 var targets: [Target] = [
   .target(name: "NotchedCore", dependencies: [.product(name: "NotchAtlasCore", package: "atlas")]),
   .testTarget(name: "NotchedCoreTests", dependencies: ["NotchedCore"]),
-  .testTarget(name: "notchedTests", dependencies: ["notched"]),
+  .testTarget(name: "notchedTests", dependencies: ["notched", "NotchedCore"]),
 ]
 
 var cliDependencies: [Target.Dependency] = [

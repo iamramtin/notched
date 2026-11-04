@@ -16,7 +16,7 @@ func vectorProfiles() throws -> (seed: Profile, measured: Profile) {
   m.id = "synthetic-measured"
   m.status = .measured
   m.error = ProfileError(contourMax95Straight: 0.1, contourMax95Corner: 0.3)
-  m.measurements = [Measurement(method: .observerVernier, version: "0.0.0", date: "2026-11-04", contributor: "test")]
+  m.measurements = [Measurement(method: .edgeIntegration, version: "0.0.0", date: "2026-11-04", contributor: "test")]
   m.evidenceDigest = SHA256.hash(Array("evidence".utf8)).prefixed
   return (seed, try m.sealed())
 }

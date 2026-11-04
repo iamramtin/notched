@@ -26,8 +26,11 @@ final class Overlay {
   private var windows: [OverlayWindow] = []
   private var done: ((OverlayChoice) -> Void)?
 
-  /// Shows the overlay on every display, in region mode or window mode.
-  func begin(displays: [DisplayFacts], windowMode: Bool, done: @escaping (OverlayChoice) -> Void) {
+  /// Shows the overlay on every display. `windows` false keeps it to regions, for recordings.
+  func begin(
+    displays: [DisplayFacts], windowMode: Bool, windows allowWindows: Bool = true,
+    done: @escaping (OverlayChoice) -> Void
+  ) {
     self.done = done
     let windowList = onScreenWindows()
     for d in displays {
@@ -40,7 +43,8 @@ final class Overlay {
       w.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
       let view = OverlayView(frame: CGRect(origin: .zero, size: screen.frame.size))
       view.display = d
-      view.windowMode = windowMode
+      view.windowMode = windowMode && allowWindows
+      view.allowsWindows = allowWindows
       view.windows = windowList
       view.screenFrame = screen.frame
       view.finish = { [weak self] choice in self?.finish(choice) }
@@ -102,6 +106,7 @@ func onScreenWindows() -> [ScreenWindow] {
 final class OverlayView: NSView {
   var display: DisplayFacts!
   var windowMode = false
+  var allowsWindows = true
   var windows: [ScreenWindow] = []
   var screenFrame = CGRect.zero
   var finish: ((OverlayChoice) -> Void)?
@@ -143,7 +148,8 @@ final class OverlayView: NSView {
     }
     guard let s = selection else {
       label(
-        "Drag to choose a region · Space: window · Esc: cancel",
+        allowsWindows
+          ? "Drag to choose a region · Space: window · Esc: cancel" : "Drag to choose a region to record · Esc: cancel",
         at: bounds.insetBy(dx: bounds.width / 2 - 1, dy: bounds.height / 2 - 1))
       return
     }
@@ -218,7 +224,7 @@ final class OverlayView: NSView {
     let step: CGFloat = event.modifierFlags.contains(.shift) ? 10 : 1
     switch event.keyCode {
     case 53: finish?(.cancelled)  // Esc
-    case 49: modeChanged?(!windowMode)  // Space
+    case 49 where allowsWindows: modeChanged?(!windowMode)  // Space
     case 36, 76:  // Return, Enter
       guard let s = selection else { return }
       // view points (y up) to the display's top-left points

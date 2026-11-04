@@ -1,5 +1,6 @@
-// Notched: the menu bar app. Still captures from the menu: the full display, a region or a window chosen on the
-// overlay, the preset region after a delay, and the last capture again; and the notch copy on or off.
+// Notched: the menu bar app. From the menu: still captures of the full display, a region or a window chosen on the
+// overlay, the preset region after a delay, and the last capture again; recordings of the full display or a region,
+// with the time shown in the menu bar; and the notch copy on or off.
 import AppKit
 import NotchAtlasCore
 import NotchAtlasMac
@@ -17,6 +18,7 @@ struct CaptureRequest {
   var kind: Kind
   var displayID: UInt32
   var delayed: Bool
+  var record = false
 }
 
 @MainActor
@@ -29,6 +31,12 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
   var last: CaptureRequest?
   var busy = false
   var countdown: Timer?
+  /// The recording in progress, the display it is on, and the settings it started with.
+  var recorder: Recorder?
+  var recording: (display: DisplayFacts, settings: Settings)?
+  var recordingTimer: Timer?
+  /// The last capture's result, as the app reports it.
+  var lastResult: JSONValue?
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -75,8 +83,15 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         "Delayed Screenshot (\(settings.preset.title), \(Int(settings.delayedCaptureDelay)) s)",
         #selector(capturePreset)))
     let repeatItem = item("Repeat Last Capture", #selector(repeatLast))
-    repeatItem.isEnabled = last != nil
+    repeatItem.isEnabled = last != nil && (last?.record != true || recorder == nil)
     menu.addItem(repeatItem)
+    menu.addItem(.separator())
+    if let recorder {
+      menu.addItem(item("Stop Recording (\(elapsedText(recorder.elapsed)))", #selector(stopRecording)))
+    } else {
+      menu.addItem(item("Record Full Screen", #selector(recordFull)))
+      menu.addItem(item("Record Region…", #selector(recordRegion)))
+    }
     menu.addItem(.separator())
     let notch = item("Notch Copy", #selector(toggleNotch))
     notch.state = settings.notchCopy ? .on : .off
@@ -142,6 +157,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
   }
 
   @objc func captureFull() { start(kind: .display, delayed: false) }
+  @objc func recordFull() { start(kind: .display, delayed: false, record: true) }
+  @objc func recordRegion() { choose(windowMode: false, record: true) }
   @objc func capturePreset() { start(kind: .preset, delayed: true) }
   @objc func repeatLast() {
     guard let last else { return }
@@ -152,26 +169,26 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
   @objc func captureWindow() { choose(windowMode: true) }
 
   /// Starts a capture of the display the settings name.
-  func start(kind: CaptureRequest.Kind, delayed: Bool) {
+  func start(kind: CaptureRequest.Kind, delayed: Bool, record: Bool = false) {
     let displays = activeDisplayFacts()
     guard let d = chooseDisplay(store.settings().settings.display, among: displays, pointer: NSEvent.mouseLocation)
     else {
       fail(AtlasError(.display, "the display in capture.display is not active"))
       return
     }
-    run(CaptureRequest(kind: kind, displayID: d.displayID, delayed: delayed))
+    run(CaptureRequest(kind: kind, displayID: d.displayID, delayed: delayed, record: record))
   }
 
-  func choose(windowMode: Bool) {
-    guard !busy, permitted() else { return }
+  func choose(windowMode: Bool, record: Bool = false) {
+    guard !busy, !(record && recorder != nil), permitted() else { return }
     busy = true
-    overlay.begin(displays: activeDisplayFacts(), windowMode: windowMode) { [weak self] choice in
+    overlay.begin(displays: activeDisplayFacts(), windowMode: windowMode, windows: !record) { [weak self] choice in
       guard let self else { return }
       self.busy = false
       switch choice {
       case .cancelled: return
       case .region(let d, let r, let delayed):
-        self.run(CaptureRequest(kind: .region(r), displayID: d.displayID, delayed: delayed))
+        self.run(CaptureRequest(kind: .region(r), displayID: d.displayID, delayed: delayed, record: record))
       case .window(let d, let id, let delayed):
         self.run(CaptureRequest(kind: .window(id), displayID: d.displayID, delayed: delayed))
       }
@@ -194,7 +211,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
   /// Makes a capture: the countdown, if any, then the capture, the files, and the feedback.
   func run(_ request: CaptureRequest) {
-    guard !busy, permitted() else { return }
+    guard !busy, !(request.record && recorder != nil), permitted() else { return }
     guard let display = activeDisplayFacts().first(where: { $0.displayID == request.displayID }) else {
       fail(AtlasError(.display, "display \(request.displayID) is no longer active"))
       return
@@ -222,27 +239,40 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
       }
       target = .rect(px)
     case .window(let id):
+      guard !request.record else {
+        fail(AtlasError(.usage, "windows are captured as screenshots only"))
+        return
+      }
       regionLabel = "window"
       target = .window(id)
     }
     last = request
     busy = true
     let screen = NSScreen.screens.first { screenID($0) == display.displayID }
-    let delay = request.delayed ? settings.delayedCaptureDelay : settings.captureDelay
+    let delay =
+      request.delayed
+      ? settings.delayedCaptureDelay : request.record ? settings.recordingDelay : settings.captureDelay
+    let go = { [weak self] in
+      guard let self else { return }
+      if request.record {
+        self.record(target, display: display, settings: settings, region: regionLabel)
+      } else {
+        self.capture(target, display: display, settings: settings, region: regionLabel)
+      }
+    }
     if delay > 0 {
       if settings.outline, case .rect(let px) = target { outline.show(globalRect(px, on: display)) }
       if settings.outline, case .display = target { outline.show(display.globalFrame) }
-      countDown(delay, hud: settings.hud, screen: screen) { [weak self] in
-        self?.capture(target, display: display, settings: settings, region: regionLabel)
-      }
+      countDown(delay, label: request.record ? "Recording" : "Screenshot", hud: settings.hud, screen: screen, done: go)
     } else {
-      capture(target, display: display, settings: settings, region: regionLabel)
+      go()
     }
   }
 
-  /// Shows "Screenshot in N" for each whole second left, then calls `done`: a delay of 2.5 s shows 3 for half a
-  /// second, then 2, then 1.
-  func countDown(_ delay: Double, hud: Bool, screen: NSScreen?, done: @escaping () -> Void) {
+  /// Shows "Screenshot in N" (or "Recording in N") and N in the menu bar for each whole second left, then calls
+  /// `done`: a delay of 2.5 s shows 3 for half a second, then 2, then 1.
+  func countDown(_ delay: Double, label: String, hud: Bool, screen: NSScreen?, done: @escaping () -> Void) {
+    countdownLabel = label
     countdownLeft = Int(delay.rounded(.up))
     countdownDone = done
     countdownHUD = hud
@@ -251,12 +281,14 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
   }
 
   var countdownLeft = 0
+  var countdownLabel = ""
   var countdownDone: (() -> Void)?
   var countdownHUD = false
   var countdownScreen: NSScreen?
 
   func scheduleTick(after seconds: Double) {
-    if countdownHUD { pill.show("Screenshot in \(countdownLeft)", on: countdownScreen) }
+    if countdownHUD { pill.show("\(countdownLabel) in \(countdownLeft)", on: countdownScreen) }
+    setTitle("\(countdownLeft)")
     countdown = Timer.scheduledTimer(
       timeInterval: seconds, target: self, selector: #selector(countdownTick), userInfo: nil, repeats: false)
   }
@@ -269,7 +301,16 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     let done = countdownDone
     countdownDone = nil
+    setTitle(nil)
     done?()
+  }
+
+  /// Text beside the menu bar icon: the countdown, then the recording's time.
+  func setTitle(_ text: String?) {
+    guard let button = statusItem.button else { return }
+    button.font = .monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
+    button.imagePosition = .imageLeft
+    button.title = text.map { " ● \($0)" } ?? ""
   }
 
   /// A rectangle of a display's pixels in AppKit's global coordinates.
@@ -292,6 +333,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
           let still = try await captureStill(target, on: display, cursor: settings.captureCursor)
           let profile = ProfileStore.profile(for: display.key, in: ProfileStore.folder())
           let result = try deliver(still, settings: settings, profile: profile, region: region)
+          self.lastResult = result.json
           play("Tink", if: settings.sound)
           if settings.hud {
             self.pill.show(
@@ -317,6 +359,112 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
       lines.append("No notch copy: \(reason)")
     }
     return lines.joined(separator: "\n")
+  }
+
+  // MARK: recording
+
+  /// Starts recording; the time runs in the menu bar until Stop Recording, the limit, or a failure.
+  func record(_ target: CaptureTarget, display: DisplayFacts, settings: Settings, region: String) {
+    pill.hide()
+    var keepOutline = false
+    if settings.outline, case .rect(let px) = target {
+      // Notched's windows are left out of recordings, so the outline can stay up
+      outline.show(globalRect(px, on: display))
+      keepOutline = true
+    }
+    if !keepOutline { outline.hide() }
+    let home = FileManager.default.homeDirectoryForCurrentUser
+    let folder =
+      settings.save
+      ? outputFolder(settings.folder, home: home, screencaptureLocation: screencaptureLocation())
+      : FileManager.default.temporaryDirectory.appendingPathComponent("Notched", isDirectory: true)
+    let name = settings.template.name(date: Date(), kind: "recording", display: display.fileLabel, region: region)
+    let url = availableURL(in: folder, name: name, ext: recordingExtension) {
+      FileManager.default.fileExists(atPath: $0.path)
+    }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+      Task { @MainActor in
+        do {
+          let r = try await Recorder.start(target, on: display, settings: settings, to: url) { [weak self] _ in
+            Task { @MainActor in self?.stopRecording() }
+          }
+          self.recorder = r
+          self.recording = (display, settings)
+          self.busy = false
+          play("Tink", if: settings.sound)
+          self.startRecordingTimer()
+        } catch let e as AtlasError {
+          self.outline.hide()
+          self.fail(e)
+        } catch {
+          self.outline.hide()
+          self.fail(AtlasError(.capture, "\(error)"))
+        }
+      }
+    }
+  }
+
+  func startRecordingTimer() {
+    setTitle(elapsedText(0))
+    recordingTimer = Timer.scheduledTimer(
+      timeInterval: 0.25, target: self, selector: #selector(recordingTick), userInfo: nil, repeats: true)
+  }
+
+  @objc func recordingTick() {
+    guard let recorder, let recording else { return }
+    let t = recorder.elapsed
+    setTitle(elapsedText(t))
+    if recording.settings.recordingLimit > 0 && t >= recording.settings.recordingLimit { stopRecording() }
+  }
+
+  /// Stops the recording and reports the file: on the clipboard, opened, and summed up, as the settings say.
+  @objc func stopRecording() {
+    guard let recorder, let (display, settings) = recording else { return }
+    self.recorder = nil
+    self.recording = nil
+    recordingTimer?.invalidate()
+    recordingTimer = nil
+    setTitle(nil)
+    outline.hide()
+    Task { @MainActor in
+      do {
+        let result = try await recorder.stop()
+        let profile = ProfileStore.profile(for: display.key, in: ProfileStore.folder())
+        let notch = recordingNotchRecord(
+          notchPlan(
+            enabled: settings.notchCopy, profile: profile, display: display.key, mode: display.mode,
+            capture: result.plan.size.source), mode: display.mode)
+        if settings.clipboard { copyFile(result.url) }
+        if settings.openAfter { NSWorkspace.shared.open(result.url) }
+        var json = result.json
+        if case .object(var o) = json {
+          o["ok"] = .bool(true)
+          o["kind"] = .string("recording")
+          o["notch"] = notch
+          o["display"] = .integer(Int(display.displayID))
+          o["clipboard"] = .bool(settings.clipboard)
+          json = .object(o)
+        }
+        lastResult = json
+        play("Glass", if: settings.sound)
+        if settings.hud {
+          var lines = [
+            "\(result.plan.size.width)×\(result.plan.size.height) px · \(elapsedText(result.seconds)) · \(result.url.lastPathComponent)"
+              + (settings.clipboard ? " · copied" : "")
+          ]
+          if notch["refusal"] == .string("recording"), let reason = notch["reason"]?.stringValue {
+            lines.append("No notch copy: \(reason)")
+          }
+          pill.show(
+            lines.joined(separator: "\n"), on: NSScreen.screens.first { screenID($0) == display.displayID },
+            seconds: 6)
+        }
+      } catch let e as AtlasError {
+        fail(e)
+      } catch {
+        fail(AtlasError(.capture, "\(error)"))
+      }
+    }
   }
 
   func fail(_ e: AtlasError) {

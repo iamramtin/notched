@@ -60,6 +60,13 @@ public func copyImage(png: Data, image: CGImage, to pasteboard: NSPasteboard = .
   pasteboard.writeObjects([item])
 }
 
+/// Puts a file on the pasteboard, as Finder's Copy does.
+@MainActor
+public func copyFile(_ url: URL, to pasteboard: NSPasteboard = .general) {
+  pasteboard.clearContents()
+  pasteboard.writeObjects([url as NSURL])
+}
+
 /// Writes `data` atomically, making the folder.
 public func write(_ data: Data, to url: URL) throws {
   do {

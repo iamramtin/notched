@@ -47,6 +47,16 @@ final class AppModel {
     refresh()
   }
 
+  /// What a session still needs before it can start, as the Measure tab lists it; empty when it can start.
+  var sessionNeeds: [String] {
+    var needs: [String] = []
+    if !ready { needs.append("the display check above to pass") }
+    if seed == nil { needs.append("a seed (run the probe)") }
+    if !handleValid { needs.append("a handle under Observer (letters, digits, - or _)") }
+    if glass == nil { needs.append("the display glass under Observer") }
+    return needs
+  }
+
   var handleValid: Bool { handle.range(of: #"^[A-Za-z0-9][A-Za-z0-9_-]{0,38}$"#, options: .regularExpression) != nil }
 
   /// The alignment protocol the glass allows: reflection on glossy glass, a fixed head position on nano-texture.

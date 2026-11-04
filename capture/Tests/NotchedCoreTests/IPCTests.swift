@@ -253,7 +253,7 @@ import Testing
     #expect(stat(dir.appendingPathComponent("s.sock").path, &st) == 0 && st.st_mode & 0o777 == 0o600)
   }
 
-  @Test func aRoundTripOverTheSocket() throws {
+  @Test func aRoundTripOverTheSocket() async throws {
     let url = try tempSocket()
     defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
     let server = LineServer(url: url) { peer, line in
@@ -268,16 +268,17 @@ import Testing
     var st = stat()
     #expect(stat(url.path, &st) == 0 && st.st_mode & 0o777 == 0o600)
     #expect(stat(url.deletingLastPathComponent().path, &st) == 0 && st.st_mode & 0o777 == 0o700)
-    let r = callApp(.configGet, params: j(#"{"key": "recording.fps"}"#), socket: url, timeout: 5)
+    let r = await offPool { callApp(.configGet, params: j(#"{"key": "recording.fps"}"#), socket: url, timeout: 5) }
     #expect(try r.get() == .string("recording.fps"))
-    guard case .failure(let f) = callApp(.last, socket: url, timeout: 5) else {
+    let last = await offPool { callApp(.last, socket: url, timeout: 5) }
+    guard case .failure(let f) = last else {
       Issue.record("no failure")
       return
     }
     #expect(f.exitStatus == .failed && f.code == "capture")
   }
 
-  @Test func aSecondServerIsRefusedAndAStaleSocketTakenOver() throws {
+  @Test func aSecondServerIsRefusedAndAStaleSocketTakenOver() async throws {
     let url = try tempSocket()
     defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
     let first = LineServer(url: url) { _, _ in [] }
@@ -291,7 +292,7 @@ import Testing
     let next = LineServer(url: url) { _, line in await RPC.respond(to: line) { _ in .success(.bool(true)) } }
     try next.start()
     defer { next.stop() }
-    #expect(try callApp(.status, socket: url, timeout: 5).get() == .bool(true))
+    #expect(try await offPool { callApp(.status, socket: url, timeout: 5) }.get() == .bool(true))
   }
 
   /// Binds a socket at `path` and closes it without removing the file.
@@ -314,9 +315,10 @@ import Testing
     close(s)
   }
 
-  @Test func noAppIsUnreachable() {
+  @Test func noAppIsUnreachable() async {
     let url = URL(fileURLWithPath: "/tmp/nt-none-\(UUID().uuidString.prefix(8)).sock")
-    guard case .failure(let f) = callApp(.status, socket: url, timeout: 1) else {
+    let reply = await offPool { callApp(.status, socket: url, timeout: 1) }
+    guard case .failure(let f) = reply else {
       Issue.record("reached")
       return
     }
@@ -328,4 +330,10 @@ import Testing
 func j(_ text: String) -> JSONValue {
   guard let v = try? JSONValue.parse(Array(text.utf8)) else { preconditionFailure("not JSON: \(text)") }
   return v
+}
+
+/// Runs blocking work, such as a socket call or a child process, on a thread of its own: blocking a shared
+/// concurrency thread could starve the in-process test server, whose handler needs one to reply.
+func offPool<T: Sendable>(_ body: @escaping @Sendable () -> T) async -> T {
+  await withCheckedContinuation { c in Thread { c.resume(returning: body()) }.start() }
 }

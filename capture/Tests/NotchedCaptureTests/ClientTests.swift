@@ -6,7 +6,7 @@ import Testing
 
 @Suite struct ClientTests {
   /// A connection from this process is identified as this process, by its audit token.
-  @Test func aPeerIsIdentifiedByItsSignature() throws {
+  @Test func aPeerIsIdentifiedByItsSignature() async throws {
     let own = try #require(ownIdentity())
     #expect(!own.signingID.isEmpty)
     #expect(own.certificate != nil || own.cdhash != nil)
@@ -19,7 +19,7 @@ import Testing
     }
     try server.start()
     defer { server.stop() }
-    _ = callApp(.status, socket: url, timeout: 5)
+    _ = await offPool { callApp(.status, socket: url, timeout: 5) }
     #expect(seen.value == own)
     #expect(sameSigner(own, own) == (own.certificate != nil))
     #expect(!sameSigner(ClientIdentity(signingID: "a", certificate: nil, cdhash: "1"), own))
@@ -43,4 +43,10 @@ private final class Seen: @unchecked Sendable {
   private var v: ClientIdentity?
   func set(_ x: ClientIdentity?) { lock.withLock { v = x } }
   var value: ClientIdentity? { lock.withLock { v } }
+}
+
+/// Runs blocking work, such as a socket call or a child process, on a thread of its own: blocking a shared
+/// concurrency thread could starve the in-process test server, whose handler needs one to reply.
+func offPool<T: Sendable>(_ body: @escaping @Sendable () -> T) async -> T {
+  await withCheckedContinuation { c in Thread { c.resume(returning: body()) }.start() }
 }

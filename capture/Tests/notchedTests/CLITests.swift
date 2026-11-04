@@ -18,7 +18,7 @@ private func binary() throws -> URL {
 private final class Marker {}
 
 /// Runs `notched` with `args`, talking to the socket at `socket`.
-private func run(_ args: [String], socket: URL? = nil) throws -> (status: Int32, out: String, err: String) {
+private func runBlocking(_ args: [String], socket: URL?) throws -> (status: Int32, out: String, err: String) {
   let process = Process()
   process.executableURL = try binary()
   process.arguments = args
@@ -38,6 +38,13 @@ private func run(_ args: [String], socket: URL? = nil) throws -> (status: Int32,
 }
 
 /// Records what a fake app was asked, and answers.
+/// Runs `notched` off the shared concurrency threads, which the in-process fake app needs to reply.
+private func run(_ args: [String], socket: URL? = nil) async throws -> (status: Int32, out: String, err: String) {
+  try await withCheckedThrowingContinuation { c in
+    Thread { c.resume(with: Result { try runBlocking(args, socket: socket) }) }.start()
+  }
+}
+
 private final class Requests: @unchecked Sendable {
   private let lock = NSLock()
   private var commands: [Command] = []
@@ -62,40 +69,40 @@ private func fakeApp(_ answer: @escaping @Sendable (Command) -> Result<JSONValue
 }
 
 @Suite(.serialized) struct CLITests {
-  @Test func versionPrintsTheVersion() throws {
-    let r = try run(["--version"])
+  @Test func versionPrintsTheVersion() async throws {
+    let r = try await run(["--version"])
     #expect(r.status == 0)
     #expect(r.out == Notched.version + "\n")
   }
 
-  @Test func usageErrorsExitTwo() throws {
+  @Test func usageErrorsExitTwo() async throws {
     for args in [
       ["capture", "region", "--rect", "1,2,3"], ["record", "start", "--fps", "500"],
       ["capture", "full", "--set", "nope=1"], ["config", "get", "capture.colour"], ["frobnicate"],
       ["capture", "region", "--rect", "0,0,10,10", "--preset", "full"],
     ] {
-      let r = try run(args)
+      let r = try await run(args)
       #expect(r.status == 2, "\(args)")
       #expect(r.out.isEmpty)
     }
-    let j = try run(["capture", "region", "--rect", "1,2,3", "--json"])
+    let j = try await run(["capture", "region", "--rect", "1,2,3", "--json"])
     #expect(j.status == 2)
     let reply = try JSONValue.parse(Array(j.out.utf8.dropLast()))
     #expect(reply["ok"] == .bool(false) && reply["error"] == .string("usage"))
     #expect(reply["message"]?.stringValue?.contains("--rect") == true)
   }
 
-  @Test func noAppExitsThree() throws {
-    let r = try run(["status"])
+  @Test func noAppExitsThree() async throws {
+    let r = try await run(["status"])
     #expect(r.status == 3)
     #expect(r.err.contains("not running"))
-    let j = try run(["status", "--json"])
+    let j = try await run(["status", "--json"])
     #expect(j.status == 3)
     let reply = try JSONValue.parse(Array(j.out.utf8.dropLast()))
     #expect(reply["ok"] == .bool(false) && reply["error"] == .string("unreachable"))
   }
 
-  @Test func aCaptureSendsItsSettingsAndPrintsItsFiles() throws {
+  @Test func aCaptureSendsItsSettingsAndPrintsItsFiles() async throws {
     let (server, url, requests) = try fakeApp { _ in
       .success(
         .object([
@@ -106,7 +113,7 @@ private func fakeApp(_ answer: @escaping @Sendable (Command) -> Result<JSONValue
         ]))
     }
     defer { server.stop() }
-    let r = try run(
+    let r = try await run(
       ["capture", "region", "--rect", "10,20,300,200", "--folder", "shots", "--no-clipboard", "--delay", "2"],
       socket: url)
     #expect(r.status == 0)
@@ -122,7 +129,7 @@ private func fakeApp(_ answer: @escaping @Sendable (Command) -> Result<JSONValue
       ])
   }
 
-  @Test func recordingsAndFailures() throws {
+  @Test func recordingsAndFailures() async throws {
     let (server, url, requests) = try fakeApp { c in
       switch c {
       case .recordStart: return .success(.object(["path": .string("/tmp/r.mp4")]))
@@ -131,21 +138,21 @@ private func fakeApp(_ answer: @escaping @Sendable (Command) -> Result<JSONValue
       }
     }
     defer { server.stop() }
-    let start = try run(
+    let start = try await run(
       ["record", "start", "region", "--preset", "top-half", "--fps", "30", "--limit", "5"], socket: url)
     #expect(start.status == 0 && start.out == "recording to /tmp/r.mp4\n")
     #expect(
       requests.all.first
         == .recordStart(.preset(.topHalf), settings: ["recording.fps": "30", "recording.limit": "5.0"]))
-    let stop = try run(["record", "stop", "--json"], socket: url)
+    let stop = try await run(["record", "stop", "--json"], socket: url)
     #expect(stop.status == 1)
     let reply = try JSONValue.parse(Array(stop.out.utf8.dropLast()))
     #expect(reply["error"] == .string("capture") && reply["ok"] == .bool(false))
-    let window = try run(["capture", "window"], socket: url)
+    let window = try await run(["capture", "window"], socket: url)
     #expect(window.status == 1 && window.err.contains("Screen Recording"))
   }
 
-  @Test func configAndLast() throws {
+  @Test func configAndLast() async throws {
     let (server, url, _) = try fakeApp { c in
       switch c {
       case .configGet("recording.fps"): return .success(.integer(30))
@@ -156,17 +163,17 @@ private func fakeApp(_ answer: @escaping @Sendable (Command) -> Result<JSONValue
       }
     }
     defer { server.stop() }
-    #expect(try run(["config", "get", "recording.fps"], socket: url).out == "30\n")
-    let all = try run(["config", "get"], socket: url)
+    #expect(try await run(["config", "get", "recording.fps"], socket: url).out == "30\n")
+    let all = try await run(["config", "get"], socket: url)
     #expect(all.out.contains("output.template = \"Notched-{date}_{time}\"\n"))
     #expect(all.out.split(separator: "\n").count == settingKeys.count)
-    #expect(try run(["config", "set", "recording.fps", "24"], socket: url).out == "recording.fps = 24\n")
-    let folder = try run(["config", "set", "output.folder", "~/Shots"], socket: url)
+    #expect(try await run(["config", "set", "recording.fps", "24"], socket: url).out == "recording.fps = 24\n")
+    let folder = try await run(["config", "set", "output.folder", "~/Shots"], socket: url)
     #expect(folder.out == "output.folder = \"\(FileManager.default.homeDirectoryForCurrentUser.path)/Shots\"\n")
-    #expect(try run(["config", "set", "recording.fps", "0"], socket: url).status == 2)
-    let last = try run(["last"], socket: url)
+    #expect(try await run(["config", "set", "recording.fps", "0"], socket: url).status == 2)
+    let last = try await run(["last"], socket: url)
     #expect(last.status == 1 && last.err.contains("no capture yet"))
-    let lastJSON = try run(["last", "--json"], socket: url)
+    let lastJSON = try await run(["last", "--json"], socket: url)
     #expect(lastJSON.status == 1)
     #expect(lastJSON.out == #"{"error":"capture","message":"no capture yet","ok":false}"# + "\n")
   }

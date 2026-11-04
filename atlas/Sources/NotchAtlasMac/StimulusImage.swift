@@ -40,22 +40,29 @@ public struct LinearDisplaySpace: @unchecked Sendable {
   }
 }
 
-/// The stimulus over `bounds` as an image, one pixel per panel pixel, in `space`'s linear form: 32-bit float RGB,
-/// every channel equal.
-public func stimulusImage(_ s: Stimulus, bounds: PixelRect, space: LinearDisplaySpace) -> CGImage? {
-  let values = render(s, bounds: bounds)
-  return linearImage(values, width: bounds.width, height: bounds.height, space: space.linear)
+/// The stimulus over `bounds` as an image, one pixel per panel pixel, in `space`'s linear form: 32-bit float RGB.
+/// Channels are equal except where a subpixel cut switches some off; which ones depends on `layout`'s stripe order.
+/// That a channel at 0 lights no subpixel of that colour assumes the colour profile drives the panel's own primaries
+/// unmixed (UNVERIFIED).
+public func stimulusImage(_ s: Stimulus, bounds: PixelRect, space: LinearDisplaySpace, layout: SubpixelLayout)
+  -> CGImage?
+{
+  linearImage(
+    channels: renderChannels(s, bounds: bounds, layout: layout), width: bounds.width, height: bounds.height,
+    space: space.linear)
 }
 
 /// Linear grey values, row-major, row 0 at the top, as a float RGB image in `space`.
 public func linearImage(_ values: [Double], width w: Int, height h: Int, space: CGColorSpace) -> CGImage? {
-  guard w > 0, h > 0, values.count == w * h else { return nil }
+  linearImage(channels: values.map { [$0, $0, $0] }, width: w, height: h, space: space)
+}
+
+/// Linear red, green, and blue values, row-major, row 0 at the top, as a float RGB image in `space`.
+public func linearImage(channels values: [[Double]], width w: Int, height h: Int, space: CGColorSpace) -> CGImage? {
+  guard w > 0, h > 0, values.count == w * h, values.allSatisfy({ $0.count == 3 }) else { return nil }
   var floats = [Float](repeating: 1, count: w * h * 4)
   for i in 0..<(w * h) {
-    let v = Float(min(1, max(0, values[i])))
-    floats[i * 4] = v
-    floats[i * 4 + 1] = v
-    floats[i * 4 + 2] = v
+    for c in 0..<3 { floats[i * 4 + c] = Float(min(1, max(0, values[i][c]))) }
   }
   let info = CGBitmapInfo(
     rawValue: CGImageAlphaInfo.noneSkipLast.rawValue | CGBitmapInfo.floatComponents.rawValue
@@ -66,8 +73,14 @@ public func linearImage(_ values: [Double], width w: Int, height h: Int, space: 
     provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
 }
 
-/// The linear grey levels an image holds, read back in its own colour space: for checking what was drawn.
+/// The linear grey levels an image holds (its red channel), read back in its own colour space: for checking what was
+/// drawn.
 public func linearValues(_ image: CGImage) -> [Double]? {
+  linearChannels(image)?.map { $0[0] }
+}
+
+/// The linear red, green, and blue levels an image holds, read back in its own colour space.
+public func linearChannels(_ image: CGImage) -> [[Double]]? {
   guard let space = image.colorSpace,
     let ctx = CGContext(
       data: nil, width: image.width, height: image.height, bitsPerComponent: 32, bytesPerRow: image.width * 16,
@@ -78,5 +91,5 @@ public func linearValues(_ image: CGImage) -> [Double]? {
   ctx.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
   guard let raw = ctx.data else { return nil }
   let f = raw.bindMemory(to: Float.self, capacity: image.width * image.height * 4)
-  return (0..<(image.width * image.height)).map { Double(f[$0 * 4]) }
+  return (0..<(image.width * image.height)).map { i in (0..<3).map { Double(f[i * 4 + $0]) } }
 }

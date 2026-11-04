@@ -2,11 +2,14 @@
 //
 // 1. Each sample point's trials are fitted: a cumulative Gaussian with a lapse rate by maximum likelihood, and the
 //    95% interval of its point of subjective equality by a seeded bootstrap.
-// 2. The calibration points give the observer's bias: per window geometry for vernier (V0), and a linear map from
-//    matched to known visible fraction for matching (M0). Both are applied and recorded.
-// 3. Each point becomes an edge offset along its normal: vernier directly, matching through the pixel-level model
-//    of the test bar's visible fraction.
-// 4. Vernier is primary on the straight sides and bottom, matching on the corners and shoulders. A smoothing spline
+// 2. The calibration points give the observer's bias: for vernier, one V0 point per vertex point, with its window
+//    geometry and gap; for matching, a linear map from matched to known visible fraction (M0). Both are applied and
+//    recorded.
+// 3. Each point becomes an edge offset along its normal, through the subpixel layout the session header records:
+//    vernier by the straight edge whose light the matched boundary gives, matching through the test bar's visible
+//    share of light.
+// 4. Vernier is primary on the sides and near the bottom's corners, matching on the bottom's middle, the corners,
+//    and the shoulders. A smoothing spline
 //    of the offsets along the start contour's arc length, weighted by their intervals, moves the start contour to the
 //    measured one. There is no symmetry constraint; a symmetry test is reported.
 // 5. Checks: monotonic insets, a simple closed curve, agreement with the rectangle macOS reports within one point,
@@ -78,17 +81,19 @@ func fitPoints(_ log: TrialLog, rejectBlocks: Set<Int>, options: FitOptions) -> 
   return out
 }
 
-/// The lapse rate of each block, estimated jointly with the points: each point has its own μ, each task one spread σ
-/// shared by all its points (the observer's precision, not the point's), and each block one lapse rate. They are
-/// fitted in turn, a few rounds of one-dimensional searches. With σ shared, a block's lapses cannot be absorbed into
-/// a wider σ for the points measured in it. "Can't tell" answers add their share to their block's rate.
+/// The lapse rate of each block, estimated jointly with the points: each point has its own μ; matching has one
+/// spread σ shared by all its points, and vernier one σ(g) = √(σ₀² + (w·g)²) at each point's gap g, σ₀ and w shared
+/// (the observer's precision, not the point's); each block has one lapse rate. They are fitted in turn, a few rounds
+/// of one-dimensional searches. With the spreads shared, a block's lapses cannot be absorbed into a wider σ for the
+/// points measured in it. "Can't tell" answers add their share to their block's rate.
 func lapseByBlock(_ log: TrialLog) -> [Double] {
   let blocks = max(1, log.header.blocks)
   var lapse = [Double](repeating: 0.02, count: blocks)
   var byPoint: [String: [TrialRecord]] = [:]
   for t in log.trials where t.answer != .cantTell { byPoint[t.point, default: []].append(t) }
   let vernier = Dictionary(uniqueKeysWithValues: log.header.plan.map { ($0.id, $0.task.isVernier) })
-  var sigma = (vernier: 0.2, matching: 0.08)
+  let gaps = Dictionary(uniqueKeysWithValues: log.header.plan.map { ($0.id, vernierGap($0)) })
+  var sigma = (vernier: 0.2, slope: 0.01, matching: 0.08)
   var mu: [String: Double] = [:]
   for (id, trials) in byPoint {
     let xs = trials.map(\.x).sorted()
@@ -110,7 +115,11 @@ func lapseByBlock(_ log: TrialLog) -> [Double] {
     return (a + c) / 2
   }
   func blockLapse(_ t: TrialRecord) -> Double { lapse[min(blocks - 1, max(0, t.block - 1))] }
-  func sigmaFor(_ id: String) -> Double { vernier[id] == true ? sigma.vernier : sigma.matching }
+  func sigmaFor(_ id: String) -> Double {
+    guard vernier[id] == true else { return sigma.matching }
+    let g = gaps[id] ?? 0
+    return (sigma.vernier * sigma.vernier + pow(sigma.slope * g, 2)).squareRoot()
+  }
   for _ in 0..<5 {
     for (id, trials) in byPoint {
       let xs = trials.map(\.x)
@@ -119,15 +128,35 @@ func lapseByBlock(_ log: TrialLog) -> [Double] {
         trials.reduce(0) { $0 + nll($1, mu: m, sigma: s, lapse: blockLapse($1)) }
       }
     }
-    for isV in [true, false] {
-      let trials = byPoint.filter { vernier[$0.key] == isV }
-      let best = golden(isV ? -4.5 : -5.5, 0.5) { ls in
-        trials.reduce(0) { acc, kv in
-          kv.value.reduce(acc) { $0 + nll($1, mu: mu[kv.key]!, sigma: exp(ls), lapse: blockLapse($1)) }
-        }
+    let vTrials = byPoint.filter { vernier[$0.key] == true }
+    let mTrials = byPoint.filter { vernier[$0.key] != true }
+    func total(_ trials: [String: [TrialRecord]]) -> Double {
+      trials.reduce(0) { acc, kv in
+        let sd = sigmaFor(kv.key)
+        return kv.value.reduce(acc) { $0 + nll($1, mu: mu[kv.key]!, sigma: sd, lapse: blockLapse($1)) }
       }
-      if isV { sigma.vernier = exp(best) } else { sigma.matching = exp(best) }
     }
+    sigma.vernier = exp(
+      golden(-4.5, 0.5) { ls in
+        let keep = sigma.vernier
+        sigma.vernier = exp(ls)
+        defer { sigma.vernier = keep }
+        return total(vTrials)
+      })
+    sigma.slope = exp(
+      golden(-9, -1) { ls in
+        let keep = sigma.slope
+        sigma.slope = exp(ls)
+        defer { sigma.slope = keep }
+        return total(vTrials)
+      })
+    sigma.matching = exp(
+      golden(-5.5, 0.5) { ls in
+        let keep = sigma.matching
+        sigma.matching = exp(ls)
+        defer { sigma.matching = keep }
+        return total(mTrials)
+      })
     for b in 0..<blocks {
       let trials = log.trials.filter { $0.block == b + 1 && $0.answer != .cantTell }
       lapse[b] = golden(0, 0.6) { l in
@@ -148,7 +177,8 @@ public struct ObserverReductionOptions: Sendable {
   public var rejectLapse = 0.15
   /// The fatigue check fails when any block's lapse rate exceeds this.
   public var fatigueLapse = 0.1
-  /// Observer precision: V0 spread above this means the observer cannot corroborate.
+  /// Observer precision: a V0 spread for abutting windows (σ₀, fitted across the V0 gaps) above this means the
+  /// observer cannot corroborate.
   public var vernierPrecision = 0.3
   /// Matching bias above this, in visible fraction, blocks the profile.
   public var matchingBias = 0.1
@@ -157,6 +187,12 @@ public struct ObserverReductionOptions: Sendable {
   /// (0.5 mm at a 0.1 mm pitch) and the eye `assumedDistance` px away (50 cm), over the cut-out's centre.
   public var assumedDepth = 5.0
   public var assumedDistance = 5000.0
+  /// With reflection alignment, how far the eye may sit from the ring, px (5 mm at a 0.1 mm pitch). The ring is at
+  /// its block's centroid, so each point is seen off-square by its distance from the ring plus this.
+  public var alignmentTolerance = 50.0
+  /// The bootstrap interval of a 35-trial adaptive fit runs narrow: in simulation the fitted μ scatters 10% to 15% more
+  /// than the bootstrap says. Vertex points' fit intervals are scaled by this.
+  public var fitIntervalScale = 1.15
   public init() {}
 }
 
@@ -176,20 +212,27 @@ func estimateSession(_ log: TrialLog, options o: ObserverReductionOptions) -> Se
   let plan = log.header.plan
   func fit(_ id: String) -> PsychometricFit { fits[id]!.0 }
 
-  // V0: bias per window geometry
+  let layout = log.header.subpixels
+  // V0: bias per vertex point, at its window geometry
   var vernierCal: [String: VernierCalibration] = [:]
+  var spreads: [(gap: Double, sigma: Double)] = []
   for p in plan where p.task == .vernierCalibration && fit(p.id).lower.isFinite && fit(p.id).upper.isFinite {
     let f = fit(p.id)
-    let k = p.known ?? 0
+    // the bias in rendered units: the PSE against where an unbiased observer would put it, the cut's own light
+    // through the layout. Kept in these units, so a cut through a dim stripe does not magnify the V0 point's noise.
+    let seen = vernierEquivalent(p, occluder: nil, layout: layout, cut: virtualHousing(p))
     vernierCal[p.id] = VernierCalibration(
-      configuration: p.id, bias: Interval(value: f.function.mu - k, lower: f.lower - k, upper: f.upper - k),
+      configuration: p.id,
+      bias: Interval(value: f.function.mu - seen, lower: f.lower - seen, upper: f.upper - seen),
       sigma: f.function.sigma)
+    spreads.append((vernierGap(p), f.function.sigma))
   }
+  let (sigma0, gapSlope) = gapSpread(spreads)
   // M0: known = offset + gain × matched
   let m0 = plan.filter { $0.task == .matchingCalibration && fit($0.id).upper.isFinite && fit($0.id).lower.isFinite }.map
   { p -> (matched: Double, known: Double, se: Double) in
     (
-      fit(p.id).function.mu, visibleFraction(at: p.point, normal: p.normal, delta: p.known ?? 0),
+      fit(p.id).function.mu, visibleFraction(at: p.point, normal: p.normal, delta: p.known ?? 0, layout: layout),
       fit(p.id).standardError
     )
   }
@@ -208,9 +251,6 @@ func estimateSession(_ log: TrialLog, options o: ObserverReductionOptions) -> Se
   let maxBias = m0.map { abs($0.matched - $0.known) }.max() ?? 0
   let matchingSE = (m0.map { $0.se * $0.se }.reduce(0, +) / Double(max(1, m0.count))).squareRoot()
 
-  func vernierConfig(_ s: ContourSegment) -> String {
-    s == .sideLeft ? "V0-side-left" : s == .sideRight ? "V0-side-right" : "V0-bottom"
-  }
   var estimates: [PointEstimate] = []
   for p in plan {
     let f = fit(p.id)
@@ -221,31 +261,73 @@ func estimateSession(_ log: TrialLog, options o: ObserverReductionOptions) -> Se
         PointEstimate(
           point: p, fit: f, cantTell: cant, offset: f.function.mu, lower: f.lower, upper: f.upper, inRange: true))
     case .vernier:
-      let cal = vernierCal[vernierConfig(p.segment)]
+      let cal = vernierCal["V0-" + p.id.dropFirst(2)]
       let bias = cal?.bias.value ?? 0
       let biasSE = cal.map { ($0.bias.upper - $0.bias.lower) / 3.92 } ?? 0
-      let se = (pow(f.standardError, 2) + biasSE * biasSE).squareRoot()
-      let v = f.function.mu - bias
+      // bias removed in rendered units, then the result and its interval's ends turned into straight-edge offsets
+      // through the layout, once
+      let c = f.function.mu - bias
+      let se = (pow(o.fitIntervalScale * (f.upper - f.lower) / 3.92, 2) + biasSE * biasSE).squareRoot()
       let inRange = abs(f.function.mu) < 2.75 && f.lower.isFinite && f.upper.isFinite
+      let v = vernierEdge(fromRendered: c, p, layout: layout)
+      let lo = inRange ? vernierEdge(fromRendered: c - 1.96 * se, p, layout: layout) : v - 1.96 * se
+      let hi = inRange ? vernierEdge(fromRendered: c + 1.96 * se, p, layout: layout) : v + 1.96 * se
       estimates.append(
-        PointEstimate(
-          point: p, fit: f, cantTell: cant, offset: v, lower: v - 1.96 * se, upper: v + 1.96 * se, inRange: inRange))
+        PointEstimate(point: p, fit: f, cantTell: cant, offset: v, lower: lo, upper: hi, inRange: inRange))
     case .matching:
       func corrected(_ m: Double) -> Double { min(1, max(0, offset + gain * m)) }
-      let d = offsetForFraction(corrected(f.function.mu), at: p.point, normal: p.normal)
-      // the fraction falls as the edge moves out, so the interval's ends swap
-      let a = offsetForFraction(corrected(f.upper), at: p.point, normal: p.normal)
-      let b = offsetForFraction(corrected(f.lower), at: p.point, normal: p.normal)
-      // calibration uncertainty, in px, from the M0 residual and its points' errors: about 3 px per unit fraction
-      let calSE = 3 * (residual * residual + matchingSE * matchingSE).squareRoot()
-      let half = ((pow((b - a) / 3.92, 2)) + calSE * calSE).squareRoot() * 1.96
+      // the uncertainty in visible fraction (the fit's, and the calibration's from the M0 residual and its points'
+      // errors), then the interval's ends turned into offsets through the layout, which stretches it where a dim
+      // stripe is being cut. The fraction falls as the edge moves out, so the ends swap.
+      let c = corrected(f.function.mu)
+      let fitSE = gain * o.fitIntervalScale * (f.upper - f.lower) / 3.92
+      let se = (fitSE * fitSE + residual * residual + matchingSE * matchingSE).squareRoot()
+      let d = offsetForFraction(c, at: p.point, normal: p.normal, layout: layout)
+      let a = offsetForFraction(min(1, c + 1.96 * se), at: p.point, normal: p.normal, layout: layout)
+      let b = offsetForFraction(max(0, c - 1.96 * se), at: p.point, normal: p.normal, layout: layout)
       let inRange = f.lower > 0.03 && f.upper < 0.97 && f.lower.isFinite && f.upper.isFinite
       estimates.append(
-        PointEstimate(point: p, fit: f, cantTell: cant, offset: d, lower: d - half, upper: d + half, inRange: inRange))
+        PointEstimate(point: p, fit: f, cantTell: cant, offset: d, lower: min(a, d), upper: max(b, d), inRange: inRange)
+      )
     }
   }
 
-  // without reflection alignment, widen each measured point by the parallax it could carry
+  // matching assumes a straight edge across the test bar; on a curve the edge leaves its tangent by up to
+  // |κ|·r²/2 over the bar's half-length r = 1.5 px. Half that is added, in quadrature, as a standard error.
+  if let shape = try? ContourCurvature(log.header.start, topTolerance: 0.05) {
+    var cum: [Double] = [0]
+    for k in 1..<shape.curve.count { cum.append(cum[k - 1] + shape.curve[k].distance(to: shape.curve[k - 1])) }
+    estimates = estimates.map { e in
+      guard e.point.task == .matching else { return e }
+      let k = shape.curve.indices.min {
+        shape.curve[$0].distance(to: e.point.point) < shape.curve[$1].distance(to: e.point.point)
+      }!
+      let kappa = abs(shape.curvature(at: cum[k]))
+      let model = kappa * 1.5 * 1.5 / 4
+      guard model > 0 else { return e }
+      let grow = { (h: Double) in (h * h + pow(1.96 * model, 2)).squareRoot() }
+      return PointEstimate(
+        point: e.point, fit: e.fit, cantTell: e.cantTell, offset: e.offset, lower: e.offset - grow(e.offset - e.lower),
+        upper: e.offset + grow(e.upper - e.offset), inRange: e.inRange)
+    }
+  }
+  // with reflection alignment, the parallax left by the eye's distance from the block's ring; without it, the
+  // parallax a fixed head position could carry
+  if log.header.alignment == .reflection, let run = try? ObserverRun(header: log.header) {
+    var blockOf: [String: [Int: Int]] = [:]
+    for t in log.trials { blockOf[t.point, default: [:]][t.block, default: 0] += 1 }
+    estimates = estimates.map { e in
+      guard !e.point.task.isCalibration, let b = blockOf[e.point.id]?.max(by: { $0.value < $1.value })?.key else {
+        return e
+      }
+      let off = e.point.point.distance(to: run.ring(block: b)) + o.alignmentTolerance
+      let allowance = o.assumedDepth * off / o.assumedDistance
+      let grow = { (h: Double) in (h * h + allowance * allowance).squareRoot() }
+      return PointEstimate(
+        point: e.point, fit: e.fit, cantTell: e.cantTell, offset: e.offset, lower: e.offset - grow(e.offset - e.lower),
+        upper: e.offset + grow(e.upper - e.offset), inRange: e.inRange)
+    }
+  }
   if log.header.alignment != .reflection {
     let xs = log.header.start.map(\.x)
     let ys = log.header.start.map(\.y)
@@ -287,11 +369,13 @@ func estimateSession(_ log: TrialLog, options o: ObserverReductionOptions) -> Se
   }
 
   var checks: [ObserverCheck] = []
-  let worstSigma = vernierCal.values.map(\.sigma).max() ?? 0
+  let worstSigma = sigma0
   checks.append(
     ObserverCheck(
       name: "vernier-precision", passed: worstSigma <= o.vernierPrecision, blocking: false,
-      detail: String(format: "V0 spread up to %.3f px (limit %.2f)", worstSigma, o.vernierPrecision)))
+      detail: String(
+        format: "V0 spread for abutting windows σ₀ %.3f px (limit %.2f), growing %.4f px per px of gap",
+        worstSigma, o.vernierPrecision, gapSlope)))
   checks.append(
     ObserverCheck(
       name: "matching-bias", passed: maxBias <= o.matchingBias, blocking: true,
@@ -344,16 +428,33 @@ func taskAgreement(_ estimates: [PointEstimate]) -> (chi2: Double, dof: Int, p: 
   return (chi2, n, n > 0 ? chiSquareTail(chi2, dof: n) : 0)
 }
 
-/// The estimates the contour uses: vernier on straight segments, matching elsewhere.
+/// The estimates the contour uses: vernier where there is a vernier point, matching everywhere else (corners,
+/// shoulders, and the bottom's middle).
 func contourEstimates(_ e: [PointEstimate]) -> [PointEstimate] {
-  e.filter { p in
+  let paired = Set(e.filter { $0.point.task == .vernier }.map { "M-" + $0.point.id.dropFirst(2) })
+  return e.filter { p in
     guard p.inRange else { return false }
     switch p.point.task {
     case .vernier: return true
-    case .matching: return !p.point.segment.isStraight
+    case .matching: return !paired.contains(p.point.id)
     default: return false
     }
   }
+}
+
+/// σ₀ and w of σ(g) = √(σ₀² + (w·g)²) fitted to V0 spreads at their gaps, by least squares on σ² against g²; each
+/// clamped at zero. With one gap, σ₀ is the spread and w is 0.
+func gapSpread(_ v: [(gap: Double, sigma: Double)]) -> (Double, Double) {
+  guard !v.isEmpty else { return (0, 0) }
+  let x = v.map { $0.gap * $0.gap }
+  let y = v.map { $0.sigma * $0.sigma }
+  let mx = x.reduce(0, +) / Double(x.count)
+  let my = y.reduce(0, +) / Double(y.count)
+  let sxx = x.reduce(0) { $0 + ($1 - mx) * ($1 - mx) }
+  guard sxx > 1e-12 else { return (my.squareRoot(), 0) }
+  let slope = max(0, zip(x, y).reduce(0) { $0 + ($1.0 - mx) * ($1.1 - my) } / sxx)
+  let intercept = max(0, my - slope * mx)
+  return (intercept.squareRoot(), slope.squareRoot())
 }
 
 /// The measured contour. The start contour is first smoothed along its arc (a moving average over ±2 px), which
@@ -622,6 +723,15 @@ public func reduceObserverLogs(_ logs: [TrialLog], options o: ObserverReductionO
     let all = sessions.compactMap { s in s.estimates.first { $0.point.id == p.id } }
     let usable = all.filter(\.inRange)
     let use = usable.isEmpty ? all : usable
+    // one estimate keeps its own interval, which the subpixel layout can make asymmetric
+    if use.count == 1 {
+      let e = use[0]
+      pooled.append(
+        PointEstimate(
+          point: p, fit: e.fit, cantTell: all.reduce(0) { $0 + $1.cantTell }, offset: e.offset, lower: e.lower,
+          upper: e.upper, inRange: !usable.isEmpty))
+      continue
+    }
     let w = use.map { 1 / max($0.sigma * $0.sigma, 1e-12) }
     let mean = zip(use, w).reduce(0) { $0 + $1.0.offset * $1.1 } / w.reduce(0, +)
     let se = 1 / w.reduce(0, +).squareRoot()
@@ -648,15 +758,21 @@ public func reduceObserverLogs(_ logs: [TrialLog], options o: ObserverReductionO
     ObserverCheck(
       name: "simple-curve", passed: firstCrossing(polygon) == nil && signedArea(polygon) > 0, blocking: true,
       detail: firstCrossing(polygon).map { "edges \($0.0) and \($0.1) cross" } ?? "closed, clockwise, no crossings"))
-  // insets never shrink going down: each row's left edge moves right and right edge left
+  // insets never shrink going down: each row's left edge moves right and right edge left, by more than the rows'
+  // own 95% uncertainty
   var monotonic = true
+  var rowSigma: [Int: Double] = [:]
+  for v in vertices {
+    rowSigma[Int(v.y.rounded(.down)), default: 0] = max(rowSigma[Int(v.y.rounded(.down))] ?? 0, v.sigma)
+  }
   var probe = try Profile(
     id: "check", key: key, fingerprint: first.header.fingerprint, contour: vertices, status: .seed, scope: .device,
     alignment: first.header.alignment
   ).sealed()
   if let spans = try? rowSpans(probe) {
     for (a, b) in zip(spans.rows, spans.rows.dropFirst()) where b.rowCoverage > 0.999 {
-      if b.left < a.left - 0.05 || b.right > a.right + 0.05 { monotonic = false }
+      let tol = max(0.05, 1.96 * max(rowSigma[a.row] ?? 0, rowSigma[b.row] ?? 0))
+      if b.left < a.left - tol || b.right > a.right + tol { monotonic = false }
     }
   } else {
     monotonic = false
@@ -669,14 +785,21 @@ public func reduceObserverLogs(_ logs: [TrialLog], options o: ObserverReductionO
   let ys = polygon.map(\.y)
   if let r = first.header.fingerprint.reportedNotch {
     let s = first.header.fingerprint.scale
-    let dl = abs(xs.min()! - r.x * s)
-    let dr = abs(xs.max()! - r.maxX * s)
+    // the sides against the rectangle's sides, shoulders left out: their flare is not part of what macOS reports
+    let shape = try? ContourCurvature(polygon, topTolerance: 0.05)
+    let sideX = polygon.indices.filter { shape?.vertexSegments[$0].map { $0.kind != .shoulder } ?? (shape == nil) }.map
+    {
+      polygon[$0].x
+    }
+    let dl = abs((sideX.min() ?? xs.min()!) - r.x * s)
+    let dr = abs((sideX.max() ?? xs.max()!) - r.maxX * s)
     let db = abs(ys.max()! - r.maxY * s)
     checks.append(
       ObserverCheck(
         name: "reported-rectangle", passed: max(dl, dr, db) <= s, blocking: false,
         detail: String(
-          format: "left %.2f, right %.2f, bottom %.2f px from the reported rectangle (limit 1 pt, %.0f px)", dl, dr, db,
+          format: "sides left %.2f, right %.2f, bottom %.2f px from the reported rectangle (limit 1 pt, %.0f px)", dl,
+          dr, db,
           s)))
   }
   // symmetry: each measured point mirrored about the measured centre, against the contour

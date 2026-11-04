@@ -138,7 +138,7 @@ final class TaskRunner: PanelInput {
     current = t
     phase = .trial
     shownAt = Date()
-    panel.showStimulus(t.stimulus, progress: progress)
+    panel.showStimulus(t.stimulus, progress: progress, layout: run.header.subpixels)
   }
 
   func key(_ key: RunnerKey) {

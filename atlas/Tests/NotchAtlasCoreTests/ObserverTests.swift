@@ -7,13 +7,22 @@ import Testing
 struct SessionErrors {
   var width: Double
   var centre: Double
+  /// Vernier points on the sides.
   var sides: [Double]
+  /// Vernier points on the bottom near the corners.
   var bottom: [Double]
+  /// The final contour's vertices on the bottom's middle, where matching measures.
+  var bottomMiddle: [Double]
+  /// The final contour's vertices on corners and shoulders, below the top 1.5 px.
   var corners: [Double]
 }
 
-/// Measures a report against the rig's orthographic truth: vernier points on the sides and bottom, and the final
-/// contour's vertices on the corners and shoulders (everything below the top 1.5 px and away from the straight runs).
+/// The truth's segments, by the shared definition.
+let truthShape = try! ContourCurvature(ObserverRig.truth)
+
+/// Measures a report against the rig's orthographic truth: vernier points on the sides and near the bottom's corners,
+/// and the final contour's vertices on the bottom's middle and on the curved segments. A vertex's segment is that of
+/// the nearest truth vertex.
 func errors(_ r: ObserverReport) throws -> SessionErrors {
   let p = try #require(r.profile)
   var sides: [Double] = []
@@ -22,15 +31,29 @@ func errors(_ r: ObserverReport) throws -> SessionErrors {
     let err = e.offset - ObserverRig.orthographicOffset(e.point)
     if e.point.segment == .bottom { bottom.append(err) } else { sides.append(err) }
   }
-  let xs = ObserverRig.truth.map(\.x)
-  let left = xs.min()!
-  let right = xs.max()!
-  let corners = p.contour.filter { v in
-    v.y >= 1.5 && (v.y > 64 - 26 || v.y < 8) && (v.x < left + 26 || v.x > right - 26)
-  }.map { signedDistance($0.point, ObserverRig.truth) }
+  let truth = ObserverRig.truth
+  let bottomSeg = truthShape.segments.first { $0.kind == .bottom }!
+  let bottomEnds = [
+    truthShape.point(at: bottomSeg.range.lowerBound).x, truthShape.point(at: bottomSeg.range.upperBound).x,
+  ]
+  var middle: [Double] = []
+  var curved: [Double] = []
+  for v in p.contour where v.y >= 1.5 {
+    let i = truth.indices.min { truth[$0].distance(to: v.point) < truth[$1].distance(to: v.point) }!
+    guard let seg = truthShape.vertexSegments[i] else { continue }
+    let d = signedDistance(v.point, truth)
+    if seg.kind.isCurved {
+      curved.append(d)
+    } else if seg.kind == .bottom, v.x > bottomEnds.min()! + bottomVernierReach,
+      v.x < bottomEnds.max()! - bottomVernierReach
+    {
+      middle.append(d)
+    }
+  }
   let w = try #require(r.summary.width)
   let c = try #require(r.summary.centre)
-  return SessionErrors(width: w.value - 368, centre: c.value - 1512, sides: sides, bottom: bottom, corners: corners)
+  return SessionErrors(
+    width: w.value - 368, centre: c.value - 1512, sides: sides, bottom: bottom, bottomMiddle: middle, corners: curved)
 }
 
 func p95(_ v: [Double]) -> Double { percentile95(v.map(abs)) ?? .nan }
@@ -75,17 +98,88 @@ func p95(_ v: [Double]) -> Double { percentile95(v.map(abs)) ?? .nan }
   @Test func planHasTheSpecifiedPoints() throws {
     let plan = try samplePlan(contour: ObserverRig.start, panelWidth: 3024, panelHeight: 1964)
     func count(_ t: ObserverTask, _ s: ContourSegment) -> Int { plan.filter { $0.task == t && $0.segment == s }.count }
-    #expect(count(.vernier, .sideLeft) == 4 && count(.vernier, .sideRight) == 4 && count(.vernier, .bottom) == 5)
-    #expect(count(.matching, .sideLeft) == 4 && count(.matching, .sideRight) == 4 && count(.matching, .bottom) == 5)
+    #expect(count(.vernier, .sideLeft) == 4 && count(.vernier, .sideRight) == 4 && count(.vernier, .bottom) == 4)
+    #expect(count(.matching, .sideLeft) == 4 && count(.matching, .sideRight) == 4 && count(.matching, .bottom) == 9)
     #expect(count(.matching, .cornerLeft) == 9 && count(.matching, .cornerRight) == 9)
     #expect(count(.matching, .shoulderLeft) == 4 && count(.matching, .shoulderRight) == 4)
-    #expect(plan.filter { $0.task.isCalibration }.count == 6)
+    #expect(count(.vernierCalibration, .calibration) == 12 && count(.matchingCalibration, .calibration) == 3)
     #expect(Set(plan.map(\.id)).count == plan.count)
     #expect(
-      plan.allSatisfy {
+      plan.filter { !$0.task.isCalibration }.allSatisfy {
         ($0.point.x * 16).rounded() == $0.point.x * 16 && ($0.point.y * 16).rounded() == $0.point.y * 16
       })
     #expect(plan.filter { $0.segment == .shoulderLeft || $0.segment == .shoulderRight }.allSatisfy { $0.point.y < 8 })
+  }
+
+  /// Bottom vernier points lie within 40 px of a corner; the bottom's middle is matching only.
+  @Test func bottomVernierStaysNearTheCorners() throws {
+    let plan = try samplePlan(contour: ObserverRig.start, panelWidth: 3024, panelHeight: 1964)
+    let shape = try ContourCurvature(resampleClosed(ObserverRig.start, spacing: 0.2), topTolerance: 0.05)
+    let b = shape.segments.first { $0.kind == .bottom }!
+    let ends = [shape.point(at: b.range.lowerBound).x, shape.point(at: b.range.upperBound).x]
+    for v in plan where v.task == .vernier && v.segment == .bottom {
+      #expect(ends.map { abs($0 - v.point.x) }.min()! <= bottomVernierReach + 0.5, "\(v.id) at \(v.point.x)")
+    }
+    let middle = plan.filter { $0.id.hasPrefix("M-bottom-mid-") }
+    #expect(middle.count == 5)
+    #expect(middle.allSatisfy { m in ends.allSatisfy { abs($0 - m.point.x) > bottomVernierReach } })
+  }
+
+  /// Every vertex point has a V0 point with the same gap and orientation, its edge on a stripe boundary across the
+  /// stripes or a pixel boundary along them.
+  @Test func everyVernierPointHasItsOwnCalibration() throws {
+    let plan = try samplePlan(contour: ObserverRig.start, panelWidth: 3024, panelHeight: 1964)
+    let byID = Dictionary(uniqueKeysWithValues: plan.map { ($0.id, $0) })
+    var phases = Set<Int>()
+    for v in plan where v.task == .vernier {
+      let c = try #require(byID["V0-" + v.id.dropFirst(2)], "\(v.id) has no V0 point")
+      #expect(c.normal == v.normal)
+      #expect(abs(vernierGap(c) - vernierGap(v)) < 1e-9)
+      let k = try #require(c.known)
+      let edge = c.normal.dy == 0 ? c.point.x + c.normal.dx * k : c.point.y + c.normal.dy * k
+      let thirds = edge * 3
+      if c.normal.dy == 0 {
+        #expect(abs(thirds - thirds.rounded()) < 1e-9, "\(c.id) edge \(edge)")
+        phases.insert(Int(thirds.rounded()) % 3)
+      } else {
+        #expect(abs(edge - edge.rounded()) < 1e-9, "\(c.id) edge \(edge)")
+      }
+    }
+    #expect(phases == [0, 1, 2], "every stripe phase is calibrated")
+  }
+
+  /// A V0 cut on a stripe boundary sends the same light as a physical edge there.
+  @Test func subpixelCutMatchesAPhysicalEdge() throws {
+    let plan = try samplePlan(contour: ObserverRig.start, panelWidth: 3024, panelHeight: 1964)
+    for c in plan where c.task.isCalibration {
+      let k = try #require(c.known)
+      let edge = halfPlane(at: c.point, normal: c.normal, offset: k, reach: 24).polygon
+      if c.task == .vernierCalibration {
+        let cut = vernierEquivalent(c, occluder: nil, layout: .assumed, cut: virtualHousing(c))
+        let physical = vernierEquivalent(c, occluder: edge, layout: .assumed)
+        #expect(abs(cut - physical) < 1e-9, "\(c.id)")
+      } else {
+        let cut = barFraction(c, occluder: nil, layout: .assumed, cut: virtualHousing(c))
+        #expect(abs(cut - visibleFraction(at: c.point, normal: c.normal, delta: k, layout: .assumed)) < 1e-9, "\(c.id)")
+      }
+    }
+  }
+
+  /// Through RGB stripes, a vertical edge a third of a pixel in hides the red stripe: about 23% of the light, not a
+  /// third. Along the stripes, an edge a third of a pixel down hides a share set by the black matrix.
+  @Test func stripesWeighTheLightAnEdgeHides() {
+    // the bar runs along x from 99 to 102 in row 100; the housing covers x below 100⅓: all of pixel 99 and the
+    // leftmost stripe of pixel 100, which is red
+    let c = Point<PanelPixels>(x: 100.5, y: 100.5)
+    let across = visibleFraction(at: c, normal: Vector(dx: 1, dy: 0), delta: -1.0 / 6, layout: .assumed)
+    let uniformAcross = visibleFraction(at: c, normal: Vector(dx: 1, dy: 0), delta: -1.0 / 6, layout: .uniform)
+    #expect(abs(uniformAcross - (2.0 / 3 + 1) / 3) < 1e-9)
+    #expect(abs(across - ((1 - SubpixelLayout.assumed.weights[0]) + 1) / 3) < 1e-9, "\(across)")
+    // along the stripes: the bar runs along y from 99 to 102 in column 100; the housing above y 100⅓ covers row 99
+    // and, of row 100, the black matrix's top 0.05 and 0.283 of the 0.9 lit height
+    let down = visibleFraction(at: c, normal: Vector(dx: 0, dy: 1), delta: -1.0 / 6, layout: .assumed)
+    let lit = (0.95 - 1.0 / 3) / 0.9
+    #expect(abs(down - (lit + 1) / 3) < 1e-9, "\(down)")
   }
 
   /// A rendered vernier boundary moves by exactly 1/16 px per step: the window's total light changes by 1/16 of its
@@ -202,7 +296,7 @@ func p95(_ v: [Double]) -> Double { percentile95(v.map(abs)) ?? .nan }
     let run = try simulateSession(header: try ObserverRig.header(seed: 10), observer: &o)
     let bytes = try run.logBytes()
     let log = try TrialLog.parse(bytes)
-    #expect(log.trials.count == 52 * 35 + 6 * 70 && log.trials == run.records)
+    #expect(log.trials.count == 55 * 35 + 15 * 70 && log.trials == run.records)
     #expect(log.header.plan == run.header.plan)
     let a = try reduceObserverLogs([log])
     let b = try reduceObserverLogs([try TrialLog.parse(bytes)])
@@ -219,7 +313,7 @@ func p95(_ v: [Double]) -> Double { percentile95(v.map(abs)) ?? .nan }
 
   /// A clean observer over several sessions: the 95th percentile of each quantity's error within the expected bound.
   @Test func cleanObserverWithinExpectedBounds() throws {
-    var all = SessionErrors(width: 0, centre: 0, sides: [], bottom: [], corners: [])
+    var all = SessionErrors(width: 0, centre: 0, sides: [], bottom: [], bottomMiddle: [], corners: [])
     var widths: [Double] = []
     var centres: [Double] = []
     for seed in 1...12 as ClosedRange<UInt64> {
@@ -232,15 +326,20 @@ func p95(_ v: [Double]) -> Double { percentile95(v.map(abs)) ?? .nan }
       centres.append(e.centre)
       all.sides += e.sides
       all.bottom += e.bottom
+      all.bottomMiddle += e.bottomMiddle
       all.corners += e.corners
     }
     print(
-      "observer bounds: width \(p95(widths)), centre \(p95(centres)), sides \(p95(all.sides)), bottom \(p95(all.bottom)), corners \(p95(all.corners))"
+      "observer bounds: width \(p95(widths)), centre \(p95(centres)), sides \(p95(all.sides)), bottom near corners \(p95(all.bottom)), bottom middle \(p95(all.bottomMiddle)), corners and shoulders \(p95(all.corners))"
     )
-    #expect(p95(widths) <= 0.25, "width \(p95(widths))")
-    #expect(p95(all.sides) <= 0.4, "sides \(p95(all.sides))")
-    #expect(p95(all.bottom) <= 0.4, "bottom \(p95(all.bottom))")
-    #expect(p95(all.corners) <= 0.6, "corners \(p95(all.corners))")
+    // with vernier spread growing with the windows' gap, and the light cut by RGB stripes: 12 sessions gave width
+    // 0.33, centre 0.21, sides 0.43, bottom near the corners 0.31, bottom middle 0.23, corners and shoulders 0.43
+    #expect(p95(widths) <= 0.40, "width \(p95(widths))")
+    #expect(p95(centres) <= 0.30, "centre \(p95(centres))")
+    #expect(p95(all.sides) <= 0.50, "sides \(p95(all.sides))")
+    #expect(p95(all.bottom) <= 0.40, "bottom near the corners \(p95(all.bottom))")
+    #expect(p95(all.bottomMiddle) <= 0.35, "bottom middle \(p95(all.bottomMiddle))")
+    #expect(p95(all.corners) <= 0.55, "corners and shoulders \(p95(all.corners))")
   }
 
   @Test func calibrationRemovesAKnownObserverBias() throws {
@@ -255,27 +354,64 @@ func p95(_ v: [Double]) -> Double { percentile95(v.map(abs)) ?? .nan }
     }
     #expect(raw.reduce(0, +) / Double(raw.count) > 0.2, "uncorrected, the bias shows")
     let e = try errors(r)
-    #expect(p95(e.sides) <= 0.4 && p95(e.bottom) <= 0.4, "sides \(p95(e.sides)), bottom \(p95(e.bottom))")
-    #expect(p95(e.corners) <= 0.6, "corners \(p95(e.corners))")
-    #expect(r.summary.vernier.allSatisfy { abs($0.bias.value - 0.3) < 0.15 })
+    #expect(p95(e.sides) <= 0.5 && p95(e.bottom) <= 0.4, "sides \(p95(e.sides)), bottom \(p95(e.bottom))")
+    #expect(p95(e.corners) <= 0.55, "corners \(p95(e.corners))")
+    // twelve V0 points, each from 70 trials at its own gap: their mean finds the bias, each within its interval
+    let biases = r.summary.vernier.map(\.bias)
+    let meanBias: Double = biases.map(\.value).reduce(0, +) / Double(biases.count)
+    #expect(abs(meanBias - 0.3) < 0.08)
+    #expect(biases.filter { $0.lower <= 0.3 && 0.3 <= $0.upper }.count >= 10, "\(biases)")
   }
 
-  /// The eye 30 mm right of every ring: both sides move the same way, so the width holds and the centre moves.
+  /// The eye 30 mm right of every ring: both sides move the same way, so the width holds and the centre moves by
+  /// d·tanθ = 5 px × 300 / 5000 = 0.3 px, away from the eye. Exactly, through the stripes, at the observer's true
+  /// answers mapped by the reduction's conversion; and over three simulated sessions, the width within its scatter.
   @Test func widthIsInvariantToALateralHeadOffset() throws {
-    func run(_ offset: Double) throws -> SessionErrors {
+    let header = try ObserverRig.header(seed: 5)
+    let run = try ObserverRun(header: header)
+    var schedule: [String: Int] = [:]
+    var r = run
+    while let t = r.next() {
+      if schedule[t.point.id] == nil { schedule[t.point.id] = t.block }
+      r.record(.positive, milliseconds: 0)
+    }
+    func edges(_ offset: Double) -> (left: Double, right: Double) {
+      var o = ObserverRig.observer(seed: 5)
+      o.alignmentError = 0
+      o.headOffset = Vector(dx: offset, dy: 0)
+      var left: [Double] = []
+      var right: [Double] = []
+      for p in header.plan where p.task == .vernier && p.segment != .bottom {
+        o.align(to: run.ring(block: schedule[p.id]!))
+        let e = vernierEdge(fromRendered: o.truePSE(p), p, layout: header.subpixels)
+        if p.segment == .sideLeft { left.append(p.point.x - e) } else { right.append(p.point.x + e) }
+      }
+      return (left.reduce(0, +) / Double(left.count), right.reduce(0, +) / Double(right.count))
+    }
+    let a = edges(0)
+    let b = edges(300)
+    #expect(abs((b.right - b.left) - (a.right - a.left)) < 0.02, "width \(a) then \(b)")
+    #expect(abs((b.right + b.left) / 2 - (a.right + a.left) / 2 + 0.3) < 0.03, "centre \(a) then \(b)")
+
+    func session(_ seed: UInt64, _ offset: Double) throws -> SessionErrors {
       try errors(
         try reduceObserverLogs([
-          try ObserverRig.log(seed: 5) {
+          try ObserverRig.log(seed: seed) {
             $0.alignmentError = 0
             $0.headOffset = Vector(dx: offset, dy: 0)
           }
         ]))
     }
-    let aligned = try run(0)
-    let offset = try run(300)
-    #expect(abs(offset.width - aligned.width) < 0.1, "width \(aligned.width) then \(offset.width)")
-    // parallax d·tanθ = 5 px × 300 / 5000 = 0.3 px, away from the eye
-    #expect(abs((offset.centre - aligned.centre) + 0.3) < 0.15, "centre \(aligned.centre) then \(offset.centre)")
+    var dw: [Double] = []
+    var dc: [Double] = []
+    for seed in [5, 15, 25] as [UInt64] {
+      let aligned = try session(seed, 0)
+      let moved = try session(seed, 300)
+      dw.append(moved.width - aligned.width)
+      dc.append(moved.centre - aligned.centre)
+    }
+    #expect(abs(dw.reduce(0, +) / 3) < 0.15, "width moved \(dw)")
+    #expect(dc.reduce(0, +) / 3 < 0, "centre moved \(dc), not away from the eye")
   }
 
   /// Without reflection alignment, intervals widen by the parallax a fixed head position could carry.
@@ -324,5 +460,40 @@ func p95(_ v: [Double]) -> Double { percentile95(v.map(abs)) ?? .nan }
     #expect(try validateProfile(bytes: try profile.fileBytes()).problems == [])
     let sameDay = try reduceObserverLogs([a, try ObserverRig.log(seed: 22, date: "2026-11-03")])
     #expect(sameDay.eligibleStatus == .measured)
+  }
+}
+
+/// Interval coverage over 50 simulated sessions: for each task and segment, the share of in-range points whose true
+/// orthographic offset lies inside the reported 95% interval. Intervals carry the fit's scaled bootstrap interval, the
+/// observer's calibration, the stripe layout's stretch, the straight-edge model's error on curves, and the parallax
+/// alignment leaves.
+@Suite struct IntervalCoverageTests {
+  @Test func ninetyFivePercentIntervalsCoverAtLeastNinetyThree() async throws {
+    let seeds = Array(1001...1050) as [UInt64]
+    let reports = try await withThrowingTaskGroup(of: ObserverReport.self) { g in
+      for s in seeds { g.addTask { try reduceObserverLogs([try ObserverRig.log(seed: s)]) } }
+      var out: [ObserverReport] = []
+      for try await r in g { out.append(r) }
+      return out
+    }
+    #expect(reports.count == 50)
+    var tally: [String: (inside: Int, total: Int)] = [:]
+    for r in reports {
+      for e in r.estimates where !e.point.task.isCalibration && e.inRange {
+        let truth = ObserverRig.orthographicOffset(e.point)
+        let key = "\(e.point.task.rawValue) \(e.point.segment.rawValue)"
+        tally[key, default: (0, 0)].total += 1
+        if truth >= e.lower && truth <= e.upper { tally[key, default: (0, 0)].inside += 1 }
+      }
+    }
+    #expect(tally.count == 10, "\(tally.keys.sorted())")
+    var lines: [String] = []
+    for key in tally.keys.sorted() {
+      let (inside, total) = tally[key]!
+      let share = Double(inside) / Double(total)
+      lines.append(String(format: "%@ %.3f of %d", key, share, total))
+      #expect(share >= 0.93, "\(key): \(inside) of \(total)")
+    }
+    print("interval coverage: " + lines.joined(separator: "; "))
   }
 }

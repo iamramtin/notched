@@ -1,7 +1,8 @@
 // The observer session and its evidence: a trial log in JSON Lines. The first line describes the session (display,
-// observer handle, alignment, colour profile, start contour, and sample plan); each further line is one trial or one
-// block's alignment. Lengths are stored in sixteenths of a pixel and directions in microradians, as integers, so the
-// plan the observer saw and the plan the reduction reads are identical.
+// observer handle, alignment, colour profile, assumed subpixel layout, start contour, and sample plan); each further
+// line is one trial or one block's alignment. Lengths are stored in 48ths of a pixel (format 2; sixteenths in
+// format 1), which holds both the stimuli's sixteenths and the stripes' thirds exactly, and directions in
+// microradians, as integers, so the plan the observer saw and the plan the reduction reads are identical.
 import Foundation
 
 public enum Answer: String, Sendable {
@@ -27,6 +28,8 @@ public struct SessionHeader: Sendable {
   public var alignment: Alignment
   /// The display's colour profile name, as the app read it.
   public var colourProfile: String
+  /// The subpixel layout the stimuli and the reduction assume. UNVERIFIED for every panel so far.
+  public var subpixels: SubpixelLayout
   public var key: ProfileKey
   public var fingerprint: Fingerprint
   public var start: [Point<PanelPixels>]
@@ -39,10 +42,9 @@ public struct SessionHeader: Sendable {
 
   public init(
     tool: String = NotchAtlas.version, date: String, observer: String, simulated: Bool, glass: CoverGlass,
-    alignment: Alignment, colourProfile: String, key: ProfileKey, fingerprint: Fingerprint,
-    start: [Point<PanelPixels>], plan: [SamplePoint], seed: UInt64, trialsPerPoint: Int = 35,
-    calibrationTrials: Int = 70,
-    blocks: Int = 6
+    alignment: Alignment, colourProfile: String, subpixels: SubpixelLayout = .assumed, key: ProfileKey,
+    fingerprint: Fingerprint, start: [Point<PanelPixels>], plan: [SamplePoint], seed: UInt64,
+    trialsPerPoint: Int = 35, calibrationTrials: Int = 70, blocks: Int = 8
   ) {
     self.tool = tool
     self.date = date
@@ -51,6 +53,7 @@ public struct SessionHeader: Sendable {
     self.glass = glass
     self.alignment = alignment
     self.colourProfile = colourProfile
+    self.subpixels = subpixels
     self.key = key
     self.fingerprint = fingerprint
     self.start = start
@@ -77,15 +80,17 @@ public struct TrialRecord: Equatable, Sendable {
 
 // MARK: encoding
 
-private func sixteenths(_ v: Double) -> JSONValue { .integer(Int((v * 16).rounded())) }
-private func fromSixteenths(_ v: JSONValue?) throws -> Double {
-  guard let i = v?.intValue else { throw AtlasError(.file, "trial log: expected a length in sixteenths") }
-  return Double(i) / 16
+/// The log's length unit, per pixel: 48 in format 2, 16 in format 1.
+let lengthUnit = 48.0
+private func length(_ v: Double) -> JSONValue { .integer(Int((v * lengthUnit).rounded())) }
+private func fromLength(_ v: JSONValue?, unit: Double) throws -> Double {
+  guard let i = v?.intValue else { throw AtlasError(.file, "trial log: expected a length") }
+  return Double(i) / unit
 }
-private func encodePoint(_ p: Point<PanelPixels>) -> JSONValue { .array([sixteenths(p.x), sixteenths(p.y)]) }
-private func decodePoint(_ v: JSONValue?) throws -> Point<PanelPixels> {
+private func encodePoint(_ p: Point<PanelPixels>) -> JSONValue { .array([length(p.x), length(p.y)]) }
+private func decodePoint(_ v: JSONValue?, unit: Double) throws -> Point<PanelPixels> {
   guard let a = v?.arrayValue, a.count == 2 else { throw AtlasError(.file, "trial log: expected a point") }
-  return Point(x: try fromSixteenths(a[0]), y: try fromSixteenths(a[1]))
+  return Point(x: try fromLength(a[0], unit: unit), y: try fromLength(a[1], unit: unit))
 }
 private func direction(_ n: Vector<PanelPixels>) -> JSONValue { .integer(Int((atan2(n.dy, n.dx) * 1e6).rounded())) }
 private func decodeDirection(_ v: JSONValue?) throws -> Vector<PanelPixels> {
@@ -111,29 +116,31 @@ extension SamplePoint {
     ]
     if let r = reference { o["reference"] = encodePoint(r) }
     if let t = testCentre { o["testCentre"] = encodePoint(t) }
-    if let k = known { o["known"] = sixteenths(k) }
+    if let k = known { o["known"] = length(k) }
     return .object(o)
   }
 
-  static func decode(_ v: JSONValue) throws -> SamplePoint {
+  static func decode(_ v: JSONValue, unit: Double) throws -> SamplePoint {
     guard let id = v["id"]?.stringValue, let task = v["task"]?.stringValue.flatMap(ObserverTask.init(rawValue:)),
       let segment = v["segment"]?.stringValue.flatMap(ContourSegment.init(rawValue:))
     else { throw AtlasError(.file, "trial log: bad sample point") }
     return SamplePoint(
-      id: id, task: task, segment: segment, point: try decodePoint(v["point"]),
+      id: id, task: task, segment: segment, point: try decodePoint(v["point"], unit: unit),
       normal: try decodeDirection(v["normal"]),
-      reference: try v["reference"].map(decodePoint), testCentre: try v["testCentre"].map(decodePoint),
-      known: try v["known"].map { try fromSixteenths($0) })
+      reference: try v["reference"].map { try decodePoint($0, unit: unit) },
+      testCentre: try v["testCentre"].map { try decodePoint($0, unit: unit) },
+      known: try v["known"].map { try fromLength($0, unit: unit) })
   }
 }
 
 extension SessionHeader {
   var json: JSONValue {
     .object([
-      "type": .string("session"), "format": .string("notchatlas-observer-log/1"), "tool": .string(tool),
+      "type": .string("session"), "format": .string("notchatlas-observer-log/2"), "tool": .string(tool),
       "date": .string(date), "observer": .string(observer), "simulated": .bool(simulated),
       "glass": .string(glass.rawValue),
       "alignment": .string(alignment.rawValue), "colourProfile": .string(colourProfile),
+      "subpixels": subpixels.json,
       "key": .object([
         "modelIdentifier": .string(key.modelIdentifier), "panelWidth": .integer(key.panelWidth),
         "panelHeight": .integer(key.panelHeight), "displayVendor": .integer(key.displayVendor),
@@ -154,9 +161,13 @@ extension SessionHeader {
 
   static func decode(_ v: JSONValue) throws -> SessionHeader {
     func fail(_ w: String) -> AtlasError { AtlasError(.file, "trial log: \(w)") }
-    guard v["type"]?.stringValue == "session", v["format"]?.stringValue == "notchatlas-observer-log/1" else {
-      throw fail("the first line is not a session header")
-    }
+    let format = v["format"]?.stringValue
+    guard v["type"]?.stringValue == "session",
+      format == "notchatlas-observer-log/2" || format == "notchatlas-observer-log/1"
+    else { throw fail("the first line is not a session header") }
+    // format 1: lengths in sixteenths, and no subpixel layout, which reduces as an evenly lit pixel
+    let unit = format == "notchatlas-observer-log/1" ? 16.0 : lengthUnit
+    let subpixels = try v["subpixels"].map(SubpixelLayout.decode) ?? .uniform
     guard let date = v["date"]?.stringValue, let observer = v["observer"]?.stringValue,
       let simulated = v["simulated"]?.boolValue,
       let glass = v["glass"]?.stringValue.flatMap(CoverGlass.init(rawValue:)),
@@ -176,9 +187,10 @@ extension SessionHeader {
       ]))
     return SessionHeader(
       tool: tool, date: date, observer: observer, simulated: simulated, glass: glass, alignment: alignment,
-      colourProfile: colour, key: probe.key, fingerprint: probe.fingerprint,
-      start: try (v["start"]?.arrayValue ?? []).map(decodePoint),
-      plan: try (v["plan"]?.arrayValue ?? []).map(SamplePoint.decode), seed: seed, trialsPerPoint: tpp,
+      colourProfile: colour, subpixels: subpixels, key: probe.key, fingerprint: probe.fingerprint,
+      start: try (v["start"]?.arrayValue ?? []).map { try decodePoint($0, unit: unit) },
+      plan: try (v["plan"]?.arrayValue ?? []).map { try SamplePoint.decode($0, unit: unit) }, seed: seed,
+      trialsPerPoint: tpp,
       calibrationTrials: calibration, blocks: blocks)
   }
 }

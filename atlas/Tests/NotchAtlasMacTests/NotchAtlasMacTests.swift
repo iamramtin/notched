@@ -72,11 +72,40 @@ private func writeImage(_ type: UTType, width: Int, height: Int, value: (Int, In
       LinearDisplaySpace(screen: CGColorSpace(name: CGColorSpace.displayP3)!, name: "Display P3"))
     let s = Stimulus(
       background: 0.18, primitives: [.rect(Rect(x: 1.5, y: 0, width: 2, height: 1), level: 1)])
-    let image = try #require(stimulusImage(s, bounds: PixelRect(x: 0, y: 0, width: 5, height: 1), space: space))
+    let image = try #require(
+      stimulusImage(s, bounds: PixelRect(x: 0, y: 0, width: 5, height: 1), space: space, layout: .assumed))
     let back = try #require(linearValues(image))
     // pixel 1 half covered: 0.18 · 0.5 + 1 · 0.5; pixel 2 covered; pixel 3 half
     let want = [0.18, 0.59, 1, 0.59, 0.18]
     for (a, b) in zip(back, want) { #expect(abs(a - b) < 1e-6, "\(back)") }
+  }
+
+  /// A subpixel cut on a stripe boundary turns off exactly the channels on the housing's side: with RGB stripes and the
+  /// housing to the left of x = ⅓ in a pixel, red only; with BGR, blue only.
+  @Test func subpixelCutTurnsChannelsOff() throws {
+    let space = try #require(
+      LinearDisplaySpace(screen: CGColorSpace(name: CGColorSpace.displayP3)!, name: "Display P3"))
+    let s = Stimulus(
+      background: 1, primitives: [],
+      cuts: [
+        SubpixelCut(normal: Vector(dx: 1, dy: 0), edge: 1 + 1.0 / 3, region: Rect(x: 0, y: 0, width: 3, height: 1))
+      ]
+    )
+    for (layout, lit) in [
+      (SubpixelLayout.assumed, [0.0, 1, 1]),
+      (
+        SubpixelLayout(
+          order: .bgr, weights: SubpixelLayout.assumed.weights, apertureWidth: 0.8, apertureHeight: 0.9, verified: false
+        ), [1.0, 1, 0]
+      ),
+    ] {
+      let image = try #require(
+        stimulusImage(s, bounds: PixelRect(x: 0, y: 0, width: 3, height: 1), space: space, layout: layout))
+      let back = try #require(linearChannels(image))
+      #expect(back[0].allSatisfy { abs($0) < 1e-6 }, "pixel 0 lies wholly under the housing: \(back[0])")
+      for c in 0..<3 { #expect(abs(back[1][c] - lit[c]) < 1e-6, "\(layout.order): \(back[1])") }
+      #expect(back[2].allSatisfy { abs($0 - 1) < 1e-6 })
+    }
   }
 
   /// The image converts to the display's encoding through its transfer curve: linear 0.5 encodes above 0.5.

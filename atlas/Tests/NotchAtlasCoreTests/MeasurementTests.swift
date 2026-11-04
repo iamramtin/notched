@@ -19,12 +19,12 @@ func signedDistance(_ p: Point<PanelPixels>, _ poly: [Point<PanelPixels>]) -> Do
   return inside ? -best : best
 }
 
-/// Errors of measured stations against the truth: straight and corner segments by the start contour's curvature,
-/// and the band within 1.5 px of the panel's border separately.
+/// Errors of measured stations against the truth: straight and curved segments by the shared segmentation of the
+/// stations, and the band within 1.5 px of the panel's border separately.
 func stationErrors(_ stations: [EdgeStation], truth: [Point<PanelPixels>]) -> (
   straight: [Double], corner: [Double], border: [Double]
 ) {
-  let corners = cornerMask(normals: stations.map(\.normal), spacing: 0.2)
+  let corners = curvedVertices(stations.map(\.point))
   var s: [Double] = []
   var c: [Double] = []
   var b: [Double] = []
@@ -159,7 +159,7 @@ struct Rig {
       r.profile.contour[$0].sigma > 0 && r.profile.contour[$0].y >= 1.5
     }
     let err = measured.map { signedDistance(r.profile.contour[$0].point, Rig.truth) }
-    let corners = cornerMask(normals: outwardNormals(r.profile.polygon, span: 4), spacing: 0.25)
+    let corners = curvedVertices(r.profile.polygon)
     let straightErr = measured.filter { !corners[$0] }.map { signedDistance(r.profile.contour[$0].point, Rig.truth) }
     let single = stationErrors(per[0], truth: Rig.truth)
     let singleRMS = rms(single.straight + single.corner)

@@ -1,27 +1,51 @@
-// The sample plan: where to measure, from the current best contour. Segments are found from the contour's own
-// curvature: straight sides and bottom, curved corners, and the shoulders, the top 8 rows where the cut-out meets
-// the panel's border.
+// The sample plan: where to measure, from the current best contour. Segments come from the contour's curvature by
+// the one definition in ContourCurvature: straight sides and bottom, convex corners, concave shoulders.
+//
+// Vernier spread grows with the gap between the reference and test windows (see SimulatedObserver), so vernier is
+// kept where the gap is short: the sides, compared below the cut-out, and the bottom only within
+// `bottomVernierReach` px of each corner, compared beside it. Matching, which needs no second window, covers the
+// bottom's middle. Every vernier point has its own calibration point (V0) with the same gap and orientation.
 import Foundation
 
 public struct PlanCounts: Equatable, Sendable {
   public var perSide = 4
-  public var bottom = 5
+  /// Vernier points on the bottom near each corner, each with a matching point at the same place.
+  public var bottomVernierPerEnd = 2
+  /// Matching points across the bottom's middle.
+  public var bottomMiddle = 5
   public var perCorner = 9
+  /// Matching points on each concave shoulder, when the contour has one.
   public var perShoulder = 4
   public init() {}
 }
 
-/// Rows at the top of each side measured as the shoulder.
-public let shoulderRows = 8.0
+/// How far along the bottom from a corner a vernier point may lie, px.
+public let bottomVernierReach = 40.0
+
+/// The plan's segment for a curvature segment; nil for a straight stretch that is neither a side nor the bottom.
+func planSegment(_ s: CurveSegment) -> ContourSegment? {
+  switch (s.kind, s.side) {
+  case (.side, .left): return .sideLeft
+  case (.side, .right): return .sideRight
+  case (.corner, .left): return .cornerLeft
+  case (.corner, .right): return .cornerRight
+  case (.shoulder, .left): return .shoulderLeft
+  case (.shoulder, .right): return .shoulderRight
+  case (.bottom, _): return .bottom
+  default: return nil
+  }
+}
 
 /// The sample plan for `contour` (closed, clockwise on screen, its top edge on the panel's border) on a panel
 /// `panelWidth`×`panelHeight`:
 /// - each side: `perSide` points, by vernier and by matching;
-/// - the bottom: `bottom` points, by vernier and by matching;
+/// - the bottom: `bottomVernierPerEnd` points within `bottomVernierReach` px of each corner, by vernier and by
+///   matching, and `bottomMiddle` points across the rest, by matching;
 /// - each corner: `perCorner` normals, by matching;
-/// - each shoulder: `perShoulder` points in the top 8 rows, by matching;
-/// - calibration: three vernier points (a left side, a right side, a bottom) and three matching points (visible
-///   fractions near 1/4, 1/2, and 3/4) against a virtual housing near the panel's centre.
+/// - each shoulder, when there is one: `perShoulder` points, by matching;
+/// - calibration near the panel's centre: one V0 point per vertex point, with its window geometry and its edge on a
+///   stripe boundary (sides) or a pixel boundary (bottom), the stripe phase cycling; and three M0 points, visible
+///   fractions near 1/4, 1/2, and 3/4, two with edges across the stripes and one along them.
 /// Points are spread evenly by arc length within each segment.
 public func samplePlan(
   contour: [Point<PanelPixels>], panelWidth: Int, panelHeight: Int, counts: PlanCounts = PlanCounts()
@@ -29,43 +53,26 @@ public func samplePlan(
   let spacing = 0.2
   let stations = resampleClosed(contour, spacing: spacing)
   let normals = outwardNormals(stations, span: 5)
-  let corners = cornerMask(normals: normals, spacing: spacing)
+  let shape = try ContourCurvature(stations, topTolerance: 0.05)
   let xs = stations.map(\.x)
   let ys = stations.map(\.y)
   let left = xs.min()!
   let right = xs.max()!
   let bottom = ys.max()!
   let centre = (left + right) / 2
+  // stations of each segment, in contour order
   var runs: [ContourSegment: [Int]] = [:]
-  for i in stations.indices where stations[i].y >= 0.05 {
-    let p = stations[i]
-    let n = normals[i]
-    let isLeft = p.x < centre
-    let segment: ContourSegment
-    if p.y < shoulderRows {
-      segment = isLeft ? .shoulderLeft : .shoulderRight
-    } else if !corners[i] && abs(n.dx) > 0.95 {
-      segment = n.dx < 0 ? .sideLeft : .sideRight
-    } else if !corners[i] && n.dy > 0.95 {
-      segment = .bottom
-    } else {
-      segment = isLeft ? .cornerLeft : .cornerRight
-    }
-    runs[segment, default: []].append(i)
+  let (_, order, _) = try splitAtTopEdge(stations, tolerance: 0.05)
+  for i in order {
+    guard let seg = shape.vertexSegments[i].flatMap(planSegment) else { continue }
+    runs[seg, default: []].append(i)
   }
-  func spread(_ segment: ContourSegment, _ count: Int) throws -> [Int] {
-    guard let idx = runs[segment], idx.count >= count else {
-      throw AtlasError(.profile, "the contour has too little \(segment.rawValue) for \(count) sample points")
+  func spread(_ idx: [Int], _ count: Int, _ name: String) throws -> [Int] {
+    guard idx.count >= count, count > 0 else {
+      if count == 0 { return [] }
+      throw AtlasError(.profile, "the contour has too little \(name) for \(count) sample points")
     }
-    // stations ordered along the contour from the segment's start; the run may wrap past index 0
-    let sorted = idx.sorted()
-    var ordered = sorted
-    if let gap = sorted.indices.dropLast().first(where: { sorted[$0 + 1] - sorted[$0] > 1 }) {
-      ordered = Array(sorted[(gap + 1)...]) + Array(sorted[...gap])
-    }
-    return (0..<count).map {
-      ordered[min(ordered.count - 1, Int((Double($0) + 0.5) / Double(count) * Double(ordered.count)))]
-    }
+    return (0..<count).map { idx[min(idx.count - 1, Int((Double($0) + 0.5) / Double(count) * Double(idx.count)))] }
   }
   func q(_ p: Point<PanelPixels>) -> Point<PanelPixels> { Point(x: quantised(p.x), y: quantised(p.y)) }
   func referenceSpot(_ p: Point<PanelPixels>, _ n: Vector<PanelPixels>) -> Point<PanelPixels> {
@@ -75,38 +82,70 @@ public func samplePlan(
   }
   let gap = 3 + VernierWindow.half
   var plan: [SamplePoint] = []
+  var vernierPoints: [SamplePoint] = []
   for (segment, axis) in [
     (ContourSegment.sideLeft, Vector<PanelPixels>(dx: -1, dy: 0)), (.sideRight, Vector(dx: 1, dy: 0)),
   ] {
-    for (k, i) in try spread(segment, counts.perSide).enumerated() {
+    for (k, i) in try spread(runs[segment] ?? [], counts.perSide, segment.rawValue).enumerated() {
       let p = q(stations[i])
-      plan.append(
-        SamplePoint(
-          id: "V-\(segment.rawValue)-\(k + 1)", task: .vernier, segment: segment, point: p, normal: axis,
-          testCentre: q(Point(x: p.x, y: bottom + gap))))
+      let v = SamplePoint(
+        id: "V-\(segment.rawValue)-\(k + 1)", task: .vernier, segment: segment, point: p, normal: axis,
+        testCentre: q(Point(x: p.x, y: bottom + gap)))
+      vernierPoints.append(v)
+      plan.append(v)
       plan.append(
         SamplePoint(
           id: "M-\(segment.rawValue)-\(k + 1)", task: .matching, segment: segment, point: p, normal: normals[i],
           reference: referenceSpot(p, normals[i])))
     }
   }
-  for (k, i) in try spread(.bottom, counts.bottom).enumerated() {
+  // the bottom: vernier near each corner, matching across the middle
+  let bottomRun = runs[.bottom] ?? []
+  guard bottomRun.count >= 2 else { throw AtlasError(.profile, "the contour has too little bottom for sample points") }
+  var arc: [Double] = [0]
+  for k in 1..<bottomRun.count {
+    arc.append(arc[k - 1] + stations[bottomRun[k]].distance(to: stations[bottomRun[k - 1]]))
+  }
+  let bottomLength = arc.last!
+  func station(atArc a: Double) -> Int {
+    bottomRun[arc.indices.min { abs(arc[$0] - a) < abs(arc[$1] - a) }!]
+  }
+  let reach = min(bottomVernierReach, bottomLength / 2)
+  var nearCorners: [Double] = []
+  for k in 0..<counts.bottomVernierPerEnd {
+    let d = (Double(k) + 0.5) / Double(counts.bottomVernierPerEnd) * reach
+    nearCorners += [d, bottomLength - d]
+  }
+  for (k, a) in nearCorners.sorted().enumerated() {
+    let i = station(atArc: a)
     let p = q(stations[i])
     let beside = p.x < centre ? left - gap : right + gap
-    plan.append(
-      SamplePoint(
-        id: "V-bottom-\(k + 1)", task: .vernier, segment: .bottom, point: p, normal: Vector(dx: 0, dy: 1),
-        testCentre: q(Point(x: beside, y: p.y))))
+    let v = SamplePoint(
+      id: "V-bottom-\(k + 1)", task: .vernier, segment: .bottom, point: p, normal: Vector(dx: 0, dy: 1),
+      testCentre: q(Point(x: beside, y: p.y)))
+    vernierPoints.append(v)
+    plan.append(v)
     plan.append(
       SamplePoint(
         id: "M-bottom-\(k + 1)", task: .matching, segment: .bottom, point: p, normal: normals[i],
+        reference: referenceSpot(p, normals[i])))
+  }
+  let middle = bottomRun.indices.filter { arc[$0] > reach && arc[$0] < bottomLength - reach }.map { bottomRun[$0] }
+  for (k, i) in try spread(middle, min(counts.bottomMiddle, middle.count), "bottom").enumerated() {
+    let p = q(stations[i])
+    plan.append(
+      SamplePoint(
+        id: "M-bottom-mid-\(k + 1)", task: .matching, segment: .bottom, point: p, normal: normals[i],
         reference: referenceSpot(p, normals[i])))
   }
   for (segment, count) in [
     (ContourSegment.cornerLeft, counts.perCorner), (.cornerRight, counts.perCorner),
     (.shoulderLeft, counts.perShoulder), (.shoulderRight, counts.perShoulder),
   ] {
-    for (k, i) in try spread(segment, count).enumerated() {
+    let isShoulder = segment == .shoulderLeft || segment == .shoulderRight
+    let idx = runs[segment] ?? []
+    if isShoulder && idx.isEmpty { continue }
+    for (k, i) in try spread(idx, count, segment.rawValue).enumerated() {
       let p = q(stations[i])
       plan.append(
         SamplePoint(
@@ -114,31 +153,49 @@ public func samplePlan(
           reference: referenceSpot(p, normals[i])))
     }
   }
-  // calibration near the panel's centre, with the same window geometry as the real points
-  let cx = Double(panelWidth) / 2
-  let cy = Double(panelHeight) / 2
-  let sideGap = bottom / 2 + gap
-  let v0: [(String, Vector<PanelPixels>, Point<PanelPixels>, Point<PanelPixels>, Double)] = [
-    ("V0-side-left", Vector(dx: -1, dy: 0), Point(x: cx - 60, y: cy), Point(x: cx - 60, y: cy + sideGap), 5.0 / 16),
-    ("V0-side-right", Vector(dx: 1, dy: 0), Point(x: cx + 60, y: cy), Point(x: cx + 60, y: cy + sideGap), -3.0 / 16),
-    ("V0-bottom", Vector(dx: 0, dy: 1), Point(x: cx, y: cy + 60), Point(x: cx - 40, y: cy + 60), 2.0 / 16),
-  ]
-  for (id, n, p, t, k) in v0 {
+  // calibration near the panel's centre
+  let cx = (Double(panelWidth) / 2).rounded(.down)
+  let cy = (Double(panelHeight) / 2).rounded(.down)
+  let nominal = [5.0 / 16, -3.0 / 16, 2.0 / 16, -6.0 / 16]
+  for (k, v) in vernierPoints.enumerated() {
+    let n = v.normal
+    let shift = (v.testCentre ?? v.point) - v.point
+    let point: Point<PanelPixels>
+    let known: Double
+    if n.dy == 0 {
+      // an edge across the stripes, on a stripe boundary, the phase cycling through the three
+      let anchorX = n.dx < 0 ? cx - 60 : cx + 60
+      let edge = anchorX + Double(k % 3) / 3
+      let px = quantised(edge - n.dx * nominal[k % nominal.count])
+      point = Point(x: px, y: cy)
+      known = (edge - px) * n.dx
+    } else {
+      // an edge along the stripes, on a pixel boundary
+      let edge = cy + 60
+      let py = quantised(edge - nominal[k % nominal.count])
+      point = Point(x: cx + Double(k % 4) * 16 - 24, y: py)
+      known = edge - py
+    }
     plan.append(
       SamplePoint(
-        id: id, task: .vernierCalibration, segment: .calibration, point: q(p), normal: n, testCentre: q(t), known: k))
+        id: "V0-" + v.id.dropFirst(2), task: .vernierCalibration, segment: .calibration, point: point, normal: n,
+        testCentre: point + shift, known: known))
   }
-  let s = 1 / 2.0.squareRoot()
+  // M0: the test bar's centre placed so the edge falls on a stripe or pixel boundary at about the wanted fraction
   let m0: [(String, Vector<PanelPixels>, Point<PanelPixels>, Double)] = [
-    ("M0-quarter", Vector(dx: 0, dy: 1), Point(x: cx - 30, y: cy - 60), 12.0 / 16),
-    ("M0-half", Vector(dx: -s, dy: s), Point(x: cx, y: cy - 60), 0),
-    ("M0-three-quarters", Vector(dx: 1, dy: 0), Point(x: cx + 30, y: cy - 60), -12.0 / 16),
+    // a row boundary 0.75 px out from the bar's centre: about a quarter visible
+    ("M0-quarter", Vector(dx: 0, dy: 1), Point(x: cx - 30, y: cy - 60 + 0.25), cy - 59),
+    // a stripe boundary a third of the way into a pixel, just past the bar's centre: about a half
+    ("M0-half", Vector(dx: -1, dy: 0), Point(x: cx + 0.3125, y: cy - 60), cx + 1.0 / 3),
+    // a stripe boundary two thirds into the pixel 0.75 px in from the bar's centre: about three quarters
+    ("M0-three-quarters", Vector(dx: 1, dy: 0), Point(x: cx + 30.4375, y: cy - 60), cx + 29 + 2.0 / 3),
   ]
-  for (id, n, p, k) in m0 {
+  for (id, n, p, edge) in m0 {
+    let known = n.dy == 0 ? (edge - p.x) * n.dx : (edge - p.y) * n.dy
     plan.append(
       SamplePoint(
-        id: id, task: .matchingCalibration, segment: .calibration, point: q(p), normal: n, reference: q(p + n * 10),
-        known: k))
+        id: id, task: .matchingCalibration, segment: .calibration, point: p, normal: n, reference: p + n * 10,
+        known: known))
   }
   return plan
 }

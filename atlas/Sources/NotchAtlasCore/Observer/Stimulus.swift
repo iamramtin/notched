@@ -41,13 +41,50 @@ public struct Primitive: Equatable, Sendable {
   }
 }
 
-/// What the panel shows for one trial: a background level, then primitives painted in order over it.
+/// A virtual housing drawn by switching subpixel channels off. Within `region`, every channel whose stripe lies wholly
+/// on the housing side of an axis-aligned edge is off, so the edge cuts the panel's light the way a physical edge at
+/// that position would. An edge across the stripes (normal ±x) must fall on a stripe boundary, a third of a pixel; an
+/// edge along them (normal ±y) on a pixel boundary.
+public struct SubpixelCut: Equatable, Sendable {
+  /// The outward normal, ±x or ±y; the housing lies on the side it points away from.
+  public let normal: Vector<PanelPixels>
+  /// The edge's x for a ±x normal, its y for a ±y normal.
+  public let edge: Double
+  /// Pixels whose centres lie inside are affected.
+  public let region: Rect<PanelPixels>
+
+  public init(normal: Vector<PanelPixels>, edge: Double, region: Rect<PanelPixels>) {
+    self.normal = normal
+    self.edge = edge
+    self.region = region
+  }
+
+  /// Whether channel `c` of pixel (i, j) is on.
+  func lit(_ c: Int, _ i: Int, _ j: Int, layout: SubpixelLayout) -> Bool {
+    let cx = Double(i) + 0.5
+    let cy = Double(j) + 0.5
+    guard cx >= region.minX, cx <= region.maxX, cy >= region.minY, cy <= region.maxY else { return true }
+    let tol = 1e-9
+    if normal.dy == 0 {
+      let q = Double(layout.position(c))
+      let lo = Double(i) + q / 3
+      let hi = Double(i) + (q + 1) / 3
+      return normal.dx > 0 ? hi > edge + tol : lo < edge - tol
+    }
+    return normal.dy > 0 ? Double(j + 1) > edge + tol : Double(j) < edge - tol
+  }
+}
+
+/// What the panel shows for one trial: a background level, then primitives painted in order over it, then any
+/// subpixel cuts.
 public struct Stimulus: Equatable, Sendable {
   public var background: Double
   public var primitives: [Primitive]
-  public init(background: Double, primitives: [Primitive]) {
+  public var cuts: [SubpixelCut]
+  public init(background: Double, primitives: [Primitive], cuts: [SubpixelCut] = []) {
     self.background = background
     self.primitives = primitives
+    self.cuts = cuts
   }
 
   /// The smallest pixel rectangle holding every primitive.
@@ -60,8 +97,24 @@ public struct Stimulus: Equatable, Sendable {
   }
 }
 
-/// The linear-light value of every pixel of `bounds`, row-major: each primitive replaces what lies under it in
-/// proportion to the area of the pixel it covers.
+/// The linear-light red, green, and blue levels of every pixel of `bounds`, row-major: the primitives as `render`
+/// gives them, with the cuts' channels off.
+public func renderChannels(_ s: Stimulus, bounds: PixelRect, layout: SubpixelLayout) -> [[Double]] {
+  let grey = render(s, bounds: bounds)
+  return grey.indices.map { k in
+    let i = bounds.x + k % max(1, bounds.width)
+    let j = bounds.y + k / max(1, bounds.width)
+    return (0..<3).map { c in s.cuts.allSatisfy { $0.lit(c, i, j, layout: layout) } ? grey[k] : 0 }
+  }
+}
+
+/// The luminance of every pixel of `bounds`, row-major, under `layout`: 1 for full white.
+public func renderLuminance(_ s: Stimulus, bounds: PixelRect, layout: SubpixelLayout) -> [Double] {
+  renderChannels(s, bounds: bounds, layout: layout).map { lv in (0..<3).reduce(0) { $0 + layout.weights[$1] * lv[$1] } }
+}
+
+/// The linear-light grey of every pixel of `bounds`, row-major, before any cuts: each primitive replaces what lies
+/// under it in proportion to the area of the pixel it covers.
 public func render(_ s: Stimulus, bounds: PixelRect) -> [Double] {
   var out = [Double](repeating: s.background, count: max(0, bounds.width * bounds.height))
   for p in s.primitives {

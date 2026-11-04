@@ -10,7 +10,8 @@
 // The observer says whether the reference looks brighter. At the match, the reference level is the test bar's
 // visible fraction, which gives the edge's offset along the normal.
 //
-// V0 and M0: the same tasks against a virtual housing, a black shape with a known edge, drawn away from the cut-out.
+// V0 and M0: the same tasks against a virtual housing with a known edge, drawn away from the cut-out by switching
+// subpixel channels off (SubpixelCut), so its edge cuts the stripes the way the real housing does.
 import Foundation
 
 public enum ObserverTask: String, Sendable, CaseIterable {
@@ -93,17 +94,10 @@ public func stimulus(for p: SamplePoint, at x: Double) -> Stimulus {
   switch p.task {
   case .vernier, .vernierCalibration:
     // reference window: white from `inward` px inside the estimate to `outward` px outside, 2·half along the edge
-    var prims: [Primitive] = []
-    let refInner = p.task == .vernierCalibration ? (p.known ?? 0) : -VernierWindow.inward
-    prims.append(window(at: p.point, normal: n, along: t, from: refInner, to: VernierWindow.outward))
-    if p.task == .vernierCalibration {
-      // the virtual housing: black on the inward side of the known edge, within the reference window's rows
-      prims.append(
-        window(at: p.point, normal: n, along: t, from: -VernierWindow.inward - 4, to: p.known ?? 0, level: 0))
-    }
+    var prims = [referenceWindow(p)]
     let c = p.testCentre ?? p.point
     prims.append(window(at: c, normal: n, along: t, from: quantised(x), to: VernierWindow.outward))
-    return Stimulus(background: 0, primitives: prims)
+    return Stimulus(background: 0, primitives: prims, cuts: p.task == .vernierCalibration ? [virtualHousing(p)] : [])
   case .matching, .matchingCalibration:
     let ref = p.reference ?? (p.point + n * 10)
     var prims: [Primitive] = []
@@ -111,14 +105,86 @@ public func stimulus(for p: SamplePoint, at x: Double) -> Stimulus {
       prims.append(.bar(centre: c, axis: n, length: 9, width: 7, level: matchingSurround))
       prims.append(.bar(centre: c, axis: n, length: 5, width: 3, level: 0))
     }
-    prims.append(.bar(centre: p.point, axis: n, length: 3, width: 1, level: 1))
-    if p.task == .matchingCalibration, let k = p.known {
-      prims.append(halfPlane(at: p.point, normal: n, offset: k, reach: 6))
-    }
+    prims.append(testBar(p))
     prims.append(.bar(centre: ref, axis: n, length: 3, width: 1, level: min(1, max(0, x))))
     // mid-grey across the screen keeps local dimming even between the test and the reference
-    return Stimulus(background: matchingSurround, primitives: prims)
+    return Stimulus(
+      background: matchingSurround, primitives: prims,
+      cuts: p.task == .matchingCalibration ? [virtualHousing(p)] : [])
   }
+}
+
+/// The vernier reference window at `p`: white from `inward` px inside the point to `outward` px outside.
+func referenceWindow(_ p: SamplePoint) -> Primitive {
+  let n = p.normal
+  return window(
+    at: p.point, normal: n, along: Vector(dx: -n.dy, dy: n.dx), from: -VernierWindow.inward, to: VernierWindow.outward)
+}
+
+/// The matching test bar at `p`: 1 px wide, 3 px long along the normal.
+func testBar(_ p: SamplePoint) -> Primitive { .bar(centre: p.point, axis: p.normal, length: 3, width: 1, level: 1) }
+
+/// A calibration point's virtual housing: channels off on the inward side of its known edge, around the stimulus.
+public func virtualHousing(_ p: SamplePoint) -> SubpixelCut {
+  let n = p.normal
+  let e = p.point + n * (p.known ?? 0)
+  let reach = 14.0
+  return SubpixelCut(
+    normal: n, edge: n.dy == 0 ? e.x : e.y,
+    region: Rect(x: p.point.x - reach, y: p.point.y - reach, width: 2 * reach, height: 2 * reach))
+}
+
+/// The pixels a primitive can touch, with a pixel to spare, within the panel's top and left edges: a primitive
+/// reaching past them lights nothing there, because there are no pixels.
+func box(_ prims: [Primitive]) -> PixelRect {
+  let b = Stimulus(background: 0, primitives: prims).bounds
+  let x0 = max(0, b.x - 1)
+  let y0 = max(0, b.y - 1)
+  return PixelRect(x: x0, y: y0, width: max(0, b.maxX + 1 - x0), height: max(0, b.maxY + 1 - y0))
+}
+
+/// The gap along the edge between a vernier point's reference window and its test window, px: from the near end of
+/// one to the near end of the other.
+public func vernierGap(_ p: SamplePoint) -> Double {
+  guard let c = p.testCentre else { return 0 }
+  let along = Vector<PanelPixels>(dx: -p.normal.dy, dy: p.normal.dx)
+  return max(0, abs((c - p.point).dot(along)) - 2 * VernierWindow.half)
+}
+
+/// Where the observer sees the edge in a vernier point's reference window, as the offset along the normal at which
+/// the rendered test boundary gives the same light: the window's light, past `occluder` and with any cut, measured as
+/// a length of fully lit window. A test window from x to `outward`, rendered by area, emits (outward − x) times its
+/// width, so x = outward − light / width. With `layout` uniform and a straight occluder this is the edge's own offset.
+public func vernierEquivalent(
+  _ p: SamplePoint, occluder: [Point<PanelPixels>]?, layout: SubpixelLayout, cut: SubpixelCut? = nil
+) -> Double {
+  let w = referenceWindow(p)
+  let s = Stimulus(background: 0, primitives: [w], cuts: cut.map { [$0] } ?? [])
+  let b = box([w])
+  let light = emittedLight(renderChannels(s, bounds: b, layout: layout), bounds: b, layout: layout, occluder: occluder)
+  return VernierWindow.outward - light / (2 * VernierWindow.half)
+}
+
+/// The straight edge's offset along the normal that the observer would see at rendered offset `x`, under `layout`:
+/// the inverse of `vernierEquivalent` for a straight edge. Where the black matrix leaves a range of edge positions
+/// looking alike, the middle of the range.
+public func vernierEdge(fromRendered x: Double, _ p: SamplePoint, layout: SubpixelLayout) -> Double {
+  func seen(_ e: Double) -> Double {
+    vernierEquivalent(
+      p, occluder: halfPlane(at: p.point, normal: p.normal, offset: e, reach: 24).polygon, layout: layout)
+  }
+  // the smallest e seen at or beyond x − ε, and the largest seen at or before x + ε
+  let eps = 1e-9
+  func search(_ above: Bool) -> Double {
+    var lo = x - 3
+    var hi = x + 3
+    for _ in 0..<60 {
+      let mid = (lo + hi) / 2
+      if above ? seen(mid) >= x - eps : seen(mid) > x + eps { hi = mid } else { lo = mid }
+    }
+    return (lo + hi) / 2
+  }
+  return (search(true) + search(false)) / 2
 }
 
 /// A white (or `level`) window from `from` to `to` along the normal, `half` either side along the edge.
@@ -135,36 +201,57 @@ private func window(
 }
 
 /// Black over everything on the inward side of the line through `c + n·offset`, within `reach` px.
-func halfPlane(at c: Point<PanelPixels>, normal n: Vector<PanelPixels>, offset: Double, reach: Double) -> Primitive {
+public func halfPlane(at c: Point<PanelPixels>, normal n: Vector<PanelPixels>, offset: Double, reach: Double)
+  -> Primitive
+{
   let t = Vector<PanelPixels>(dx: -n.dy, dy: n.dx)
   let e = c + n * offset
   return Primitive(
     polygon: [e + t * (-reach), e + t * reach, e + n * (-reach) + t * reach, e + n * (-reach) + t * (-reach)], level: 0)
 }
 
+/// The share of the matching test bar's light at `p` that reaches the eye past `occluder` and through any cut, under
+/// `layout`: the reference level that matches it.
+public func barFraction(
+  _ p: SamplePoint, occluder: [Point<PanelPixels>]?, layout: SubpixelLayout, cut: SubpixelCut? = nil
+) -> Double {
+  let bar = testBar(p)
+  let b = box([bar])
+  let plain = Stimulus(background: 0, primitives: [bar])
+  let full = emittedLight(renderChannels(plain, bounds: b, layout: layout), bounds: b, layout: layout)
+  guard full > 0 else { return 0 }
+  let shown = Stimulus(background: 0, primitives: [bar], cuts: cut.map { [$0] } ?? [])
+  return emittedLight(renderChannels(shown, bounds: b, layout: layout), bounds: b, layout: layout, occluder: occluder)
+    / full
+}
+
 /// The visible fraction of the 1 × 3 px test bar at `c` along `n` when a straight edge crosses it at offset `delta`
-/// along the normal (the housing on the inward side), with the bar's own antialiasing: the share of its rendered light
-/// on pixel area the housing leaves open.
-public func visibleFraction(at c: Point<PanelPixels>, normal n: Vector<PanelPixels>, delta: Double) -> Double {
-  let box = PixelRect(x: Int(c.x.rounded(.down)) - 4, y: Int(c.y.rounded(.down)) - 4, width: 9, height: 9)
-  let bar = Primitive.bar(centre: c, axis: n, length: 3, width: 1, level: 1)
-  let e = rasterize(bar.polygon, bounds: box)
-  let h = rasterize(halfPlane(at: c, normal: n, offset: delta, reach: 8).polygon, bounds: box)
-  let total = e.reduce(0, +)
-  guard total > 0 else { return 0 }
-  return zip(e, h).reduce(0) { $0 + $1.0 * (1 - $1.1) } / total
+/// along the normal (the housing on the inward side), under `layout`: the share of the bar's light from aperture area
+/// the housing leaves open.
+public func visibleFraction(
+  at c: Point<PanelPixels>, normal n: Vector<PanelPixels>, delta: Double, layout: SubpixelLayout = .uniform
+) -> Double {
+  let p = SamplePoint(id: "", task: .matching, segment: .calibration, point: c, normal: n)
+  return barFraction(p, occluder: halfPlane(at: c, normal: n, offset: delta, reach: 8).polygon, layout: layout)
 }
 
 /// The edge offset along the normal whose visible fraction is `f`, by bisection over ±3 px; the fraction falls as the
-/// edge moves outward.
-public func offsetForFraction(_ f: Double, at c: Point<PanelPixels>, normal n: Vector<PanelPixels>) -> Double {
-  var lo = -3.0
-  var hi = 3.0
-  for _ in 0..<50 {
-    let mid = (lo + hi) / 2
-    if visibleFraction(at: c, normal: n, delta: mid) > f { lo = mid } else { hi = mid }
+/// edge moves outward. Where the black matrix leaves a range of offsets with the same fraction, the middle of it.
+public func offsetForFraction(
+  _ f: Double, at c: Point<PanelPixels>, normal n: Vector<PanelPixels>, layout: SubpixelLayout = .uniform
+) -> Double {
+  let eps = 1e-9
+  func search(_ low: Bool) -> Double {
+    var lo = -3.0
+    var hi = 3.0
+    for _ in 0..<50 {
+      let mid = (lo + hi) / 2
+      let v = visibleFraction(at: c, normal: n, delta: mid, layout: layout)
+      if low ? v > f + eps : v >= f - eps { lo = mid } else { hi = mid }
+    }
+    return (lo + hi) / 2
   }
-  return (lo + hi) / 2
+  return (search(true) + search(false)) / 2
 }
 
 /// Where the line through `p` along `n` crosses the closed polygon, as the signed offset from `p` along `n`; the

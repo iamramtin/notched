@@ -72,7 +72,12 @@ func call(
 )
   throws
 {
-  switch callApp(method, params: params, timeout: timeout) {
+  try report(callApp(method, params: params, timeout: timeout), json: json, print: show)
+}
+
+/// Prints a reply, or its failure, and exits with the matching status on failure.
+func report(_ reply: Result<JSONValue, CallFailure>, json: Bool, print show: (JSONValue) -> Void) throws {
+  switch reply {
   case .success(let r):
     if json { emit(r) } else { show(r) }
   case .failure(let f):
@@ -323,14 +328,16 @@ struct Last: ParsableCommand {
   @OptionGroup var output: Output
 
   func run() throws {
-    var none = false
-    try call(.last, timeout: 10, json: output.json) { r in
-      if r == .null { none = true } else { showCapture(r) }
-    }
-    if none {
+    // with --json, nothing yet is a failure document, as notched-mcp's last_result gives
+    let reply = callApp(.last, timeout: 10)
+    if case .success(.null) = reply {
+      if output.json {
+        emit(.object(["ok": .bool(false), "error": .string("capture"), "message": .string("no capture yet")]))
+      }
       note("no capture yet")
       throw ExitCode(ExitStatus.failed.rawValue)
     }
+    try report(reply, json: output.json, print: showCapture)
   }
 }
 

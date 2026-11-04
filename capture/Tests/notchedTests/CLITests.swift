@@ -161,5 +161,8 @@ private func fakeApp(_ answer: @escaping @Sendable (Command) -> Result<JSONValue
     #expect(try run(["config", "set", "recording.fps", "0"], socket: url).status == 2)
     let last = try run(["last"], socket: url)
     #expect(last.status == 1 && last.err.contains("no capture yet"))
+    let lastJSON = try run(["last", "--json"], socket: url)
+    #expect(lastJSON.status == 1)
+    #expect(lastJSON.out == #"{"error":"capture","message":"no capture yet","ok":false}"# + "\n")
   }
 }

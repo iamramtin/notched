@@ -187,6 +187,14 @@ import Testing
     } else {
       Issue.record("an unsigned client was not denied")
     }
+    // the bundled MCP server acts for agents: signed like the app, it still needs a grant
+    let mcp = ClientIdentity(signingID: mcpSigningID, certificate: String(repeating: "cd", count: 32), cdhash: nil)
+    #expect(authorise(.capture, client: mcp, sameSigner: true, grants: [:]) == .ask)
+    #expect(authorise(.capture, client: mcp, sameSigner: true, grants: [mcp.key: .allow]) == .allowed)
+    #expect(authorise(.status, client: mcp, sameSigner: true, grants: [:]) == .allowed)
+    let cli = ClientIdentity(signingID: cliSigningID, certificate: String(repeating: "cd", count: 32), cdhash: nil)
+    #expect(authorise(.capture, client: cli, sameSigner: true, grants: [:]) == .allowed)
+    #expect(mcp.name == "notched-mcp" && cli.name == "notched")
     let other = ClientIdentity(signingID: "x", certificate: nil, cdhash: "1234")
     #expect(authorise(.configSet, client: other, sameSigner: false, grants: g) == .ask)
   }

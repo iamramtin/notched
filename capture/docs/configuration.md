@@ -1,0 +1,109 @@
+# Configuration
+
+Notched's settings live in `~/.config/notched/config.toml`. Every setting has a default, so the file need hold only the keys that differ. The default file lists every key with a comment on what it does.
+
+## Precedence
+
+From lowest to highest:
+
+1. The built-in defaults.
+2. The config file.
+3. The file's section for the display being captured.
+4. `NOTCHED_*` environment variables.
+5. Command-line flags.
+
+A value that is the wrong type or out of range is skipped with a warning naming the key, the layer, and the value kept, and the layer below it stands. A key that is not a setting is ignored with a warning.
+
+## Keys
+
+| Key | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `capture.delay` | seconds, 0 to 60 | 0 | Wait before an immediate capture |
+| `capture.delayed` | seconds, 0 to 60 | 3 | Wait before a delayed capture, or one chosen with ⌥ held |
+| `capture.cursor` | boolean | false | Include the pointer in screenshots |
+| `capture.display` | string | `"main"` | `"main"`, `"pointer"` (the display under it), or a display id in quotes |
+| `capture.preset` | string | `"full"` | The preset region: `full`, `top-half`, `bottom-half`, `left-half`, `right-half`, or `top-quarter` |
+| `output.clipboard` | boolean | true | Put each capture on the clipboard |
+| `output.save` | boolean | true | Write each capture to a file |
+| `output.folder` | string | `""` | The folder; empty means the folder macOS saves screenshots to |
+| `output.template` | string | `"Notched-{date}_{time}"` | The file name, with fields `{date}`, `{time}`, `{kind}`, `{display}`, and `{region}` |
+| `output.open` | boolean | false | Open each file after saving it |
+| `recording.fps` | integer, 1 to 120 | 60 | Frames per second |
+| `recording.codec` | string | `"h264"` | `h264` or `hevc` |
+| `recording.cursor` | boolean | true | Include the pointer in recordings |
+| `recording.delay` | seconds, 0 to 60 | 0 | Wait before a recording starts |
+| `recording.limit` | seconds, 0 to 3600 | 0 | Stop a recording after this long; 0 for no limit |
+| `recording.audio.enabled` | boolean | false | Reserved: audio is not recorded yet |
+| `recording.audio.device` | string | `""` | Reserved |
+| `notch.copy` | boolean | true | Also write `name.notch.png` with the notch filled in, when the display's profile is measured or better |
+| `feedback.sound` | boolean | true | Sounds on capture and failure |
+| `feedback.hud` | boolean | true | Countdown and result pills |
+| `feedback.outline` | boolean | true | Outline the region being captured |
+| `feedback.banner` | boolean | false | A notification after each capture |
+| `hotkeys.hold` | milliseconds, 150 to 2000 | 400 | How long a shortcut must be held to count as held |
+
+Numbers may be written with or without a decimal point. A boolean is `true` or `false`; `1` is a number, not true.
+
+File names: `{date}` is `2026-11-01` and `{time}` is `15-45-09`, in local time whatever the language and calendar. A name already taken gets `-2`, `-3`, and so on, and the notch copy shares its name.
+
+## Shortcuts
+
+Each `[[hotkeys.binding]]` table is one shortcut: `keys`, and a `tap` action, a `hold` action, or both. With both, a press shorter than `hotkeys.hold` runs the tap action when the keys are released; held longer, it runs the hold action. With only a tap action, it runs on press.
+
+Keys are modifiers and one key joined by `+`: `cmd` (`command`), `shift`, `opt` (`option`, `alt`), `ctrl` (`control`), and `hyper` (all four, as Caps Lock set up as Hyper sends), then a letter, a digit, `f1` to `f12`, `space`, `return`, or `tab`. At least one modifier is required. Keys are positions on the keyboard, so a shortcut stays on the same key whatever the layout.
+
+Actions: `full` (the whole display), `region` (draw one), `window` (choose one), `screenshot` (the preset region, after `capture.delayed`), `record` (start, or stop the running recording), `repeat` (the last capture again), and `notch` (turn `notch.copy` on or off).
+
+Defaults:
+
+| Keys | Tap | Hold |
+| --- | --- | --- |
+| ⌃⇧⌘3 | full | |
+| ⌃⇧⌘4 | region | |
+| ⌃⇧⌘W | window | |
+| ⌃⇧⌘5 | record | |
+| ⌃⇧⌘R | repeat | |
+| ⌃⇧⌘N | notch | |
+| Hyper+R | screenshot | record |
+
+macOS uses ⌃⇧⌘3 and ⌃⇧⌘4 for its own screenshots to the clipboard. While those are on (System Settings > Keyboard > Keyboard Shortcuts > Screenshots), Notched cannot register them and reports which ones failed. A binding list in the file replaces the defaults entirely.
+
+## Per display
+
+A `[display."…"]` section applies to captures of one display, holding any `capture`, `recording`, or `notch` key except `capture.display`. Sections are matched from the most general to the most specific, each overriding the one before:
+
+1. `builtin`: the built-in display.
+2. The display's key: its model and panel size, such as `"Mac17,2-3024x1964"`.
+3. The display's id (its `CGDirectDisplayID`), in quotes.
+
+```toml
+[display.builtin.recording]
+fps = 30
+
+[display."Mac17,2-3024x1964".capture]
+preset = "top-half"
+```
+
+## Environment
+
+Each key has a variable: `NOTCHED_` and the key's parts in capitals joined by `_`, such as `NOTCHED_RECORDING_FPS=30` or `NOTCHED_OUTPUT_FOLDER=~/Shots`. Values are read as TOML values; a string may be written without quotes.
+
+## The file's syntax
+
+The file is TOML 1.0, of which Notched reads tables, arrays of tables, inline tables, dotted keys, strings on one line (`"…"` with escapes, `'…'` literal), integers, floats, booleans, and arrays. It refuses multi-line strings and dates with the line and column, as it does any malformed line. Changing a setting replaces the value where it is written, keeping comments and layout.
+
+## Coming from Shot
+
+Shot's settings (`~/.config/shot/config.json`) and its remembered region and notch choice map to Notched's as follows:
+
+| Shot | Notched |
+| --- | --- |
+| `screenshot.delay` | `capture.delayed` (Shot's screenshots always waited) |
+| `screenshot.save`, `screenshot.clipboard`, `screenshot.cursor` | `output.save`, `output.clipboard`, `capture.cursor` |
+| `recording.delay`, `recording.folder`, `recording.cursor`, `recording.fps` | `recording.delay`, `output.folder`, `recording.cursor`, `recording.fps` |
+| `display`, `sound`, `hud`, `outline`, `banner` | `capture.display`, `feedback.*` |
+| `hotkeys.holdMs` | `hotkeys.hold` |
+| the remembered region | `capture.preset` |
+| notch off | `notch.copy = false` |
+
+Shot settings with no counterpart are reported by the import, not copied: `recording.duration` (Notched records until stopped, or until `recording.limit`), `recording.clipboard` (one `output.clipboard` serves both), `notify`, and `hotkeys.bindings` (the defaults include Hyper+R as Shot set it up). An invalid Shot value keeps the Notched default, with a note.

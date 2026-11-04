@@ -4,7 +4,7 @@ Notched is a menu bar app for screenshots and screen recordings on macOS, with a
 
 Screen capture never sees the notch: a screenshot shows content the camera housing hides on the panel itself. Notched keeps the raw capture, and adds the filled-in copy only when the display's NotchAtlas profile is measured or better. Otherwise it says why it did not.
 
-Capture is not available yet: the package holds the decisions that need no screen, the app shell and its signing, and the command-line client's frame.
+Screenshots work from the menu: the full display, a region or a window chosen on an overlay, the preset region after a delay, and the last capture again. Recording, shortcuts, and the command-line client are not available yet.
 
 ## Quick start
 
@@ -16,14 +16,18 @@ swift build
 swift test -c release
 ```
 
-To build the signed app, see `docs/signing.md`.
+To build the signed app, see `docs/signing.md`. Put NotchAtlas profiles in `~/Library/Application Support/Notched/profiles`; the menu shows whether the built-in display's profile is used.
+
+## The notch copy
+
+Each screenshot is written as captured, as `name.png`. When `notch.copy` is on and the display's profile is measured or better, `name.notch.png` beside it has black drawn over each pixel in proportion to how much of it the cut-out covers, from the profile's coverage for the display mode. The copy's PNG Description holds a JSON record: the profile's id, digest, status, and error figures, the coverage raster's derivation, the drawing operation, and the display mode. Otherwise there is no copy, and the result says why (no profile, a profile below measured, another display, or a capture that misses the notch).
 
 ## Modules
 
 | Module | Platforms | Purpose |
 | --- | --- | --- |
 | `NotchedCore` | macOS, Linux | Decisions that need no screen: regions, recording sizes, file names, shortcuts, settings, the notch copy, and the app's protocol |
-| `NotchedCapture` | macOS | Capture with ScreenCaptureKit |
+| `NotchedCapture` | macOS | Stills with ScreenCaptureKit, the notch copy, files, and the clipboard |
 | `notched` | macOS, Linux | The command-line client |
 
 `apps/Notched` is the menu bar app, a package of its own.

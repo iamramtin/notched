@@ -23,7 +23,7 @@ A seed is never presented as the outline. If the seed is too far from the edge s
 
 ## A session
 
-The session runs in eight blocks of about 11 minutes, each covering one region of the notch. Before each block:
+The session runs in eight blocks of about 11 minutes, each covering one region of the notch. It opens with a screen describing the three kinds of picture and their keys. Before each block:
 
 1. The screen goes dark and shows a ring where the block's points are.
 2. Close one eye and move the head until the open eye's reflection sits inside the ring. The line of sight is then square to the glass there.
@@ -31,7 +31,7 @@ The session runs in eight blocks of about 11 minutes, each covering one region o
 
 With nano-texture glass there is no reflection; place the head at a fixed, measured position instead, and the app widens every interval by the parallax that position could carry.
 
-Each trial shows one stimulus until it is answered:
+Each trial shows one stimulus until it is answered, with its question on one dim line near the bottom edge, far from the notch:
 
 | Stimulus | Question | Keys |
 | --- | --- | --- |

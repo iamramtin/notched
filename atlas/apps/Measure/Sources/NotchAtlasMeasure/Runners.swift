@@ -198,7 +198,7 @@ final class ProbeRunner: PanelInput {
 /// The observer session: alignment before each block, then the block's trials, answers appended to the log.
 @MainActor
 final class TaskRunner: PanelInput {
-  enum Phase { case aligning, trial, gap, paused, idle }
+  enum Phase { case intro, aligning, trial, gap, paused, idle }
   private(set) var run: ObserverRun
   private let writer: LogWriter
   private var panel: PanelWindow!
@@ -223,31 +223,57 @@ final class TaskRunner: PanelInput {
 
   var progress: Double { Double(run.completed) / Double(max(1, run.totalTrials)) }
 
-  /// Opens the panel at the current block's alignment step.
+  /// Opens the panel: how the session works on its first block, then the block's alignment step.
   func beginBlock() {
     block = run.currentBlock
     panel.show()
-    align()
+    if run.completed == 0 {
+      phase = .intro
+      panel.showText(Self.introText)
+    } else {
+      align()
+    }
   }
+
+  static let introText = """
+    HOW THE SESSION WORKS
+
+    Each picture appears right at the notch. Answer it with the arrow keys.
+    The question is always written at the bottom of the screen.
+
+    There are three kinds of picture:
+    1.  Two white patches, one above the other, beside the notch.
+         Is the LOWER patch's edge further LEFT (←) or further RIGHT (→)?
+    2.  Two white patches side by side, under the notch.
+         Is the edge BESIDE the notch HIGHER (↑) or LOWER (↓)?
+    3.  Two tiny dots on a grey screen.
+         Which is BRIGHTER: the OUTER one (↑) or the INNER one, at the notch (↓)?
+
+    Not sure? Press Space. It's better than guessing.
+    P pauses at any time. Every answer is saved as you go.
+
+    Press Return to continue.
+    """
 
   private func align() {
     phase = .aligning
-    let legend = """
-      Vernier: is the lower edge left (←) or right (→) of the edge above? Is the edge beside the notch above (↑) or below (↓)?
-      Matching, on grey: is the outer dot (↑) or the inner dot (↓) brighter?
-      Space: can't tell · P or Esc: pause
-      """
-    let head = "Block \(block) of \(run.header.blocks), about 10 minutes"
+    let head = "BLOCK \(block) OF \(run.header.blocks)  ·  about 10 minutes"
     switch run.header.alignment {
     case .reflection:
       panel.showRing(
         at: run.ring(block: block), radius: 40,
-        text:
-          "\(head)\nClose one eye. Move the head until the open eye's reflection sits inside the ring, then press Return.\n\n\(legend)"
-      )
+        text: """
+          \(head)
+
+          1.  Close one eye. Keep the same eye closed all session.
+          2.  With the open eye, find its faint reflection in the screen's glass.
+          3.  Move your head until that reflection is inside the circle.
+          4.  Press Return.
+          """)
     case .fixed, .none:
       panel.showRing(
-        at: nil, radius: 0, text: "\(head)\nPlace the head at the fixed position, then press Return.\n\n\(legend)")
+        at: nil, radius: 0,
+        text: "\(head)\n\n1.  Close one eye.\n2.  Put your head at the fixed position.\n3.  Press Return.")
     }
   }
 
@@ -259,11 +285,15 @@ final class TaskRunner: PanelInput {
     current = t
     phase = .trial
     shownAt = Date()
-    panel.showStimulus(t.stimulus, progress: progress, layout: run.header.subpixels)
+    panel.showStimulus(
+      t.stimulus, progress: progress, hint: "\(question(for: t.point))     Space: not sure  ·  P: pause",
+      layout: run.header.subpixels)
   }
 
   func key(_ key: RunnerKey) {
     switch phase {
+    case .intro:
+      if case .enter = key { align() } else if case .escape = key { pause() }
     case .aligning:
       if case .enter = key {
         run.confirmAlignment()
@@ -307,7 +337,8 @@ final class TaskRunner: PanelInput {
   private func pause() {
     phase = .paused
     panel.showText(
-      "Paused. Every answer so far is saved.\nReturn resumes, after aligning again · Q ends the session here")
+      "PAUSED. Every answer so far is saved.\n\nReturn: carry on (the circle comes back first)\nQ: end the session here"
+    )
   }
 
   private func finish() {

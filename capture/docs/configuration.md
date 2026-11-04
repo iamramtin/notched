@@ -23,8 +23,8 @@ A value that is the wrong type or out of range is skipped with a warning naming 
 | `capture.cursor` | boolean | false | Include the pointer in screenshots |
 | `capture.display` | string | `"main"` | `"main"`, `"pointer"` (the display under it), or a display id in quotes |
 | `capture.preset` | string | `"full"` | The preset region: `full`, `top-half`, `bottom-half`, `left-half`, `right-half`, or `top-quarter` |
-| `output.clipboard` | boolean | true | Put each capture on the clipboard |
-| `output.save` | boolean | true | Write each capture to a file |
+| `output.clipboard` | boolean | true | Put each capture on the clipboard: a screenshot's image, or a recording's file |
+| `output.save` | boolean | true | Write each capture to a file; when false, a recording is written to the temporary folder instead |
 | `output.folder` | string | `""` | The folder; empty means the folder macOS saves screenshots to |
 | `output.template` | string | `"Notched-{date}_{time}"` | The file name, with fields `{date}`, `{time}`, `{kind}`, `{display}`, and `{region}` |
 | `output.open` | boolean | false | Open each file after saving it |

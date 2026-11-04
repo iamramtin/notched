@@ -31,3 +31,10 @@ Build it signed (see `signing.md`), then:
 | Notch copy with a seed | With a seed profile in the profiles folder | Only `name.png`; the pill says the profile is seed and not used until measured |
 | Notch copy with a measured profile | With a measured profile for the display | `name.notch.png` beside `name.png`; `mdls -name kMDItemDescription name.notch.png` or an image inspector shows the record; the clipboard holds the copy |
 | Notch Copy menu item | Turn it off and on | `notch.copy` changes in the config file, its comment kept |
+| Record full screen | Record Full Screen, wait a few seconds, then Stop Recording | The menu bar shows "● 0:00" counting up; a pill with the size, time, and `Notched-<date>_<time>.mp4`; the file plays at the display's pixel size |
+| Record a region | Record Region…, drag, Return | Space does nothing on this overlay; the outline stays around the region while recording and is not in the file; an odd width at scale 1 loses its last pixel |
+| Recording delay | Set `recording.delay = 3`, then Record Full Screen | "Recording in 3, 2, 1" and "● 3, 2, 1" in the menu bar before the time starts |
+| Recording limit | Set `recording.limit = 5`, then record | Stops by itself after 5 s |
+| Recording on the clipboard | After a recording with `output.clipboard` on | Pasting in Finder or a chat app gives the MP4 file |
+| HEVC | Set `recording.codec = "hevc"`, then record | `mdls -name kMDItemCodecs` lists HEVC |
+| Recording with a measured profile | Record with a measured profile for the display | The pill says notch copies are made for screenshots only |

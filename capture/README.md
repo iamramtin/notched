@@ -4,7 +4,7 @@ Notched is a menu bar app for screenshots and screen recordings on macOS, with a
 
 Screen capture never sees the notch: a screenshot shows content the camera housing hides on the panel itself. Notched keeps the raw capture, and adds the filled-in copy only when the display's NotchAtlas profile is measured or better. Otherwise it says why it did not.
 
-Screenshots work from the menu: the full display, a region or a window chosen on an overlay, the preset region after a delay, and the last capture again. Recording, shortcuts, and the command-line client are not available yet.
+Screenshots and recordings work from the menu: screenshots of the full display, a region or a window chosen on an overlay, or the preset region after a delay; recordings of the full display or a region; and the last capture again. Shortcuts and the command-line client are not available yet.
 
 ## Quick start
 
@@ -22,13 +22,22 @@ To build the signed app, see `docs/signing.md`. Put NotchAtlas profiles in `~/Li
 
 Each screenshot is written as captured, as `name.png`. When `notch.copy` is on and the display's profile is measured or better, `name.notch.png` beside it has black drawn over each pixel in proportion to how much of it the cut-out covers, from the profile's coverage for the display mode. The copy's PNG Description holds a JSON record: the profile's id, digest, status, and error figures, the coverage raster's derivation, the drawing operation, and the display mode. Otherwise there is no copy, and the result says why (no profile, a profile below measured, another display, or a capture that misses the notch).
 
+## Recordings
+
+Recordings are H.264 (or HEVC, with `recording.codec`) in MP4, through ScreenCaptureKit's recording output. A region is recorded on whole points with even dimensions, trimming the last point on an odd side when the display's scale is odd, and a region larger than the codec's level allows (4096×2304 for H.264) is scaled down with its aspect ratio kept. The time shows in the menu bar while one runs; Stop Recording, or `recording.limit`, ends it. Notched's own windows, including the outline around a recorded region, are left out.
+
+Recordings have no notch copy. When the display's profile would give a screenshot one, the result says that copies are made for screenshots only.
+
+`notched-bench` measures ways of drawing the notch into recordings on a given Mac; see `docs/bench.md`.
+
 ## Modules
 
 | Module | Platforms | Purpose |
 | --- | --- | --- |
 | `NotchedCore` | macOS, Linux | Decisions that need no screen: regions, recording sizes, file names, shortcuts, settings, the notch copy, and the app's protocol |
-| `NotchedCapture` | macOS | Stills with ScreenCaptureKit, the notch copy, files, and the clipboard |
+| `NotchedCapture` | macOS | Stills and recordings with ScreenCaptureKit, the notch copy, files, and the clipboard |
 | `notched` | macOS, Linux | The command-line client |
+| `notched-bench` | macOS | Measures ways of recording with the notch drawn in; not shipped |
 
 `apps/Notched` is the menu bar app, a package of its own.
 
@@ -37,5 +46,6 @@ Each screenshot is written as captured, as `name.png`. When `notch.copy` is on a
 - `docs/configuration.md`: settings, their precedence, shortcuts, and the mapping from Shot.
 - `docs/signing.md`: the stable signing identity the app needs.
 - `docs/manual-checklist.md`: checks on hardware.
+- `docs/bench.md`: measuring recordings with the notch drawn in.
 
 Code is under Apache-2.0 (`LICENSE`).

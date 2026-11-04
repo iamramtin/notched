@@ -4,7 +4,7 @@ Notched is a menu bar app for screenshots and screen recordings on macOS, with a
 
 Screen capture never sees the notch: a screenshot shows content the camera housing hides on the panel itself. Notched keeps the raw capture, and adds the filled-in copy only when the display's NotchAtlas profile is measured or better. Otherwise it says why it did not.
 
-Screenshots and recordings work from the menu: screenshots of the full display, a region or a window chosen on an overlay, or the preset region after a delay; recordings of the full display or a region; and the last capture again. Shortcuts and the command-line client are not available yet.
+Captures start from the menu, from global shortcuts (tap and hold, so one shortcut can take a screenshot when tapped and record when held), or from the `notched` command line: screenshots of the full display, a region or a window chosen on an overlay or given exactly, or the preset region after a delay; recordings of the full display or a region; and the last capture again.
 
 ## Quick start
 
@@ -16,7 +16,17 @@ swift build
 swift test -c release
 ```
 
-To build the signed app, see `docs/signing.md`. Put NotchAtlas profiles in `~/Library/Application Support/Notched/profiles`; the menu shows whether the built-in display's profile is used.
+To build the signed app, see `docs/signing.md`. With the app running:
+
+```sh
+ln -sf "$PWD/apps/Notched/build/Notched.app/Contents/Helpers/notched" ~/.local/bin/notched
+notched capture region --preset top-half
+```
+
+```
+/Users/alex/Desktop/Notched-2026-11-04_11-20-31.png
+notched: no notch copy: no NotchAtlas profile for this display
+``` Put NotchAtlas profiles in `~/Library/Application Support/Notched/profiles`; the menu shows whether the built-in display's profile is used.
 
 ## The notch copy
 
@@ -36,14 +46,15 @@ Recordings have no notch copy. When the display's profile would give a screensho
 | --- | --- | --- |
 | `NotchedCore` | macOS, Linux | Decisions that need no screen: regions, recording sizes, file names, shortcuts, settings, the notch copy, and the app's protocol |
 | `NotchedCapture` | macOS | Stills and recordings with ScreenCaptureKit, the notch copy, files, and the clipboard |
-| `notched` | macOS, Linux | The command-line client |
+| `notched` | macOS, Linux | The command-line client, over the app's Unix socket |
 | `notched-bench` | macOS | Measures ways of recording with the notch drawn in; not shipped |
 
 `apps/Notched` is the menu bar app, a package of its own.
 
 ## More
 
-- `docs/configuration.md`: settings, their precedence, shortcuts, and the mapping from Shot.
+- `docs/configuration.md`: settings, their precedence, shortcuts, grants, and the mapping from Shot.
+- `docs/cli.md`: the command line, its exit status and results, the socket's protocol, and grants.
 - `docs/signing.md`: the stable signing identity the app needs.
 - `docs/manual-checklist.md`: checks on hardware.
 - `docs/bench.md`: measuring recordings with the notch drawn in.

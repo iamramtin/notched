@@ -25,3 +25,9 @@ open build/Notched.app
 ```
 
 The script refuses to run without `NOTCHED_SIGN_IDENTITY`. The bundle identifier is `com.iamramtin.notched`, and the app runs from the menu bar with no Dock icon.
+
+The script also builds the `notched` command line into `Notched.app/Contents/Helpers/notched`, signed with the same identity as `com.iamramtin.notched.cli`. The app trusts a client signed with its own certificate without a grant, so this copy needs none.
+
+## Open at Login
+
+Settings › Open at Login registers the app with `SMAppService`. macOS remembers the app's location, so move it to `/Applications` first; if System Settings › General › Login Items lists it as needing approval, allow it there.

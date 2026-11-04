@@ -38,3 +38,11 @@ Build it signed (see `signing.md`), then:
 | Recording on the clipboard | After a recording with `output.clipboard` on | Pasting in Finder or a chat app gives the MP4 file |
 | HEVC | Set `recording.codec = "hevc"`, then record | `mdls -name kMDItemCodecs` lists HEVC |
 | Recording with a measured profile | Record with a measured profile for the display | The pill says notch copies are made for screenshots only |
+| Shortcut problems | Launch with the default shortcuts and the macOS screenshot shortcuts on | A pill lists ⌃⇧⌘3 and ⌃⇧⌘4 as also used by macOS; the menu's problems and Settings say the same |
+| Tap and hold | With Hyper set up, tap Hyper+R, then hold it past `hotkeys.hold` | A tap takes the delayed preset screenshot; a hold starts recording the preset region; a later tap stops it |
+| Other shortcuts | ⌃⇧⌘W, ⌃⇧⌘R, ⌃⇧⌘N | Window overlay, repeat, and the notch copy toggled |
+| Command line | `Notched.app/Contents/Helpers/notched status`, then `capture full`, `capture region --preset top-half`, `record start`, `record stop`, `last --json` | Paths printed, exit 0; a pill names `notched` for each capture; no grant asked |
+| Command line, app quit | `notched status` with the app quit | Exit 3 and the hint to open the app |
+| Grant | Run an ad hoc `notched` (`swift build`, then `.build/debug/notched capture full`) | Allow, Allow Once, Deny; Allow adds a line to `[grants]` and Settings lists it; Revoke removes it and the next capture asks again |
+| Settings | Settings… (⌘,) | Open at Login, the folder and template (saved to the config file), shortcuts with their problems, and grants |
+| Socket | `ls -l ~/Library/Application\ Support/Notched/` | `notched.sock` is `srw-------` and the folder `drwx------` |

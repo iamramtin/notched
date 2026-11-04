@@ -1,0 +1,14 @@
+{
+  "cases": [
+    {"canonical": "1.001", "input": "1.0005", "type": "decimal"},
+    {"canonical": "2.675", "input": "2.675", "type": "decimal"},
+    {"canonical": "1328.000", "input": "1328", "type": "decimal"},
+    {"canonical": "-0.001", "input": "-0.0005", "type": "decimal"},
+    {"canonical": "0.000", "input": "-0.0004", "type": "decimal"},
+    {"canonical": "100.000", "input": "1e2", "type": "decimal"},
+    {"canonical": "1328", "input": "1328", "type": "integer"},
+    {"canonical": "1328", "input": "1328.0", "type": "integer"},
+    {"canonical": "-3", "input": "-3", "type": "integer"}
+  ],
+  "description": "A number's JSON text in a profile field of the given schema type, and its canonical text. The field's type, not the text, decides between integer and decimal output; decimal output is round half away from zero of the IEEE 754 binary64 product x × 1000."
+}

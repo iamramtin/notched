@@ -46,3 +46,6 @@ Build it signed (see `signing.md`), then:
 | Grant | Run an ad hoc `notched` (`swift build`, then `.build/debug/notched capture full`) | Allow, Allow Once, Deny; Allow adds a line to `[grants]` and Settings lists it; Revoke removes it and the next capture asks again |
 | Settings | Settings… (⌘,) | Open at Login, the folder and template (saved to the config file), shortcuts with their problems, and grants |
 | Socket | `ls -l ~/Library/Application\ Support/Notched/` | `notched.sock` is `srw-------` and the folder `drwx------` |
+| Banner | Set `feedback.banner = true`, then capture | macOS asks once whether Notched may notify; a notification names the file; clicking it shows the file in Finder |
+| MCP server | `claude mcp add notched -- <app>/Contents/Helpers/notched-mcp`, then ask for a screenshot of the top half | The app asks once about `notched-mcp`; after Allow, the capture's pill reads "For notched-mcp" and the tool returns the record; `last_result` returns it again |
+| MCP grant survives a rebuild | Rebuild the app with the same identity, then capture through the MCP server again | No prompt |

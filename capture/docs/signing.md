@@ -26,7 +26,7 @@ open build/Notched.app
 
 The script refuses to run without `NOTCHED_SIGN_IDENTITY`. The bundle identifier is `com.iamramtin.notched`, and the app runs from the menu bar with no Dock icon.
 
-The script also builds the `notched` command line into `Notched.app/Contents/Helpers/notched`, signed with the same identity as `com.iamramtin.notched.cli`. The app trusts a client signed with its own certificate without a grant, so this copy needs none.
+The script also builds the `notched` command line and the `notched-mcp` server into `Notched.app/Contents/Helpers`, signed with the same identity as `com.iamramtin.notched.cli` and `com.iamramtin.notched.mcp`. The app trusts the command line without a grant. It asks once for the MCP server, and the grant is keyed to the certificate, so it outlasts rebuilds.
 
 ## Open at Login
 

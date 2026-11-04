@@ -6,12 +6,54 @@ import SwiftUI
 
 @main
 struct MeasureApp: App {
+  @NSApplicationDelegateAdaptor private var delegate: AppDelegate
   @State private var model = AppModel()
 
   var body: some Scene {
     WindowGroup("NotchAtlas Measure") {
       ContentView(model: model).frame(minWidth: 760, minHeight: 620)
     }
+  }
+}
+
+/// Brings the window to the front at launch and whenever the app is opened again. macOS 15 keeps an app launched from
+/// a terminal or script inactive, behind the active app, and lets it neither activate itself nor order its windows
+/// above that app's. So until the app is first activated (a click on its window), the window floats above other
+/// apps' windows; it returns to the normal level as soon as the app is active.
+final class AppDelegate: NSObject, NSApplicationDelegate {
+  private var observer: NSObjectProtocol?
+
+  func applicationDidFinishLaunching(_ notification: Notification) {
+    observer = NotificationCenter.default.addObserver(
+      forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
+    ) { _ in
+      MainActor.assumeIsolated {
+        for w in NSApp.windows where w.level == .floating && w.canBecomeMain { w.level = .normal }
+      }
+    }
+    DispatchQueue.main.async { Self.bringToFront() }
+  }
+
+  func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+    DispatchQueue.main.async { Self.bringToFront() }
+    return true
+  }
+
+  @MainActor static func bringToFront() {
+    NSApp.activate()
+    for w in mainWindows { w.orderFrontRegardless() }
+    // activation can be refused, or taken back by the app that was active; check once it has settled
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+      guard !NSApp.isActive else { return }
+      for w in mainWindows {
+        w.level = .floating
+        w.orderFrontRegardless()
+      }
+    }
+  }
+
+  @MainActor private static var mainWindows: [NSWindow] {
+    NSApp.windows.filter { $0.isVisible && $0.canBecomeMain }
   }
 }
 
@@ -25,6 +67,7 @@ struct ContentView: View {
       InspectorTab(model: model).tabItem { Text("Inspector") }
     }
     .padding()
+    .onAppear { DispatchQueue.main.async { AppDelegate.bringToFront() } }
     .alert(
       model.message ?? "", isPresented: Binding(get: { model.message != nil }, set: { if !$0 { model.message = nil } })
     ) {

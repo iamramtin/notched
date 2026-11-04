@@ -39,7 +39,7 @@ A value that is the wrong type or out of range is skipped with a warning naming 
 | `feedback.sound` | boolean | true | Sounds on capture and failure |
 | `feedback.hud` | boolean | true | Countdown and result pills |
 | `feedback.outline` | boolean | true | Outline the region being captured |
-| `feedback.banner` | boolean | false | A notification after each capture |
+| `feedback.banner` | boolean | false | A notification after each capture; clicking it shows the file in Finder. macOS asks once whether Notched may notify, the first time one is wanted |
 | `hotkeys.hold` | milliseconds, 150 to 2000 | 400 | How long a shortcut must be held to count as held |
 
 Numbers may be written with or without a decimal point. A boolean is `true` or `false`; `1` is a number, not true.
@@ -74,7 +74,7 @@ The `[grants]` table records which clients of the app's socket may capture, reco
 
 ```toml
 [grants]
-"notched-mcp@cert:3f2a9c0d1e4b5a67" = "allow"
+"com.iamramtin.notched.mcp@cert:3f2a9c0d1e4b5a67" = "allow"
 "my-tool@cdhash:0b1c2d3e4f5a6b7c" = "deny"
 ```
 

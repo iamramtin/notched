@@ -47,6 +47,7 @@ Recordings have no notch copy. When the display's profile would give a screensho
 | `NotchedCore` | macOS, Linux | Decisions that need no screen: regions, recording sizes, file names, shortcuts, settings, the notch copy, and the app's protocol |
 | `NotchedCapture` | macOS | Stills and recordings with ScreenCaptureKit, the notch copy, files, and the clipboard |
 | `notched` | macOS, Linux | The command-line client, over the app's Unix socket |
+| `notched-mcp` | macOS, Linux | The capture MCP server, over the app's Unix socket |
 | `notched-bench` | macOS | Measures ways of recording with the notch drawn in; not shipped |
 
 `apps/Notched` is the menu bar app, a package of its own.
@@ -55,6 +56,7 @@ Recordings have no notch copy. When the display's profile would give a screensho
 
 - `docs/configuration.md`: settings, their precedence, shortcuts, grants, and the mapping from Shot.
 - `docs/cli.md`: the command line, its exit status and results, the socket's protocol, and grants.
+- `docs/agents.md`: the command line and `notched-mcp` for agents, with Claude Code and Codex configuration.
 - `docs/signing.md`: the stable signing identity the app needs.
 - `docs/manual-checklist.md`: checks on hardware.
 - `docs/bench.md`: measuring recordings with the notch drawn in.

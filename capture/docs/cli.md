@@ -86,7 +86,7 @@ Bad requests get JSON-RPC's own errors (`-32700` parse, `-32600` invalid request
 
 The app identifies each client by its code signature, through the connection's audit token:
 
-- **Signed with the app's own certificate.** Allowed everything. The `notched` in the app bundle is one.
+- **Signed with the app's own certificate.** Allowed everything, except `notched-mcp`, which acts for agents and is asked about like any other client. The `notched` in the app bundle is allowed.
 - **Any other signed or ad hoc client.** May read `status`, `last`, and settings. The first time it asks to capture, record, or change a setting, the app asks: Allow, Allow Once, or Deny. Allow and Deny are kept in the config file's `[grants]` table and listed in Settings, where they can be revoked.
 - **No valid signature.** Denied.
 

@@ -15,11 +15,11 @@ swift build -c release
 ```
 synthetic-seed: status seed, not authoritative
 spline residual: rms 0.076 px, max 0.474 px
-right-side 0.00 to 43.25 px, mean curvature 0.0001 /px
-right-corner 43.50 to 82.50 px, mean curvature 0.0511 /px
+side-right 0.00 to 43.25 px, mean curvature 0.0001 /px
+corner-right 43.50 to 82.50 px, mean curvature 0.0511 /px
 bottom 82.75 to 413.25 px, mean curvature -0.0001 /px
-left-corner 413.50 to 452.50 px, mean curvature 0.0511 /px
-left-side 452.75 to 496.00 px, mean curvature 0.0001 /px
+corner-left 413.50 to 452.50 px, mean curvature 0.0511 /px
+side-left 452.75 to 496.00 px, mean curvature 0.0001 /px
 offset -4.00 px: area 21477.9 px², deviation 0.0010 (polygon) 0.0260 (distance field), methods agree within 0.0291 px
 offset +8.00 px: area 27334.1 px², deviation 0.0010 (polygon) 0.0155 (distance field), methods agree within 0.0195 px
 ring 2.00 to 6.00 px: area 1971.4 px²
@@ -54,7 +54,7 @@ Results are in panel pixels (`Point<PanelPixels>`). Points, vectors, rectangles,
 
 - **Spline.** The curve resampled every 0.25 px or less, smoothed by penalised least squares on second differences (a discrete smoothing spline), then interpolated by a cubic spline. `smoothing` (default 6 px) is the length scale averaged over: features shorter than it are attenuated by half or more. `residual` gives the RMS and largest distance from the contour's vertices to the spline; the largest sits where curvature jumps, at the ends of a radius.
 - **Differential geometry.** `point(at:)`, `tangent(at:)`, `normal(at:)` (pointing out of the cut-out), `curvature(at:)` (positive where convex), and `arcLength(from:to:)`. The parameter is the arc length of the contour's own polyline.
-- **Segments.** Stretches whose curvature exceeds `curvatureThreshold` (default 0.015 px⁻¹, a radius of 67 px) are corners when convex and shoulders when concave; the rest are straight, called sides when mostly vertical and bottom when horizontal and lowest. Stretches shorter than the smoothing length join their longer neighbour. Names take `left` or `right` when the segment lies clearly to one side. Nothing is assumed: a contour without shoulders has none, and one with two lower corners on a side gets numbered names.
+- **Segments.** The definition shared with the sample plan and the error figures (see `definition.md`, Segments): stretches whose curvature exceeds `curvatureThreshold` (default 0.015 px⁻¹, a radius of 67 px) and whose net turning is at least 15° are corners when convex and shoulders when concave; the rest are straight, called sides when mostly vertical and bottom when horizontal and lowest. Stretches shorter than the smoothing length join their longer neighbour. Sides, corners, and shoulders are named with their side, such as `corner-left`. Nothing is assumed: a contour without shoulders has none, and one with two lower corners on a side gets numbered names.
 
 ## The region
 

@@ -55,14 +55,29 @@ Code that presents geometry as the real outline requires an `AuthoritativeProfil
 
 An observer measures the cut-out on the panel itself, with two tasks at each sample point:
 
-- **Vernier (V).** A rendered boundary, beyond the cut-out and in line with the hardware edge, moves in 1/16 px steps; the observer says whether it lies outward or inward of the edge. Used on the straight sides and the bottom.
-- **Occlusion matching (M).** A 1 × 3 px bar straddles the contour estimate, partly hidden by the housing, beside an unhidden reference bar at a linear level the procedure varies; the observer says which looks brighter. At the match, the reference level is the bar's visible fraction, which gives the edge's offset along the normal. Used everywhere, and primary on the corners and shoulders.
+- **Vernier (V).** A rendered boundary, beyond the cut-out and in line with the hardware edge, moves in 1/16 px steps; the observer says whether it lies outward or inward of the edge. Vernier spread grows with the gap between the two windows, so it is used where the gap is short: on the sides, and on the bottom only within 40 px of each corner.
+- **Occlusion matching (M).** A 1 × 3 px bar straddles the contour estimate, partly hidden by the housing, beside an unhidden reference bar at a linear level the procedure varies; the observer says which looks brighter. At the match, the reference level is the bar's visible share of light, which gives the edge's offset along the normal. Used everywhere, and primary on the bottom's middle, the corners, and the shoulders.
 
-Each point's trials are fitted by a cumulative Gaussian with a lapse rate, by maximum likelihood, and its 95% interval comes from a seeded bootstrap, so reduction is deterministic. The same tasks against a virtual housing of known shape (V0 and M0) measure the observer's bias, which is subtracted and recorded in the profile's `observer` record with the width and centre. Width is reported apart from position: a sideways head offset moves both sides the same way, so it cancels in the width but not in the centre.
+The observer judges light, and each pixel's light comes from three vertical stripes, red, green, and blue, inside a black matrix. An edge hides the luminance-weighted share of the stripes' lit apertures behind it, not the share of the pixel's area: one third of the way into a pixel from the left, it hides the red stripe, about 23% of the light. Reduction turns each judgement into an edge position through the stripe layout the session header records. Sessions assume RGB stripes, Display P3 luminance weights (0.2290, 0.6917, 0.0793), and apertures 80% of each stripe's width and 90% of the pixel's height. This layout is UNVERIFIED for every panel. Where a dim stripe is being cut, a small change of light means a large change of position, so intervals there are wider.
+
+Each point's trials are fitted by a cumulative Gaussian with a lapse rate, by maximum likelihood, and its 95% interval comes from a seeded bootstrap, so reduction is deterministic. The same tasks against a virtual housing of known shape (V0 and M0) measure the observer's bias. The virtual housing is drawn by switching subpixel channels off, its edge on a stripe boundary across the stripes or a pixel boundary along them, so it cuts the light the way the real housing does. Every vernier point has its own V0 point with the same window gap and orientation, the stripe phase cycling across them. The bias is subtracted in units of light before the conversion to position, and recorded in the profile's `observer` record with the width and centre. Width is reported apart from position: a sideways head offset moves both sides the same way, so it cancels in the width but not in the centre.
+
+A point's 95% interval combines, in quadrature:
+
+- the fit's bootstrap interval, scaled by 1.15, because at 35 adaptive trials the fitted value scatters 10% to 15% more than the bootstrap says (found in simulation);
+- the calibration's own uncertainty;
+- for matching on a curve, the straight-edge model's error, |κ| × 1.5² / 4, from the start contour's curvature κ over the bar's half-length;
+- the parallax the alignment leaves: with reflection alignment, the assumed edge depth (0.5 mm) times the point's distance from its block's ring plus 5 mm, over the viewing distance (50 cm); with a fixed head position, the depth times the distance from the cut-out's centre over the viewing distance.
+
+The light terms are converted to position through the stripe layout, so an interval can be asymmetric.
+
+## Segments
+
+One definition of the contour's segments serves the sample plan, the error figures, both reductions, and design geometry. A smoothing spline runs through the contour off the panel's top edge, smoothing over 6 px. Where its curvature exceeds 0.015 px⁻¹ (a radius under 67 px) the contour is curved: a corner where convex, a shoulder where concave. Elsewhere it is straight: a side where mostly vertical, the bottom where mostly horizontal and lowest. A stretch shorter than 6 px joins its longer neighbour, and a curved stretch whose net turning is under 15° counts as straight, so noise and a probe's half-pixel row steps do not make segments.
 
 ## Error figures
 
-- `contourMax95Straight` and `contourMax95Corner`: the 95th percentile, over contour vertices on straight segments and on corners respectively, of 1.96 times the vertex's sigma. A vertex is on a corner when the start contour turns faster there than a 200 px radius would.
+- `contourMax95Straight` and `contourMax95Corner`: the 95th percentile, over contour vertices on straight segments and on curved segments (corners and shoulders) respectively, of 1.96 times the vertex's sigma, by the segments above.
 - `coverageRMS`: the RMS standard error of the measured coverage values.
 - A vertex's `sigma` combines the spread of its position across photos (standard error), the spread across the parallel lines measured at it, and the homography's reprojection RMS.
 
@@ -73,7 +88,9 @@ These figures describe the session's own repeatability. A profile never claims b
 Profiles are stored in a canonical JSON form, so the same profile always has the same bytes:
 
 - Object keys are sorted by their UTF-8 bytes.
-- Integers are written as integers. Every other number is written with exactly three decimal places (0.001 px resolution), rounding half away from zero, with negative zero written as `0.000`.
+- A number's form follows its field's type in the schema, not how it was written. An `integer` field is written as an integer, so `1328.0` there becomes `1328`. A `number` field is written with exactly three decimal places (0.001 px resolution), so `1328` there becomes `1328.000`.
+- Three-decimal output is the IEEE 754 binary64 product `x × 1000`, computed in binary64 and rounded half away from zero to an integer m, then written as m / 1000 with three decimal places. Negative zero is written as `0.000`. Rounding the product, not the decimal value of x, matters at ties: 1.0005 is stored as 1.000499999999999989…, but its product rounds to exactly 1000.5, so it is written `1.001`; 2.675 is stored as 2.674999999999999822…, its product rounds to exactly 2675, and it is written `2.675`.
+- Outside a profile, in JSON with no schema, the text decides: a number without a fraction or exponent is an integer.
 - Strings escape only `"`, `\`, and control characters (as `\b`, `\f`, `\n`, `\r`, `\t`, or `\u00XX`).
 - Files are pretty-printed: two-space indentation, one key per line, and any array or object holding only scalars on one line.
 

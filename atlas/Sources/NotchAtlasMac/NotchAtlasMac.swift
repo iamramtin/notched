@@ -22,6 +22,19 @@ public struct DisplayFacts: Equatable, Sendable {
   public let fingerprint: Fingerprint
   public let geometry: DisplayGeometry
 
+  public init(
+    displayID: UInt32, isMain: Bool, isBuiltIn: Bool, name: String, key: ProfileKey, fingerprint: Fingerprint,
+    geometry: DisplayGeometry
+  ) {
+    self.displayID = displayID
+    self.isMain = isMain
+    self.isBuiltIn = isBuiltIn
+    self.name = name
+    self.key = key
+    self.fingerprint = fingerprint
+    self.geometry = geometry
+  }
+
   /// The profile key and geometry in the profile's JSON form, plus the display's id and flags.
   public var json: JSONValue {
     let g = geometry

@@ -71,3 +71,29 @@ public struct ConfigStore: Sendable {
     try Data(doc.text.utf8).write(to: file, options: .atomic)
   }
 }
+
+extension ConfigStore {
+  /// The parsed file, if it exists and parses.
+  func root() -> TOMLValue? {
+    guard let data = FileManager.default.contents(atPath: file.path) else { return nil }
+    return try? TOMLDocument(String(decoding: data, as: UTF8.self)).root
+  }
+
+  /// The clients' grants, by key.
+  public func grants() -> [String: GrantDecision] { NotchedCore.grants(from: root()).grants }
+
+  /// Records a client's grant, or removes it when `decision` is nil.
+  public func setGrant(_ key: String, _ decision: GrantDecision?) throws {
+    try createIfMissing()
+    guard let data = FileManager.default.contents(atPath: file.path) else {
+      throw AtlasError(.file, "cannot read \(file.path)")
+    }
+    var doc = try TOMLDocument(String(decoding: data, as: UTF8.self))
+    if let decision {
+      try doc.set(["grants", key], .string(decision.rawValue))
+    } else {
+      try doc.remove(["grants", key])
+    }
+    try Data(doc.text.utf8).write(to: file, options: .atomic)
+  }
+}

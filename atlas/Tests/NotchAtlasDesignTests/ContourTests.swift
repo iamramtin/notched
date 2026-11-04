@@ -5,7 +5,7 @@ import Testing
 
 @Suite struct ContourTests {
   static let fullNames = [
-    "right-shoulder", "right-side", "right-corner", "bottom", "left-corner", "left-side", "left-shoulder",
+    "shoulder-right", "side-right", "corner-right", "bottom", "corner-left", "side-left", "shoulder-left",
   ]
 
   @Test(arguments: ["shouldered", "asymmetric", "noisy"])
@@ -16,23 +16,23 @@ import Testing
 
   @Test func rowTracedSeedHasNoShoulders() throws {
     let c = try Shapes.contour(Shapes.rows)
-    #expect(c.segments.map(\.name) == ["right-side", "right-corner", "bottom", "left-corner", "left-side"])
+    #expect(c.segments.map(\.name) == ["side-right", "corner-right", "bottom", "corner-left", "side-left"])
   }
 
   @Test func curvatureMatchesTheRadii() throws {
     let c = try Shapes.contour(Shapes.shouldered)
     let byName = Dictionary(uniqueKeysWithValues: c.segments.map { ($0.name, $0) })
-    for name in ["left-corner", "right-corner"] {
+    for name in ["corner-left", "corner-right"] {
       let s = byName[name]!
       let mid = c.curvature(at: (s.range.lowerBound + s.range.upperBound) / 2)
       #expect(abs(mid - 1.0 / 20) < 0.002, "\(name) \(mid)")
     }
-    for name in ["left-shoulder", "right-shoulder"] {
+    for name in ["shoulder-left", "shoulder-right"] {
       let s = byName[name]!
       let mid = c.curvature(at: (s.range.lowerBound + s.range.upperBound) / 2)
       #expect(abs(mid + 1.0 / 8) < 0.01, "\(name) \(mid)")
     }
-    for name in ["left-side", "right-side", "bottom"] {
+    for name in ["side-left", "side-right", "bottom"] {
       let s = byName[name]!
       #expect(abs(c.curvature(at: (s.range.lowerBound + s.range.upperBound) / 2)) < 1e-3, "\(name)")
     }
@@ -46,8 +46,8 @@ import Testing
     #expect(abs(measured - exact) < 0.1)
     let byName = Dictionary(uniqueKeysWithValues: c.segments.map { ($0.name, $0) })
     func mid(_ n: String) -> Double { (byName[n]!.range.lowerBound + byName[n]!.range.upperBound) / 2 }
-    #expect(abs(c.normal(at: mid("right-side")).dx - 1) < 1e-6)
-    #expect(abs(c.normal(at: mid("left-side")).dx + 1) < 1e-6)
+    #expect(abs(c.normal(at: mid("side-right")).dx - 1) < 1e-6)
+    #expect(abs(c.normal(at: mid("side-left")).dx + 1) < 1e-6)
     #expect(abs(c.normal(at: mid("bottom")).dy - 1) < 1e-6)
     #expect(abs(c.tangent(at: mid("bottom")).dx + 1) < 1e-6)
     #expect(abs(c.point(at: mid("bottom")).y - 64) < 1e-3)

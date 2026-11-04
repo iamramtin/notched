@@ -133,9 +133,9 @@ final class PanelWindow {
   }
 
   /// Shows a stimulus, a faint progress bar, and optionally text far below the cut-out.
-  func showStimulus(_ s: Stimulus, progress: Double?, text: String? = nil) {
+  func showStimulus(_ s: Stimulus, progress: Double?, text: String? = nil, layout: SubpixelLayout = .assumed) {
     let bounds = s.bounds.intersection(PixelRect(x: 0, y: 0, width: pixelWidth, height: pixelHeight))
-    let image = bounds.isEmpty ? nil : stimulusImage(s, bounds: bounds, space: space)
+    let image = bounds.isEmpty ? nil : stimulusImage(s, bounds: bounds, space: space, layout: layout)
     quiet {
       view.layer?.backgroundColor = space.grey(s.background)
       stimulusLayer.contents = image

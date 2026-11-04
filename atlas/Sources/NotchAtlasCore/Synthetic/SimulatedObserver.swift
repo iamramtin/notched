@@ -1,8 +1,23 @@
 // A simulated observer: answers observer trials from a known contour, so tests can check that reduction recovers it.
-// Each answer follows a psychometric function around what the observer would truly see: the hardware edge moved by
-// parallax for the eye's position, or the test bar's visible fraction under the real contour. Configurable bias,
-// spread, lapse (optionally growing with fatigue), "can't tell" answers, a local-dimming gain at the reference, and a
-// display transfer curve that differs from the one the stimuli assume.
+// Each answer follows a psychometric function around what the observer would truly see: the light the panel's
+// subpixel apertures send past the hardware edge (moved by parallax for the eye's position), or past a calibration
+// point's subpixel cut. Configurable bias, spread, lapse (optionally growing with fatigue), "can't tell" answers, a
+// local-dimming gain at the reference, and a display transfer curve that differs from the one the stimuli assume.
+//
+// Vernier spread grows with the gap between the two windows:
+//
+//   σ(g) = √(σ₀² + (w·g)²)
+//
+// with σ₀ the spread for abutting windows and w a Weber fraction. Vernier thresholds stay at a few arcseconds for gaps
+// up to about 4 to 5 arcmin and rise in proportion to the gap beyond (Westheimer and McKee 1977, "Spatial
+// configurations for visual hyperacuity", Vision Research 17). For separated targets the threshold is a roughly
+// constant fraction of the separation: about 0.7% for vernier offsets of Gabor patches (Whitaker, Bradley, Barrett,
+// and McGraw 2002, "Isolation of stimulus characteristics contributing to Weber's law for position", Vision
+// Research 42), and 2% to 4% for bisection and spatial intervals (Levi and Klein 1992, "'Weber's law' for position:
+// the role of spatial frequency and contrast", Vision Research 32). The default w = 0.01 assumes a spread about 1.5
+// times a 0.7% threshold. At 50 cm a panel pixel of 0.1 mm subtends about 41 arcsec, so σ₀ = 0.15 px is about 6
+// arcsec, and 5 arcmin is about 7 px. These are assumptions about a typical observer; the V0 points measure the real
+// one at each vertex point's own gap.
 import Foundation
 
 public struct SimulatedObserver: Sendable {
@@ -14,7 +29,12 @@ public struct SimulatedObserver: Sendable {
   public var eye: CameraCentre
   /// Vernier: the observer's bias (outward positive, px) and spread (px).
   public var vernierBias = 0.0
+  /// σ₀: the vernier spread for abutting windows, px.
   public var vernierSigma = 0.15
+  /// w: the vernier spread's growth per pixel of gap between the windows, a Weber fraction.
+  public var vernierGapSlope = 0.01
+  /// The panel's true subpixel layout, which the observer's eye sees.
+  public var panel = SubpixelLayout.assumed
   /// Matching: bias in visible fraction and spread.
   public var matchingBias = 0.0
   public var matchingSigma = 0.08
@@ -37,6 +57,7 @@ public struct SimulatedObserver: Sendable {
   public var headOffset = Vector<PanelPixels>(dx: 0, dy: 0)
   private var rng: SplitMix64
   private var trial = 0
+  private var cache: [String: Double] = [:]
 
   public init(truth: [Point<PanelPixels>], eye: CameraCentre, seed: UInt64) {
     self.truth = truth
@@ -46,6 +67,7 @@ public struct SimulatedObserver: Sendable {
 
   /// Moves the eye to the ring at `ring`, with the alignment error and the head offset.
   public mutating func align(to ring: Point<PanelPixels>) {
+    cache = [:]
     eye = CameraCentre(
       x: ring.x + headOffset.dx + alignmentError * rng.gaussian(),
       y: ring.y + headOffset.dy + alignmentError * rng.gaussian(),
@@ -58,23 +80,31 @@ public struct SimulatedObserver: Sendable {
     return truth.map { $0 + eye.slope(at: $0) * (-depth) }
   }
 
-  /// The true point of subjective equality for `p`, before the observer's bias: the edge's offset along the normal
-  /// (vernier) or the test bar's visible fraction (matching).
+  /// The true point of subjective equality for `p`, before the observer's bias: the rendered offset whose light
+  /// matches the reference window's (vernier), or the test bar's visible share of light (matching), through the
+  /// panel's subpixels.
   public func truePSE(_ p: SamplePoint) -> Double {
     switch p.task {
-    case .vernierCalibration: return p.known ?? 0
-    case .matchingCalibration: return visibleFraction(at: p.point, normal: p.normal, delta: p.known ?? 0)
-    case .vernier:
-      return crossingOffset(apparent, from: p.point, along: p.normal) ?? 0
-    case .matching:
-      let c = p.point
-      let n = p.normal
-      let box = PixelRect(x: Int(c.x.rounded(.down)) - 4, y: Int(c.y.rounded(.down)) - 4, width: 9, height: 9)
-      let e = rasterize(Primitive.bar(centre: c, axis: n, length: 3, width: 1, level: 1).polygon, bounds: box)
-      let h = rasterize(apparent, bounds: box)
-      let total = e.reduce(0, +)
-      return zip(e, h).reduce(0) { $0 + $1.0 * (1 - $1.1) } / max(total, 1e-12)
+    case .vernierCalibration: return vernierEquivalent(p, occluder: nil, layout: panel, cut: virtualHousing(p))
+    case .matchingCalibration: return barFraction(p, occluder: nil, layout: panel, cut: virtualHousing(p))
+    case .vernier: return vernierEquivalent(p, occluder: apparent, layout: panel)
+    case .matching: return barFraction(p, occluder: apparent, layout: panel)
     }
+  }
+
+  /// The vernier spread at `p`'s gap: √(σ₀² + (w·g)²).
+  public func vernierSpread(_ p: SamplePoint) -> Double {
+    let g = vernierGap(p)
+    return (vernierSigma * vernierSigma + pow(vernierGapSlope * g, 2)).squareRoot()
+  }
+
+  /// `truePSE`, remembered for the current eye position.
+  mutating func cachedPSE(_ p: SamplePoint) -> Double {
+    let key = "\(p.id)|\(eye.x)|\(eye.y)|\(eye.z)"
+    if let v = cache[key] { return v }
+    let v = truePSE(p)
+    cache[key] = v
+    return v
   }
 
   /// The answer to one trial at stimulus value `x`.
@@ -85,11 +115,11 @@ public struct SimulatedObserver: Sendable {
     var sigma: Double
     var value = x
     if p.task.isVernier {
-      mu = truePSE(p) + vernierBias
-      sigma = vernierSigma
+      mu = cachedPSE(p) + vernierBias
+      sigma = vernierSpread(p)
     } else {
       // the test bar is white at the test's gain; the reference emits transfer(x) at the reference's gain
-      mu = truePSE(p) + matchingBias
+      mu = cachedPSE(p) + matchingBias
       value = transfer(x) * referenceGain
       sigma = matchingSigma
     }

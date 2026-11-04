@@ -1,43 +1,8 @@
 // Reduction: evidence to a profile. Measured stations become the contour, their spreads its sigmas, and the error
-// figures are computed per segment (straight or corner, by curvature) from those sigmas. Deterministic: the same
+// figures are computed per segment (straight, or curved: corners and shoulders, by ContourCurvature) from those
+// sigmas. Deterministic: the same
 // evidence and tool version give byte-identical output.
 import Foundation
-
-/// Whether each contour vertex is on a corner: the turning over ±`window` px of arc exceeds what a radius of
-/// `straightRadius` px would turn. Found from the shape, not assumed.
-public func cornerMask(_ pts: [Point<PanelPixels>], spacing: Double, window: Double = 2, straightRadius: Double = 200)
-  -> [Bool]
-{
-  let n = pts.count
-  let k = max(1, Int((window / spacing).rounded()))
-  return pts.indices.map { i in
-    let a = pts[(i - k + n * k) % n]
-    let b = pts[i]
-    let c = pts[(i + k) % n]
-    let t1 = (b - a).unit
-    let t2 = (c - b).unit
-    let turn = abs(atan2(t1.dx * t2.dy - t1.dy * t2.dx, t1.dot(t2)))
-    let arc = a.distance(to: b) + b.distance(to: c)
-    return arc > 0 && turn / arc > 1 / straightRadius
-  }
-}
-
-/// Whether each station is on a corner, from the start contour's normals: the turning over ±`window` px of arc
-/// exceeds what a radius of `straightRadius` px would turn.
-public func cornerMask(
-  normals: [Vector<PanelPixels>], spacing: Double, window: Double = 2, straightRadius: Double = 200
-)
-  -> [Bool]
-{
-  let n = normals.count
-  let k = max(1, Int((window / spacing).rounded()))
-  return normals.indices.map { i in
-    let a = normals[(i - k + n * k) % n]
-    let b = normals[(i + k) % n]
-    let turn = abs(atan2(a.dx * b.dy - a.dy * b.dx, a.dot(b)))
-    return turn / (2 * Double(k) * spacing) > 1 / straightRadius
-  }
-}
 
 /// The 95th percentile of `v`, by nearest rank; nil for an empty list.
 public func percentile95(_ v: [Double]) -> Double? {
@@ -88,7 +53,7 @@ public func reduceStations(
     vertices.append(
       ContourVertex(x: mx, y: my, sigma: (pow(max(photoSpread, lineSpread), 2) + hRMS * hRMS).squareRoot()))
   }
-  var corners = cornerMask(normals: first.map(\.normal), spacing: maximumContourSpacing)
+  var corners = curvedVertices(vertices.map(\.point))
   var measuredFlags = first.map { !$0.fixed }
   (vertices, corners, measuredFlags) = subdivide(vertices, corners: corners, measured: measuredFlags)
   let measured = vertices.indices.filter { measuredFlags[$0] }

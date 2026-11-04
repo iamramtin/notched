@@ -134,7 +134,7 @@ extension NotchContour {
     func cost(_ v: [Double]) -> Double {
       let m = model(v)
       guard m.valid else { return .infinity }
-      let (open, _) = (try? splitTopEdge(m.outline)) ?? ([], nil)
+      let open = (try? splitAtTopEdge(m.outline).open) ?? []
       guard open.count >= 2 else { return .infinity }
       let index = Boundary(loops: [open], closed: false, cell: 2)
       var sum = 0.0
@@ -164,7 +164,7 @@ extension NotchContour {
       throw AtlasError(.profile, "no \(kind.rawValue) model fits this contour")
     }
     let m = model(fit.v)
-    let (open, _) = try splitTopEdge(m.outline)
+    let open = try splitAtTopEdge(m.outline).open
     return ModelFit(
       kind: kind, model: m, maxDeviation: hausdorff([open], [curve], closed: false), rms: fit.f.squareRoot(),
       status: status, derivation: derivation("fit-\(kind.rawValue)/1", ["model": m.json]))

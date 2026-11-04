@@ -5,9 +5,10 @@ import NotchAtlasCore
 
 enum ObserverRig {
   static let panelWidth = 3024, panelHeight = 1964
-  /// 368×64 px at x 1328: a circular left corner of radius 20, a superellipse right corner (n 4) of radius 24.
+  /// 368×64 px at x 1328: a circular left corner of radius 20, a superellipse right corner (n 4) of radius 24, and
+  /// shoulders of radius 6 flaring into the top edge.
   static let truth = notchOutline(
-    x: 1328, width: 368, height: 64, radius: 20, exponent: 2, rightRadius: 24, rightExponent: 4)
+    x: 1328, width: 368, height: 64, radius: 20, exponent: 2, rightRadius: 24, rightExponent: 4, shoulder: 6)
   /// The truth as row spans, for the simulated probe.
   static let truthRows: RowMask = {
     let p = try! Profile(
@@ -65,8 +66,26 @@ enum ObserverRig {
     crossingOffset(o.apparent, from: p.point, along: p.normal) ?? .nan
   }
 
-  /// Orthographic truth offset (no parallax).
+  /// The truth without its run along the panel's top edge: the outline the housing makes. A normal near a shoulder
+  /// can cross the panel's edge before the outline; the edge is not what is measured.
+  static let outline: [Point<PanelPixels>] = try! splitAtTopEdge(truth).open
+
+  /// Orthographic truth offset (no parallax): where the line along the point's normal crosses the outline, nearest
+  /// the point.
   static func orthographicOffset(_ p: SamplePoint) -> Double {
-    crossingOffset(truth, from: p.point, along: p.normal) ?? .nan
+    var best: Double?
+    for i in 0..<(outline.count - 1) {
+      let a = outline[i]
+      let e = outline[i + 1] - a
+      let n = p.normal
+      let denom = n.dx * e.dy - n.dy * e.dx
+      guard abs(denom) > 1e-12 else { continue }
+      let w = a - p.point
+      let t = (w.dx * e.dy - w.dy * e.dx) / denom
+      let u = (w.dx * n.dy - w.dy * n.dx) / denom
+      guard u >= 0, u <= 1 else { continue }
+      if best == nil || abs(t) < abs(best!) { best = t }
+    }
+    return best ?? .nan
   }
 }

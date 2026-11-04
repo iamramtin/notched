@@ -16,6 +16,11 @@ public enum JSONValue: Equatable, Sendable {
     if case .object(let o) = self { return o[key] }
     return nil
   }
+  /// The array element at `index`; nil when this is not an array or the index is out of range.
+  public subscript(index: Int) -> JSONValue? {
+    guard case .array(let a) = self, a.indices.contains(index) else { return nil }
+    return a[index]
+  }
 
   public var objectValue: [String: JSONValue]? { if case .object(let o) = self { return o } else { return nil } }
   public var arrayValue: [JSONValue]? { if case .array(let a) = self { return a } else { return nil } }

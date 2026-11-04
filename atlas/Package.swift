@@ -9,6 +9,7 @@ var products: [Product] = [
   .library(name: "NotchAtlasCore", targets: ["NotchAtlasCore"]),
   .library(name: "NotchAtlasDesign", targets: ["NotchAtlasDesign"]),
   .executable(name: "notchatlas", targets: ["notchatlas"]),
+  .executable(name: "notchatlas-mcp", targets: ["notchatlas-mcp"]),
 ]
 
 var targets: [Target] = [
@@ -16,12 +17,15 @@ var targets: [Target] = [
   .target(name: "NotchAtlasDesign", dependencies: ["NotchAtlasCore"]),
   .testTarget(name: "NotchAtlasCoreTests", dependencies: ["NotchAtlasCore"], resources: [.copy("Resources")]),
   .testTarget(name: "NotchAtlasDesignTests", dependencies: ["NotchAtlasCore", "NotchAtlasDesign"]),
-  .testTarget(name: "notchatlasTests", dependencies: ["notchatlas"]),
+  .testTarget(name: "notchatlasTests", dependencies: ["notchatlas", "notchatlas-mcp"]),
 ]
 
 var cliDependencies: [Target.Dependency] = [
-  "NotchAtlasCore", "NotchAtlasDesign", .product(name: "ArgumentParser", package: "swift-argument-parser"),
+  "NotchAtlasCore", "NotchAtlasDesign", "NotchAtlasTools",
+  .product(name: "ArgumentParser", package: "swift-argument-parser"),
 ]
+// the operations the command line and the MCP server share
+var toolsDependencies: [Target.Dependency] = ["NotchAtlasCore", "NotchAtlasDesign"]
 
 #if os(macOS)
   products += [
@@ -40,9 +44,16 @@ var cliDependencies: [Target.Dependency] = [
       name: "NotchAtlasAppKitTests", dependencies: ["NotchAtlasCore", "NotchAtlasDesign", "NotchAtlasAppKit"]),
   ]
   cliDependencies.append("NotchAtlasMac")
+  toolsDependencies.append("NotchAtlasMac")
 #endif
 
-targets.append(.executableTarget(name: "notchatlas", dependencies: cliDependencies))
+targets += [
+  .target(name: "NotchAtlasTools", dependencies: toolsDependencies),
+  .executableTarget(name: "notchatlas", dependencies: cliDependencies),
+  .executableTarget(name: "notchatlas-mcp", dependencies: ["NotchAtlasCore", "NotchAtlasTools"]),
+  .testTarget(
+    name: "NotchAtlasToolsTests", dependencies: ["NotchAtlasCore", "NotchAtlasDesign", "NotchAtlasTools"]),
+]
 
 let package = Package(
   name: "NotchAtlas",

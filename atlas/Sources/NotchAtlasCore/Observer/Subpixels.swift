@@ -105,7 +105,7 @@ public func emittedLight(
 }
 
 /// `polygon` cut to the rectangle (Sutherland–Hodgman); empty when nothing is left.
-func clipPolygon(_ polygon: [Point<PanelPixels>], to r: Rect<PanelPixels>) -> [Point<PanelPixels>] {
+public func clipPolygon(_ polygon: [Point<PanelPixels>], to r: Rect<PanelPixels>) -> [Point<PanelPixels>] {
   var pts = polygon
   let planes: [(Point<PanelPixels>) -> Double] = [
     { $0.x - r.minX }, { r.maxX - $0.x }, { $0.y - r.minY }, { r.maxY - $0.y },

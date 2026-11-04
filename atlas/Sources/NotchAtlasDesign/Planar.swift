@@ -205,31 +205,11 @@ struct Boundary: Sendable {
   }
 }
 
-/// Clips a loop to a rectangle (Sutherland–Hodgman). The result can be empty.
-func clip<S>(_ loop: [Point<S>], to r: Rect<S>) -> [Point<S>] {
-  var pts = loop
-  let planes: [(Point<S>) -> Double] = [
-    { $0.x - r.minX }, { r.maxX - $0.x }, { $0.y - r.minY }, { r.maxY - $0.y },
-  ]
-  for inside in planes {
-    guard !pts.isEmpty else { break }
-    var out: [Point<S>] = []
-    for i in pts.indices {
-      let a = pts[i]
-      let b = pts[(i + 1) % pts.count]
-      let da = inside(a)
-      let db = inside(b)
-      if da >= 0 { out.append(a) }
-      if (da >= 0) != (db >= 0) {
-        let t = da / (da - db)
-        out.append(Point(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t))
-      }
-    }
-    pts = out
-  }
-  // drop repeats the clipping leaves behind
-  var cleaned: [Point<S>] = []
-  for p in pts where cleaned.last.map({ $0.distance(to: p) > 1e-12 }) ?? true { cleaned.append(p) }
+/// Clips a loop to a rectangle (Sutherland–Hodgman), dropping the repeated points clipping leaves. The result can be
+/// empty.
+func clip(_ loop: [Point<PanelPixels>], to r: Rect<PanelPixels>) -> [Point<PanelPixels>] {
+  var cleaned: [Point<PanelPixels>] = []
+  for p in clipPolygon(loop, to: r) where cleaned.last.map({ $0.distance(to: p) > 1e-12 }) ?? true { cleaned.append(p) }
   while cleaned.count > 1, cleaned[0].distance(to: cleaned[cleaned.count - 1]) <= 1e-12 { cleaned.removeLast() }
   return cleaned.count >= 3 ? cleaned : []
 }

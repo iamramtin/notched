@@ -353,5 +353,10 @@ do {
     exit(0)
   }
   FileHandle.standardError.write(Data((NotchedCLI.fullMessage(for: error) + "\n").utf8))
+  // with --json, a usage error is a failure document too, so a program reading standard output sees why
+  if CommandLine.arguments.contains("--json") {
+    let message = (error as? ValidationError)?.message ?? NotchedCLI.message(for: error)
+    emit(.object(["ok": .bool(false), "error": .string("usage"), "message": .string(message)]))
+  }
   exit(ExitStatus.usage.rawValue)
 }

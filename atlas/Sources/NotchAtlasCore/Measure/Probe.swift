@@ -76,6 +76,9 @@ public struct Probe: Sendable {
   public private(set) var answers: [ProbeAnswer] = []
   /// Edges placed from the answers.
   public private(set) var placed = 0
+  /// Rows whose left or right edge was placed, for checking the result against itself.
+  public private(set) var placedLeft = Set<Int>()
+  public private(set) var placedRight = Set<Int>()
   private var history: [Probe] = []
 
   /// Probes `rows` (row indices of `start`) on both sides, then the bottom edge. `searchRadius` is the window either
@@ -141,6 +144,13 @@ public struct Probe: Sendable {
     ])
   }
 
+  /// Why the finished result can't seed a session: the refusal above, or `seedProblems` checked against the rows
+  /// this probe placed. Empty when it can.
+  public func seedProblems(updated: String) -> [String] {
+    if let r = refusal { return [r] }
+    return NotchAtlasCore.seedProblems(result(updated: updated), placed: (placedLeft, placedRight))
+  }
+
   /// Questions answered so far, and a rough count of those still to come (about 6 per edge).
   public var progress: (asked: Int, about: Int) {
     (history.count, history.count + (jobs.count - current) * 6)
@@ -201,8 +211,10 @@ public struct Probe: Sendable {
     switch j.side {
     case .left:
       rows[j.row][0] = Double(-first) + 0.5
+      placedLeft.insert(j.row)
     case .right:
       rows[j.row][1] = Double(first) + 0.5
+      placedRight.insert(j.row)
     case .bottom:
       guard first >= 0 else { return }
       var spans = rows
@@ -238,14 +250,23 @@ public func probeStart(reported r: PixelRect, model: String, panelWidth: Int, pa
 
 /// Rows whose left or right edge stands out from both neighbours by more than `tolerance` px in the same direction.
 /// A cut-out's sides and corners change monotonically from row to row, so such a row is a wrong answer, not shape.
+/// With `placed`, a row is checked on a side only when it and both neighbours were placed by the probe there: rows
+/// the probe didn't ask about keep the start's edge, and the step to a spot-checked row is the start's error, not a
+/// wrong answer.
 ///
 ///     // rows 47 to 49 right edges 1699.9, 1690.5, 1699.8: "row 49 right edge is 9.4 px in from its neighbours"
-public func seedOutliers(_ mask: RowMask, tolerance: Double = 2) -> [String] {
+public func seedOutliers(
+  _ mask: RowMask, placed: (left: Set<Int>, right: Set<Int>)? = nil, tolerance: Double = 2
+) -> [String] {
   var out: [String] = []
   let rows = mask.rows
   guard rows.count >= 3 else { return [] }
   for y in 1..<(rows.count - 1) where rows[y].count >= 2 && rows[y - 1].count >= 2 && rows[y + 1].count >= 2 {
     for (side, name) in [(0, "left"), (1, "right")] {
+      if let placed {
+        let set = side == 0 ? placed.left : placed.right
+        guard set.contains(y - 1), set.contains(y), set.contains(y + 1) else { continue }
+      }
       let c = rows[y][side]
       let a = rows[y - 1][side]
       let b = rows[y + 1][side]
@@ -259,10 +280,11 @@ public func seedOutliers(_ mask: RowMask, tolerance: Double = 2) -> [String] {
   return out
 }
 
-/// Why a mask can't seed an observer session, or an empty list: rows that stand out from their neighbours, or a
-/// contour the sample plan can't place its points on (a corner or the bottom missing).
-public func seedProblems(_ mask: RowMask) -> [String] {
-  var problems = seedOutliers(mask)
+/// Why a mask can't seed an observer session, or an empty list: rows that stand out from their neighbours (only
+/// among rows a probe placed, when `placed` is given), or a contour the sample plan can't place its points on (a
+/// corner or the bottom missing).
+public func seedProblems(_ mask: RowMask, placed: (left: Set<Int>, right: Set<Int>)? = nil) -> [String] {
+  var problems = seedOutliers(mask, placed: placed)
   do {
     let (contour, _) = try mask.rowContour(spacing: 0.2)
     _ = try samplePlan(contour: contour, panelWidth: mask.panelWidth, panelHeight: mask.panelHeight)

@@ -260,9 +260,32 @@ import Testing
     #expect(probe.refusal?.contains("not finished") == true)
     _ = runProbe(&probe, truth: superTruth)
     #expect(probe.isFinished && probe.placed == probe.edgeCount && probe.refusal == nil)
+    #expect(probe.seedProblems(updated: "test").isEmpty, "\(probe.seedProblems(updated: "test"))")
   }
 
-  /// Every answer "hidden" places no edge: each keeps its start value, and the result is refused.
+  /// A start several pixels off leaves steps where the probe's spot checks corrected the straight sides; those are
+  /// the start's error, so the probe's own check passes them.
+  @Test(arguments: [2.0, 3.0, 4.5, 6.0])
+  func aStartPixelsOffStillSeeds(off: Double) {
+    let start = shiftedMask(superTruth, left: off, right: -off)
+    var probe = Probe(start: start, rows: defaultProbeRows(start))
+    _ = runProbe(&probe, truth: superTruth)
+    #expect(probe.refusal == nil)
+    #expect(probe.seedProblems(updated: "test").isEmpty, "off \(off): \(probe.seedProblems(updated: "test"))")
+  }
+
+  /// A wrong answer among probed corner rows, placing an edge 9 px in as in a real session, is still caught; a
+  /// slip of a pixel or so is within the tolerance.
+  @Test func aWrongAnswerInTheCornerIsCaught() {
+    var probe = Probe(start: superStart, rows: defaultProbeRows(superStart))
+    _ = runProbe(&probe, truth: superTruth)
+    #expect(probe.placedRight.isSuperset(of: [58, 59, 60]))
+    var dented = probe.result(updated: "test")
+    dented.rows[59][1] -= 9
+    let problems = seedProblems(dented, placed: (probe.placedLeft, probe.placedRight))
+    #expect(problems.contains { $0.hasPrefix("row 60 right edge is 9") }, "\(problems)")
+  }
+
   @Test func aProbeThatPlacedFewEdgesIsRefused() {
     var probe = Probe(start: superStart, rows: defaultProbeRows(superStart))
     var n = 0

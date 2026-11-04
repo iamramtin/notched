@@ -176,6 +176,7 @@ import Testing
     let saved = try #require(savedShotMask)
     let r = checkMask(saved, reported: reportedNotchOnMac17, panelWidth: 3024, panelHeight: 1964)
     #expect(r.ok, "\(r.reasons)")
+    #expect(seedProblems(saved).isEmpty, "\(seedProblems(saved))")
   }
 }
 
@@ -239,6 +240,54 @@ import Testing
     #expect(probe.question == second)
     probe.undo()
     #expect(probe.question == first)
+  }
+
+  @Test func answersAreKeptAndTakenBack() throws {
+    var probe = Probe(start: superStart, rows: defaultProbeRows(superStart))
+    let q = try #require(probe.question)
+    probe.answer(visible: true)
+    probe.answer(visible: false)
+    #expect(probe.answers.count == 2 && probe.answers[0] == ProbeAnswer(question: q, visible: true))
+    probe.undo()
+    #expect(probe.answers.count == 1)
+    let record = probe.record(date: "2026-11-04")
+    #expect(record["answers"]?.arrayValue?.count == 1 && record["edges"] == .integer(probe.edgeCount))
+    #expect(record["answers"]?[0]?["visible"] == .bool(true))
+  }
+
+  @Test func aFinishedProbeWithItsEdgesPlacedMaySeed() {
+    var probe = Probe(start: superStart, rows: defaultProbeRows(superStart))
+    #expect(probe.refusal?.contains("not finished") == true)
+    _ = runProbe(&probe, truth: superTruth)
+    #expect(probe.isFinished && probe.placed == probe.edgeCount && probe.refusal == nil)
+  }
+
+  /// Every answer "hidden" places no edge: each keeps its start value, and the result is refused.
+  @Test func aProbeThatPlacedFewEdgesIsRefused() {
+    var probe = Probe(start: superStart, rows: defaultProbeRows(superStart))
+    var n = 0
+    while probe.question != nil && n < 5000 {
+      probe.answer(visible: false)
+      n += 1
+    }
+    #expect(probe.isFinished && probe.placed == 0)
+    #expect(probe.refusal?.contains("only 0 of \(probe.edgeCount) edges were placed") == true)
+  }
+
+  /// The reported rectangle with rounded corners, as the probe starts, can seed a session; one row's right edge 9 px in
+  /// (a wrong answer) is named, and bends the corner so the session's plan finds none.
+  @Test func aSeedWithARowOutOfLineIsNamed() {
+    let start = probeStart(
+      reported: reportedNotchOnMac17, model: "Mac17,2", panelWidth: 3024, panelHeight: 1964, radius: 16)
+    #expect(seedOutliers(start).isEmpty)
+    #expect(seedProblems(start).isEmpty, "\(seedProblems(start))")
+    #expect(seedOutliers(superTruth).isEmpty && seedOutliers(circleTruth).isEmpty)
+    var dented = start
+    dented.rows[48][1] = 1690.5
+    #expect(seedOutliers(dented) == ["row 49 right edge is 9.5 px in from its neighbours"])
+    var out = start
+    out.rows[20][0] = 1320
+    #expect(seedOutliers(out) == ["row 21 left edge is 10.0 px out from its neighbours"])
   }
 
   @Test func startTwelvePixelsOffConvergesThroughWidenedWindow() {

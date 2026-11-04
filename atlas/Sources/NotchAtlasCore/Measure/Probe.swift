@@ -13,6 +13,16 @@ public struct ProbeQuestion: Equatable, Sendable {
   public let column: Int
 }
 
+/// One answer: the pixel lit, and whether any of it showed.
+public struct ProbeAnswer: Equatable, Sendable {
+  public let question: ProbeQuestion
+  public let visible: Bool
+  public init(question: ProbeQuestion, visible: Bool) {
+    self.question = question
+    self.visible = visible
+  }
+}
+
 /// An edge the probe could not place: its window held no boundary, even after widening. The mask keeps its start
 /// value. For the bottom edge, `row` is the start row count.
 public struct ProbeUnresolved: Equatable, Sendable {
@@ -62,6 +72,10 @@ public struct Probe: Sendable {
   private var jobs: [Search] = []
   private var current = 0
   public private(set) var unresolved: [ProbeUnresolved] = []
+  /// Every answer given and not taken back, in order.
+  public private(set) var answers: [ProbeAnswer] = []
+  /// Edges placed from the answers.
+  public private(set) var placed = 0
   private var history: [Probe] = []
 
   /// Probes `rows` (row indices of `start`) on both sides, then the bottom edge. `searchRadius` is the window either
@@ -91,14 +105,51 @@ public struct Probe: Sendable {
     }
   }
 
+  /// Every edge has been placed or given up on.
+  public var isFinished: Bool { question == nil }
+
+  /// The edges the probe searches: each listed row's left and right, and the bottom.
+  public var edgeCount: Int { jobs.count }
+
+  /// Why the result should not be saved as a seed, or nil: the probe is not finished, or more than a quarter of its
+  /// edges kept their start value because every answer in their window was the same.
+  public var refusal: String? {
+    guard isFinished else {
+      return "the probe is not finished: \(jobs.count - current) of \(jobs.count) edges are still open"
+    }
+    guard Double(placed) >= Double(jobs.count) * 0.75 else {
+      let names = unresolved.prefix(8).map { "row \($0.row + 1) \($0.side.rawValue)" }.joined(separator: ", ")
+      return
+        "only \(placed) of \(jobs.count) edges were placed; the others got the same answer across their whole window (\(names)\(unresolved.count > 8 ? ", …" : ""))"
+    }
+    return nil
+  }
+
+  /// The answers as JSON, for keeping beside the seed: each question and answer, and the edges not placed.
+  public func record(date: String) -> JSONValue {
+    .object([
+      "date": .string(date), "start": .string(start.source), "edges": .integer(jobs.count), "placed": .integer(placed),
+      "answers": .array(
+        answers.map {
+          .object([
+            "row": .integer($0.question.row), "side": .string($0.question.side.rawValue),
+            "column": .integer($0.question.column), "visible": .bool($0.visible),
+          ])
+        }),
+      "unresolved": .array(
+        unresolved.map { .object(["row": .integer($0.row), "side": .string($0.side.rawValue)]) }),
+    ])
+  }
+
   /// Questions answered so far, and a rough count of those still to come (about 6 per edge).
   public var progress: (asked: Int, about: Int) {
     (history.count, history.count + (jobs.count - current) * 6)
   }
 
   public mutating func answer(visible: Bool) {
-    guard question != nil else { return }
+    guard let q = question else { return }
     history.append(self)
+    answers.append(ProbeAnswer(question: q, visible: visible))
     var j = jobs[current]
     let p = (j.low + j.high) / 2
     if visible { j.high = p } else { j.low = p }
@@ -139,6 +190,7 @@ public struct Probe: Sendable {
         unresolved.append(ProbeUnresolved(row: j.row, side: j.side))
       } else {
         apply(j)
+        placed += 1
       }
       current += 1
     }
@@ -182,4 +234,42 @@ public func probeStart(reported r: PixelRect, model: String, panelWidth: Int, pa
   return RowMask(
     model: model, panelWidth: panelWidth, panelHeight: panelHeight, rows: rows, source: "probe start", updated: "",
     confidence: "approximate")
+}
+
+/// Rows whose left or right edge stands out from both neighbours by more than `tolerance` px in the same direction.
+/// A cut-out's sides and corners change monotonically from row to row, so such a row is a wrong answer, not shape.
+///
+///     // rows 47 to 49 right edges 1699.9, 1690.5, 1699.8: "row 49 right edge is 9.4 px in from its neighbours"
+public func seedOutliers(_ mask: RowMask, tolerance: Double = 2) -> [String] {
+  var out: [String] = []
+  let rows = mask.rows
+  guard rows.count >= 3 else { return [] }
+  for y in 1..<(rows.count - 1) where rows[y].count >= 2 && rows[y - 1].count >= 2 && rows[y + 1].count >= 2 {
+    for (side, name) in [(0, "left"), (1, "right")] {
+      let c = rows[y][side]
+      let a = rows[y - 1][side]
+      let b = rows[y + 1][side]
+      guard (c - a > tolerance && c - b > tolerance) || (a - c > tolerance && b - c > tolerance) else { continue }
+      let d = abs(c - (a + b) / 2)
+      let inward = (side == 0) == (c > a)
+      out.append(
+        "row \(y + 1) \(name) edge is \((d * 10).rounded() / 10) px \(inward ? "in" : "out") from its neighbours")
+    }
+  }
+  return out
+}
+
+/// Why a mask can't seed an observer session, or an empty list: rows that stand out from their neighbours, or a
+/// contour the sample plan can't place its points on (a corner or the bottom missing).
+public func seedProblems(_ mask: RowMask) -> [String] {
+  var problems = seedOutliers(mask)
+  do {
+    let (contour, _) = try mask.rowContour(spacing: 0.2)
+    _ = try samplePlan(contour: contour, panelWidth: mask.panelWidth, panelHeight: mask.panelHeight)
+  } catch let e as AtlasError {
+    problems.append(e.message)
+  } catch {
+    problems.append("\(error)")
+  }
+  return problems
 }

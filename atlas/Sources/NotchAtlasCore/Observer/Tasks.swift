@@ -300,12 +300,12 @@ public func answer(for key: ObserverKey, at p: SamplePoint) -> Answer? {
   return key == .up ? .positive : .negative
 }
 
-/// What the observer is asked, for the instructions shown before a block.
+/// What the observer is asked at `p`, in one line, shown while the trial is on screen.
 public func question(for p: SamplePoint) -> String {
   if p.task.isVernier {
     return p.normal.dy == 0
-      ? "Is the lower edge left (←) or right (→) of the edge above it?"
-      : "Is the edge beside the notch above (↑) or below (↓) the notch's bottom edge?"
+      ? "Is the LOWER edge further LEFT (←) or further RIGHT (→) than the edge above it?"
+      : "Is the edge BESIDE the notch HIGHER (↑) or LOWER (↓) than the notch's bottom edge?"
   }
-  return "Which dot looks brighter: the outer one (↑) or the inner one (↓)?"
+  return "Which dot is BRIGHTER: the OUTER one (↑) or the INNER one, at the notch (↓)?"
 }

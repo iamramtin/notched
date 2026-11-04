@@ -37,7 +37,9 @@ Build it signed (see `signing.md`), then on the built-in display at its default 
 | Probe not finished | Press Return before the last question | Nothing is saved; the screen says Return saves once the last question is answered |
 | Probe refused | Answer N to every question, then Return at the end | The finished screen and the message say only 0 of N edges were placed; no seed is saved; `<display>.probe.json` holds the answers |
 | Seed checked | Import a Shot mask with one row's edge moved 10 px | Refused, naming the row and side |
-| Reflection alignment works on this display | Start a session; at the ring, close one eye and find its reflection | The open eye's reflection can be placed inside the ring; Return starts the block |
+| Session introduction | Start a session | A screen describes the three kinds of picture and the keys; Return goes on to the ring |
+| Reflection alignment works on this display | At the ring, close one eye and find its reflection | The open eye's reflection can be placed inside the ring; Return starts the block |
+| The question during trials | During any trial | One dim line near the bottom edge asks this trial's question and names its keys |
 | Rendered edges move smoothly in 1/16 px steps | During vernier trials, watch the lower edge across several trials | It appears at many positions, with no visible jumps of a whole pixel or more between neighbouring trials |
 | Grey matching trials | During matching trials | Two small dots on an even grey background; nothing else lit |
 | Pause and resume | P during a trial, then Return | The answers so far are kept; the ring returns before trials resume |

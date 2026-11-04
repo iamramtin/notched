@@ -74,6 +74,7 @@ final class PanelWindow {
   private let ringLayer = CAShapeLayer()
   private let progressLayer = CALayer()
   private let textLayer = CATextLayer()
+  private let hintLayer = CATextLayer()
 
   init(screen: NSScreen, space: LinearDisplaySpace, input: PanelInput) {
     self.screen = screen
@@ -96,7 +97,9 @@ final class PanelWindow {
     let root = view.layer!
     root.backgroundColor = space.grey(0)
     // y down, one unit per point (from PanelView.isFlipped)
-    for l in [stimulusLayer, pointerLayer, ringLayer, progressLayer, textLayer] as [CALayer] { root.addSublayer(l) }
+    for l in [stimulusLayer, pointerLayer, ringLayer, progressLayer, textLayer, hintLayer] as [CALayer] {
+      root.addSublayer(l)
+    }
     stimulusLayer.magnificationFilter = .nearest
     stimulusLayer.minificationFilter = .nearest
     stimulusLayer.contentsScale = scale
@@ -107,6 +110,11 @@ final class PanelWindow {
     textLayer.alignmentMode = .center
     textLayer.font = NSFont.systemFont(ofSize: 18, weight: .medium)
     textLayer.fontSize = 18
+    hintLayer.contentsScale = scale
+    hintLayer.isWrapped = true
+    hintLayer.alignmentMode = .center
+    hintLayer.font = NSFont.systemFont(ofSize: 15, weight: .regular)
+    hintLayer.fontSize = 15
   }
 
   func show() {
@@ -135,8 +143,12 @@ final class PanelWindow {
       height: CGFloat(r.height) / scale)
   }
 
-  /// Shows a stimulus, a faint progress bar, and optionally text far below the cut-out.
-  func showStimulus(_ s: Stimulus, progress: Double?, text: String? = nil, layout: SubpixelLayout = .assumed) {
+  /// Shows a stimulus, a faint progress bar, and optionally text far below the cut-out. `hint`, when given, replaces
+  /// the dim one-line question near the bottom edge, which stays through blanks until a ring or text replaces the
+  /// screen.
+  func showStimulus(
+    _ s: Stimulus, progress: Double?, text: String? = nil, hint: String? = nil, layout: SubpixelLayout = .assumed
+  ) {
     let bounds = s.bounds.intersection(PixelRect(x: 0, y: 0, width: pixelWidth, height: pixelHeight))
     let image = bounds.isEmpty ? nil : stimulusImage(s, bounds: bounds, space: space, layout: layout)
     quiet {
@@ -145,6 +157,7 @@ final class PanelWindow {
       stimulusLayer.frame = rect(bounds)
       ringLayer.path = nil
       if let text { setText(text) } else { textLayer.string = nil }
+      if let hint { setHint(hint) }
       setProgress(progress)
     }
   }
@@ -164,6 +177,7 @@ final class PanelWindow {
   /// A dark screen with a ring at `centre` (panel pixels) and instructions near the bottom.
   func showRing(at centre: Point<PanelPixels>?, radius: Double, text: String) {
     quiet {
+      hintLayer.string = nil
       pointerLayer.isHidden = true
       view.layer?.backgroundColor = space.grey(0)
       stimulusLayer.contents = nil
@@ -183,6 +197,7 @@ final class PanelWindow {
   /// A dark screen with text: pauses and instructions.
   func showText(_ text: String) {
     quiet {
+      hintLayer.string = nil
       pointerLayer.isHidden = true
       view.layer?.backgroundColor = space.grey(0)
       stimulusLayer.contents = nil
@@ -206,10 +221,19 @@ final class PanelWindow {
 
   private func setText(_ text: String) {
     let w = screen.frame.width * 0.6
+    // from a quarter of the way down, well clear of the cut-out, to just above the hint line
     textLayer.frame = CGRect(
-      x: (screen.frame.width - w) / 2, y: screen.frame.height * 0.62, width: w, height: screen.frame.height * 0.3)
+      x: (screen.frame.width - w) / 2, y: screen.frame.height * 0.25, width: w,
+      height: screen.frame.height * 0.75 - 64)
     textLayer.foregroundColor = space.grey(0.5)
     textLayer.string = text
+  }
+
+  /// One dim line near the bottom edge, far from the cut-out: the question being asked.
+  private func setHint(_ hint: String) {
+    hintLayer.frame = CGRect(x: 0, y: screen.frame.height - 56, width: screen.frame.width, height: 40)
+    hintLayer.foregroundColor = space.grey(0.3)
+    hintLayer.string = hint
   }
 
   private func setProgress(_ fraction: Double?) {

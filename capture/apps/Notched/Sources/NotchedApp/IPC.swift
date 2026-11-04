@@ -30,6 +30,10 @@ extension AppController {
 
   /// Carries out a request once the client may make it.
   func handle(_ command: Command, from client: ClientIdentity?) async -> Result<JSONValue, AtlasError> {
+    // refused before any prompt, so a grant is never asked for over the overlay or a countdown
+    if isCapture(command), reply != nil || busy {
+      return .failure(AtlasError(.capture, "Notched is busy with another capture"))
+    }
     switch authorise(command.method, client: client, sameSigner: sameSigner(client, own), grants: store.grants()) {
     case .allowed: break
     case .denied(let why): return .failure(AtlasError(.permission, why))
@@ -37,6 +41,10 @@ extension AppController {
       guard let client, ask(client, for: command.method) else {
         return .failure(AtlasError(.permission, "the client was not allowed to capture"))
       }
+    }
+    // the prompt runs its own event loop, in which another request or a shortcut may have started a capture
+    if isCapture(command), reply != nil || busy {
+      return .failure(AtlasError(.capture, "Notched is busy with another capture"))
     }
     let name = client.map(\.name) ?? "a client"
     switch command {
@@ -66,6 +74,13 @@ extension AppController {
         self.client = name
         begin(spec, record: record, flags: flags)
       }
+    }
+  }
+
+  func isCapture(_ c: Command) -> Bool {
+    switch c {
+    case .capture, .recordStart: return true
+    default: return false
     }
   }
 
@@ -107,9 +122,12 @@ extension AppController {
       + (client.certificate == nil
         ? "It has no signing certificate, so a rebuilt copy will ask again." : "It is signed with a certificate.")
       + "\n\nGrants are listed in Settings and kept in the config file as \(client.key)."
-    alert.addButton(withTitle: "Allow")
-    alert.addButton(withTitle: "Allow Once")
-    alert.addButton(withTitle: "Deny")
+    // no default button, so a Return meant for something else can't grant; Esc denies
+    alert.addButton(withTitle: "Allow").keyEquivalent = ""
+    alert.addButton(withTitle: "Allow Once").keyEquivalent = ""
+    alert.addButton(withTitle: "Deny").keyEquivalent = "\u{1b}"
+    // above Notched's own overlay and pills
+    alert.window.level = NSWindow.Level(NSWindow.Level.screenSaver.rawValue + 1)
     NSApp.activate(ignoringOtherApps: true)
     let answer = alert.runModal()
     let decision: GrantDecision? =

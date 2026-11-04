@@ -26,11 +26,13 @@ final class Overlay {
   private var windows: [OverlayWindow] = []
   private var done: ((OverlayChoice) -> Void)?
 
-  /// Shows the overlay on every display. `windows` false keeps it to regions, for recordings.
+  /// Shows the overlay on every display. `windows` false keeps it to regions, for recordings. Returns false, without
+  /// calling `done`, when no display could show it.
+  @discardableResult
   func begin(
     displays: [DisplayFacts], windowMode: Bool, windows allowWindows: Bool = true,
     done: @escaping (OverlayChoice) -> Void
-  ) {
+  ) -> Bool {
     self.done = done
     let windowList = onScreenWindows()
     for d in displays {
@@ -56,12 +58,17 @@ final class Overlay {
       w.orderFrontRegardless()
       windows.append(w)
     }
+    guard !windows.isEmpty else {
+      self.done = nil
+      return false
+    }
     NSApp.activate(ignoringOtherApps: true)
     let pointer = NSEvent.mouseLocation
     let key = windows.first { $0.frame.contains(pointer) } ?? windows.first
     key?.makeKey()
     key?.makeFirstResponder(key?.contentView)
     NSCursor.crosshair.push()
+    return true
   }
 
   private func finish(_ choice: OverlayChoice) {

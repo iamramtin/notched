@@ -227,11 +227,12 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
   }
 
   func choose(windowMode: Bool, record: Bool = false, flags: [String: String] = [:]) {
-    guard !busy else { return abort(AtlasError(.capture, "Notched is busy with another capture")) }
+    guard !busy else { return refuseWhileBusy() }
     guard !(record && recorder != nil) else { return abort(AtlasError(.capture, "a recording is already running")) }
     guard permitted() else { return abort(AtlasError(.permission, "Screen Recording is not allowed for Notched")) }
     busy = true
-    overlay.begin(displays: activeDisplayFacts(), windowMode: windowMode, windows: !record) { [weak self] choice in
+    let shown = overlay.begin(displays: activeDisplayFacts(), windowMode: windowMode, windows: !record) {
+      [weak self] choice in
       guard let self else { return }
       self.busy = false
       switch choice {
@@ -245,6 +246,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         self.run(CaptureRequest(kind: .window(id), displayID: d.displayID, delayed: delayed, flags: flags))
       }
     }
+    if !shown { abort(AtlasError(.display, "no display could show the overlay")) }
   }
 
   /// Whether Screen Recording is allowed; if not, explains why it is needed and offers to open its settings.
@@ -263,7 +265,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
   /// Makes a capture: the countdown, if any, then the capture, the files, and the feedback.
   func run(_ request: CaptureRequest) {
-    guard !busy else { return abort(AtlasError(.capture, "Notched is busy with another capture")) }
+    guard !busy else { return refuseWhileBusy() }
     guard !(request.record && recorder != nil) else {
       return abort(AtlasError(.capture, "a recording is already running"))
     }
@@ -345,8 +347,11 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
   func scheduleTick(after seconds: Double) {
     if countdownHUD { pill.show("\(countdownLabel) in \(countdownLeft)", on: countdownScreen) }
     setTitle("\(countdownLeft)")
-    countdown = Timer.scheduledTimer(
+    // common modes, so the countdown runs while a menu or an alert is open
+    let t = Timer(
       timeInterval: seconds, target: self, selector: #selector(countdownTick), userInfo: nil, repeats: false)
+    RunLoop.main.add(t, forMode: .common)
+    countdown = t
   }
 
   @objc func countdownTick() {
@@ -454,6 +459,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
           self.recorder = r
           self.recording = (display, settings)
           self.busy = false
+          // the stream may have ended between starting and here, when stop() had no recorder to stop
+          if r.endedEarly != nil { DispatchQueue.main.async { self.stop() } }
           play("Tink", if: settings.sound)
           if self.client != nil { self.pill.show(self.forClient("Recording started"), on: nil, seconds: 3) }
           self.startRecordingTimer()
@@ -476,8 +483,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
   func startRecordingTimer() {
     setTitle(elapsedText(0))
-    recordingTimer = Timer.scheduledTimer(
-      timeInterval: 0.25, target: self, selector: #selector(recordingTick), userInfo: nil, repeats: true)
+    // common modes, so the time and the limit run while a menu or an alert is open
+    let t = Timer(timeInterval: 0.25, target: self, selector: #selector(recordingTick), userInfo: nil, repeats: true)
+    RunLoop.main.add(t, forMode: .common)
+    recordingTimer = t
   }
 
   @objc func recordingTick() {
@@ -529,7 +538,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             "\(elapsedText(result.seconds)) · \(result.url.lastPathComponent)", file: result.url)
         }
         done?(.success(json))
-        if settings.hud || requester != nil {
+        if settings.hud || requester != nil || result.interruption != nil {
           var lines = [
             "\(result.plan.size.width)×\(result.plan.size.height) px · \(elapsedText(result.seconds)) · \(result.url.lastPathComponent)"
               + (settings.clipboard ? " · copied" : "")
@@ -538,6 +547,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             lines.append("No notch copy: \(reason)")
           }
           if let requester { lines.insert("For \(requester)", at: 0) }
+          if let i = result.interruption { lines.append("Ended before Stop: \(i.message)") }
           pill.show(
             lines.joined(separator: "\n"), on: NSScreen.screens.first { screenID($0) == display.displayID },
             seconds: 6)
@@ -553,10 +563,19 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
   }
 
-  /// A failure shown, and sent to the request that started the capture.
+  /// A failure shown, and sent to the request that started the capture. Only for the capture in hand: a capture
+  /// asked for while another runs is refused with `refuseWhileBusy`, which leaves the running one alone.
   func abort(_ e: AtlasError) {
+    busy = false
     fail(e)
     finish(.failure(e))
+  }
+
+  /// A capture asked for from the menu or a shortcut while another is under way: said in a pill, and nothing else
+  /// changes. Requests from the socket are refused before they get this far.
+  func refuseWhileBusy() {
+    play("Basso", if: store.settings().settings.sound)
+    pill.show("Notched is busy with another capture", on: nil, seconds: 3)
   }
 
   /// Answers the request that started the capture in progress, if any.
@@ -597,8 +616,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
   }
 
+  /// Shows a failure. It doesn't change `busy`: the capture that failed resets that itself.
   func fail(_ e: AtlasError) {
-    busy = false
     play("Basso", if: store.settings().settings.sound)
     // without Screen Recording, permitted() has already explained; a refusal despite it shows as any failure
     if e.code == .permission && !ScreenRecording.allowed { return }

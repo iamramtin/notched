@@ -51,4 +51,12 @@ Build it signed (see `signing.md`), then on the built-in display at its default 
 | Preview of a seed | Save a seed with the Measure app's probe, then `notchatlas design "<seed file>" --offsets=-4,4,8,16,32 --ring 2,6 --disc X,Y,10 --fit --svg preview.svg`, with X the notch's centre and Y a few px below it | Offsets follow the outline; the two methods agree within 0.05 px; the status line says seed, not authoritative |
 | Adapters on screen | Draw a `DesignShape` in a SwiftUI view and a `CAShapeLayer(path:)` in an AppKit view over the notch's frame | Both shapes line up with the preview; the AppKit one is not upside down |
 
+## Agents
+
+| Check | How | Expected |
+| --- | --- | --- |
+| The MCP server needs no permission | Revoke Screen Recording for the terminal and the agent, then call `list_displays` | The built-in display with its reported notch, and no prompt |
+| Claude Code | Add the server as `docs/agents.md` shows, then ask for the built-in display's profile and an export at 4 px | The agent lists the six tools, calls `get_profile` and `export_path`, and reports the status with each result |
+| Codex | Add the server to `~/.codex/config.toml` as `docs/agents.md` shows, then ask the same | As for Claude Code |
+
 UNVERIFIED: any reduction of real photographs or of a real observer's judgements. The synthetic tests check the algorithms against their own forward models only.

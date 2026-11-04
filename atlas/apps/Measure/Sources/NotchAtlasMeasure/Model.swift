@@ -140,7 +140,7 @@ final class AppModel {
       let answers = try? Storage.saveProbeRecord(probe.record(date: today()), key: f.key)
       let kept = answers.map { "\n\nThe answers are in \($0.lastPathComponent), beside the seeds." } ?? ""
       let result = probe.result(updated: today())
-      let problems = probe.refusal.map { [$0] } ?? seedProblems(result)
+      let problems = probe.seedProblems(updated: today())
       guard problems.isEmpty else {
         self.message =
           "No seed saved: " + problems.joined(separator: "; ")

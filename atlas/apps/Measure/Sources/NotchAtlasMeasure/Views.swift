@@ -74,24 +74,13 @@ struct MeasureTab: View {
         } else {
           Text("No seed yet. The probe makes one: about 200 yes or no questions, each about a single lit pixel.")
         }
-        TextField(
-          "Shot mask file", text: $model.shotMaskPath,
-          prompt: Text("~/.config/shot/notch/Mac17,2-3024x1964.json")
-        )
-        .textFieldStyle(.roundedBorder)
-        HStack {
-          Button("Probe from this file") { model.startProbe(from: model.shotMaskURL) }
-            .disabled(!model.ready || model.shotMaskURL == nil)
-          Button("Import this file as seed") { if let url = model.shotMaskURL { model.importSeed(url) } }
-            .disabled(model.facts == nil || model.shotMaskURL == nil)
-        }
         HStack {
           Button("Run probe") { model.startProbe() }.disabled(!model.ready)
           Button("Probe from a Shot mask…") {
-            if let url = openFile() { model.startProbe(from: url) }
+            if let url = askShotMask(model, action: "Probe") { model.startProbe(from: url) }
           }.disabled(!model.ready)
           Button("Import a Shot mask as seed…") {
-            if let url = openFile() { model.importSeed(url) }
+            if let url = askShotMask(model, action: "Import") { model.importSeed(url) }
           }.disabled(model.facts == nil)
         }
       }
@@ -287,6 +276,36 @@ struct Fit {
 }
 
 func fmt(_ v: Double) -> String { String(format: "%.3f", v) }
+
+/// Asks for a Shot mask file by its path, typed or pasted (`~` allowed), with Finder as the other way; the last
+/// path is offered again. Returns nil when cancelled.
+@MainActor
+func askShotMask(_ model: AppModel, action: String) -> URL? {
+  let alert = NSAlert()
+  alert.messageText = "Shot mask file"
+  alert.informativeText = "Type or paste the mask's path, such as ~/.config/shot/notch/Mac17,2-3024x1964.json."
+  let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 420, height: 24))
+  field.stringValue = model.shotMaskPath
+  field.placeholderString = "~/.config/shot/notch/Mac17,2-3024x1964.json"
+  field.lineBreakMode = .byTruncatingMiddle
+  alert.accessoryView = field
+  alert.addButton(withTitle: action)
+  alert.addButton(withTitle: "Cancel")
+  alert.addButton(withTitle: "Choose in Finder…")
+  alert.window.initialFirstResponder = field
+  switch alert.runModal() {
+  case .alertFirstButtonReturn:
+    model.shotMaskPath = field.stringValue
+    guard let url = model.shotMaskURL else { return nil }
+    return url
+  case .alertThirdButtonReturn:
+    guard let url = openFile() else { return nil }
+    model.shotMaskPath = url.path
+    return url
+  default:
+    return nil
+  }
+}
 
 @MainActor
 func openFile() -> URL? {

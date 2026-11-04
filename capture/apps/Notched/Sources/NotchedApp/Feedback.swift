@@ -1,6 +1,7 @@
 // Feedback: a pill near the bottom of a display for countdowns and results, an outline around the region being
 // captured, and sounds. All are Notched's own windows, so captures leave them out.
 import AppKit
+import UserNotifications
 
 @MainActor
 final class Pill {
@@ -100,4 +101,42 @@ final class OutlineView: NSView {
 func play(_ name: String, if on: Bool) {
   guard on else { return }
   NSSound(named: NSSound.Name(name))?.play()
+}
+
+/// Posts a notification for a finished capture, when `feedback.banner` is on. macOS asks once whether Notched may
+/// notify, the first time a banner is wanted; clicking the banner shows the file in Finder.
+@MainActor
+func banner(_ title: String, _ body: String, file: URL?) {
+  let centre = UNUserNotificationCenter.current()
+  let content = UNMutableNotificationContent()
+  content.title = title
+  content.body = body
+  if let file { content.userInfo = ["path": file.path] }
+  let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
+  Task { @MainActor in
+    guard (try? await centre.requestAuthorization(options: [.alert])) == true else { return }
+    try? await centre.add(request)
+  }
+}
+
+/// Shows a banner's file in Finder when the banner is clicked.
+final class BannerClicks: NSObject, UNUserNotificationCenterDelegate {
+  func userNotificationCenter(
+    _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+    withCompletionHandler done: @escaping () -> Void
+  ) {
+    if let path = response.notification.request.content.userInfo["path"] as? String {
+      let url = URL(fileURLWithPath: path)
+      DispatchQueue.main.async { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+    }
+    done()
+  }
+
+  /// Banners show even while Notched is the active app.
+  func userNotificationCenter(
+    _ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+    withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void
+  ) {
+    done([.banner])
+  }
 }

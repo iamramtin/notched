@@ -6,6 +6,7 @@ import NotchAtlasCore
 import NotchAtlasMac
 import NotchedCapture
 import NotchedCore
+import UserNotifications
 
 /// A capture to make, and to make again with Repeat.
 struct CaptureRequest {
@@ -47,6 +48,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
   var server: LineServer?
   let own = ownIdentity()
   var settingsWindow: NSWindow?
+  let bannerClicks = BannerClicks()
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -63,6 +65,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     } catch {
       pill.show("Settings could not be created\n\(error)", on: nil, seconds: 8)
     }
+    UNUserNotificationCenter.current().delegate = bannerClicks
     hotkeys = Hotkeys(
       perform: { [weak self] in self?.perform($0) }, isRecording: { [weak self] in self?.recorder != nil })
     reloadHotkeys()
@@ -388,6 +391,11 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
           let result = try deliver(still, settings: settings, profile: profile, region: region)
           self.lastResult = result.json
           play("Tink", if: settings.sound)
+          if settings.banner {
+            banner(
+              self.client.map { "Screenshot for \($0)" } ?? "Screenshot", self.summary(result),
+              file: result.notchPath ?? result.path)
+          }
           if settings.hud || self.client != nil {
             self.pill.show(
               self.forClient(self.summary(result)), on: NSScreen.screens.first { screenID($0) == display.displayID },
@@ -515,6 +523,11 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         lastResult = json
         play("Glass", if: settings.sound)
+        if settings.banner {
+          banner(
+            requester.map { "Recording for \($0)" } ?? "Recording",
+            "\(elapsedText(result.seconds)) · \(result.url.lastPathComponent)", file: result.url)
+        }
         done?(.success(json))
         if settings.hud || requester != nil {
           var lines = [

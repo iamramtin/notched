@@ -76,22 +76,61 @@ public func notchPlan(
 /// becomes (c·(255 − a) + 127) / 255 in integers. Returns how many pixels changed.
 @discardableResult
 public func drawNotch(_ plan: NotchPlan, pixels: inout [UInt8], bytesPerRow: Int, width: Int, height: Int) -> Int {
-  let area = plan.raster.bounds.intersection(plan.capture)
-  guard !area.isEmpty else { return 0 }
-  var changed = 0
-  for y in area.y..<area.maxY {
-    for x in area.x..<area.maxX {
-      let a = Int((plan.raster.value(x: x, y: y) * 255).rounded())
-      guard a > 0 else { continue }
-      let px = x - plan.capture.x
-      let py = y - plan.capture.y
-      guard px >= 0, py >= 0, px < width, py < height else { continue }
-      let o = py * bytesPerRow + px * 4
-      for c in 0..<3 { pixels[o + c] = UInt8((Int(pixels[o + c]) * (255 - a) + 127) / 255) }
-      changed += 1
-    }
+  let mask = NotchMask(plan)
+  return pixels.withUnsafeMutableBytes {
+    mask.draw(into: $0.baseAddress!, bytesPerRow: bytesPerRow, width: width, height: height)
   }
-  return changed
+}
+
+/// A plan's coverage as 8-bit alpha over the part of the capture it covers: worked out once, then drawn into any
+/// number of frames of that capture.
+public struct NotchMask: Sendable {
+  /// Where the mask lies, in the capture's own pixels.
+  public let rect: PixelRect
+  /// One alpha per pixel of `rect`, row by row.
+  public let alpha: [UInt8]
+
+  public init(rect: PixelRect, alpha: [UInt8]) {
+    precondition(alpha.count == rect.width * rect.height, "one alpha per pixel")
+    self.rect = rect
+    self.alpha = alpha
+  }
+
+  public init(_ plan: NotchPlan) {
+    let area = plan.raster.bounds.intersection(plan.capture)
+    rect = PixelRect(
+      x: area.x - plan.capture.x, y: area.y - plan.capture.y, width: max(0, area.width),
+      height: max(0, area.height))
+    var alpha = [UInt8](repeating: 0, count: rect.width * rect.height)
+    if !area.isEmpty {
+      for y in area.y..<area.maxY {
+        for x in area.x..<area.maxX {
+          alpha[(y - area.y) * rect.width + x - area.x] = UInt8((plan.raster.value(x: x, y: y) * 255).rounded())
+        }
+      }
+    }
+    self.alpha = alpha
+  }
+
+  /// Draws black over BGRA8 pixels at `base`, as `drawNotch` does. Returns how many pixels changed.
+  @discardableResult
+  public func draw(into base: UnsafeMutableRawPointer, bytesPerRow: Int, width: Int, height: Int) -> Int {
+    let p = base.assumingMemoryBound(to: UInt8.self)
+    var changed = 0
+    for my in 0..<rect.height {
+      let y = rect.y + my
+      guard y >= 0, y < height else { continue }
+      for mx in 0..<rect.width {
+        let a = Int(alpha[my * rect.width + mx])
+        let x = rect.x + mx
+        guard a > 0, x >= 0, x < width else { continue }
+        let o = y * bytesPerRow + x * 4
+        for c in 0..<3 { p[o + c] = UInt8((Int(p[o + c]) * (255 - a) + 127) / 255) }
+        changed += 1
+      }
+    }
+    return changed
+  }
 }
 
 /// The record a notch copy carries in its metadata, and that results report: whether it was drawn, and from what.

@@ -17,6 +17,7 @@ var cliDependencies: [Target.Dependency] = [
 var products: [Product] = [
   .library(name: "NotchedCore", targets: ["NotchedCore"]),
   .executable(name: "notched", targets: ["notched"]),
+  .executable(name: "notched-mcp", targets: ["notched-mcp"]),
 ]
 
 #if os(macOS)
@@ -34,6 +35,7 @@ var products: [Product] = [
 #endif
 
 targets.append(.executableTarget(name: "notched", dependencies: cliDependencies))
+targets.append(.executableTarget(name: "notched-mcp", dependencies: ["NotchedCore"]))
 
 let package = Package(
   name: "Notched",

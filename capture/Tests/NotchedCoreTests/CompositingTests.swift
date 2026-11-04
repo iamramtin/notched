@@ -143,6 +143,14 @@ func vectorProfiles() throws -> (seed: Profile, measured: Profile) {
     #expect(throws: AtlasError(.permission, "Screen Recording is off")) { try failed.get() }
     let usage = RPC.outcome(RPC.failure(id: .integer(7), .invalidParams, "no region"))
     #expect(throws: AtlasError(.usage, "no region")) { try usage.get() }
+    // an app failure with a code this client doesn't know is a failure (exit 1), not a usage error
+    let newer: JSONValue = .object([
+      "jsonrpc": .string("2.0"), "id": .integer(7),
+      "error": .object([
+        "code": .integer(-32000), "message": .string("x"), "data": .object(["error": .string("quota")]),
+      ]),
+    ])
+    #expect(throws: AtlasError(.capture, "x")) { try RPC.outcome(newer).get() }
     #expect(ExitStatus(nil) == .ok && ExitStatus(AtlasError(.usage, "")) == .usage)
     #expect(ExitStatus(AtlasError(.capture, "")) == .failed && ExitStatus.unreachable.rawValue == 3)
     #expect(Set(Method.allCases.map(\.rawValue)).count == 7)

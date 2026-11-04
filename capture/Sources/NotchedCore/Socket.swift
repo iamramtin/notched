@@ -18,6 +18,12 @@ import NotchAtlasCore
 /// The longest line either side accepts: 1 MiB.
 public let maxLineBytes = 1 << 20
 
+/// Connections served at once; more are closed unread.
+public let maxConnections = 32
+
+/// How long the server waits for a client's next line before closing the connection, in seconds.
+public let idleSeconds = 60
+
 /// Where the app listens: `~/Library/Application Support/Notched/notched.sock`, or `NOTCHED_SOCKET` when set.
 public func socketURL(
   home: URL = FileManager.default.homeDirectoryForCurrentUser,
@@ -144,6 +150,7 @@ public final class LineServer: @unchecked Sendable {
   private let lock = NSLock()
   /// The write end of the pipe that wakes the accept loop to stop; -1 when not running.
   private var wakeWrite: Int32 = -1
+  private var connections = 0
 
   public init(url: URL, handler: @escaping Handler) {
     self.url = url
@@ -151,15 +158,20 @@ public final class LineServer: @unchecked Sendable {
   }
 
   /// Makes the folder (0700), takes over a stale socket, and starts accepting. Fails when another process is already
-  /// listening on the socket.
+  /// listening on the socket. An existing folder is made 0700 only when it is the app's own; any other one, such as
+  /// one `NOTCHED_SOCKET` names, is left as it is, and the socket's own 0600 protects it.
   public func start() throws {
     let dir = url.deletingLastPathComponent()
+    let existed = FileManager.default.fileExists(atPath: dir.path)
     do {
       try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     } catch {
       throw AtlasError(.file, "cannot create \(dir.path): \(error.localizedDescription)")
     }
-    guard chmod(dir.path, 0o700) == 0 else { throw AtlasError(.file, "cannot make \(dir.path) private") }
+    let own = socketURL(environment: [:]).deletingLastPathComponent().standardizedFileURL
+    if !existed || dir.standardizedFileURL == own {
+      guard chmod(dir.path, 0o700) == 0 else { throw AtlasError(.file, "cannot make \(dir.path) private") }
+    }
     if FileManager.default.fileExists(atPath: url.path) {
       if let other = try? connectTo(url.path) {
         close(other)
@@ -219,7 +231,14 @@ public final class LineServer: @unchecked Sendable {
       guard fds[0].revents & Int16(POLLIN) != 0 else { break }
       let c = accept(s, nil, nil)
       if c < 0 {
-        if errno == EINTR || errno == EAGAIN || errno == ECONNABORTED { continue }
+        switch errno {
+        case EINTR, EAGAIN, ECONNABORTED: continue
+        case EMFILE, ENFILE, ENOBUFS, ENOMEM:
+          // out of descriptors or memory for now: wait for connections to close, then go on
+          usleep(100_000)
+          continue
+        default: break
+        }
         break
       }
       noSigPipe(c)
@@ -227,7 +246,23 @@ public final class LineServer: @unchecked Sendable {
         close(c)
         continue
       }
-      let t = Thread { [self] in serve(c, p) }
+      guard
+        lock.withLock({ () -> Bool in
+          guard connections < maxConnections else { return false }
+          connections += 1
+          return true
+        })
+      else {
+        close(c)
+        continue
+      }
+      var tv = timeval()
+      tv.tv_sec = numericCast(idleSeconds)
+      setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
+      let t = Thread { [self] in
+        serve(c, p)
+        lock.withLock { connections -= 1 }
+      }
       t.name = "notched client"
       t.start()
     }

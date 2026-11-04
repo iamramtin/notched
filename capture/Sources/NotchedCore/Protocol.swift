@@ -59,8 +59,9 @@ public enum RPC {
     if let r = reply["result"] { return .success(r) }
     guard let e = reply["error"] else { return .failure(AtlasError(.capture, "the app sent a reply with no result")) }
     let message = e["message"]?.stringValue ?? "the app reported a failure"
-    if let code = e["data"]?["error"]?.stringValue.flatMap(ErrorCode.init(rawValue:)) {
-      return .failure(AtlasError(code, message))
+    if let raw = e["data"]?["error"]?.stringValue {
+      // an app failure; a code this client doesn't know is still a failure, not a usage error
+      return .failure(AtlasError(ErrorCode(rawValue: raw) ?? .capture, message))
     }
     return .failure(AtlasError(.usage, message))
   }

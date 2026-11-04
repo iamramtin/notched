@@ -78,6 +78,11 @@ private func fakeApp(_ answer: @escaping @Sendable (Command) -> Result<JSONValue
       #expect(r.status == 2, "\(args)")
       #expect(r.out.isEmpty)
     }
+    let j = try run(["capture", "region", "--rect", "1,2,3", "--json"])
+    #expect(j.status == 2)
+    let reply = try JSONValue.parse(Array(j.out.utf8.dropLast()))
+    #expect(reply["ok"] == .bool(false) && reply["error"] == .string("usage"))
+    #expect(reply["message"]?.stringValue?.contains("--rect") == true)
   }
 
   @Test func noAppExitsThree() throws {

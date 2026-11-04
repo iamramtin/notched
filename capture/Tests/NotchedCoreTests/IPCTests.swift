@@ -239,6 +239,20 @@ import Testing
     return dir.appendingPathComponent("s.sock")
   }
 
+  /// A folder that already exists and isn't the app's own keeps its mode; the socket is still 0600.
+  @Test func anExistingFolderIsLeftAlone() throws {
+    let dir = URL(fileURLWithPath: "/tmp").appendingPathComponent("nt-\(UUID().uuidString.prefix(8))")
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    chmod(dir.path, 0o755)
+    let server = LineServer(url: dir.appendingPathComponent("s.sock")) { _, _ in [] }
+    try server.start()
+    defer { server.stop() }
+    var st = stat()
+    #expect(stat(dir.path, &st) == 0 && st.st_mode & 0o777 == 0o755)
+    #expect(stat(dir.appendingPathComponent("s.sock").path, &st) == 0 && st.st_mode & 0o777 == 0o600)
+  }
+
   @Test func aRoundTripOverTheSocket() throws {
     let url = try tempSocket()
     defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }

@@ -36,6 +36,17 @@ final class AppModel {
   var handle: String {
     didSet { UserDefaults.standard.set(handle, forKey: "handle") }
   }
+  /// A Shot mask file's path as typed, `~` allowed.
+  var shotMaskPath: String {
+    didSet { UserDefaults.standard.set(shotMaskPath, forKey: "shotMaskPath") }
+  }
+
+  /// The typed Shot mask path as a file URL, or nil when empty.
+  var shotMaskURL: URL? {
+    let p = shotMaskPath.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !p.isEmpty else { return nil }
+    return URL(fileURLWithPath: (p as NSString).expandingTildeInPath)
+  }
 
   private var probeRunner: ProbeRunner?
   private var taskRunner: TaskRunner?
@@ -44,6 +55,7 @@ final class AppModel {
   init() {
     glass = UserDefaults.standard.string(forKey: "glass").flatMap(CoverGlass.init(rawValue:))
     handle = UserDefaults.standard.string(forKey: "handle") ?? ""
+    shotMaskPath = UserDefaults.standard.string(forKey: "shotMaskPath") ?? ""
     refresh()
   }
 
@@ -95,15 +107,19 @@ final class AppModel {
   func startProbe(from shotMask: URL? = nil) {
     guard ready, let f = facts, let screen, let space, let n = f.fingerprint.reportedNotch else { return }
     var start: RowMask
-    if let url = shotMask, let data = FileManager.default.contents(atPath: url.path),
-      let m = RowMask.decodeShot([UInt8](data)),
-      m.panelWidth == f.key.panelWidth, m.panelHeight == f.key.panelHeight
-    {
+    if let url = shotMask {
+      guard let data = FileManager.default.contents(atPath: url.path) else {
+        message = "No file at \(url.path)."
+        return
+      }
+      guard let m = RowMask.decodeShot([UInt8](data)), m.panelWidth == f.key.panelWidth,
+        m.panelHeight == f.key.panelHeight
+      else {
+        message = "\(url.lastPathComponent) is not a Shot mask for this \(f.key.panelWidth)×\(f.key.panelHeight) panel."
+        return
+      }
       start = m
     } else {
-      if shotMask != nil {
-        message = "That file is not a Shot mask for this panel; starting from the reported rectangle."
-      }
       let s = f.fingerprint.scale
       let r = PixelRect(
         x: Int((n.x * s).rounded()), y: 0, width: Int((n.width * s).rounded()), height: Int((n.height * s).rounded()))
@@ -149,10 +165,13 @@ final class AppModel {
 
   /// Uses a Shot mask file directly as the seed, without probing.
   func importSeed(_ url: URL) {
-    guard let f = facts, let data = FileManager.default.contents(atPath: url.path),
-      let m = RowMask.decodeShot([UInt8](data))
-    else {
-      message = "That file is not a Shot mask."
+    guard let f = facts else { return }
+    guard let data = FileManager.default.contents(atPath: url.path) else {
+      message = "No file at \(url.path)."
+      return
+    }
+    guard let m = RowMask.decodeShot([UInt8](data)) else {
+      message = "\(url.lastPathComponent) is not a Shot mask."
       return
     }
     guard m.panelWidth == f.key.panelWidth, m.panelHeight == f.key.panelHeight else {

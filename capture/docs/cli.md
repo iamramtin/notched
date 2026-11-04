@@ -50,7 +50,7 @@ A capture prints each file it wrote, one per line: `name.png`, then `name.notch.
 | 2 | Usage: an unknown command or option, or a value out of range, checked before the app is asked |
 | 3 | The app is not running: nothing is listening on the socket |
 
-With `--json`, a failure also prints `{"ok":false,"error":CODE,"message":TEXT}`, where `CODE` is `unreachable` or one of `permission`, `display`, `profile`, `capture`, `encoder`, `file`, `timeout`, and `usage`.
+With `--json`, a failure, a usage error included, also prints `{"ok":false,"error":CODE,"message":TEXT}`, where `CODE` is `unreachable` or one of `permission`, `display`, `profile`, `capture`, `encoder`, `file`, `timeout`, and `usage`.
 
 ## Results
 
@@ -60,7 +60,7 @@ With `--json`, a failure also prints `{"ok":false,"error":CODE,"message":TEXT}`,
 {"clipboard":true,"display":1,"height":1964,"kind":"screenshot","notch":{"applied":false,"mode":"3024x1964","reason":"the display's profile is seed; the notch is filled in only from a profile measured or better","refusal":"not-authoritative"},"notchPath":null,"ok":true,"path":"/Users/alex/Desktop/Notched-2026-11-04_11-20-31.png","rect":[0,0,3024,1964],"scale":2,"width":3024}
 ```
 
-A recording's record has `"kind":"recording"`, with `seconds`, `frames`, `bytes`, `codec`, `fps`, and `scaled` in place of `scale`, and no `notchPath`. `notch.applied` is true only for a screenshot's notch copy, which then names the profile, its digest and status, and the drawing operation; otherwise `refusal` is one of `off`, `no-profile`, `not-authoritative`, `other-display`, `unsealed`, `outside`, or `recording`, with a `reason`.
+A recording's record has `"kind":"recording"`, with `seconds`, `frames`, `bytes`, `codec`, `fps`, and `scaled` in place of `scale`, and no `notchPath`. When the recording ended before Stop (the system's recording indicator was used, or the display went away), `interrupted` gives the error code and message, and the file holds what was written until then; otherwise it is null. `notch.applied` is true only for a screenshot's notch copy, which then names the profile, its digest and status, and the drawing operation; otherwise `refusal` is one of `off`, `no-profile`, `not-authoritative`, `other-display`, `unsealed`, `outside`, or `recording`, with a `reason`.
 
 `status` returns `version`, `permission`, `busy`, `recording` (`seconds` and `path`, or null), `displays` (each with `id`, `key`, `main`, `builtIn`, `mode`, and `profile` status), `shortcuts` (each with `keys`, `label`, `tap`, `hold`, and `problem`), and `warnings`.
 
@@ -87,7 +87,7 @@ Bad requests get JSON-RPC's own errors (`-32700` parse, `-32600` invalid request
 The app identifies each client by its code signature, through the connection's audit token:
 
 - **Signed with the app's own certificate.** Allowed everything, except `notched-mcp`, which acts for agents and is asked about like any other client. The `notched` in the app bundle is allowed.
-- **Any other signed or ad hoc client.** May read `status`, `last`, and settings. The first time it asks to capture, record, or change a setting, the app asks: Allow, Allow Once, or Deny. Allow and Deny are kept in the config file's `[grants]` table and listed in Settings, where they can be revoked.
+- **Any other signed or ad hoc client.** May read `status`, `last`, and settings. The first time it asks to capture, record, or change a setting, the app asks: Allow, Allow Once, or Deny. No button answers Return, so a keystroke meant for something else can't grant; Esc denies. A request that arrives while a capture is under way is refused before anything is asked. Allow and Deny are kept in the config file's `[grants]` table and listed in Settings, where they can be revoked.
 - **No valid signature.** Denied.
 
 A grant's key is the signing identifier with the leaf certificate's SHA-256, or the code directory hash for an ad hoc signature, shortened to 16 hex digits. An ad hoc client changes its hash with every build, so each build asks again. Every capture a client asks for shows a pill naming it.

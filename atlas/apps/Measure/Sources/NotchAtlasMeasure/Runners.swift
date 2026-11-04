@@ -5,7 +5,7 @@ import NotchAtlasMac
 
 /// The probe: an explanation, a practice dot well clear of the notch, then one question per lit pixel, answered
 /// visible or hidden. The asked pixel blinks, so a single pixel is easy to find and can't be mistaken for anything
-/// else, and a steady grey line beside it, on the side away from the notch, points to it. Its result is a seed,
+/// else, and a steady amber line beside it, on the side away from the notch, points to it. Its result is a seed,
 /// never a measurement. Return saves only once every edge is placed or given up on; `done` gets the probe, or nil
 /// when left with Esc.
 @MainActor
@@ -61,15 +61,15 @@ final class ProbeRunner: PanelInput {
     }
   }
 
-  /// Shows the pointer steadily and the pixel blinking: 0.4 s lit, 0.4 s dark.
+  /// Shows the pixel blinking, 0.4 s lit and 0.4 s dark, with the pointer steady beside it.
   private func showBlinking(_ q: ProbeQuestion, progress: Double?, text: String) {
-    let pointer = Self.pointer(for: q)
     let lit = Stimulus(
       background: 0,
-      primitives: [pointer, .rect(Rect(x: Double(q.column), y: Double(q.row), width: 1, height: 1), level: 1)])
-    let dark = Stimulus(background: 0, primitives: [pointer])
+      primitives: [.rect(Rect(x: Double(q.column), y: Double(q.row), width: 1, height: 1), level: 1)])
+    let dark = Stimulus(background: 0, primitives: [])
     var on = true
     panel.showStimulus(lit, progress: progress, text: text)
+    panel.showPointer(Self.pointer(for: q), color: Self.pointerColor)
     let timer = Timer(timeInterval: 0.4, repeats: true) { [weak self] _ in
       MainActor.assumeIsolated {
         on.toggle()
@@ -80,16 +80,17 @@ final class ProbeRunner: PanelInput {
     blink = timer
   }
 
-  /// A steady grey line 6 px from the pixel, on the side away from the notch: left of a left edge, right of a right
-  /// edge, below the bottom edge.
-  static func pointer(for q: ProbeQuestion) -> Primitive {
-    let r: Rect<PanelPixels>
+  /// A mid-bright amber, easy to tell from the white dot and drawn outside the stimulus, so it adds no light to it.
+  static let pointerColor = CGColor(srgbRed: 0.85, green: 0.55, blue: 0.1, alpha: 1)
+
+  /// A line 40 px long and 4 px thick, 8 px from the pixel on the side away from the notch: left of a left edge,
+  /// right of a right edge, below the bottom edge.
+  static func pointer(for q: ProbeQuestion) -> PixelRect {
     switch q.side {
-    case .left: r = Rect(x: Double(q.column - 30), y: Double(q.row), width: 24, height: 2)
-    case .right: r = Rect(x: Double(q.column + 7), y: Double(q.row), width: 24, height: 2)
-    case .bottom: r = Rect(x: Double(q.column), y: Double(q.row + 7), width: 2, height: 24)
+    case .left: PixelRect(x: q.column - 48, y: q.row - 1, width: 40, height: 4)
+    case .right: PixelRect(x: q.column + 9, y: q.row - 1, width: 40, height: 4)
+    case .bottom: PixelRect(x: q.column - 1, y: q.row + 9, width: 4, height: 40)
     }
-    return .rect(r, level: 0.35)
   }
 
   static func introText(questions: Int) -> String {
@@ -97,7 +98,7 @@ final class ProbeRunner: PanelInput {
     FINDING THE EDGE OF THE NOTCH
 
     Each question shows ONE tiny white dot, blinking, right at the edge of the notch.
-    A steady grey line beside it points to it. The grey line is only a pointer: ignore it.
+    A steady amber line beside it points to it. The amber line is only a pointer: ignore it.
     Some dots sit just outside the notch and show. Others sit just under its edge and don't.
 
     →   I see the blinking dot, even faintly
@@ -112,11 +113,11 @@ final class ProbeRunner: PanelInput {
     let hint =
       missed
       ? "\n\nHINT: look at the very top edge of the screen, about 1.5 cm to the left of the notch,"
-        + "\nat the right-hand end of the grey line. The dot is one pixel; lean in a little."
+        + "\nat the right-hand end of the amber line. The dot is one pixel; lean in a little."
       : ""
     return """
       PRACTICE: this dot is well away from the notch, so it always shows.
-      It blinks at the top edge of the screen, left of the notch, at the end of the grey line.
+      It blinks at the top edge of the screen, left of the notch, at the end of the amber line.
 
       →   I see it: start the real questions
       ←   I can't find it: show a hint
@@ -126,9 +127,9 @@ final class ProbeRunner: PanelInput {
   static func questionText(_ q: ProbeQuestion, number: Int, about: Int, earlyReturn: Bool) -> String {
     let place =
       switch q.side {
-      case .left: "LEFT edge of the notch, at the right-hand end of the grey line"
-      case .right: "RIGHT edge of the notch, at the left-hand end of the grey line"
-      case .bottom: "just UNDER the middle of the notch, at the top end of the grey line"
+      case .left: "LEFT edge of the notch, at the right-hand end of the amber line"
+      case .right: "RIGHT edge of the notch, at the left-hand end of the amber line"
+      case .bottom: "just UNDER the middle of the notch, at the top end of the amber line"
       }
     return """
       Can you see the blinking white dot?

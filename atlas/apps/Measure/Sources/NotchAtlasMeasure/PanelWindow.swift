@@ -49,13 +49,16 @@ private final class KeyWindow: NSWindow {
 
 private final class PanelView: NSView {
   weak var input: PanelInput?
+  // y down: AppKit sets a layer-backed view's own layer geometry from the view, so the flip has to come from here
+  override var isFlipped: Bool { true }
   override var acceptsFirstResponder: Bool { true }
   override func keyDown(with event: NSEvent) {
     if let k = RunnerKey(event) { input?.key(k) } else { super.keyDown(with: event) }
   }
 }
 
-/// The window and its layers: a background, the stimulus image, an alignment ring, a progress bar, and text.
+/// The window and its layers: a background, the stimulus image, a pointer, an alignment ring, a progress bar, and
+/// text.
 @MainActor
 final class PanelWindow {
   let screen: NSScreen
@@ -67,6 +70,7 @@ final class PanelWindow {
   private let window: NSWindow
   private let view: PanelView
   private let stimulusLayer = CALayer()
+  private let pointerLayer = CALayer()
   private let ringLayer = CAShapeLayer()
   private let progressLayer = CALayer()
   private let textLayer = CATextLayer()
@@ -91,9 +95,8 @@ final class PanelWindow {
     window.contentView = view
     let root = view.layer!
     root.backgroundColor = space.grey(0)
-    // y down, one unit per point
-    root.isGeometryFlipped = true
-    for l in [stimulusLayer, ringLayer, progressLayer, textLayer] as [CALayer] { root.addSublayer(l) }
+    // y down, one unit per point (from PanelView.isFlipped)
+    for l in [stimulusLayer, pointerLayer, ringLayer, progressLayer, textLayer] as [CALayer] { root.addSublayer(l) }
     stimulusLayer.magnificationFilter = .nearest
     stimulusLayer.minificationFilter = .nearest
     stimulusLayer.contentsScale = scale
@@ -149,6 +152,7 @@ final class PanelWindow {
   /// A dark screen: the gap between trials.
   func blank(progress: Double?) {
     quiet {
+      pointerLayer.isHidden = true
       view.layer?.backgroundColor = space.grey(0)
       stimulusLayer.contents = nil
       ringLayer.path = nil
@@ -160,6 +164,7 @@ final class PanelWindow {
   /// A dark screen with a ring at `centre` (panel pixels) and instructions near the bottom.
   func showRing(at centre: Point<PanelPixels>?, radius: Double, text: String) {
     quiet {
+      pointerLayer.isHidden = true
       view.layer?.backgroundColor = space.grey(0)
       stimulusLayer.contents = nil
       if let c = centre {
@@ -178,11 +183,24 @@ final class PanelWindow {
   /// A dark screen with text: pauses and instructions.
   func showText(_ text: String) {
     quiet {
+      pointerLayer.isHidden = true
       view.layer?.backgroundColor = space.grey(0)
       stimulusLayer.contents = nil
       ringLayer.path = nil
       setText(text)
       setProgress(nil)
+    }
+  }
+
+  /// A steady coloured mark (panel pixels) that points at a stimulus without being part of it; nil hides it. It
+  /// stays until replaced or until the screen shows a ring, text, or a blank.
+  func showPointer(_ r: PixelRect?, color: CGColor) {
+    quiet {
+      pointerLayer.isHidden = r == nil
+      if let r {
+        pointerLayer.frame = rect(r)
+        pointerLayer.backgroundColor = color
+      }
     }
   }
 

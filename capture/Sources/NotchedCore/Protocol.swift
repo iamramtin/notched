@@ -66,6 +66,46 @@ public enum RPC {
   }
 }
 
+extension RPC {
+  /// The reply line for a request line. Malformed requests, unknown methods, and bad params are answered here;
+  /// a valid request's command is carried out by `run`. A notification (a request without an id) is run and gets
+  /// no reply, as JSON-RPC asks.
+  public static func respond(
+    to line: [UInt8], run: (Command) async -> Result<JSONValue, AtlasError>
+  ) async -> [UInt8] {
+    func reply(_ v: JSONValue) -> [UInt8] { (try? RPC.line(v)) ?? [] }
+    guard let request = try? JSONValue.parse(line) else {
+      return reply(failure(id: .null, .parse, "the request is not JSON"))
+    }
+    guard case .object(let o) = request else { return reply(failure(id: .null, .invalidRequest, "expected an object")) }
+    let id = o["id"]
+    if let id {
+      switch id {
+      case .integer, .string, .null: break
+      default: return reply(failure(id: .null, .invalidRequest, "id must be a number, a string, or null"))
+      }
+    }
+    let rid = id ?? .null
+    guard o["jsonrpc"] == .string("2.0") else {
+      return reply(failure(id: rid, .invalidRequest, "jsonrpc must be \"2.0\""))
+    }
+    guard let method = o["method"]?.stringValue else {
+      return reply(failure(id: rid, .invalidRequest, "method must be a string"))
+    }
+    let command: Command
+    switch decodeCommand(method: method, params: o["params"]) {
+    case .success(let c): command = c
+    case .failure(let e): return id == nil ? [] : reply(failure(id: rid, e.code, e.message))
+    }
+    let outcome = await run(command)
+    guard id != nil else { return [] }
+    switch outcome {
+    case .success(let r): return reply(success(id: rid, result: r))
+    case .failure(let e): return reply(failure(id: rid, e))
+    }
+  }
+}
+
 /// The command line's exit status: 0 ok, 1 failed, 2 usage, 3 the app is unreachable.
 public enum ExitStatus: Int32, Sendable {
   case ok = 0

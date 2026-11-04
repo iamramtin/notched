@@ -278,7 +278,8 @@ extension KeyKind {
 
 private func fmt(_ d: Double) -> String { d == d.rounded() ? String(Int(d)) : String(d) }
 
-/// Dotted names of keys in `file` that are not settings, leaving out the binding list and display sections.
+/// Dotted names of keys in `file` that are not settings, leaving out the binding list, display sections, and
+/// grants.
 func unknownKeys(_ file: TOMLValue) -> [String] {
   let known = Set(keyDefinitions.map(\.path))
   var out: [String] = []
@@ -289,7 +290,7 @@ func unknownKeys(_ file: TOMLValue) -> [String] {
     }
     for (k, child) in t {
       let p = path + [k]
-      if p == ["hotkeys", "binding"] || p == ["display"] { continue }
+      if p == ["hotkeys", "binding"] || p == ["display"] || p == ["grants"] { continue }
       if child.tableValue == nil && !known.contains(p) {
         out.append(p.joined(separator: "."))
       } else if child.tableValue != nil {

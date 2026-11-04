@@ -54,6 +54,8 @@ public struct RecordingResult: Sendable {
   /// Frames ScreenCaptureKit delivered with new content.
   public let frames: Int
   public let bytes: Int
+  /// Why the recording ended before Stop, when it did: the file holds what was written until then.
+  public let interruption: AtlasError?
 
   public var json: JSONValue {
     .object([
@@ -64,6 +66,9 @@ public struct RecordingResult: Sendable {
       ]),
       "scaled": .bool(plan.size.scaled), "codec": .string(plan.codec.rawValue), "fps": .integer(plan.fps),
       "seconds": .number((seconds * 1000).rounded() / 1000), "frames": .integer(frames), "bytes": .integer(bytes),
+      "interrupted": interruption.map {
+        .object(["error": .string($0.code.rawValue), "message": .string($0.message)])
+      } ?? .null,
     ])
   }
 }
@@ -83,6 +88,7 @@ public final class Recorder: NSObject, SCStreamDelegate, SCStreamOutput, SCRecor
   private var count = 0
   private var began: Date?
   private var ended: (@Sendable (AtlasError) -> Void)?
+  private var failure: AtlasError?
   private var stream: SCStream?
   private var output: SCRecordingOutput?
 
@@ -98,6 +104,9 @@ public final class Recorder: NSObject, SCStreamDelegate, SCStreamOutput, SCRecor
     defer { lock.unlock() }
     return began.map { Date().timeIntervalSince($0) } ?? 0
   }
+
+  /// Why the stream ended by itself, if it has.
+  public var endedEarly: AtlasError? { lock.withLock { failure } }
 
   /// Frames with new content so far.
   public var frames: Int {
@@ -135,6 +144,10 @@ public final class Recorder: NSObject, SCStreamDelegate, SCStreamOutput, SCRecor
     }
     guard !rect.isEmpty else { throw AtlasError(.usage, "the region is not on the display") }
     let plan = RecordingPlan(rect, scale: scale, settings: settings)
+    // 4:2:0 video needs even sides; a 1-pixel side can't be trimmed to one
+    guard plan.size.width >= 2, plan.size.height >= 2, plan.size.width % 2 == 0, plan.size.height % 2 == 0 else {
+      throw AtlasError(.usage, "the region is too small to record: at least 2×2 px")
+    }
 
     let config = SCStreamConfiguration()
     let p = pointRect(plan.size.source, scale: scale)
@@ -195,23 +208,33 @@ public final class Recorder: NSObject, SCStreamDelegate, SCStreamOutput, SCRecor
     return recorder
   }
 
-  /// Stops the recording and returns the file once it is written.
+  /// Stops the recording and returns the file once it is written. After the stream ended by itself, the file
+  /// written until then is returned with the reason in `interruption`; only a recording with no file throws.
   public func stop() async throws -> RecordingResult {
     let seconds = elapsed
-    let stream = lock.withLock {
+    let (stream, early) = lock.withLock {
       ended = nil
-      return self.stream
+      return (self.stream, failure)
     }
-    try? await stream?.stopCapture()  // already stopped after a failure; `finished` holds what happened
-    try await finished.wait(timeout: 20, what: "the recording to be written")
+    try? await stream?.stopCapture()  // already stopped after a failure
+    var problem = early
+    do {
+      // the recording output may still be closing the file after the stream failed
+      try await finished.wait(timeout: early == nil ? 20 : 5, what: "the recording to be written")
+    } catch let e as AtlasError {
+      problem = problem ?? e
+    }
     let bytes = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.intValue ?? 0
-    guard bytes > 0 else { throw AtlasError(.capture, "no recording at \(url.path)") }
-    return RecordingResult(url: url, plan: plan, seconds: seconds, frames: frames, bytes: bytes)
+    guard bytes > 0 else { throw problem ?? AtlasError(.capture, "no recording at \(url.path)") }
+    return RecordingResult(
+      url: url, plan: plan, seconds: seconds, frames: frames, bytes: bytes, interruption: problem)
   }
 
+  /// The stream ended by itself: start fails if it hasn't returned yet; the file's own finish (or a timeout in
+  /// `stop`) settles what was written.
   private func end(_ e: AtlasError) {
     started.resolve(.failure(e))
-    finished.resolve(.failure(e))
+    lock.withLock { if failure == nil { failure = e } }
     lock.lock()
     let call = ended
     ended = nil
@@ -242,7 +265,9 @@ public final class Recorder: NSObject, SCStreamDelegate, SCStreamOutput, SCRecor
   }
 
   public func recordingOutput(_ recordingOutput: SCRecordingOutput, didFailWithError error: Error) {
-    end(AtlasError(.encoder, "the recording failed: \(error.localizedDescription)"))
+    let e = AtlasError(.encoder, "the recording failed: \(error.localizedDescription)")
+    end(e)
+    finished.resolve(.failure(e))
   }
 
   public func recordingOutputDidFinishRecording(_ recordingOutput: SCRecordingOutput) {

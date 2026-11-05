@@ -266,14 +266,8 @@ public struct Probe: Sendable {
   }
 }
 
-/// The corner radius a probe from the reported rectangle starts with: 5/16 of the notch's height, 20 px for a 64-row
-/// notch. A probe on a MacBook Pro panel (2026-11-04) placed that notch's lower corner within a pixel of a 20 px circle
-/// on every row but the partly covered bottom one; a quarter of the height (16 px) started its corner rows 4 to 16 px
-/// out. Only a starting point: the probe's searches extend as far as the edge needs.
-public func probeStartRadius(height: Int) -> Double { Double(height) * 5 / 16 }
-
 /// The probe's starting window: the rectangle macOS reports, in panel pixels, with its lower corners rounded at
-/// `radius` px (see `probeStartRadius`). Only where the probe begins its searches; never used as geometry.
+/// `radius` px. Only where the probe begins its searches; never used as geometry.
 public func probeStart(reported r: PixelRect, model: String, panelWidth: Int, panelHeight: Int, radius: Double)
   -> RowMask
 {

@@ -125,7 +125,7 @@ final class AppModel {
         x: Int((n.x * s).rounded()), y: 0, width: Int((n.width * s).rounded()), height: Int((n.height * s).rounded()))
       start = probeStart(
         reported: r, model: f.key.modelIdentifier, panelWidth: f.key.panelWidth, panelHeight: f.key.panelHeight,
-        radius: probeStartRadius(height: r.height))
+        radius: Double(r.height) / 4)
     }
     start.model = f.key.modelIdentifier
     activity = .probing

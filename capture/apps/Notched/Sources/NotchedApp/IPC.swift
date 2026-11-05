@@ -117,11 +117,7 @@ extension AppController {
   func ask(_ client: ClientIdentity, for method: NotchedCore.Method) -> Bool {
     let alert = NSAlert()
     alert.messageText = "Allow \(client.name) to use Notched?"
-    alert.informativeText =
-      "\(client.signingID) asks to \(method == .configSet ? "change a setting" : "capture the screen"). "
-      + (client.certificate == nil
-        ? "It has no signing certificate, so a rebuilt copy will ask again." : "It is signed with a certificate.")
-      + "\n\nGrants are listed in Settings and kept in the config file as \(client.key)."
+    alert.informativeText = grantPrompt(client, for: method)
     // no default button, so a Return meant for something else can't grant; Esc denies
     alert.addButton(withTitle: "Allow").keyEquivalent = ""
     alert.addButton(withTitle: "Allow Once").keyEquivalent = ""

@@ -4,7 +4,7 @@ Coding agents and other programs can take screenshots and recordings through the
 
 The command line is the vendor-neutral path: any tool that can run a program and read JSON can use it, with no protocol support. The MCP server is for clients that speak MCP.
 
-The person stays in charge. The first time a client asks to capture, record, or change a setting, the app asks Allow, Allow Once, or Deny, and keeps the answer in the config file's `[grants]` table, where Settings can revoke it. Every capture a client asks for shows a pill naming it. The MCP server holds no permission of its own: even signed like the app, it needs a grant, because it acts for agents. See `cli.md` for how clients are identified.
+The person stays in charge. The first time a client asks to capture, record, or change a setting, the app asks Allow, Allow Once, or Deny, and keeps the answer in the config file's `[grants]` table, where Settings can revoke it. Every capture a client asks for shows a pill naming it. Neither the command line nor the MCP server holds permission of its own: even signed like the app, each needs a grant, because each acts for whoever runs it. See `cli.md` for how clients are identified.
 
 ## Command line
 

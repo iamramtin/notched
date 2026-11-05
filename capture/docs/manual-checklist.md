@@ -41,7 +41,7 @@ Build it signed (see `signing.md`), then:
 | Shortcut problems | Launch with the default shortcuts and the macOS screenshot shortcuts on | A pill lists ⌃⇧⌘3 and ⌃⇧⌘4 as also used by macOS; the menu's problems and Settings say the same |
 | Tap and hold | With Hyper set up, tap Hyper+R, then hold it past `hotkeys.hold` | A tap takes the delayed preset screenshot; a hold starts recording the preset region; a later tap stops it |
 | Other shortcuts | ⌃⇧⌘W, ⌃⇧⌘R, ⌃⇧⌘N | Window overlay, repeat, and the notch copy toggled |
-| Command line | `Notched.app/Contents/Helpers/notched status`, then `capture full`, `capture region --preset top-half`, `record start`, `record stop`, `last --json` | Paths printed, exit 0; a pill names `notched` for each capture; no grant asked |
+| Command line | `Notched.app/Contents/Helpers/notched status`, then `capture full`, `capture region --preset top-half`, `record start`, `record stop`, `last --json` | The first capture asks "Allow notched to use Notched?"; after Allow, paths printed, exit 0, and a pill names `notched` for each capture; a rebuild asks nothing new |
 | Command line, app quit | `notched status` with the app quit | Exit 3 and the hint to open the app |
 | Grant | Run an ad hoc `notched` (`swift build`, then `.build/debug/notched capture full`) | Allow, Allow Once, Deny; Allow adds a line to `[grants]` and Settings lists it; Revoke removes it and the next capture asks again |
 | Settings | Settings… (⌘,) | Open at Login, the folder and template (saved to the config file), shortcuts with their problems, and grants |

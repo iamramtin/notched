@@ -320,11 +320,68 @@ import Testing
     #expect(err <= 0.5 && probe.unresolved.isEmpty, "worst \(err)")
   }
 
-  @Test func startFortyPixelsOffIsLeftUnresolvedNotGuessed() {
+  @Test func startFortyPixelsOffIsFoundByExtendingTheWindow() {
     var probe = Probe(start: shiftedMask(superTruth, left: 40, right: -40), rows: [10])
+    let questions = runProbe(&probe, truth: superTruth)
+    let err = worstEdgeError(probe.result(updated: "test"), superTruth, rows: [10])
+    #expect(err <= 0.5 && probe.unresolved.isEmpty, "worst \(err)")
+    // one-sided extension keeps what the first window showed: a few more questions, not a fresh search
+    #expect(questions["10 left", default: 0] <= 12, "\(questions)")
+  }
+
+  @Test func anEdgeBeyondTheReachIsLeftUnresolvedNotGuessed() {
+    var probe = Probe(start: shiftedMask(superTruth, left: 40, right: -40), rows: [10], reach: 24)
     _ = runProbe(&probe, truth: superTruth)
     #expect(probe.unresolved.contains(ProbeUnresolved(row: 10, side: .left)))
     #expect(probe.result(updated: "t").rows[10] == [140, 428.3])
+  }
+
+  @Test func theWindowStopsAtThePanelsEdge() {
+    // a right edge near the panel's last column, and an observer who sees nothing there
+    var start = straightMask(height: 4)
+    start.rows = Array(repeating: [2900, 3020], count: 4)
+    var probe = Probe(start: start, rows: [0])
+    var n = 0
+    while let q = probe.question, n < 500 {
+      #expect(q.column >= 0 && q.column < 3024, "asked column \(q.column)")
+      probe.answer(visible: false)
+      n += 1
+    }
+    #expect(probe.isFinished && probe.unresolved.contains(ProbeUnresolved(row: 0, side: .right)))
+  }
+
+  /// As on a real panel (2026-11-04): a deep lower corner whose bottom row is about 28 px in, probed from the
+  /// reported rectangle with a 16 px corner. One widening to twice the window left that row's right edge unresolved
+  /// and the seed refused; extending the window places it.
+  @Test func aDeepCornerFromTheReportedRectangleSeeds() {
+    let truth = cornerTruth(exponent: 2, radius: 36, height: 64, left: 1330, right: 1700)
+    let start = probeStart(
+      reported: reportedNotchOnMac17, model: "Mac17,2", panelWidth: 3024, panelHeight: 1964, radius: 16)
+    let rows = defaultProbeRows(start)
+    var probe = Probe(start: start, rows: rows)
+    _ = runProbe(&probe, truth: truth)
+    #expect(probe.unresolved.isEmpty, "\(probe.unresolved)")
+    #expect(probe.seedProblems(updated: "test").isEmpty, "\(probe.seedProblems(updated: "test"))")
+    let err = worstEdgeError(probe.result(updated: "test"), truth, rows: rows)
+    #expect(err <= 0.5, "worst \(err)")
+    var short = Probe(start: start, rows: rows, reach: 16)
+    _ = runProbe(&short, truth: truth)
+    #expect(!short.unresolved.isEmpty, "the old reach of 16 px can't place the bottom row")
+  }
+
+  /// The start radius follows the notch's height, and on the real panel's corner (rows 50 to 62 from its probe)
+  /// starts each corner row closer than a quarter of the height did.
+  @Test func theStartRadiusMatchesARealCorner() {
+    #expect(probeStartRadius(height: 64) == 20)
+    // probe answers on a MacBook Pro panel (2026-11-04): left edge inset from the straight side, by row
+    let measured: [(row: Int, inset: Double)] = [(50, 1), (56, 4), (60, 8), (62, 13)]
+    func worst(_ radius: Double) -> Double {
+      let start = probeStart(
+        reported: reportedNotchOnMac17, model: "Mac17,2", panelWidth: 3024, panelHeight: 1964, radius: radius)
+      return measured.map { abs(start.rows[$0.row][0] - 1330 - $0.inset) }.max()!
+    }
+    #expect(worst(probeStartRadius(height: 64)) < worst(16), "\(worst(probeStartRadius(height: 64))) vs \(worst(16))")
+    #expect(worst(probeStartRadius(height: 64)) <= 2)
   }
 }
 

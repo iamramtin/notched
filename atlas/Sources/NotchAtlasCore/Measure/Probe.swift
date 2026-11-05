@@ -28,8 +28,8 @@ public struct ProbeAnswer: Equatable, Sendable {
   }
 }
 
-/// An edge the probe could not place: its window held no boundary, even after widening. The mask keeps its start
-/// value. For the bottom edge, `row` is the start row count.
+/// An edge the probe could not place: every answer was the same, even with its window extended as far as the probe
+/// reaches. The mask keeps its start value. For the bottom edge, `row` is the start row count.
 public struct ProbeUnresolved: Equatable, Sendable {
   public let row: Int
   public let side: ProbeSide
@@ -53,12 +53,13 @@ public func defaultProbeRows(_ mask: RowMask) -> [Int] {
 public struct Probe: Sendable {
   /// One binary search for one edge. Positions grow from hidden to visible: a left edge is searched by its negated
   /// column, so every search has the same direction. `low` is the highest position known hidden, `high` the lowest
-  /// known visible; they start one outside the window, meaning no answer yet.
+  /// known visible; they start one outside the window, meaning no answer yet. `floor` and `ceiling` bound how far
+  /// the window may be extended.
   fileprivate struct Search: Equatable, Sendable {
-    static func around(row: Int, side: ProbeSide, at centre: Int, radius: Int) -> Search {
-      Search(
-        row: row, side: side, lo: centre - radius, hi: centre + radius, low: centre - radius - 1,
-        high: centre + radius + 1)
+    static func around(row: Int, side: ProbeSide, at centre: Int, radius: Int, floor: Int, ceiling: Int) -> Search {
+      let lo = max(floor, centre - radius)
+      let hi = min(ceiling, centre + radius)
+      return Search(row: row, side: side, lo: lo, hi: hi, low: lo - 1, high: hi + 1, floor: floor, ceiling: ceiling)
     }
 
     let row: Int
@@ -67,11 +68,35 @@ public struct Probe: Sendable {
     var hi: Int
     var low: Int
     var high: Int
-    var widened = false
+    let floor: Int
+    let ceiling: Int
+    /// Answers seen so far, across every window: the edge is placed only once it lies between a hidden and a visible.
+    var sawHidden = false
+    var sawVisible = false
+
+    /// After every answer in the window was the same, the window beyond it on that side, twice as wide as the one
+    /// searched, within the bounds; the answers so far still count. Nil when there is no room left.
+    func extended() -> Search? {
+      let span = 2 * (hi - lo + 1)
+      var next = self
+      if sawVisible {
+        // all visible: the edge is lower than the window
+        guard lo > floor else { return nil }
+        next.hi = lo - 1
+        next.lo = max(floor, lo - span)
+        next.low = next.lo - 1
+      } else {
+        // all hidden: the edge is higher than the window
+        guard hi < ceiling else { return nil }
+        next.lo = hi + 1
+        next.hi = min(ceiling, hi + span)
+        next.high = next.hi + 1
+      }
+      return next
+    }
   }
 
   private let start: RowMask
-  private let searchRadius: Int
   private let centre: Int
   private var rows: [[Double]]
   private var jobs: [Search] = []
@@ -87,17 +112,25 @@ public struct Probe: Sendable {
   private var history: [Probe] = []
 
   /// Probes `rows` (row indices of `start`) on both sides, then the bottom edge. `searchRadius` is the window either
-  /// side of the start value; a boundary outside it is found after one widening to twice the radius.
-  public init(start: RowMask, rows listed: [Int], searchRadius: Int = 8) {
+  /// side of the start value. When every answer in a window is the same, the window is extended on that side, twice
+  /// as wide each time, up to `reach` px from the start value and never past the panel; only then is the edge left
+  /// unresolved, keeping its start value.
+  public init(start: RowMask, rows listed: [Int], searchRadius: Int = 8, reach: Int = 128) {
     self.start = start
-    self.searchRadius = searchRadius
     rows = start.rows
     centre = start.rows.first.flatMap { $0.count >= 2 ? Int(($0[0] + $0[1]) / 2) : nil } ?? start.panelWidth / 2
-    for y in Set(listed).sorted() where y >= 0 && y < rows.count && rows[y].count >= 2 {
-      jobs.append(Search.around(row: y, side: .left, at: -Int(rows[y][0].rounded(.down)), radius: searchRadius))
-      jobs.append(Search.around(row: y, side: .right, at: Int(rows[y][1].rounded(.down)), radius: searchRadius))
+    let width = max(1, start.panelWidth)
+    func search(_ row: Int, _ side: ProbeSide, at p: Int, within range: ClosedRange<Int>) -> Search {
+      Search.around(
+        row: row, side: side, at: p, radius: searchRadius, floor: max(range.lowerBound, p - reach),
+        ceiling: min(range.upperBound, p + reach))
     }
-    jobs.append(Search.around(row: rows.count, side: .bottom, at: rows.count, radius: searchRadius))
+    for y in Set(listed).sorted() where y >= 0 && y < rows.count && rows[y].count >= 2 {
+      // a left edge's position is its negated column
+      jobs.append(search(y, .left, at: -Int(rows[y][0].rounded(.down)), within: -(width - 1)...0))
+      jobs.append(search(y, .right, at: Int(rows[y][1].rounded(.down)), within: 0...(width - 1)))
+    }
+    jobs.append(search(rows.count, .bottom, at: rows.count, within: 0...max(0, start.panelHeight - 1)))
     settle()
   }
 
@@ -167,7 +200,13 @@ public struct Probe: Sendable {
     answers.append(ProbeAnswer(question: q, visible: visible))
     var j = jobs[current]
     let p = (j.low + j.high) / 2
-    if visible { j.high = p } else { j.low = p }
+    if visible {
+      j.high = p
+      j.sawVisible = true
+    } else {
+      j.low = p
+      j.sawHidden = true
+    }
     jobs[current] = j
     settle()
   }
@@ -190,16 +229,10 @@ public struct Probe: Sendable {
 
   private mutating func settle() {
     while current < jobs.count, jobs[current].high - jobs[current].low == 1 {
-      var j = jobs[current]
-      let sameAnswers = j.low == j.lo - 1 || j.high == j.hi + 1
-      if sameAnswers {
-        if !j.widened {
-          j.lo -= searchRadius
-          j.hi += searchRadius
-          j.widened = true
-          j.low = j.lo - 1
-          j.high = j.hi + 1
-          jobs[current] = j
+      let j = jobs[current]
+      if !(j.sawHidden && j.sawVisible) {
+        if let wider = j.extended() {
+          jobs[current] = wider
           return
         }
         unresolved.append(ProbeUnresolved(row: j.row, side: j.side))
@@ -233,8 +266,14 @@ public struct Probe: Sendable {
   }
 }
 
+/// The corner radius a probe from the reported rectangle starts with: 5/16 of the notch's height, 20 px for a 64-row
+/// notch. A probe on a MacBook Pro panel (2026-11-04) placed that notch's lower corner within a pixel of a 20 px circle
+/// on every row but the partly covered bottom one; a quarter of the height (16 px) started its corner rows 4 to 16 px
+/// out. Only a starting point: the probe's searches extend as far as the edge needs.
+public func probeStartRadius(height: Int) -> Double { Double(height) * 5 / 16 }
+
 /// The probe's starting window: the rectangle macOS reports, in panel pixels, with its lower corners rounded at
-/// `radius` px. Only where the probe begins its searches; never used as geometry.
+/// `radius` px (see `probeStartRadius`). Only where the probe begins its searches; never used as geometry.
 public func probeStart(reported r: PixelRect, model: String, panelWidth: Int, panelHeight: Int, radius: Double)
   -> RowMask
 {

@@ -108,13 +108,13 @@ final class PanelWindow {
     textLayer.contentsScale = scale
     textLayer.isWrapped = true
     textLayer.alignmentMode = .center
-    textLayer.font = NSFont.systemFont(ofSize: 18, weight: .medium)
-    textLayer.fontSize = 18
+    textLayer.font = NSFont.systemFont(ofSize: 22, weight: .medium)
+    textLayer.fontSize = 22
     hintLayer.contentsScale = scale
     hintLayer.isWrapped = true
     hintLayer.alignmentMode = .center
-    hintLayer.font = NSFont.systemFont(ofSize: 15, weight: .regular)
-    hintLayer.fontSize = 15
+    hintLayer.font = NSFont.systemFont(ofSize: 17, weight: .medium)
+    hintLayer.fontSize = 17
   }
 
   func show() {
@@ -144,10 +144,11 @@ final class PanelWindow {
   }
 
   /// Shows a stimulus, a faint progress bar, and optionally text far below the cut-out. `hint`, when given, replaces
-  /// the dim one-line question near the bottom edge, which stays through blanks until a ring or text replaces the
-  /// screen.
+  /// the one-line question near the bottom edge (bright when `loud`), which stays through blanks until a ring or
+  /// text replaces the screen.
   func showStimulus(
-    _ s: Stimulus, progress: Double?, text: String? = nil, hint: String? = nil, layout: SubpixelLayout = .assumed
+    _ s: Stimulus, progress: Double?, text: String? = nil, hint: String? = nil, loud: Bool = false,
+    layout: SubpixelLayout = .assumed
   ) {
     let bounds = s.bounds.intersection(PixelRect(x: 0, y: 0, width: pixelWidth, height: pixelHeight))
     let image = bounds.isEmpty ? nil : stimulusImage(s, bounds: bounds, space: space, layout: layout)
@@ -157,7 +158,7 @@ final class PanelWindow {
       stimulusLayer.frame = rect(bounds)
       ringLayer.path = nil
       if let text { setText(text) } else { textLayer.string = nil }
-      if let hint { setHint(hint) }
+      if let hint { setHintLine(hint, loud: loud) }
       setProgress(progress)
     }
   }
@@ -225,14 +226,19 @@ final class PanelWindow {
     textLayer.frame = CGRect(
       x: (screen.frame.width - w) / 2, y: screen.frame.height * 0.25, width: w,
       height: screen.frame.height * 0.75 - 64)
-    textLayer.foregroundColor = space.grey(0.5)
+    textLayer.foregroundColor = space.grey(0.65)
     textLayer.string = text
   }
 
-  /// One dim line near the bottom edge, far from the cut-out: the question being asked.
-  private func setHint(_ hint: String) {
+  /// Replaces the line near the bottom edge without touching the stimulus.
+  func setHint(_ hint: String, loud: Bool) {
+    quiet { setHintLine(hint, loud: loud) }
+  }
+
+  /// One line near the bottom edge, far from the cut-out: the question being asked, mid-grey, or bright when `loud`.
+  private func setHintLine(_ hint: String, loud: Bool) {
     hintLayer.frame = CGRect(x: 0, y: screen.frame.height - 56, width: screen.frame.width, height: 40)
-    hintLayer.foregroundColor = space.grey(0.3)
+    hintLayer.foregroundColor = space.grey(loud ? 0.8 : 0.45)
     hintLayer.string = hint
   }
 

@@ -6,9 +6,10 @@
 //     "com.iamramtin.notched.mcp@cert:3f2a9c0d1e4b5a67" = "allow"
 //     "my-tool@cdhash:0b1c2d3e4f5a6b7c" = "deny"
 //
-// Clients signed with the same certificate as the app need no grant, except the capture MCP server: it acts for
-// agents, so the person grants it once like any other client. Reading status, the last result, and settings needs no
-// grant either; captures, recordings, and changing a setting do.
+// Clients signed with the same certificate as the app need no grant, except the app's own command line and MCP
+// server: each acts for whoever runs it, a script or an agent, so the person grants each once like any other client.
+// Reading status, the last result, and settings needs no grant either; captures, recordings, and changing a setting
+// do.
 import NotchAtlasCore
 
 /// A client, as its code signature identifies it.
@@ -47,6 +48,30 @@ public struct ClientIdentity: Hashable, Sendable {
 /// The signing identifiers of the command line and the MCP server in the app bundle.
 public let cliSigningID = "com.iamramtin.notched.cli"
 public let mcpSigningID = "com.iamramtin.notched.mcp"
+
+/// The app's own helpers that still need a grant: signed like the app, each acts for whoever runs it, such as a script
+/// or an agent with shell access, not for the person at the menu bar.
+public let helpersNeedingGrant: Set<String> = [cliSigningID, mcpSigningID]
+
+/// The grant prompt's explanation: who asks, for what, and how long an answer lasts.
+public func grantPrompt(_ client: ClientIdentity, for method: Method) -> String {
+  let what = method == .configSet ? "change a setting" : "capture the screen"
+  let who: String
+  switch client.signingID {
+  case cliSigningID:
+    who =
+      "The notched command line in Notched.app asks to \(what). Scripts and agents with shell access act through it."
+  case mcpSigningID:
+    who = "The notched-mcp server in Notched.app asks to \(what). Agents act through it."
+  default:
+    who = "\(client.signingID) asks to \(what)."
+  }
+  let lasts =
+    client.certificate == nil
+    ? "It has no signing certificate, so a rebuilt copy will ask again."
+    : "It is signed with a certificate, so the answer outlasts rebuilds."
+  return "\(who) \(lasts)\n\nGrants are listed in Settings and kept in the config file as \(client.key)."
+}
 
 public enum GrantDecision: String, Sendable {
   case allow
@@ -87,13 +112,14 @@ public enum Authorisation: Equatable, Sendable {
 
 /// Whether a client may call `method`.
 /// - Parameters:
-///   - sameSigner: the client is signed with the app's own certificate; enough for any client but the MCP server.
+///   - sameSigner: the client is signed with the app's own certificate; enough for any client but the helpers in
+///     `helpersNeedingGrant`.
 public func authorise(
   _ method: Method, client: ClientIdentity?, sameSigner: Bool, grants: [String: GrantDecision]
 ) -> Authorisation {
   guard needsGrant(method) else { return .allowed }
   guard let client else { return .denied("the client has no valid code signature") }
-  if sameSigner && client.signingID != mcpSigningID { return .allowed }
+  if sameSigner && !helpersNeedingGrant.contains(client.signingID) { return .allowed }
   switch grants[client.key] {
   case .allow: return .allowed
   case .deny: return .denied("\(client.name) is denied in [grants] (\(client.key))")

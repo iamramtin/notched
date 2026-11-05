@@ -187,13 +187,36 @@ import Testing
     } else {
       Issue.record("an unsigned client was not denied")
     }
-    // the bundled MCP server acts for agents: signed like the app, it still needs a grant
-    let mcp = ClientIdentity(signingID: mcpSigningID, certificate: String(repeating: "cd", count: 32), cdhash: nil)
-    #expect(authorise(.capture, client: mcp, sameSigner: true, grants: [:]) == .ask)
-    #expect(authorise(.capture, client: mcp, sameSigner: true, grants: [mcp.key: .allow]) == .allowed)
-    #expect(authorise(.status, client: mcp, sameSigner: true, grants: [:]) == .allowed)
-    let cli = ClientIdentity(signingID: cliSigningID, certificate: String(repeating: "cd", count: 32), cdhash: nil)
-    #expect(authorise(.capture, client: cli, sameSigner: true, grants: [:]) == .allowed)
+    // the bundled MCP server and command line act for agents and scripts: signed like the app, each still needs a
+    // grant, kept against the certificate
+    let certificate = String(repeating: "cd", count: 32)
+    let mcp = ClientIdentity(signingID: mcpSigningID, certificate: certificate, cdhash: nil)
+    let cli = ClientIdentity(signingID: cliSigningID, certificate: certificate, cdhash: nil)
+    for helper in [mcp, cli] {
+      #expect(authorise(.capture, client: helper, sameSigner: true, grants: [:]) == .ask, "\(helper.name)")
+      #expect(authorise(.recordStart, client: helper, sameSigner: true, grants: [:]) == .ask, "\(helper.name)")
+      #expect(authorise(.configSet, client: helper, sameSigner: true, grants: [:]) == .ask, "\(helper.name)")
+      #expect(authorise(.capture, client: helper, sameSigner: true, grants: [helper.key: .allow]) == .allowed)
+      #expect(authorise(.status, client: helper, sameSigner: true, grants: [:]) == .allowed)
+      if case .denied = authorise(.capture, client: helper, sameSigner: true, grants: [helper.key: .deny]) {
+      } else {
+        Issue.record("a denied \(helper.name) was not denied")
+      }
+    }
+    #expect(cli.key == "com.iamramtin.notched.cli@cert:cdcdcdcdcdcdcdcd", "keyed to the certificate, not the build")
+    // a grant for one helper doesn't cover the other
+    #expect(authorise(.capture, client: cli, sameSigner: true, grants: [mcp.key: .allow]) == .ask)
+    #expect(grantPrompt(cli, for: .capture).hasPrefix("The notched command line in Notched.app asks to capture"))
+    #expect(
+      grantPrompt(mcp, for: .configSet).hasPrefix("The notched-mcp server in Notched.app asks to change a setting"))
+    #expect(grantPrompt(cli, for: .capture).contains("outlasts rebuilds"))
+    let adhocTool = ClientIdentity(signingID: "my-tool", certificate: nil, cdhash: "0b1c2d3e4f5a6b7c99")
+    #expect(
+      grantPrompt(adhocTool, for: .recordStart).hasPrefix("my-tool asks to capture the screen. It has no signing"))
+    #expect(grantPrompt(adhocTool, for: .recordStart).hasSuffix("my-tool@cdhash:0b1c2d3e4f5a6b7c."))
+    // any other client signed like the app needs no grant
+    let tool = ClientIdentity(signingID: "com.iamramtin.notched.tool", certificate: certificate, cdhash: nil)
+    #expect(authorise(.capture, client: tool, sameSigner: true, grants: [:]) == .allowed)
     #expect(mcp.name == "notched-mcp" && cli.name == "notched")
     let other = ClientIdentity(signingID: "x", certificate: nil, cdhash: "1234")
     #expect(authorise(.configSet, client: other, sameSigner: false, grants: g) == .ask)

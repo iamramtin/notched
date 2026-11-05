@@ -27,6 +27,31 @@ import Testing
     #expect(facts.seconds > 0.5 && facts.seconds < 2)
   }
 
+  /// A real recording's notch copy: as many frames, the same size, codec, and length, and the plain file untouched.
+  @Test @MainActor func aRecordingGetsItsNotchCopyAfterwards() async throws {
+    let main = try #require(activeDisplayFacts().first { $0.isMain })
+    let g = main.geometry
+    let r = regionRect(.topQuarter, pointWidth: Int(g.pointWidth), pointHeight: Int(g.pointHeight), scale: g.scale)
+    let dir = try scratch()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let url = dir.appendingPathComponent("smoke.\(recordingExtension)")
+    let settings = resolveSettings(file: nil, flags: ["recording.fps": "30"]).settings
+    let recorder = try await Recorder.start(.rect(r), on: main, settings: settings, to: url)
+    try await Task.sleep(nanoseconds: 1_000_000_000)
+    let result = try await recorder.stop()
+    let plain = try Data(contentsOf: url)
+    let mask = NotchMask(
+      rect: PixelRect(x: 0, y: 0, width: 64, height: 32), alpha: [UInt8](repeating: 255, count: 64 * 32))
+    let copy = try await writeRecordingNotchCopy(
+      of: url, mask: mask, record: .object(["applied": .bool(true)]), to: recordingNotchURL(url))
+    #expect(try Data(contentsOf: url) == plain)
+    let facts = try await inspectVideo(copy.url)
+    let plainFacts = try await inspectVideo(url)
+    #expect(facts.codec == plainFacts.codec && facts.width == result.plan.size.width)
+    #expect(facts.height == result.plan.size.height && abs(facts.seconds - plainFacts.seconds) < 0.1)
+    #expect(try await meanGreen(copy.url, in: PixelRect(x: 4, y: 4, width: 56, height: 24)).allSatisfy { $0 < 8 })
+  }
+
   @Test @MainActor func aOnePixelRegionIsRefused() async throws {
     let main = try #require(activeDisplayFacts().first { $0.isMain })
     let dir = try scratch()

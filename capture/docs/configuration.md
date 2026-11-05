@@ -35,7 +35,7 @@ A value that is the wrong type or out of range is skipped with a warning naming 
 | `recording.limit` | seconds, 0 to 3600 | 0 | Stop a recording after this long; 0 for no limit |
 | `recording.audio.enabled` | boolean | false | Reserved: audio is not recorded yet |
 | `recording.audio.device` | string | `""` | Reserved |
-| `notch.copy` | boolean | true | Also write `name.notch.png` with the notch filled in, when the display's profile is measured or better |
+| `notch.copy` | boolean | true | Also write `name.notch.png` (a screenshot) or `name.notch.mp4` (a recording, after Stop) with the notch filled in, when the display's profile is measured or better |
 | `feedback.sound` | boolean | true | Sounds on capture and failure |
 | `feedback.hud` | boolean | true | Countdown and result pills |
 | `feedback.outline` | boolean | true | Outline the region being captured |

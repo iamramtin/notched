@@ -74,7 +74,9 @@ public struct CaptureMCPServer {
           ) { $1 }),
       ]), timeout: 600),
     Tool(
-      name: "record_stop", summary: "Stop the running recording and return its file and record.",
+      name: "record_stop",
+      summary:
+        "Stop the running recording and return its file and record. A notch copy, when the display's profile allows one, is written afterwards: notchPath names it, and last_result shows notch.written true once it is complete.",
       method: .recordStop, input: .object(["type": .string("object"), "properties": .object([:])]), timeout: 60),
     Tool(
       name: "last_result", summary: "The last capture's or recording's result.", method: .last,

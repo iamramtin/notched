@@ -447,7 +447,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
       ? outputFolder(settings.folder, home: home, screencaptureLocation: screencaptureLocation())
       : FileManager.default.temporaryDirectory.appendingPathComponent("Notched", isDirectory: true)
     let name = settings.template.name(date: Date(), kind: "recording", display: display.fileLabel, region: region)
-    let url = availableURL(in: folder, name: name, ext: recordingExtension) {
+    let url = availableURL(in: folder, name: name, ext: recordingExtension, companions: ["notch.\(recordingExtension)"])
+    {
       FileManager.default.fileExists(atPath: $0.path)
     }
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
@@ -515,24 +516,28 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
       do {
         let result = try await recorder.stop()
         let profile = ProfileStore.profile(for: display.key, in: ProfileStore.folder())
-        let notch = recordingNotchRecord(
-          notchPlan(
-            enabled: settings.notchCopy, profile: profile, display: display.key, mode: display.mode,
-            capture: result.plan.size.source), mode: display.mode)
-        if settings.clipboard { copyFile(result.url) }
-        if settings.openAfter { NSWorkspace.shared.open(result.url) }
-        var json = result.json
-        if case .object(var o) = json {
-          o["ok"] = .bool(true)
-          o["kind"] = .string("recording")
-          o["notch"] = notch
-          o["display"] = .integer(Int(display.displayID))
-          o["clipboard"] = .bool(settings.clipboard)
-          json = .object(o)
+        let plan = recordingNotchPlan(
+          enabled: settings.notchCopy, profile: profile, display: display.key, mode: display.mode,
+          size: result.plan.size)
+        let record = notchRecord(plan, mode: display.mode)
+        // drawn after Stop from the plain file, which is reported now; the copy follows (see makeNotchCopy)
+        var copy: (plan: NotchPlan, url: URL)?
+        if case .success(let p) = plan { copy = (p, recordingNotchURL(result.url)) }
+        var clipboardChange: Int?
+        if settings.clipboard {
+          copyFile(result.url)
+          clipboardChange = NSPasteboard.general.changeCount
         }
+        if settings.openAfter && copy == nil { NSWorkspace.shared.open(result.url) }
+        let json = result.json.merging([
+          "ok": .bool(true), "kind": .string("recording"),
+          "notch": copy == nil ? record : recordingNotchRecord(record, written: false),
+          "notchPath": copy.map { .string($0.url.path) } ?? .null,
+          "display": .integer(Int(display.displayID)), "clipboard": .bool(settings.clipboard),
+        ])
         lastResult = json
         play("Glass", if: settings.sound)
-        if settings.banner {
+        if settings.banner && copy == nil {
           banner(
             requester.map { "Recording for \($0)" } ?? "Recording",
             "\(elapsedText(result.seconds)) · \(result.url.lastPathComponent)", file: result.url)
@@ -543,7 +548,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             "\(result.plan.size.width)×\(result.plan.size.height) px · \(elapsedText(result.seconds)) · \(result.url.lastPathComponent)"
               + (settings.clipboard ? " · copied" : "")
           ]
-          if notch["refusal"] == .string("recording"), let reason = notch["reason"]?.stringValue {
+          if let copy {
+            lines.append("Notch copy: writing \(copy.url.lastPathComponent)…")
+          } else if let reason = record["reason"]?.stringValue, record["refusal"] != .string("off") {
             lines.append("No notch copy: \(reason)")
           }
           if let requester { lines.insert("For \(requester)", at: 0) }
@@ -551,6 +558,11 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
           pill.show(
             lines.joined(separator: "\n"), on: NSScreen.screens.first { screenID($0) == display.displayID },
             seconds: 6)
+        }
+        if let copy {
+          makeNotchCopy(
+            of: result, plan: copy.plan, record: record, to: copy.url, reported: json, display: display,
+            settings: settings, requester: requester, clipboardChange: clipboardChange)
         }
       } catch let e as AtlasError {
         fail(e)
@@ -561,6 +573,60 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         done?(.failure(e))
       }
     }
+  }
+
+  /// Writes a recording's notch copy from its plain file, off the main thread, then reports it: `last` (while it is
+  /// still this recording), the clipboard (while it still holds the plain file), opening it, the banner, and the pill,
+  /// as the settings say. A failure removes the partial copy and says why; the plain recording stands either way.
+  func makeNotchCopy(
+    of result: RecordingResult, plan: NotchPlan, record: JSONValue, to url: URL, reported: JSONValue,
+    display: DisplayFacts, settings: Settings, requester: String?, clipboardChange: Int?
+  ) {
+    let mask = NotchMask(plan)
+    let source = result.url
+    Task.detached(priority: .utility) {
+      let outcome: Result<RecordingNotchCopy, AtlasError>
+      do {
+        outcome = .success(try await writeRecordingNotchCopy(of: source, mask: mask, record: record, to: url))
+      } catch let e as AtlasError {
+        outcome = .failure(e)
+      } catch {
+        outcome = .failure(AtlasError(.file, "\(error)"))
+      }
+      await MainActor.run {
+        self.notchCopyFinished(
+          outcome, of: result, record: record, reported: reported, display: display, settings: settings,
+          requester: requester, clipboardChange: clipboardChange)
+      }
+    }
+  }
+
+  func notchCopyFinished(
+    _ outcome: Result<RecordingNotchCopy, AtlasError>, of result: RecordingResult, record: JSONValue,
+    reported: JSONValue, display: DisplayFacts, settings: Settings, requester: String?, clipboardChange: Int?
+  ) {
+    let screen = NSScreen.screens.first { screenID($0) == display.displayID }
+    let finished: JSONValue
+    switch outcome {
+    case .success(let copy):
+      finished = reported.merging(["notch": recordingNotchRecord(record, written: true)])
+      if let clipboardChange, NSPasteboard.general.changeCount == clipboardChange { copyFile(copy.url) }
+      if settings.openAfter { NSWorkspace.shared.open(copy.url) }
+      if settings.banner {
+        banner(
+          requester.map { "Recording for \($0)" } ?? "Recording",
+          "\(elapsedText(result.seconds)) · \(copy.url.lastPathComponent)", file: copy.url)
+      }
+      if settings.hud || requester != nil {
+        pill.show(
+          (requester.map { "For \($0)\n" } ?? "") + "Notch copy: \(copy.url.lastPathComponent)", on: screen, seconds: 4)
+      }
+    case .failure(let e):
+      finished = reported.merging(["notch": failedNotchRecord(e, mode: display.mode), "notchPath": .null])
+      if settings.openAfter { NSWorkspace.shared.open(result.url) }
+      pill.show("No notch copy for \(result.url.lastPathComponent)\n\(e.message)", on: screen, seconds: 8)
+    }
+    if lastResult?["path"] == reported["path"] { lastResult = finished }
   }
 
   /// A failure shown, and sent to the request that started the capture. Only for the capture in hand: a capture

@@ -18,6 +18,8 @@ public enum NotchRefusal: Error, Equatable, Sendable {
   case unsealed
   /// The capture does not include the notch.
   case outsideCapture
+  /// The recording is scaled down to fit the codec, so its pixels are not the panel's.
+  case scaledRecording
 
   public var code: String {
     switch self {
@@ -27,6 +29,7 @@ public enum NotchRefusal: Error, Equatable, Sendable {
     case .otherDisplay: return "other-display"
     case .unsealed: return "unsealed"
     case .outsideCapture: return "outside"
+    case .scaledRecording: return "scaled"
     }
   }
 
@@ -39,6 +42,7 @@ public enum NotchRefusal: Error, Equatable, Sendable {
     case .otherDisplay: return "the profile is for another display"
     case .unsealed: return "the profile's digest does not match its content"
     case .outsideCapture: return "the capture does not include the notch"
+    case .scaledRecording: return "the recording is scaled down to fit the codec, so its pixels are not the panel's"
     }
   }
 }

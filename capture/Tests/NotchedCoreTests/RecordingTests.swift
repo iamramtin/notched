@@ -31,14 +31,40 @@ import Testing
     #expect(elapsedText(-3) == "0:00")
   }
 
-  @Test func aRecordingSaysWhyItHasNoNotchCopy() throws {
+  @Test func aRecordingGetsANotchCopyAsAScreenshotWould() throws {
     let (seed, measured) = try vectorProfiles()
     let mode = DisplayMode(width: 3024, height: 1964)
     let all = PixelRect(x: 0, y: 0, width: 3024, height: 1964)
-    let would = notchPlan(enabled: true, profile: measured, display: measured.key, mode: mode, capture: all)
-    #expect(recordingNotchRecord(would, mode: mode)["refusal"] == .string("recording"))
-    let seedOnly = notchPlan(enabled: true, profile: seed, display: seed.key, mode: mode, capture: all)
-    #expect(recordingNotchRecord(seedOnly, mode: mode)["refusal"] == .string("not-authoritative"))
+    let unscaled = RecordingSize(source: all, width: 3024, height: 1964, scaled: false)
+    let plan = try recordingNotchPlan(
+      enabled: true, profile: measured, display: measured.key, mode: mode, size: unscaled
+    )
+    .get()
+    #expect(plan.capture == all)
+    #expect(notchRecord(.success(plan), mode: mode)["applied"] == .bool(true))
+    // the same refusals as a screenshot
+    let seedOnly = recordingNotchPlan(enabled: true, profile: seed, display: seed.key, mode: mode, size: unscaled)
+    #expect(notchRecord(seedOnly, mode: mode)["refusal"] == .string("not-authoritative"))
+    let off = recordingNotchPlan(enabled: false, profile: measured, display: measured.key, mode: mode, size: unscaled)
+    #expect(notchRecord(off, mode: mode)["refusal"] == .string("off"))
+    let below = RecordingSize(
+      source: PixelRect(x: 0, y: 1000, width: 3024, height: 964), width: 3024, height: 964, scaled: false)
+    let outside = recordingNotchPlan(enabled: true, profile: measured, display: measured.key, mode: mode, size: below)
+    #expect(notchRecord(outside, mode: mode)["refusal"] == .string("outside"))
+    // a recording scaled down to fit the codec doesn't, since its pixels aren't the panel's
+    let scaled = RecordingSize(source: all, width: 2048, height: 1330, scaled: true)
+    let small = recordingNotchPlan(enabled: true, profile: measured, display: measured.key, mode: mode, size: scaled)
+    #expect(notchRecord(small, mode: mode)["refusal"] == .string("scaled"))
+    let writing = recordingNotchRecord(notchRecord(.success(plan), mode: mode), written: false)
+    #expect(writing["applied"] == .bool(true) && writing["written"] == .bool(false))
+    #expect(recordingNotchRecord(writing, written: true)["written"] == .bool(true))
+    let failed = failedNotchRecord(AtlasError(.encoder, "disk full"), mode: mode)
+    #expect(failed["applied"] == .bool(false) && failed["refusal"] == .string("failed"))
+    #expect(failed["reason"] == .string("the notch copy could not be written: disk full"))
+    #expect(JSONValue.null.merging(["a": .bool(true)]) == .null)
+    // a refusal for other reasons wins over scaling
+    let scaledSeed = recordingNotchPlan(enabled: true, profile: seed, display: seed.key, mode: mode, size: scaled)
+    #expect(notchRecord(scaledSeed, mode: mode)["refusal"] == .string("not-authoritative"))
   }
 
   /// One mask drawn into many frames gives what drawing the plan into each gives.

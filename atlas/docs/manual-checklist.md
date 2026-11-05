@@ -37,12 +37,12 @@ Build it signed (see `signing.md`), then on the built-in display at its default 
 | Probe not finished | Press Return before the last question | Nothing is saved; the screen says Return saves once the last question is answered |
 | Probe refused | Answer N to every question, then Return at the end | The finished screen and the message say only 0 of N edges were placed; no seed is saved; `<display>.probe.json` holds the answers |
 | Seed checked | Import a Shot mask with one row's edge moved 10 px | Refused, naming the row and side |
-| Session introduction | Start a session | A screen describes the three kinds of picture and the keys; Return goes on to the ring |
+| Session introduction | Start a session | A short start screen, then "Close one eye", then the ring, one screen each, Return to go on; before the first picture of each kind, a card describes it and its keys |
 | Reflection alignment works on this display | At the ring, close one eye and find its reflection | The open eye's reflection can be placed inside the ring; Return starts the block |
-| The question during trials | During any trial | One dim line near the bottom edge asks this trial's question and names its keys |
+| The question during trials | During any trial; then press a key that does not answer it | One line near the bottom edge asks this trial's question and names its keys; the wrong key brightens it and names the right keys |
 | Rendered edges move smoothly in 1/16 px steps | During vernier trials, watch the lower edge across several trials | It appears at many positions, with no visible jumps of a whole pixel or more between neighbouring trials |
 | Grey matching trials | During matching trials | Two small dots on an even grey background; nothing else lit |
-| Pause and resume | P during a trial, then Return | The answers so far are kept; the ring returns before trials resume |
+| Pause and resume | P during a trial, then Return | The answers so far are kept; "Close one eye" and the ring return before trials resume |
 | Live estimate | Finish a block | The contour, interval bars, and the reported rectangle appear; Continue starts the next block's alignment |
 | Report and export | Finish the session | The report shows status, width, centre, segment bounds, calibration, and checks; Export profile writes a profile that `notchatlas validate` accepts |
 | Session length and comfort | A full session, V0 trials included | About 90 minutes in eight blocks; blocks short enough to keep attention; note anything uncomfortable |

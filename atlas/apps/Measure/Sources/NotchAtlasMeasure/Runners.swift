@@ -195,10 +195,13 @@ final class ProbeRunner: PanelInput {
   }
 }
 
-/// The observer session: alignment before each block, then the block's trials, answers appended to the log.
+/// The observer session. Each screen carries only the step at hand: a short start screen, then before each block
+/// "close one eye" and the alignment ring as two screens, and the first time a kind of picture comes up, a card that
+/// describes it and its keys. While a picture is up, one line at the bottom asks its question; a key that doesn't
+/// answer it brightens that line and names the right keys. Answers are appended to the log as they come.
 @MainActor
 final class TaskRunner: PanelInput {
-  enum Phase { case intro, aligning, trial, gap, paused, idle }
+  enum Phase { case intro, closeEye, aligning, card, trial, gap, paused, idle }
   private(set) var run: ObserverRun
   private let writer: LogWriter
   private var panel: PanelWindow!
@@ -206,6 +209,8 @@ final class TaskRunner: PanelInput {
   private var shownAt = Date()
   private var current: (point: SamplePoint, x: Double, stimulus: Stimulus, block: Int)?
   private var block = 0
+  /// The questions already introduced with a card, one per kind of picture.
+  private var introduced: Set<String> = []
   let onBlockEnd: @MainActor (Int) -> Void
   let onFinished: @MainActor () -> Void
 
@@ -223,7 +228,7 @@ final class TaskRunner: PanelInput {
 
   var progress: Double { Double(run.completed) / Double(max(1, run.totalTrials)) }
 
-  /// Opens the panel: how the session works on its first block, then the block's alignment step.
+  /// Opens the panel: the start screen on a session's first block, otherwise straight to "close one eye".
   func beginBlock() {
     block = run.currentBlock
     panel.show()
@@ -231,49 +236,42 @@ final class TaskRunner: PanelInput {
       phase = .intro
       panel.showText(Self.introText)
     } else {
-      align()
+      closeEye()
     }
   }
 
   static let introText = """
-    HOW THE SESSION WORKS
+    Pictures will appear at the top of the screen, next to the notch.
 
-    Each picture appears right at the notch. Answer it with the arrow keys.
-    The question is always written at the bottom of the screen.
+    Each picture asks one simple question.
+    Answer it with the arrow keys.
 
-    There are three kinds of picture:
-    1.  Two white patches, one above the other, beside the notch.
-         Is the LOWER patch's edge further LEFT (←) or further RIGHT (→)?
-    2.  Two white patches side by side, under the notch.
-         Is the edge BESIDE the notch HIGHER (↑) or LOWER (↓)?
-    3.  Two tiny dots on a grey screen.
-         Which is BRIGHTER: the OUTER one (↑) or the INNER one, at the notch (↓)?
-
-    Not sure? Press Space. It's better than guessing.
-    P pauses at any time. Every answer is saved as you go.
-
-    Press Return to continue.
+    Press Return.
     """
+
+  private var partLine: String { run.header.blocks > 1 ? "PART \(block) OF \(run.header.blocks)\n\n" : "" }
+
+  private func closeEye() {
+    phase = .closeEye
+    panel.showText("\(partLine)Close one eye.\nKeep that eye closed until the end.\n\nPress Return.")
+  }
 
   private func align() {
     phase = .aligning
-    let head = "BLOCK \(block) OF \(run.header.blocks)  ·  about 10 minutes"
     switch run.header.alignment {
     case .reflection:
       panel.showRing(
         at: run.ring(block: block), radius: 40,
         text: """
-          \(head)
+          Look at the circle at the top of the screen.
 
-          1.  Close one eye. Keep the same eye closed all session.
-          2.  With the open eye, find its faint reflection in the screen's glass.
-          3.  Move your head until that reflection is inside the circle.
-          4.  Press Return.
+          In the dark glass, find the reflection of your open eye.
+          Move your head until that reflection is inside the circle.
+
+          Press Return.
           """)
     case .fixed, .none:
-      panel.showRing(
-        at: nil, radius: 0,
-        text: "\(head)\n\n1.  Close one eye.\n2.  Put your head at the fixed position.\n3.  Press Return.")
+      panel.showRing(at: nil, radius: 0, text: "Put your head at the fixed position.\n\nPress Return.")
     }
   }
 
@@ -283,16 +281,70 @@ final class TaskRunner: PanelInput {
       return
     }
     current = t
+    let q = question(for: t.point)
+    if !introduced.contains(q) {
+      introduced.insert(q)
+      phase = .card
+      panel.showText(Self.cardText(for: t.point))
+      return
+    }
+    showTrial(hint: Self.hint(for: t.point), loud: false)
+  }
+
+  private func showTrial(hint: String, loud: Bool) {
+    guard let t = current else { return }
     phase = .trial
     shownAt = Date()
-    panel.showStimulus(
-      t.stimulus, progress: progress, hint: "\(question(for: t.point))     Space: not sure  ·  P: pause",
-      layout: run.header.subpixels)
+    panel.showStimulus(t.stimulus, progress: progress, hint: hint, loud: loud, layout: run.header.subpixels)
+  }
+
+  /// The card shown before the first picture of each kind: what it looks like and which keys answer it.
+  static func cardText(for p: SamplePoint) -> String {
+    let body =
+      if p.task.isVernier, p.normal.dy == 0 {
+        """
+        Two white patches, one above the other, next to the notch.
+
+        Is the LOWER patch's edge further LEFT or further RIGHT?
+
+        ←  left          →  right
+        """
+      } else if p.task.isVernier {
+        """
+        Two white patches side by side, under the notch.
+
+        Is the edge BESIDE the notch HIGHER or LOWER than the notch's bottom?
+
+        ↑  higher          ↓  lower
+        """
+      } else {
+        """
+        Two tiny dots on a grey screen, next to the notch.
+
+        Which dot is BRIGHTER?
+
+        ↑  the outer one          ↓  the inner one, at the notch
+        """
+      }
+    return "NEW KIND OF PICTURE\n\n" + body + "\n\nNot sure? Press Space.\n\nPress Return to see it."
+  }
+
+  /// The line under a picture: its question and keys, then Space and P.
+  static func hint(for p: SamplePoint) -> String {
+    "\(question(for: p))     Space: not sure     P: pause"
+  }
+
+  /// The line after a key that doesn't answer this picture.
+  static func wrongKeyHint(for p: SamplePoint) -> String {
+    let keys = p.task.isVernier && p.normal.dy == 0 ? "← or →" : "↑ or ↓"
+    return "Use \(keys) for this picture, or Space if not sure.     \(question(for: p))"
   }
 
   func key(_ key: RunnerKey) {
     switch phase {
     case .intro:
+      if case .enter = key { closeEye() } else if case .escape = key { pause() }
+    case .closeEye:
       if case .enter = key { align() } else if case .escape = key { pause() }
     case .aligning:
       if case .enter = key {
@@ -301,10 +353,17 @@ final class TaskRunner: PanelInput {
       } else if case .escape = key {
         pause()
       }
+    case .card:
+      if case .enter = key, let t = current { showTrial(hint: Self.hint(for: t.point), loud: false) }
+      if case .escape = key { pause() }
+      if case .character("p") = key { pause() }
     case .trial:
       if case .escape = key { return pause() }
       if case .character("p") = key { return pause() }
-      guard let t = current, let k = key.observerKey, let a = answer(for: k, at: t.point) else { return }
+      guard let t = current else { return }
+      guard let k = key.observerKey, let a = answer(for: k, at: t.point) else {
+        return panel.setHint(Self.wrongKeyHint(for: t.point), loud: true)
+      }
       let ms = Int(Date().timeIntervalSince(shownAt) * 1000)
       run.record(a, milliseconds: ms)
       if let r = run.records.last { try? writer.append(try run.line(for: r)) }
@@ -315,7 +374,7 @@ final class TaskRunner: PanelInput {
         MainActor.assumeIsolated { self?.afterGap() }
       }
     case .paused:
-      if case .enter = key { align() }
+      if case .enter = key { closeEye() }
       if case .character("q") = key { finish() }
     case .gap, .idle:
       return
@@ -336,9 +395,7 @@ final class TaskRunner: PanelInput {
 
   private func pause() {
     phase = .paused
-    panel.showText(
-      "PAUSED. Every answer so far is saved.\n\nReturn: carry on (the circle comes back first)\nQ: end the session here"
-    )
+    panel.showText("PAUSED\n\nYour answers are saved.\n\nReturn: carry on\nQ: stop here")
   }
 
   private func finish() {

@@ -104,9 +104,10 @@ func play(_ name: String, if on: Bool) {
 }
 
 /// Posts a notification for a finished capture, when `feedback.banner` is on. macOS asks once whether Notched may
-/// notify, the first time a banner is wanted; clicking the banner shows the file in Finder.
+/// notify, the first time a banner is wanted; clicking the banner shows the file in Finder. `answered` gets whether
+/// macOS refused, each time.
 @MainActor
-func banner(_ title: String, _ body: String, file: URL?) {
+func banner(_ title: String, _ body: String, file: URL?, answered: @escaping @MainActor (_ refused: Bool) -> Void) {
   let centre = UNUserNotificationCenter.current()
   let content = UNMutableNotificationContent()
   content.title = title
@@ -114,7 +115,9 @@ func banner(_ title: String, _ body: String, file: URL?) {
   if let file { content.userInfo = ["path": file.path] }
   let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
   Task { @MainActor in
-    guard (try? await centre.requestAuthorization(options: [.alert])) == true else { return }
+    let allowed = (try? await centre.requestAuthorization(options: [.alert])) == true
+    answered(!allowed)
+    guard allowed else { return }
     try? await centre.add(request)
   }
 }

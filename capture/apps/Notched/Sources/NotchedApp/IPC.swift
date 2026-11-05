@@ -161,7 +161,10 @@ extension AppController {
         .object(["seconds": .number((r.elapsed * 10).rounded() / 10), "path": .string(r.url.path)])
       } ?? .null,
       "displays": .array(displays), "shortcuts": .array(shortcuts),
-      "warnings": .array((warnings + hotkeys.problems).map { .string($0) }),
+      "warnings": .array(
+        appWarnings(settings: warnings, shortcuts: hotkeys.problems, bannersRefused: bannersRefused).map {
+          .string($0)
+        }),
     ])
   }
 }

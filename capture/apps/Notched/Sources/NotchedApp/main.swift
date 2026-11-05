@@ -113,7 +113,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     reloadHotkeys()
     menu.removeAllItems()
     let (settings, settingsWarnings) = store.settings()
-    let warnings = settingsWarnings + hotkeys.problems
+    let warnings = appWarnings(
+      settings: settingsWarnings, shortcuts: hotkeys.problems, bannersRefused: bannersRefused)
     if !ScreenRecording.allowed {
       menu.addItem(item("Allow Screen Recording…", #selector(allowScreenRecording)))
       menu.addItem(.separator())
@@ -189,8 +190,33 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
   @objc func showWarnings() {
     let alert = NSAlert()
     alert.messageText = "Settings and shortcut problems"
-    alert.informativeText = (store.settings().warnings + hotkeys.problems).joined(separator: "\n")
-    alert.runModal()
+    alert.informativeText = appWarnings(
+      settings: store.settings().warnings, shortcuts: hotkeys.problems, bannersRefused: bannersRefused
+    ).joined(separator: "\n\n")
+    if bannersRefused {
+      alert.addButton(withTitle: "Open Notification Settings")
+      alert.addButton(withTitle: "OK")
+    }
+    if alert.runModal() == .alertFirstButtonReturn && bannersRefused {
+      NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension")!)
+    }
+  }
+
+  /// macOS refused Notched's last notification request.
+  var bannersRefused = false
+
+  /// Posts a banner and keeps macOS's answer: when it refuses, a pill says so the first time, and the menu's problems
+  /// list it, with a button to the setting, until a banner gets through.
+  func notify(_ title: String, _ body: String, file: URL?) {
+    banner(title, body, file: file) { [weak self] refused in
+      guard let self else { return }
+      if refused && !self.bannersRefused {
+        self.pill.show(
+          "Banners are off: macOS doesn't allow notifications from Notched\nThe menu's ⚠︎ item opens the setting",
+          on: nil, seconds: 8)
+      }
+      self.bannersRefused = refused
+    }
   }
 
   @objc func toggleNotch() {
@@ -397,7 +423,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
           self.lastResult = result.json
           play("Tink", if: settings.sound)
           if settings.banner {
-            banner(
+            self.notify(
               self.client.map { "Screenshot for \($0)" } ?? "Screenshot", self.summary(result),
               file: result.notchPath ?? result.path)
           }
@@ -538,7 +564,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         lastResult = json
         play("Glass", if: settings.sound)
         if settings.banner && copy == nil {
-          banner(
+          notify(
             requester.map { "Recording for \($0)" } ?? "Recording",
             "\(elapsedText(result.seconds)) · \(result.url.lastPathComponent)", file: result.url)
         }
@@ -613,7 +639,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
       if let clipboardChange, NSPasteboard.general.changeCount == clipboardChange { copyFile(copy.url) }
       if settings.openAfter { NSWorkspace.shared.open(copy.url) }
       if settings.banner {
-        banner(
+        notify(
           requester.map { "Recording for \($0)" } ?? "Recording",
           "\(elapsedText(result.seconds)) · \(copy.url.lastPathComponent)", file: copy.url)
       }

@@ -172,6 +172,13 @@ import Testing
     #expect(g.isEmpty && w.count == 1)
   }
 
+  @Test func refusedBannersAreListedWithTheOtherProblems() {
+    #expect(appWarnings(settings: ["a"], shortcuts: ["b"], bannersRefused: false) == ["a", "b"])
+    let all = appWarnings(settings: ["a"], shortcuts: [], bannersRefused: true)
+    #expect(all == ["a", bannersRefusedWarning])
+    #expect(bannersRefusedWarning.contains("System Settings > Notifications"))
+  }
+
   @Test func whoMayDoWhat() {
     let g: [String: GrantDecision] = [signed.key: .allow, adhoc.key: .deny]
     #expect(authorise(.status, client: nil, sameSigner: false, grants: [:]) == .allowed)

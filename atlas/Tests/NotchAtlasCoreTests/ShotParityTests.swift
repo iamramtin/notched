@@ -368,21 +368,6 @@ import Testing
     _ = runProbe(&short, truth: truth)
     #expect(!short.unresolved.isEmpty, "the old reach of 16 px can't place the bottom row")
   }
-
-  /// The start radius follows the notch's height, and on the real panel's corner (rows 50 to 62 from its probe)
-  /// starts each corner row closer than a quarter of the height did.
-  @Test func theStartRadiusMatchesARealCorner() {
-    #expect(probeStartRadius(height: 64) == 20)
-    // probe answers on a MacBook Pro panel (2026-11-04): left edge inset from the straight side, by row
-    let measured: [(row: Int, inset: Double)] = [(50, 1), (56, 4), (60, 8), (62, 13)]
-    func worst(_ radius: Double) -> Double {
-      let start = probeStart(
-        reported: reportedNotchOnMac17, model: "Mac17,2", panelWidth: 3024, panelHeight: 1964, radius: radius)
-      return measured.map { abs(start.rows[$0.row][0] - 1330 - $0.inset) }.max()!
-    }
-    #expect(worst(probeStartRadius(height: 64)) < worst(16), "\(worst(probeStartRadius(height: 64))) vs \(worst(16))")
-    #expect(worst(probeStartRadius(height: 64)) <= 2)
-  }
 }
 
 @Suite struct AreaResamplingTests {

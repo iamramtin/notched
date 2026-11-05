@@ -1,5 +1,5 @@
-// Recordings: what a recording of a region captures and encodes, the time shown while it runs, and the notch
-// record it reports.
+// Recordings: what a recording of a region captures and encodes, the time shown while it runs, and whether it gets
+// a notch copy.
 import NotchAtlasCore
 
 /// Recordings are H.264 or HEVC in MP4.
@@ -38,12 +38,35 @@ public func elapsedText(_ seconds: Double) -> String {
   return h > 0 ? "\(h):\(two(m)):\(two(r))" : "\(m):\(two(r))"
 }
 
-/// The notch record a recording reports. Notch copies are made for screenshots only, so a recording that would get
-/// one from its profile says so instead of passing silently.
-public func recordingNotchRecord(_ outcome: Result<NotchPlan, NotchRefusal>, mode: DisplayMode) -> JSONValue {
-  guard case .success = outcome else { return notchRecord(outcome, mode: mode) }
-  return .object([
-    "applied": .bool(false), "refusal": .string("recording"),
-    "reason": .string("notch copies are made for screenshots only"), "mode": .string(mode.description),
+/// Decides whether a recording of `size` gets a notch copy: as a screenshot of its source rectangle would, except a
+/// recording scaled down to fit the codec, whose frames no longer map one to one onto the panel's pixels. An unscaled
+/// recording's frame is its source rectangle, so the plan's mask applies to each frame as it is.
+public func recordingNotchPlan(
+  enabled: Bool, profile: Profile?, display: ProfileKey, mode: DisplayMode, size: RecordingSize
+) -> Result<NotchPlan, NotchRefusal> {
+  let plan = notchPlan(enabled: enabled, profile: profile, display: display, mode: mode, capture: size.source)
+  guard case .success = plan, size.scaled else { return plan }
+  return .failure(.scaledRecording)
+}
+
+/// A recording's notch record while its copy is being written (`written` false) and once it is (`written` true).
+public func recordingNotchRecord(_ record: JSONValue, written: Bool) -> JSONValue {
+  record.merging(["written": .bool(written)])
+}
+
+/// The notch record of a recording whose copy failed: no copy, with the reason.
+public func failedNotchRecord(_ error: AtlasError, mode: DisplayMode) -> JSONValue {
+  .object([
+    "applied": .bool(false), "refusal": .string("failed"),
+    "reason": .string("the notch copy could not be written: \(error.message)"), "mode": .string(mode.description),
   ])
+}
+
+extension JSONValue {
+  /// An object with `fields` set over its own; any other value is returned as it is.
+  public func merging(_ fields: [String: JSONValue]) -> JSONValue {
+    guard case .object(var o) = self else { return self }
+    for (k, v) in fields { o[k] = v }
+    return .object(o)
+  }
 }

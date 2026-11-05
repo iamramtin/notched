@@ -107,6 +107,9 @@ func showCapture(_ r: JSONValue) {
   {
     note("no notch copy: \(reason)")
   }
+  if r["notch"]?["written"] == .bool(false) {
+    note("the notch copy is being written; notched last shows notch.written true once it is done")
+  }
 }
 
 // MARK: capture

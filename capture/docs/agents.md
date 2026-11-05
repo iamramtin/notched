@@ -12,7 +12,7 @@ The person stays in charge. The first time a client asks to capture, record, or 
 | --- | --- | --- |
 | `capture` | `notched capture full\|region\|window [--rect X,Y,W,H \| --preset NAME \| --window ID] [--set key=value]... --json` | The files written and the notch copy's record |
 | `record_start` | `notched record start [full\|region] [--rect … \| --preset …] --json` | The recording's path, once recording |
-| `record_stop` | `notched record stop --json` | The recording's file and record |
+| `record_stop` | `notched record stop --json` | The recording's file and record, and where its notch copy will be (written after Stop) |
 | `last_result` | `notched last --json` | The last capture's or recording's record |
 
 Failures print `{"ok":false,"error":CODE,"message":TEXT}`, with CODE `unreachable` (the app is not running) or one of `permission`, `display`, `profile`, `capture`, `encoder`, `file`, `timeout`, and `usage`. Exit status: 0 ok, 1 failed, 2 usage, 3 the app is not running. `cli.md` lists every option and the records' fields.

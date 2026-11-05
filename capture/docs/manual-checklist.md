@@ -37,7 +37,7 @@ Build it signed (see `signing.md`), then:
 | Recording limit | Set `recording.limit = 5`, then record | Stops by itself after 5 s |
 | Recording on the clipboard | After a recording with `output.clipboard` on | Pasting in Finder or a chat app gives the MP4 file |
 | HEVC | Set `recording.codec = "hevc"`, then record | `mdls -name kMDItemCodecs` lists HEVC |
-| Recording with a measured profile | Record with a measured profile for the display | The pill says notch copies are made for screenshots only |
+| Recording with a measured profile | Record a few seconds with a measured profile for the display, then Stop | The pill says "Notch copy: writing name.notch.mp4…", then "Notch copy: name.notch.mp4"; the copy plays with the notch black and the plain file is unchanged |
 | Shortcut problems | Launch with the default shortcuts and the macOS screenshot shortcuts on | A pill lists ⌃⇧⌘3 and ⌃⇧⌘4 as also used by macOS; the menu's problems and Settings say the same |
 | Tap and hold | With Hyper set up, tap Hyper+R, then hold it past `hotkeys.hold` | A tap takes the delayed preset screenshot; a hold starts recording the preset region; a later tap stops it |
 | Other shortcuts | ⌃⇧⌘W, ⌃⇧⌘R, ⌃⇧⌘N | Window overlay, repeat, and the notch copy toggled |

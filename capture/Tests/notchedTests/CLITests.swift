@@ -152,6 +152,20 @@ private func fakeApp(_ answer: @escaping @Sendable (Command) -> Result<JSONValue
     #expect(window.status == 1 && window.err.contains("Screen Recording"))
   }
 
+  @Test func aRecordingSaysItsNotchCopyIsBeingWritten() async throws {
+    let (server, url, _) = try fakeApp { _ in
+      .success(
+        .object([
+          "kind": .string("recording"), "path": .string("/tmp/r.mp4"), "notchPath": .string("/tmp/r.notch.mp4"),
+          "notch": .object(["applied": .bool(true), "written": .bool(false)]),
+        ]))
+    }
+    defer { server.stop() }
+    let stop = try await run(["record", "stop"], socket: url)
+    #expect(stop.status == 0 && stop.out == "/tmp/r.mp4\n/tmp/r.notch.mp4\n")
+    #expect(stop.err.contains("the notch copy is being written"))
+  }
+
   @Test func configAndLast() async throws {
     let (server, url, _) = try fakeApp { c in
       switch c {

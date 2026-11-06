@@ -30,7 +30,7 @@ swift run -c release mimeo-bench --seconds 20 --json > bench.json
 | `--keep` | off | Keep the recordings and print their folder |
 | `--json` | off | Print the report as JSON |
 
-Without `--profile`, the outline is NotchAtlas's synthetic test vector, treated as measured in memory only. It fits a 3024×1964 panel, so other panels need `--profile`. The geometry only decides which pixels are drawn, so it doesn't change what is measured.
+Without `--profile`, the outline is Notched's synthetic test vector, treated as measured in memory only. It fits a 3024×1964 panel, so other panels need `--profile`. The geometry only decides which pixels are drawn, so it doesn't change what is measured.
 
 ## What it reports
 

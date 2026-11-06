@@ -2,7 +2,7 @@
 // on disk and in memory.
 import Foundation
 import MimeoCore
-import NotchAtlasCore
+import NotchedCore
 import Security
 
 /// The identity of the process with this audit token, if its code signature is valid.

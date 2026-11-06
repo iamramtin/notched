@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/iamramtin/notched/atlas/schema/profile.schema.json",
-  "title": "NotchAtlas display cut-out profile",
+  "title": "Notched display cut-out profile",
   "description": "Schema 0.2. The cut-out as orthographic occlusion in panel pixels, origin at the panel's top-left, y down. See docs/definition.md.",
   "type": "object",
   "additionalProperties": false,

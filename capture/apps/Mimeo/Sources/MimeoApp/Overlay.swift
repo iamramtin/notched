@@ -4,8 +4,8 @@
 // delays the capture.
 import AppKit
 import MimeoCore
-import NotchAtlasCore
-import NotchAtlasMac
+import NotchedCore
+import NotchedMac
 
 /// What the overlay chose.
 enum OverlayChoice {

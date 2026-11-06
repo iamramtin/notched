@@ -1,6 +1,6 @@
 import Foundation
 import MimeoCore
-import NotchAtlasCore
+import NotchedCore
 import Testing
 
 /// The built `mimeo` binary, beside the test bundle (macOS) or test executable (Linux).
@@ -53,7 +53,7 @@ private final class Requests: @unchecked Sendable {
 }
 
 /// A fake app on a temporary socket.
-private func fakeApp(_ answer: @escaping @Sendable (Command) -> Result<JSONValue, AtlasError>) throws -> (
+private func fakeApp(_ answer: @escaping @Sendable (Command) -> Result<JSONValue, NotchedError>) throws -> (
   LineServer, URL, Requests
 ) {
   let url = URL(fileURLWithPath: "/tmp/nt-\(UUID().uuidString.prefix(8))/s.sock")
@@ -133,8 +133,8 @@ private func fakeApp(_ answer: @escaping @Sendable (Command) -> Result<JSONValue
     let (server, url, requests) = try fakeApp { c in
       switch c {
       case .recordStart: return .success(.object(["path": .string("/tmp/r.mp4")]))
-      case .recordStop: return .failure(AtlasError(.capture, "no recording is running"))
-      default: return .failure(AtlasError(.permission, "Screen Recording is not allowed for Mimeo"))
+      case .recordStop: return .failure(NotchedError(.capture, "no recording is running"))
+      default: return .failure(NotchedError(.permission, "Screen Recording is not allowed for Mimeo"))
       }
     }
     defer { server.stop() }
@@ -173,7 +173,7 @@ private func fakeApp(_ answer: @escaping @Sendable (Command) -> Result<JSONValue
       case .configGet(nil): return .success(resolveSettings(file: nil).settings.json)
       case .configSet(let k, let v): return .success(k == "output.folder" ? v.json : .integer(24))
       case .last: return .success(.null)
-      default: return .failure(AtlasError(.usage, "unexpected"))
+      default: return .failure(NotchedError(.usage, "unexpected"))
       }
     }
     defer { server.stop() }

@@ -1,6 +1,6 @@
 import Foundation
 import MimeoCore
-import NotchAtlasCore
+import NotchedCore
 import Testing
 
 @Suite struct TOMLTests {
@@ -113,7 +113,7 @@ import Testing
     #expect(!doc.text.contains("codec") && doc.root.value(at: ["recording", "fps"]) == .integer(30))
     try doc.remove(["not", "there"])
     var inline = try TOMLDocument("p = { x = 1 }")
-    #expect(throws: AtlasError.self) { try inline.remove(["p", "x"]) }
+    #expect(throws: NotchedError.self) { try inline.remove(["p", "x"]) }
   }
 
   @Test func valuesWriteBackAsTOML() throws {

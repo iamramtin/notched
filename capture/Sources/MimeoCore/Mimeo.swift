@@ -1,12 +1,12 @@
 // MimeoCore: what Mimeo decides without touching the screen. Foundation only; builds on Linux.
-import NotchAtlasCore
+import NotchedCore
 
 /// Module identity.
 public enum Mimeo {
   /// The Mimeo version.
   public static let version = "0.0.0"
-  /// The NotchAtlas core this was built against.
-  public static let atlasVersion = NotchAtlas.version
+  /// The Notched core this was built against.
+  public static let notchedVersion = Notched.version
 }
 
 /// What `status` and the menu list when `feedback.banner` is on but macOS doesn't allow Mimeo's notifications.

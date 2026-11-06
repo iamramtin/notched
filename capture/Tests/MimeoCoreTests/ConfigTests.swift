@@ -2,7 +2,7 @@
 // behaviour.
 import Foundation
 import MimeoCore
-import NotchAtlasCore
+import NotchedCore
 import Testing
 
 func file(_ text: String) throws -> TOMLValue { try TOMLDocument(text).root }

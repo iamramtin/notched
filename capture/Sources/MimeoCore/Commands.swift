@@ -1,6 +1,6 @@
 // The app's methods as typed commands: each request's params checked and decoded, with an error that names the bad
 // field. Settings given with a command form the command-line layer of the settings.
-import NotchAtlasCore
+import NotchedCore
 
 /// What a capture or recording takes.
 public enum CaptureSpec: Equatable, Sendable {
@@ -165,13 +165,13 @@ public let settingKeys: [String] = keyDefinitions.map(\.name)
 
 /// A setting's value from text, as the environment and the command line give it, checked against the key's type
 /// and range.
-public func settingValue(_ key: String, _ raw: String) -> Result<TOMLValue, AtlasError> {
+public func settingValue(_ key: String, _ raw: String) -> Result<TOMLValue, NotchedError> {
   guard let def = keyDefinitions.first(where: { $0.name == key }) else {
-    return .failure(AtlasError(.usage, "\(key) is not a setting"))
+    return .failure(NotchedError(.usage, "\(key) is not a setting"))
   }
   switch check(parseLoose(raw, def), def) {
   case .success(let v): return .success(v)
-  case .failure(let f): return .failure(AtlasError(.usage, "\(key): \(f.description)"))
+  case .failure(let f): return .failure(NotchedError(.usage, "\(key): \(f.description)"))
   }
 }
 

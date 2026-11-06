@@ -1,6 +1,6 @@
 import Foundation
 import MimeoCore
-import NotchAtlasCore
+import NotchedCore
 import Testing
 
 #if canImport(Darwin)
@@ -268,7 +268,7 @@ import Testing
   /// A capture asked for while one runs is refused before any prompt, so no grant is asked for over the overlay or
   /// a countdown; stopping, reading, and a setting are not held up by a capture.
   @Test func busyRefusesBeforeAsking() {
-    let busyError = AtlasError(.capture, "Mimeo is busy with another capture")
+    let busyError = NotchedError(.capture, "Mimeo is busy with another capture")
     #expect(admission(for: .capture, client: signed, sameSigner: false, grants: [:], busy: true) == .refuse(busyError))
     #expect(
       admission(for: .recordStart, client: nil, sameSigner: false, grants: [:], busy: true) == .refuse(busyError),
@@ -281,10 +281,10 @@ import Testing
       admission(for: .capture, client: signed, sameSigner: false, grants: [signed.key: .allow], busy: false) == .allow)
     #expect(
       admission(for: .capture, client: adhoc, sameSigner: false, grants: [adhoc.key: .deny], busy: false)
-        == .refuse(AtlasError(.permission, "my-tool is denied in [grants] (\(adhoc.key))")))
+        == .refuse(NotchedError(.permission, "my-tool is denied in [grants] (\(adhoc.key))")))
     #expect(
       admission(for: .capture, client: nil, sameSigner: false, grants: [:], busy: false)
-        == .refuse(AtlasError(.permission, "the client has no valid code signature")))
+        == .refuse(NotchedError(.permission, "the client has no valid code signature")))
   }
 
   /// Allow and Deny are kept in [grants]; Allow Once is not. Allow and Allow Once admit the request, unless a capture
@@ -297,9 +297,9 @@ import Testing
     #expect(refusal(after: .allowOnce, for: .capture, busy: false) == nil)
     #expect(
       refusal(after: .deny, for: .capture, busy: false)
-        == AtlasError(.permission, "the client was not allowed to capture"))
+        == NotchedError(.permission, "the client was not allowed to capture"))
     #expect(refusal(after: .deny, for: .configSet, busy: true)?.code == .permission, "a denial is said as a denial")
-    let busyError = AtlasError(.capture, "Mimeo is busy with another capture")
+    let busyError = NotchedError(.capture, "Mimeo is busy with another capture")
     #expect(refusal(after: .allow, for: .capture, busy: true) == busyError)
     #expect(refusal(after: .allowOnce, for: .recordStart, busy: true) == busyError)
     #expect(refusal(after: .allow, for: .configSet, busy: true) == nil, "a setting is not a capture")
@@ -312,7 +312,7 @@ import Testing
     let out = await RPC.respond(to: Array(text.utf8)) { command in
       switch command {
       case .status: return .success(.object(["ok": .bool(true)]))
-      case .last: return .failure(AtlasError(.capture, "nothing yet"))
+      case .last: return .failure(NotchedError(.capture, "nothing yet"))
       default: return .success(.null)
       }
     }
@@ -367,7 +367,7 @@ import Testing
       #expect(peer.uid == getuid())
       return await RPC.respond(to: line) { command in
         if case .configGet(let key) = command { return .success(.string(key ?? "all")) }
-        return .failure(AtlasError(.capture, "unexpected"))
+        return .failure(NotchedError(.capture, "unexpected"))
       }
     }
     try server.start()
@@ -390,7 +390,7 @@ import Testing
     defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
     let first = LineServer(url: url) { _, _ in [] }
     try first.start()
-    #expect(throws: AtlasError.self) { try LineServer(url: url) { _, _ in [] }.start() }
+    #expect(throws: NotchedError.self) { try LineServer(url: url) { _, _ in [] }.start() }
     first.stop()
     #expect(!FileManager.default.fileExists(atPath: url.path))
     // a socket file left behind by a process that ended without removing it

@@ -2,8 +2,8 @@ import CoreGraphics
 import Foundation
 import MimeoCapture
 import MimeoCore
-import NotchAtlasCore
-import NotchAtlasMac
+import NotchedCore
+import NotchedMac
 import Testing
 
 @Suite struct RecordingFileTests {
@@ -74,7 +74,7 @@ import Testing
     let dir = try scratch()
     defer { try? FileManager.default.removeItem(at: dir) }
     // at scale 2 a whole point is 2 px, so only a 1x display makes a 1-pixel side; force one through the rect
-    await #expect(throws: AtlasError.self) {
+    await #expect(throws: NotchedError.self) {
       _ = try await Recorder.start(
         .rect(PixelRect(x: 0, y: 0, width: 1, height: 1)), on: main, settings: resolveSettings(file: nil).settings,
         to: dir.appendingPathComponent("tiny.mp4"))
@@ -85,7 +85,7 @@ import Testing
     let main = try #require(activeDisplayFacts().first { $0.isMain })
     let dir = try scratch()
     defer { try? FileManager.default.removeItem(at: dir) }
-    await #expect(throws: AtlasError.self) {
+    await #expect(throws: NotchedError.self) {
       _ = try await Recorder.start(
         .window(1), on: main, settings: resolveSettings(file: nil).settings, to: dir.appendingPathComponent("w.mp4"))
     }

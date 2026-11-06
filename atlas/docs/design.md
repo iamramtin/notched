@@ -1,6 +1,6 @@
 # Design geometry
 
-`NotchAtlasDesign` turns a profile's contour into shapes to design with: offsets, rings, smooth unions, clearance, morph families, and fitted models. It is Foundation only and builds on Linux. It has no windows, timers, or animation curves; `NotchAtlasSwiftUI` and `NotchAtlasAppKit` draw its paths.
+`NotchedDesign` turns a profile's contour into shapes to design with: offsets, rings, smooth unions, clearance, morph families, and fitted models. It is Foundation only and builds on Linux. It has no windows, timers, or animation curves; `NotchedSwiftUI` and `NotchedAppKit` draw its paths.
 
 Every result names its profile by id and digest in a derivation record, and carries the profile's status. A `seed` stays a seed through every operation, so design geometry never makes an unmeasured outline look authoritative. Every approximation reports how far it departs from the exact shape.
 
@@ -9,7 +9,7 @@ Every result names its profile by id and digest in a derivation record, and carr
 ```sh
 cd atlas
 swift build -c release
-.build/release/notchatlas design vectors/profile-synthetic-seed.json --offsets=-4,8 --ring 2,6 --disc 1512,74,10 --fit --svg preview.svg
+.build/release/notched design vectors/profile-synthetic-seed.json --offsets=-4,8 --ring 2,6 --disc 1512,74,10 --fit --svg preview.svg
 ```
 
 ```
@@ -102,10 +102,10 @@ Each reports `maxDeviation`, the symmetric Hausdorff distance to the contour off
 
 | Adapter | Module | Input |
 | --- | --- | --- |
-| SVG path data and documents | `NotchAtlasDesign` | `DesignPath<Space>.svgData()`, `svgDocument(layers:viewBox:)` |
-| `CGPath` | `NotchAtlasAppKit` | `DesignPath<ViewLocal>.cgPath` |
-| `CAShapeLayer` | `NotchAtlasAppKit` | `CAShapeLayer(path:)`, `setPath(_:)`, fill rule included |
-| SwiftUI `Shape` | `NotchAtlasSwiftUI` | `DesignShape(path, frame:)`, the panel rectangle `frame` stretched to the view |
-| SwiftUI `Shape`, `Animatable` | `NotchAtlasSwiftUI` | `MorphShape(family, frame:, position:)`; animating `position` moves along the family |
+| SVG path data and documents | `NotchedDesign` | `DesignPath<Space>.svgData()`, `svgDocument(layers:viewBox:)` |
+| `CGPath` | `NotchedAppKit` | `DesignPath<ViewLocal>.cgPath` |
+| `CAShapeLayer` | `NotchedAppKit` | `CAShapeLayer(path:)`, `setPath(_:)`, fill rule included |
+| SwiftUI `Shape` | `NotchedSwiftUI` | `DesignShape(path, frame:)`, the panel rectangle `frame` stretched to the view |
+| SwiftUI `Shape`, `Animatable` | `NotchedSwiftUI` | `MorphShape(family, frame:, position:)`; animating `position` moves along the family |
 
 The AppKit adapters take view-local paths only, so the transform from panel pixels is always written out. SwiftUI fills take the fill rule at draw time: use `FillStyle(eoFill:)` to match `fillRule`.

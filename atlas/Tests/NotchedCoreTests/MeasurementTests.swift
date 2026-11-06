@@ -1,0 +1,382 @@
+// Synthetic measurement: the forward model renders photos of a known outline; reduction must recover it.
+import Foundation
+import NotchedCore
+import Testing
+
+/// Distance from `p` to the closed polygon, positive outside it.
+func signedDistance(_ p: Point<PanelPixels>, _ poly: [Point<PanelPixels>]) -> Double {
+  var best = Double.infinity
+  var inside = false
+  for i in poly.indices {
+    let a = poly[i]
+    let b = poly[(i + 1) % poly.count]
+    let ab = b - a
+    let ap = p - a
+    let t = max(0, min(1, ap.dot(ab) / max(1e-12, ab.dot(ab))))
+    best = min(best, p.distance(to: a + ab * t))
+    if (a.y > p.y) != (b.y > p.y), p.x < a.x + (p.y - a.y) / (b.y - a.y) * (b.x - a.x) { inside.toggle() }
+  }
+  return inside ? -best : best
+}
+
+/// Errors of measured stations against the truth: straight and curved segments by the shared segmentation of the
+/// stations, and the band within 1.5 px of the panel's border separately.
+func stationErrors(_ stations: [EdgeStation], truth: [Point<PanelPixels>]) -> (
+  straight: [Double], corner: [Double], border: [Double]
+) {
+  let corners = curvedVertices(stations.map(\.point))
+  var s: [Double] = []
+  var c: [Double] = []
+  var b: [Double] = []
+  for (i, st) in stations.enumerated() where !st.fixed {
+    let e = signedDistance(st.point, truth)
+    if st.point.y < 1.5 { b.append(e) } else if corners[i] { c.append(e) } else { s.append(e) }
+  }
+  return (s, c, b)
+}
+
+func rms(_ v: [Double]) -> Double { (v.reduce(0) { $0 + $1 * $1 } / Double(max(1, v.count))).squareRoot() }
+func meanOf(_ v: [Double]) -> Double { v.reduce(0, +) / Double(max(1, v.count)) }
+func maxAbs(_ v: [Double]) -> Double { v.map(abs).max() ?? 0 }
+
+/// The scene: a 200×40 px notch at x 200 on a 600×300 panel, a circular left corner (r 12) and a superellipse right
+/// corner (n 4, r 14), photographed at 4 photo px per panel px from 400 mm (4000 px at a 0.1 mm pitch).
+struct Rig {
+  static let panelWidth = 600, panelHeight = 300
+  static let truth = notchOutline(
+    x: 200, width: 200, height: 40, radius: 12, exponent: 2, rightRadius: 14, rightExponent: 4)
+  static let region = PixelRect(x: 200, y: 0, width: 200, height: 40)
+  static let layout = try! targetLayout(region: region, panelWidth: panelWidth, panelHeight: panelHeight)
+  /// A start contour 1.5 px inside the truth on each side and 1 px short at the bottom.
+  static let start = notchOutline(
+    x: 201.5, width: 197, height: 39, radius: 11, exponent: 2, rightRadius: 13, rightExponent: 4)
+
+  static func camera(dx: Double = 0, roll: Double = 0, scale: Double = 4) -> SyntheticCamera {
+    let z = 4000.0
+    return SyntheticCamera(
+      centre: CameraCentre(x: 300 + dx, y: 40, z: z), target: Point(x: 300, y: 40), focal: scale * z, roll: roll,
+      width: Int(330 * scale), height: Int(130 * scale))
+  }
+
+  static func targetScene(depth: Double = 0) -> SyntheticScene {
+    let l = layout
+    // white below clipping, as the procedure requires of real exposures
+    var s = SyntheticScene(emission: { x, y in l.lit(x: x, y: y) ? 0.8 : 0 }, occluder: truth)
+    s.depth = depth
+    return s
+  }
+}
+
+@Suite struct ForwardModelTests {
+  @Test func cameraPoseRoundTrips() throws {
+    let cam = Rig.camera(dx: 600, roll: 0.03)
+    let c = try #require(cameraCentre(cam.homography, intrinsics: cam.intrinsics))
+    #expect(abs(c.x - cam.centre.x) < 1e-3 && abs(c.y - cam.centre.y) < 1e-3 && abs(c.z - cam.centre.z) < 1e-3, "\(c)")
+    let aim = cam.homography.apply(Point(x: 300, y: 40))
+    #expect(abs(aim.x - Double(cam.width) / 2) < 1e-6 && abs(aim.y - Double(cam.height) / 2) < 1e-6)
+  }
+
+  @Test func lensRoundTrips() {
+    let lens = RadialDistortion(k1: -0.08, k2: 0.01, centre: Point(x: 600, y: 250), scale: 700)
+    var rng = SplitMix64(seed: 3)
+    for _ in 0..<200 {
+      let p = Point<PhotoPixels>(x: rng.unit() * 1200, y: rng.unit() * 500)
+      let back = lens.undistort(lens.distort(p))
+      #expect(back.point.distance(to: p) < 1e-6 && back.residual < 1e-6)
+    }
+  }
+
+  @Test func layoutHasThreeSidesForATopNotch() {
+    #expect(Rig.layout.sides == ["left", "right", "bottom"])
+    #expect(Rig.layout.fiducials.count == 12)
+  }
+
+  @Test func tooLittleRoomIsRefused() {
+    #expect(throws: NotchedError.self) {
+      try targetLayout(region: PixelRect(x: 0, y: 0, width: 600, height: 40), panelWidth: 600, panelHeight: 300)
+    }
+  }
+}
+
+@Suite(.serialized) struct EdgeMeasurementTests {
+  func measure(_ photo: Luma, camera: SyntheticCamera, lens: RadialDistortion? = nil) throws -> (
+    stations: [EdgeStation], rms: Double
+  ) {
+    let found = try findFiducials(photo, layout: Rig.layout, lens: lens)
+    let h = try #require(Homography<PanelPixels, PhotoPixels>.fit(from: Rig.layout.fiducials, to: found))
+    let stations = try measureEdges(
+      photoField(photo, homography: h, lens: lens), start: Rig.start, panelWidth: Rig.panelWidth,
+      panelHeight: Rig.panelHeight)
+    return (stations, h.reprojectionRMS(from: Rig.layout.fiducials, to: found))
+  }
+
+  @Test func fiducialsOnThreeSidesAreFoundInOrder() throws {
+    let cam = Rig.camera(dx: 300, roll: 0.035)
+    let photo = renderPhoto(Rig.targetScene(), camera: cam, seed: 1)
+    let found = try findFiducials(photo, layout: Rig.layout)
+    for (f, p) in zip(found, Rig.layout.fiducials) {
+      #expect(f.distance(to: cam.homography.apply(p)) < 0.5, "\(p)")
+    }
+  }
+
+  /// Sampling along the normal, one photo: unbiased on straight edges and corners, noise-limited spread, and the
+  /// bottom corners within 0.3 px where per-row sampling allowed 0.75 px.
+  @Test func normalSamplingRecoversStraightEdgesAndCorners() throws {
+    let cam = Rig.camera(roll: 0.02)
+    let photo = renderPhoto(Rig.targetScene(), camera: cam, seed: 2)
+    let (stations, hRMS) = try measure(photo, camera: cam)
+    #expect(hRMS < 0.05, "homography RMS \(hRMS)")
+    let e = stationErrors(stations, truth: Rig.truth)
+    #expect(!e.straight.isEmpty && !e.corner.isEmpty && !e.border.isEmpty)
+    #expect(abs(meanOf(e.straight)) <= 0.03, "straight bias \(meanOf(e.straight))")
+    #expect(
+      rms(e.straight) <= 0.06 && maxAbs(e.straight) <= 0.25,
+      "straight RMS \(rms(e.straight)), max \(maxAbs(e.straight))")
+    #expect(abs(meanOf(e.corner)) <= 0.03, "corner bias \(meanOf(e.corner))")
+    #expect(rms(e.corner) <= 0.08 && maxAbs(e.corner) <= 0.3, "corner RMS \(rms(e.corner)), max \(maxAbs(e.corner))")
+    #expect(maxAbs(e.border) <= 0.35, "border band max \(maxAbs(e.border))")
+  }
+
+  /// Three photos' median: the noise falls.
+  @Test func threePhotosReduceNoise() throws {
+    let cam = Rig.camera(roll: 0.02)
+    var per: [[EdgeStation]] = []
+    var rmsH: [Double] = []
+    for seed in [21, 22, 23] as [UInt64] {
+      let m = try measure(renderPhoto(Rig.targetScene(), camera: cam, seed: seed), camera: cam)
+      per.append(m.stations)
+      rmsH.append(m.rms)
+    }
+    let r = try reduceStations(
+      per, homographyRMS: rmsH, method: .edgeIntegration,
+      key: ProfileKey(
+        modelIdentifier: "Test1,1", panelWidth: 600, panelHeight: 300, displayVendor: 0, displayProduct: 0),
+      fingerprint: Fingerprint(reportedNotch: nil, scale: 2), id: "three", scope: .device, contributor: "test",
+      date: "2026-11-03", evidenceDigest: SHA256.hash([1]).prefixed)
+    let report = try validateProfile(bytes: try r.profile.fileBytes())
+    #expect(report.problems == [])
+    let measured = r.profile.contour.indices.filter {
+      r.profile.contour[$0].sigma > 0 && r.profile.contour[$0].y >= 1.5
+    }
+    let err = measured.map { signedDistance(r.profile.contour[$0].point, Rig.truth) }
+    let corners = curvedVertices(r.profile.polygon)
+    let straightErr = measured.filter { !corners[$0] }.map { signedDistance(r.profile.contour[$0].point, Rig.truth) }
+    let single = stationErrors(per[0], truth: Rig.truth)
+    let singleRMS = rms(single.straight + single.corner)
+    #expect(rms(err) < 0.85 * singleRMS, "three photos RMS \(rms(err)) against one photo \(singleRMS)")
+    #expect(rms(straightErr) <= 0.05, "straight RMS \(rms(straightErr))")
+    #expect(maxAbs(err) <= 0.2, "max \(maxAbs(err))")
+    let straight = try #require(r.profile.error.contourMax95Straight)
+    let corner = try #require(r.profile.error.contourMax95Corner)
+    #expect(straight > 0 && corner > 0, "error figures \(straight), \(corner)")
+  }
+
+  @Test func knownLensDistortionIsCorrected() throws {
+    let cam = Rig.camera()
+    let lens = RadialDistortion(
+      k1: -0.05, k2: 0, centre: Point(x: Double(cam.width) / 2, y: Double(cam.height) / 2), scale: Double(cam.width) / 2
+    )
+    var options = PhotoOptions()
+    options.distortion = lens
+    let photo = renderPhoto(Rig.targetScene(), camera: cam, options: options, seed: 4)
+    let corrected = stationErrors(try measure(photo, camera: cam, lens: lens).stations, truth: Rig.truth)
+    #expect(rms(corrected.straight) <= 0.06, "corrected straight RMS \(rms(corrected.straight))")
+    #expect(rms(corrected.corner) <= 0.08, "corrected corner RMS \(rms(corrected.corner))")
+    // ignoring the lens, the fiducials no longer fit one homography, and the photo is refused
+    #expect(throws: MeasureError.self) { try measure(photo, camera: cam) }
+  }
+
+  /// The occluder 5 px (0.5 mm) above the pixels, seen from three positions about ±11° apart: the depth is recovered
+  /// within 15%, and the corrected contour matches the orthographic truth.
+  @Test func depthFromThreeViewingAngles() throws {
+    let depth = 5.0
+    let cams = [-800.0, 0, 800].map { Rig.camera(dx: $0) }
+    var perCamera: [[EdgeStation]] = []
+    for (i, cam) in cams.enumerated() {
+      let photo = renderPhoto(Rig.targetScene(depth: depth), camera: cam, seed: 10 + UInt64(i))
+      perCamera.append(try measure(photo, camera: cam).stations)
+    }
+    let base = perCamera[1]
+    let measured = base.indices.filter { !base[$0].fixed }
+    let offsets = measured.map { s in perCamera.map { ($0[s].point - base[s].point).dot(base[s].normal) } }
+    let fit = try fitDepth(
+      points: measured.map { base[$0].point }, normals: measured.map { base[$0].normal }, offsets: offsets,
+      cameras: cams.map(\.centre))
+    #expect(abs(fit.d - depth) / depth < 0.15, "d \(fit.d) ± \(fit.sigma)")
+    let inner = measured.filter { base[$0].point.y >= 1.5 }
+    let corrected = inner.map { correctParallax(base[$0].point, camera: cams[1].centre, depth: fit.d) }
+    let err = corrected.map { signedDistance($0, Rig.truth) }
+    #expect(abs(meanOf(err)) <= 0.03 && rms(err) <= 0.08, "corrected mean \(meanOf(err)), RMS \(rms(err))")
+    // uncorrected, even straight on, each edge is pushed away from the camera by d·tanθ: about 0.13 px at the sides
+    let raw = inner.map { signedDistance(base[$0].point, Rig.truth) }
+    #expect(meanOf(raw) > meanOf(err) + 0.02, "raw mean \(meanOf(raw)) against corrected \(meanOf(err))")
+  }
+
+  @Test func reductionIsDeterministic() throws {
+    let cam = Rig.camera()
+    let photo = renderPhoto(Rig.targetScene(), camera: cam, seed: 5)
+    func once() throws -> [UInt8] {
+      let (stations, hRMS) = try measure(photo, camera: cam)
+      let digest = try evidenceDigest(items: [photo.bytes], parameters: .object(["method": .string("edge")]))
+      let r = try reduceStations(
+        [stations], homographyRMS: [hRMS], method: .edgeIntegration,
+        key: ProfileKey(
+          modelIdentifier: "Test1,1", panelWidth: 600, panelHeight: 300, displayVendor: 0, displayProduct: 0),
+        fingerprint: Fingerprint(reportedNotch: nil, scale: 2), id: nil, scope: .device, contributor: "test",
+        date: "2026-11-03", evidenceDigest: digest)
+      #expect(try validateProfile(bytes: try r.profile.fileBytes()).problems == [])
+      return try r.profile.fileBytes()
+    }
+    #expect(try once() == once())
+  }
+}
+
+@Suite(.serialized) struct PhotometryTests {
+  /// Renders the 16 grid phases and a dark frame, reduces each, and returns the measured coverage.
+  func measure(gain: (@Sendable (Point<PanelPixels>) -> Double)? = nil, stripes: [(Double, Double)]? = nil) throws
+    -> [MeasuredCoverage]
+  {
+    let cam = Rig.camera(scale: 4)
+    let area = PixelRect(x: 188, y: 0, width: 224, height: 52)
+    let layout = PhotometryLayout(area: area, referenceClearance: 3)
+    var options = PhotoOptions()
+    options.blur = 1.2
+    let h = cam.homography
+    func scene(_ phase: GridPhase?) -> SyntheticScene {
+      var s = SyntheticScene(
+        emission: { x, y in
+          guard let phase, x >= area.x, x < area.maxX, y >= area.y, y < area.maxY else { return 0 }
+          return phase.lit(x: x, y: y) ? 0.8 : 0
+        }, occluder: Rig.truth)
+      if let gain { s.gain = gain }
+      if let stripes { s.stripes = stripes }
+      return s
+    }
+    let dark = renderPhoto(scene(nil), camera: cam, options: options, seed: 99)
+    var out: [MeasuredCoverage] = []
+    for (i, phase) in GridPhase.all().enumerated() {
+      let photo = renderPhoto(scene(phase), camera: cam, options: options, seed: 100 + UInt64(i))
+      out += try phaseCoverage(
+        photo: photo, dark: dark, phase: phase, layout: layout, homography: h,
+        distance: { x, y in signedDistance(Point(x: Double(x) + 0.5, y: Double(y) + 0.5), Rig.start) })
+    }
+    return out
+  }
+
+  func truthCoverage(_ m: [MeasuredCoverage]) -> [Double] {
+    let box = PixelRect(x: 188, y: 0, width: 224, height: 52)
+    let t = rasterize(Rig.truth, bounds: box)
+    return m.map { t[($0.y - box.y) * box.width + ($0.x - box.x)] }
+  }
+
+  @Test func coverageAndContourFromSingleSubpixelGrids() throws {
+    let measured = try measure()
+    let truth = truthCoverage(measured)
+    let err = zip(measured, truth).map { $0.value - $1 }
+    // edge pixels only: those neither fully covered nor clear in the truth
+    let edge = zip(err, truth).filter { $0.1 > 0.01 && $0.1 < 0.99 }.map(\.0)
+    #expect(rms(err) <= 0.03, "coverage RMS \(rms(err))")
+    #expect(rms(edge) <= 0.06, "edge-pixel coverage RMS \(rms(edge))")
+    let map = CoverageMap(area: PixelRect(x: 188, y: 0, width: 224, height: 52), measured: measured) { x, y in
+      signedDistance(Point(x: Double(x) + 0.5, y: Double(y) + 0.5), Rig.start) < 0 ? 1 : 0
+    }
+    var o = EdgeOptions()
+    o.reach = 4
+    let stations = try measureEdges(
+      map.field, start: Rig.start, panelWidth: Rig.panelWidth, panelHeight: Rig.panelHeight, options: o)
+    let e = stationErrors(stations, truth: Rig.truth)
+    #expect(abs(meanOf(e.straight)) <= 0.05, "straight bias \(meanOf(e.straight))")
+    #expect(maxAbs(e.straight) <= 0.15, "straight max \(maxAbs(e.straight))")
+    #expect(maxAbs(e.corner) <= 0.25, "corner max \(maxAbs(e.corner))")
+  }
+
+  /// A smooth 10% brightness ramp across the area (local dimming, vignetting) is absorbed by the reference fit.
+  @Test func smoothGainFieldDoesNotBiasCoverage() throws {
+    let measured = try measure(gain: { p in 0.9 + 0.2 * (p.x - 188) / 224 })
+    let err = zip(measured, truthCoverage(measured)).map { $0.value - $1 }
+    #expect(rms(err) <= 0.03 && abs(meanOf(err)) <= 0.01, "RMS \(rms(err)), mean \(meanOf(err))")
+  }
+
+  @Test func channelsAverageEqually() throws {
+    let a = [MeasuredCoverage(x: 1, y: 1, value: 0.2, sigma: 0.01)]
+    let b = [MeasuredCoverage(x: 1, y: 1, value: 0.5, sigma: 0.01)]
+    let c = [MeasuredCoverage(x: 1, y: 1, value: 0.8, sigma: 0.01)]
+    let m = try combineChannels([a, b, c])
+    #expect(abs(m[0].value - 0.5) < 1e-12)
+    #expect(throws: MeasureError.self) { try combineChannels([a, [MeasuredCoverage(x: 2, y: 1, value: 0, sigma: 0)]]) }
+  }
+}
+
+@Suite(.serialized) struct SessionTests {
+  /// A whole photometry session through `reduceSession`: target photo, 16 phases, and a dark frame, read through the
+  /// loader; the profile is measured, valid, carries coverage, and its contour matches the truth.
+  @Test func photometrySessionReducesToAMeasuredProfile() throws {
+    let cam = Rig.camera(scale: 4)
+    var options = PhotoOptions()
+    options.blur = 1.2
+    let region = PixelRect(x: 200, y: 0, width: 200, height: 40)
+    let area = PixelRect(x: region.x - 12, y: 0, width: region.width + 24, height: region.height + 12)
+    var files: [String: LinearImage] = [:]
+    files["target"] = LinearImage(channels: [renderPhoto(Rig.targetScene(), camera: cam, options: options, seed: 300)])
+    func grid(_ phase: GridPhase?) -> SyntheticScene {
+      SyntheticScene(
+        emission: { x, y in
+          guard let phase, x >= area.x, x < area.maxX, y >= area.y, y < area.maxY else { return 0 }
+          return phase.lit(x: x, y: y) ? 0.8 : 0
+        }, occluder: Rig.truth)
+    }
+    files["dark"] = LinearImage(channels: [renderPhoto(grid(nil), camera: cam, options: options, seed: 301)])
+    var phases: [JSONValue] = []
+    for (i, p) in GridPhase.all().enumerated() {
+      files["p\(i)"] = LinearImage(channels: [
+        renderPhoto(grid(p), camera: cam, options: options, seed: 310 + UInt64(i))
+      ])
+      phases.append(.object(["dx": .integer(p.dx), "dy": .integer(p.dy), "photo": .string("p\(i)")]))
+    }
+    let key = ProfileKey(
+      modelIdentifier: "Test1,1", panelWidth: Rig.panelWidth, panelHeight: Rig.panelHeight, displayVendor: 0,
+      displayProduct: 0)
+    let start = try Profile(
+      id: "start", key: key, fingerprint: Fingerprint(reportedNotch: nil, scale: 2),
+      contour: Rig.start.map { ContourVertex(x: $0.x, y: $0.y, sigma: 1) }, status: .seed, scope: .device
+    ).sealed()
+    let session = try Session.decode(
+      .object([
+        "method": .string("photometry"), "scope": .string("device"), "contributor": .string("test"),
+        "date": .string("2026-11-03"), "key": start.json["key"]!, "fingerprint": start.json["fingerprint"]!,
+        "start": .string("start"), "photos": .array([.string("target")]), "phases": .array(phases),
+        "dark": .string("dark"),
+        "photometry": .object(["pitch": .integer(4), "margin": .integer(12), "referenceClearance": .integer(3)]),
+      ]))
+    let load: EvidenceLoader = { name in
+      guard let image = files[name] else { throw NotchedError(.file, "no \(name)") }
+      return (writePFM(image), image)
+    }
+    let r = try reduceSession(session, startProfile: start, load: load)
+    #expect(r.profile.status == .measured && r.profile.measurements.first?.method == .photometry)
+    #expect(try validateProfile(bytes: try r.profile.fileBytes()).problems == [])
+    #expect((r.profile.coverage?.count ?? 0) > 1000 && r.profile.error.coverageRMS != nil)
+    let err = r.profile.contour.filter { $0.sigma > 0 && $0.y >= 1.5 }.map { signedDistance($0.point, Rig.truth) }
+    #expect(abs(meanOf(err)) <= 0.05 && rms(err) <= 0.1, "mean \(meanOf(err)), RMS \(rms(err))")
+    // the same evidence again: the same bytes
+    #expect(try reduceSession(session, startProfile: start, load: load).profile.fileBytes() == r.profile.fileBytes())
+  }
+
+  @Test func sessionErrorsAreUsageErrors() {
+    #expect(throws: NotchedError.self) { try Session.decode(.object(["method": .string("probe")])) }
+  }
+
+  /// A photometry pitch below 1 is refused before any phase range is built on it.
+  @Test(arguments: [0, -1])
+  func photometryPitchBelowOneIsRefused(_ pitch: Int) throws {
+    let start = try syntheticProfile()
+    let document: JSONValue = .object([
+      "method": .string("photometry"), "scope": .string("device"), "contributor": .string("test"),
+      "date": .string("2026-11-03"), "key": start.json["key"]!, "fingerprint": start.json["fingerprint"]!,
+      "start": .string("start"), "photos": .array([.string("target")]),
+      "phases": .array([.object(["dx": .integer(0), "dy": .integer(0), "photo": .string("p")])]),
+      "photometry": .object(["pitch": .integer(pitch)]),
+    ])
+    #expect(throws: NotchedError.self) { try Session.decode(document) }
+  }
+}

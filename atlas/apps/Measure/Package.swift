@@ -1,18 +1,18 @@
 // swift-tools-version: 6.0
 import PackageDescription
 
-// NotchAtlas Measure: the observer task runner. Its own package so it can require macOS 15 while the libraries
+// Notched Measure: the observer task runner. Its own package so it can require macOS 15 while the libraries
 // support macOS 13.
 let package = Package(
-  name: "NotchAtlasMeasure",
+  name: "NotchedMeasure",
   platforms: [.macOS(.v15)],
   dependencies: [.package(path: "../..")],
   targets: [
     .executableTarget(
-      name: "NotchAtlasMeasure",
+      name: "NotchedMeasure",
       dependencies: [
-        .product(name: "NotchAtlasCore", package: "atlas"),
-        .product(name: "NotchAtlasMac", package: "atlas"),
+        .product(name: "NotchedCore", package: "atlas"),
+        .product(name: "NotchedMac", package: "atlas"),
       ])
   ]
 )

@@ -3,7 +3,7 @@
 import AppKit
 import ImageIO
 import MimeoCore
-import NotchAtlasCore
+import NotchedCore
 import UniformTypeIdentifiers
 
 /// PNG bytes for `image`, marked at 72 dpi × `scale` so it opens at its size in points, with `description` (JSON)
@@ -11,7 +11,7 @@ import UniformTypeIdentifiers
 public func pngData(_ image: CGImage, scale: Double, description: String? = nil) throws -> Data {
   let data = NSMutableData()
   guard let dest = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil) else {
-    throw AtlasError(.encoder, "cannot make a PNG")
+    throw NotchedError(.encoder, "cannot make a PNG")
   }
   var png: [CFString: Any] = [kCGImagePropertyPNGSoftware: "Mimeo \(Mimeo.version)"]
   if let description { png[kCGImagePropertyPNGDescription] = description }
@@ -19,7 +19,7 @@ public func pngData(_ image: CGImage, scale: Double, description: String? = nil)
     kCGImagePropertyDPIWidth: 72 * scale, kCGImagePropertyDPIHeight: 72 * scale, kCGImagePropertyPNGDictionary: png,
   ]
   CGImageDestinationAddImage(dest, image, props as CFDictionary)
-  guard CGImageDestinationFinalize(dest) else { throw AtlasError(.encoder, "cannot write the PNG") }
+  guard CGImageDestinationFinalize(dest) else { throw NotchedError(.encoder, "cannot write the PNG") }
   return data as Data
 }
 
@@ -73,7 +73,7 @@ public func write(_ data: Data, to url: URL) throws {
     try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
     try data.write(to: url, options: .atomic)
   } catch {
-    throw AtlasError(.file, "cannot write \(url.path): \(error.localizedDescription)")
+    throw NotchedError(.file, "cannot write \(url.path): \(error.localizedDescription)")
   }
 }
 
@@ -113,7 +113,7 @@ public func deliver(
   var copy: CGImage?
   if case .success(let p) = plan {
     copy = notchCopy(of: still.image, plan: p)
-    if copy == nil { throw AtlasError(.encoder, "cannot read the captured pixels to draw the notch") }
+    if copy == nil { throw NotchedError(.encoder, "cannot read the captured pixels to draw the notch") }
   }
   let raw = try pngData(still.image, scale: still.scale)
   let mimeo = try copy.map {

@@ -1,62 +1,62 @@
 // swift-tools-version: 6.0
 import PackageDescription
 
-// NotchAtlasCore and NotchAtlasDesign are Foundation only and build on Linux. The Mac, SwiftUI, and AppKit adapters
+// NotchedCore and NotchedDesign are Foundation only and build on Linux. The Mac, SwiftUI, and AppKit adapters
 // exist only when the manifest is evaluated on macOS, so `swift build` and `swift test` on Linux cover exactly the
 // portable modules.
 
 var products: [Product] = [
-  .library(name: "NotchAtlasCore", targets: ["NotchAtlasCore"]),
-  .library(name: "NotchAtlasDesign", targets: ["NotchAtlasDesign"]),
-  .executable(name: "notchatlas", targets: ["notchatlas"]),
-  .executable(name: "notchatlas-mcp", targets: ["notchatlas-mcp"]),
+  .library(name: "NotchedCore", targets: ["NotchedCore"]),
+  .library(name: "NotchedDesign", targets: ["NotchedDesign"]),
+  .executable(name: "notched", targets: ["notched"]),
+  .executable(name: "notched-mcp", targets: ["notched-mcp"]),
 ]
 
 var targets: [Target] = [
-  .target(name: "NotchAtlasCore"),
-  .target(name: "NotchAtlasDesign", dependencies: ["NotchAtlasCore"]),
-  .testTarget(name: "NotchAtlasCoreTests", dependencies: ["NotchAtlasCore"], resources: [.copy("Resources")]),
-  .testTarget(name: "NotchAtlasDesignTests", dependencies: ["NotchAtlasCore", "NotchAtlasDesign"]),
-  .testTarget(name: "notchatlasTests", dependencies: ["notchatlas", "notchatlas-mcp"]),
+  .target(name: "NotchedCore"),
+  .target(name: "NotchedDesign", dependencies: ["NotchedCore"]),
+  .testTarget(name: "NotchedCoreTests", dependencies: ["NotchedCore"], resources: [.copy("Resources")]),
+  .testTarget(name: "NotchedDesignTests", dependencies: ["NotchedCore", "NotchedDesign"]),
+  .testTarget(name: "notchedTests", dependencies: ["notched", "notched-mcp"]),
 ]
 
 var cliDependencies: [Target.Dependency] = [
-  "NotchAtlasCore", "NotchAtlasDesign", "NotchAtlasTools",
+  "NotchedCore", "NotchedDesign", "NotchedTools",
   .product(name: "ArgumentParser", package: "swift-argument-parser"),
 ]
 // the operations the command line and the MCP server share
-var toolsDependencies: [Target.Dependency] = ["NotchAtlasCore", "NotchAtlasDesign"]
+var toolsDependencies: [Target.Dependency] = ["NotchedCore", "NotchedDesign"]
 
 #if os(macOS)
   products += [
-    .library(name: "NotchAtlasMac", targets: ["NotchAtlasMac"]),
-    .library(name: "NotchAtlasSwiftUI", targets: ["NotchAtlasSwiftUI"]),
-    .library(name: "NotchAtlasAppKit", targets: ["NotchAtlasAppKit"]),
+    .library(name: "NotchedMac", targets: ["NotchedMac"]),
+    .library(name: "NotchedSwiftUI", targets: ["NotchedSwiftUI"]),
+    .library(name: "NotchedAppKit", targets: ["NotchedAppKit"]),
   ]
   targets += [
-    .target(name: "NotchAtlasMac", dependencies: ["NotchAtlasCore"]),
-    .target(name: "NotchAtlasSwiftUI", dependencies: ["NotchAtlasCore", "NotchAtlasDesign"]),
-    .target(name: "NotchAtlasAppKit", dependencies: ["NotchAtlasCore", "NotchAtlasDesign"]),
-    .testTarget(name: "NotchAtlasMacTests", dependencies: ["NotchAtlasMac"]),
+    .target(name: "NotchedMac", dependencies: ["NotchedCore"]),
+    .target(name: "NotchedSwiftUI", dependencies: ["NotchedCore", "NotchedDesign"]),
+    .target(name: "NotchedAppKit", dependencies: ["NotchedCore", "NotchedDesign"]),
+    .testTarget(name: "NotchedMacTests", dependencies: ["NotchedMac"]),
     .testTarget(
-      name: "NotchAtlasSwiftUITests", dependencies: ["NotchAtlasCore", "NotchAtlasDesign", "NotchAtlasSwiftUI"]),
+      name: "NotchedSwiftUITests", dependencies: ["NotchedCore", "NotchedDesign", "NotchedSwiftUI"]),
     .testTarget(
-      name: "NotchAtlasAppKitTests", dependencies: ["NotchAtlasCore", "NotchAtlasDesign", "NotchAtlasAppKit"]),
+      name: "NotchedAppKitTests", dependencies: ["NotchedCore", "NotchedDesign", "NotchedAppKit"]),
   ]
-  cliDependencies.append("NotchAtlasMac")
-  toolsDependencies.append("NotchAtlasMac")
+  cliDependencies.append("NotchedMac")
+  toolsDependencies.append("NotchedMac")
 #endif
 
 targets += [
-  .target(name: "NotchAtlasTools", dependencies: toolsDependencies),
-  .executableTarget(name: "notchatlas", dependencies: cliDependencies),
-  .executableTarget(name: "notchatlas-mcp", dependencies: ["NotchAtlasCore", "NotchAtlasTools"]),
+  .target(name: "NotchedTools", dependencies: toolsDependencies),
+  .executableTarget(name: "notched", dependencies: cliDependencies),
+  .executableTarget(name: "notched-mcp", dependencies: ["NotchedCore", "NotchedTools"]),
   .testTarget(
-    name: "NotchAtlasToolsTests", dependencies: ["NotchAtlasCore", "NotchAtlasDesign", "NotchAtlasTools"]),
+    name: "NotchedToolsTests", dependencies: ["NotchedCore", "NotchedDesign", "NotchedTools"]),
 ]
 
 let package = Package(
-  name: "NotchAtlas",
+  name: "Notched",
   platforms: [.macOS(.v13)],
   products: products,
   dependencies: [.package(url: "https://github.com/apple/swift-argument-parser", from: "1.5.0")],

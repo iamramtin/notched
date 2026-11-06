@@ -3,13 +3,13 @@
 <plist version="1.0">
 <dict>
   <key>CFBundleIdentifier</key>
-  <string>com.iamramtin.notchatlas.measure</string>
+  <string>com.iamramtin.notched.measure</string>
   <key>CFBundleName</key>
-  <string>NotchAtlas Measure</string>
+  <string>Notched Measure</string>
   <key>CFBundleDisplayName</key>
-  <string>NotchAtlas Measure</string>
+  <string>Notched Measure</string>
   <key>CFBundleExecutable</key>
-  <string>NotchAtlasMeasure</string>
+  <string>NotchedMeasure</string>
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleVersion</key>

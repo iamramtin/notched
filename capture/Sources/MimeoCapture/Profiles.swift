@@ -1,6 +1,6 @@
-// Profiles: the NotchAtlas profile for a display, from Mimeo's profile folder.
+// Profiles: the Notched profile for a display, from Mimeo's profile folder.
 import Foundation
-import NotchAtlasCore
+import NotchedCore
 
 public enum ProfileStore {
   /// `~/Library/Application Support/Mimeo/profiles`.

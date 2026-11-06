@@ -4,7 +4,7 @@
 // pays nothing for the copy.
 import AVFoundation
 import MimeoCore
-import NotchAtlasCore
+import NotchedCore
 
 /// Where a recording's notch copy goes: `name.mp4` → `name.notch.mp4`.
 public func recordingNotchURL(_ url: URL) -> URL {
@@ -26,10 +26,10 @@ public func writeRecordingNotchCopy(
 ) async throws -> RecordingNotchCopy {
   do {
     return try await writeCopy(of: source, mask: mask, record: record, to: destination)
-  } catch let e as AtlasError {
+  } catch let e as NotchedError {
     throw e
   } catch {
-    throw AtlasError(.file, "cannot make \(destination.lastPathComponent): \(error.localizedDescription)")
+    throw NotchedError(.file, "cannot make \(destination.lastPathComponent): \(error.localizedDescription)")
   }
 }
 
@@ -38,13 +38,13 @@ private func writeCopy(
 ) async throws -> RecordingNotchCopy {
   let asset = AVURLAsset(url: source)
   guard let track = try await asset.loadTracks(withMediaType: .video).first else {
-    throw AtlasError(.file, "\(source.lastPathComponent) has no video track")
+    throw NotchedError(.file, "\(source.lastPathComponent) has no video track")
   }
   let (size, formats, rate, dataRate, range) = try await track.load(
     .naturalSize, .formatDescriptions, .nominalFrameRate, .estimatedDataRate, .timeRange)
   let width = Int(size.width)
   let height = Int(size.height)
-  guard let format = formats.first else { throw AtlasError(.file, "\(source.lastPathComponent) has no video format") }
+  guard let format = formats.first else { throw NotchedError(.file, "\(source.lastPathComponent) has no video format") }
   let codec = try videoCodec(of: format)
 
   var compression: [String: Any] = [:]
@@ -77,10 +77,11 @@ private func writeCopy(
     let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: nil)
     writer.add(input)
     guard reader.startReading() else {
-      throw AtlasError(.encoder, "cannot read \(source.lastPathComponent): \(reader.error?.localizedDescription ?? "")")
+      throw NotchedError(
+        .encoder, "cannot read \(source.lastPathComponent): \(reader.error?.localizedDescription ?? "")")
     }
     guard writer.startWriting() else {
-      throw AtlasError(.encoder, "cannot write the notch copy: \(writer.error?.localizedDescription ?? "")")
+      throw NotchedError(.encoder, "cannot write the notch copy: \(writer.error?.localizedDescription ?? "")")
     }
     var started = false
     while let sample = output.copyNextSampleBuffer() {
@@ -99,21 +100,22 @@ private func writeCopy(
       CVPixelBufferUnlockBaseAddress(buffer, [])
       while !input.isReadyForMoreMediaData { try await Task.sleep(nanoseconds: 1_000_000) }
       guard adaptor.append(buffer, withPresentationTime: time) else {
-        throw AtlasError(
+        throw NotchedError(
           .encoder, "the notch copy stopped at frame \(frames + 1): \(writer.error?.localizedDescription ?? "")")
       }
       frames += 1
     }
     if reader.status == .failed {
-      throw AtlasError(.encoder, "cannot read \(source.lastPathComponent): \(reader.error?.localizedDescription ?? "")")
+      throw NotchedError(
+        .encoder, "cannot read \(source.lastPathComponent): \(reader.error?.localizedDescription ?? "")")
     }
-    guard frames > 0 else { throw AtlasError(.file, "\(source.lastPathComponent) has no frames") }
+    guard frames > 0 else { throw NotchedError(.file, "\(source.lastPathComponent) has no frames") }
     input.markAsFinished()
     // the plain file's last frame lasts until Stop: frames come only when the screen changes, so end there too
     if range.end.isNumeric { writer.endSession(atSourceTime: range.end) }
     await writer.finishWriting()
     guard writer.status == .completed else {
-      throw AtlasError(.encoder, "the notch copy wasn't finished: \(writer.error?.localizedDescription ?? "")")
+      throw NotchedError(.encoder, "the notch copy wasn't finished: \(writer.error?.localizedDescription ?? "")")
     }
     try? FileManager.default.removeItem(at: destination)
     try FileManager.default.moveItem(at: partial, to: destination)
@@ -130,7 +132,7 @@ private func videoCodec(of format: CMFormatDescription) throws -> AVVideoCodecTy
   switch CMFormatDescriptionGetMediaSubType(format) {
   case kCMVideoCodecType_H264: return .h264
   case kCMVideoCodecType_HEVC, kCMVideoCodecType_HEVCWithAlpha: return .hevc
-  default: throw AtlasError(.encoder, "the recording is neither H.264 nor HEVC")
+  default: throw NotchedError(.encoder, "the recording is neither H.264 nor HEVC")
   }
 }
 

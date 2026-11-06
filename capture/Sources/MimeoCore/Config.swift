@@ -3,7 +3,7 @@
 // and command-line flags. A value that is the wrong type or out of range is skipped with a warning, and the layer
 // below it stands.
 import Foundation
-import NotchAtlasCore
+import NotchedCore
 
 /// What a shortcut or a menu item does.
 public enum Action: String, CaseIterable, Sendable {
@@ -249,7 +249,7 @@ func check(_ v: TOMLValue, _ def: KeyDefinition) -> Result<TOMLValue, CheckFailu
     do {
       _ = try NameTemplate(s)
       return .success(v)
-    } catch let e as AtlasError {
+    } catch let e as NotchedError {
       return .failure(CheckFailure(e.message))
     } catch {
       return wrong()

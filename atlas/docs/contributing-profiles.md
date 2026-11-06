@@ -1,19 +1,19 @@
 # Contributing profiles
 
-A profile is published when it reaches status `measured` or better and passes `notchatlas validate`. Profiles and test vectors are released under CC0-1.0.
+A profile is published when it reaches status `measured` or better and passes `notched validate`. Profiles and test vectors are released under CC0-1.0.
 
 ## What a profile may contain
 
-- The display's model identifier, panel size, and display vendor and product numbers, as `notchatlas identify` reports them.
+- The display's model identifier, panel size, and display vendor and product numbers, as `notched identify` reports them.
 - The contour, coverage, errors, and parallax that reduction produced.
 - Measurements: method, tool version, date, and a contributor handle.
 - An evidence digest: a SHA-256 over the evidence files' own digests and the session's parameters.
 
-A profile never contains a serial number, a host name, a file path, a real name, or an email address. `notchatlas reduce` records evidence by digest only. Keep the evidence itself outside the repository.
+A profile never contains a serial number, a host name, a file path, a real name, or an email address. `notched reduce` records evidence by digest only. Keep the evidence itself outside the repository.
 
 ## Make a profile
 
-NotchAtlas Measure makes a profile on the Mac being measured, with no camera ([`measuring.md`](measuring.md)):
+Notched Measure makes a profile on the Mac being measured, with no camera ([`measuring.md`](measuring.md)):
 
 1. Make a seed with Run probe, or import a Shot mask as one.
 2. Run a session, about 90 minutes, from the seed.
@@ -21,7 +21,7 @@ NotchAtlas Measure makes a profile on the Mac being measured, with no camera ([`
 4. Validate it:
 
    ```sh
-   notchatlas validate profile.json
+   notched validate profile.json
    ```
 
    ```
@@ -32,9 +32,9 @@ NotchAtlas Measure makes a profile on the Mac being measured, with no camera ([`
 
 ## Camera methods
 
-Edge integration and occlusion photometry measure the edge from photographs of a target shown on the panel. The reduction is in `notchatlas reduce`, but no shipped tool draws the target yet, so these steps need a target drawn to `targetLayout` in `NotchAtlasCore` by other means.
+Edge integration and occlusion photometry measure the edge from photographs of a target shown on the panel. The reduction is in `notched reduce`, but no shipped tool draws the target yet, so these steps need a target drawn to `targetLayout` in `NotchedCore` by other means.
 
-1. Run `notchatlas identify` on the Mac and note the key of the display to measure.
+1. Run `notched identify` on the Mac and note the key of the display to measure.
 2. Photograph the measurement target from a tripod, square to the panel, with focus and exposure locked and the white field below clipping.
 3. Convert the photos to 16-bit linear TIFF, or to PFM. JPEG and HEIC are refused because their tone curves and compression move edges.
 4. Write a session file beside the photos. Paths in it are relative to it:
@@ -59,8 +59,8 @@ Edge integration and occlusion photometry measure the edge from photographs of a
 5. Reduce and validate:
 
    ```sh
-   notchatlas reduce session.json --out profile.json --json
-   notchatlas validate profile.json
+   notched reduce session.json --out profile.json --json
+   notched validate profile.json
    ```
 
    ```
@@ -73,4 +73,4 @@ Reduction is deterministic: the same evidence, session, and tool version give by
 
 ## Seed profiles
 
-NotchAtlas Measure keeps the seeds it makes in `~/Library/Application Support/NotchAtlas Measure/seeds`. A seed may also be copied to `profiles/local/`, which version control ignores. Seeds are never published.
+Notched Measure keeps the seeds it makes in `~/Library/Application Support/Notched Measure/seeds`. A seed may also be copied to `profiles/local/`, which version control ignores. Seeds are never published.

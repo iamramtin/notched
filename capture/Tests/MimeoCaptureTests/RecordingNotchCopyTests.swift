@@ -2,7 +2,7 @@ import AVFoundation
 import Foundation
 import MimeoCapture
 import MimeoCore
-import NotchAtlasCore
+import NotchedCore
 import Testing
 
 /// Writes `frames` frames of mid-grey at 30 fps, as H.264 tagged sRGB-like (BT.709), the way a recording looks.
@@ -121,7 +121,7 @@ func meanGreen(_ url: URL, in rect: PixelRect) async throws -> [Double] {
     let notAMovie = dir.appendingPathComponent("broken.mp4")
     try Data("not a movie".utf8).write(to: notAMovie)
     let mask = NotchMask(rect: PixelRect(x: 0, y: 0, width: 1, height: 1), alpha: [255])
-    await #expect(throws: AtlasError.self) {
+    await #expect(throws: NotchedError.self) {
       _ = try await writeRecordingNotchCopy(of: notAMovie, mask: mask, record: .null, to: recordingNotchURL(notAMovie))
     }
     #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path) == ["broken.mp4"])

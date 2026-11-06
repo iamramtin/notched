@@ -1,6 +1,6 @@
 # Definition
 
-A NotchAtlas profile describes a display cut-out as **orthographic occlusion in panel pixels**: the set of points on the panel's pixel plane that the cut-out hides when viewed straight on, perpendicular to the panel. Schema 0.2 names this definition `orthographic-occlusion/1`.
+A Notched profile describes a display cut-out as **orthographic occlusion in panel pixels**: the set of points on the panel's pixel plane that the cut-out hides when viewed straight on, perpendicular to the panel. Schema 0.2 names this definition `orthographic-occlusion/1`.
 
 ## Coordinates
 

@@ -2,7 +2,7 @@
 // in MimeoCore's drawNotch), and an image again, in the capture's own colour space so no value is converted.
 import CoreGraphics
 import MimeoCore
-import NotchAtlasCore
+import NotchedCore
 
 /// `image` with the notch drawn in, or nil when the pixels cannot be read.
 public func notchCopy(of image: CGImage, plan: NotchPlan) -> CGImage? {

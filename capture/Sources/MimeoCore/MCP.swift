@@ -1,7 +1,7 @@
 // The capture MCP server's protocol: initialize, ping, tools/list, and tools/call over newline-delimited JSON-RPC.
 // Each tool is one request to the Mimeo app over its socket, so a tool's result is the JSON `mimeo … --json`
 // prints, and the app, not the server, decides whether the client may capture.
-import NotchAtlasCore
+import NotchedCore
 
 public struct CaptureMCPServer {
   /// The protocol versions spoken, newest first.

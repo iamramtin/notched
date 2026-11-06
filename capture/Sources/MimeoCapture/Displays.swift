@@ -3,8 +3,8 @@
 // Displays: which display a capture is of, and which settings sections apply to it.
 import AppKit
 import MimeoCore
-import NotchAtlasCore
-import NotchAtlasMac
+import NotchedCore
+import NotchedMac
 
 /// Module identity.
 public enum MimeoCapture {

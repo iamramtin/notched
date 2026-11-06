@@ -16,8 +16,8 @@ import AppKit
 import CoreImage
 import MimeoCapture
 import MimeoCore
-import NotchAtlasCore
-import NotchAtlasMac
+import NotchedCore
+import NotchedMac
 @preconcurrency import ScreenCaptureKit
 
 // MARK: options
@@ -295,7 +295,9 @@ final class LiveWay: NSObject, SCStreamOutput, SCStreamDelegate, SCRecordingOutp
         kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any](),
       ])
     w.add(i)
-    guard w.startWriting() else { throw AtlasError(.encoder, w.error?.localizedDescription ?? "cannot start writing") }
+    guard w.startWriting() else {
+      throw NotchedError(.encoder, w.error?.localizedDescription ?? "cannot start writing")
+    }
     writer = w
     input = i
     adaptor = a
@@ -576,7 +578,7 @@ func afterwards(from source: URL, mask: NotchMask, width: Int, height: Int, fps:
   do {
     let asset = AVURLAsset(url: source)
     guard let track = try await asset.loadTracks(withMediaType: .video).first else {
-      throw AtlasError(.file, "the plain file has no video")
+      throw NotchedError(.file, "the plain file has no video")
     }
     let reader = try AVAssetReader(asset: asset)
     let out = AVAssetReaderTrackOutput(
@@ -593,7 +595,7 @@ func afterwards(from source: URL, mask: NotchMask, width: Int, height: Int, fps:
     let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: nil)
     w.add(input)
     guard reader.startReading(), w.startWriting() else {
-      throw AtlasError(.encoder, (reader.error ?? w.error)?.localizedDescription ?? "cannot start")
+      throw NotchedError(.encoder, (reader.error ?? w.error)?.localizedDescription ?? "cannot start")
     }
     var started = false
     var index = 0
@@ -634,7 +636,7 @@ func afterwards(from source: URL, mask: NotchMask, width: Int, height: Int, fps:
 }
 
 /// The profile to draw with: `--profile`, which must be measured or better and for the built-in display, or the
-/// atlas's synthetic vector held as measured in memory (never written anywhere) when the panel is the vector's own.
+/// Notched's synthetic vector held as measured in memory (never written anywhere) when the panel is the vector's own.
 func benchProfile(_ o: Options, display: DisplayFacts) -> Profile {
   if let path = o.profile {
     guard let data = FileManager.default.contents(atPath: path) else { fail("cannot read \(path)") }

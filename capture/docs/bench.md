@@ -1,6 +1,6 @@
-# notched-bench
+# mimeo-bench
 
-`notched-bench` records the built-in display several ways for the same length of time and reports what each costs, so the way recordings get the notch drawn in can be chosen from measurements on real hardware.
+`mimeo-bench` records the built-in display several ways for the same length of time and reports what each costs, so the way recordings get the notch drawn in can be chosen from measurements on real hardware.
 
 | Way | What it does |
 | --- | --- |
@@ -16,8 +16,8 @@ The terminal needs Screen Recording, and the built-in display must be at its def
 
 ```sh
 cd capture
-swift run -c release notched-bench --seconds 20
-swift run -c release notched-bench --seconds 20 --json > bench.json
+swift run -c release mimeo-bench --seconds 20
+swift run -c release mimeo-bench --seconds 20 --json > bench.json
 ```
 
 | Option | Default | Meaning |

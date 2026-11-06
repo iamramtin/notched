@@ -57,4 +57,27 @@ import Testing
     let measured = try syntheticProfile(status: .measured, id: "synthetic-measured")
     #expect(mostTrusted([seed, measured, seed]) == measured)
   }
+
+  /// Only profiles for the key are candidates, however trusted another display's profile is.
+  @Test func theMostTrustedForAKeyIgnoresOtherDisplays() throws {
+    let seed = try syntheticProfile(status: .seed)
+    var other = try syntheticProfile(status: .validated, id: "synthetic-other")
+    other.key.displayProduct += 1
+    other = try other.sealed()
+    let measured = try syntheticProfile(status: .measured, id: "synthetic-measured")
+    #expect(mostTrusted([other, seed], for: seed.key)?.id == seed.id)
+    #expect(mostTrusted([other, seed, measured], for: seed.key)?.id == measured.id)
+    #expect(mostTrusted([other], for: seed.key) == nil)
+    #expect(mostTrusted([seed, measured], for: other.key) == nil)
+  }
+
+  /// Among equally trusted profiles, the most recently measured wins, wherever it sits in the list.
+  @Test func theNewestOfEquallyTrustedIsChosen() throws {
+    var older = try syntheticProfile(status: .measured, id: "synthetic-older")
+    older.measurements[0].date = "2026-01-01"
+    older = try older.sealed()
+    let newer = try syntheticProfile(status: .measured, id: "synthetic-newer")
+    #expect(mostTrusted([older, newer], for: newer.key)?.id == newer.id)
+    #expect(mostTrusted([newer, older], for: newer.key)?.id == newer.id)
+  }
 }

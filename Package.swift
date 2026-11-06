@@ -1,13 +1,14 @@
 // swift-tools-version: 6.0
 import PackageDescription
 
-// NotchedCore and NotchedDesign are Foundation only and build on Linux. The Mac, SwiftUI, and AppKit adapters
+// NotchedCore, NotchedDesign, and NotchedProfiles are Foundation only and build on Linux. The Mac, SwiftUI, and AppKit adapters
 // exist only when the manifest is evaluated on macOS, so `swift build` and `swift test` on Linux cover exactly the
 // portable modules.
 
 var products: [Product] = [
   .library(name: "NotchedCore", targets: ["NotchedCore"]),
   .library(name: "NotchedDesign", targets: ["NotchedDesign"]),
+  .library(name: "NotchedProfiles", targets: ["NotchedProfiles"]),
   .executable(name: "notched", targets: ["notched"]),
   .executable(name: "notched-mcp", targets: ["notched-mcp"]),
 ]
@@ -15,8 +16,11 @@ var products: [Product] = [
 var targets: [Target] = [
   .target(name: "NotchedCore"),
   .target(name: "NotchedDesign", dependencies: ["NotchedCore"]),
+  // the published profiles, shipped as resources
+  .target(name: "NotchedProfiles", dependencies: ["NotchedCore"], resources: [.copy("Profiles")]),
   .testTarget(name: "NotchedCoreTests", dependencies: ["NotchedCore"], resources: [.copy("Resources")]),
   .testTarget(name: "NotchedDesignTests", dependencies: ["NotchedCore", "NotchedDesign"]),
+  .testTarget(name: "NotchedProfilesTests", dependencies: ["NotchedCore", "NotchedProfiles"]),
   .testTarget(name: "notchedTests", dependencies: ["notched", "notched-mcp"]),
 ]
 

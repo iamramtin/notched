@@ -1,6 +1,6 @@
 # Contributing profiles
 
-A profile is published when it reaches status `measured` or better and passes `notched validate`. Profiles and test vectors are released under CC0-1.0.
+A profile is published when it reaches status `measured` or better and passes `notched validate`. Published profiles live in `Sources/NotchedProfiles/Profiles/`, and the `NotchedProfiles` module ships them as `BundledProfiles`. The tests check that every file there is valid and measured or better. Profiles and test vectors are released under CC0-1.0.
 
 ## What a profile may contain
 
@@ -28,7 +28,7 @@ Notched Measure makes a profile on the Mac being measured, with no camera ([`mea
    profile.json: valid, status measured
    ```
 
-5. Place the profile in `profiles/` and open a pull request. Never commit the evidence; a reviewer may ask for the trial logs to reduce them again.
+5. Place the profile in `Sources/NotchedProfiles/Profiles/` and open a pull request. Never commit the evidence; a reviewer may ask for the trial logs to reduce them again.
 
 ## Camera methods
 
@@ -67,7 +67,7 @@ Edge integration and occlusion photometry measure the edge from photographs of a
    profile.json: valid, status measured
    ```
 
-6. Place the profile in `profiles/` and open a pull request with the command lines used. Never commit the evidence.
+6. Place the profile in `Sources/NotchedProfiles/Profiles/` and open a pull request with the command lines used. Never commit the evidence.
 
 Reduction is deterministic: the same evidence, session, and tool version give byte-identical profiles, whatever order the photos are listed in. A reviewer can re-run it from the evidence to check a profile.
 

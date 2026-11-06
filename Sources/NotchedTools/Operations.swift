@@ -38,9 +38,7 @@ public enum Operations {
       guard let builtIn = facts.first(where: \.isBuiltIn) else {
         throw NotchedError(.display, "no built-in display is active")
       }
-      let matches = profiles(in: directories).filter { $0.key == builtIn.key }
-      guard let best = mostTrusted(matches)
-      else {
+      guard let best = mostTrusted(profiles(in: directories), for: builtIn.key) else {
         throw NotchedError(
           .profile, "no profile for the built-in display (\(builtIn.key.modelIdentifier)) in the profile directories")
       }

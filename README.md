@@ -78,6 +78,7 @@ Every API and tool result that comes from a profile carries its status, and a `s
 | --- | --- | --- |
 | `NotchedCore` | macOS, Linux | Profiles, canonical JSON and SHA-256 digests, coordinate transforms, coverage, and reduction |
 | `NotchedDesign` | macOS, Linux | Offsets, rings, smooth unions, clearance, morphs, and fits |
+| `NotchedProfiles` | macOS, Linux | The published profiles, as `BundledProfiles` |
 | `NotchedMac` | macOS | Display identification |
 | `NotchedSwiftUI`, `NotchedAppKit` | macOS | `Shape`, `CGPath`, and `CAShapeLayer` adapters |
 | `notched` | macOS, Linux | The command line: `identify` (macOS only), `show`, `validate`, `reduce`, `export`, `design`, `transform`, and `validate-shape` |

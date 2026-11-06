@@ -28,3 +28,9 @@ public func mostTrusted(_ profiles: [Profile]) -> Profile? {
   func newest(_ p: Profile) -> String { p.measurements.map(\.date).max() ?? "" }
   return profiles.max { ($0.status, newest($0)) < ($1.status, newest($1)) }
 }
+
+/// The most trusted of the `profiles` for the display with `key`, and among equally trusted ones the most recently
+/// measured; nil when none is for it.
+public func mostTrusted(_ profiles: [Profile], for key: ProfileKey) -> Profile? {
+  mostTrusted(profiles.filter { $0.key == key })
+}

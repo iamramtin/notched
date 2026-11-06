@@ -103,14 +103,4 @@ public struct Homography<From: CoordinateSpace, To: CoordinateSpace>: Equatable,
     }
     return (sum / Double(from.count)).squareRoot()
   }
-
-  /// The Jacobian's mean scale at `p`: how many `To` units one `From` unit spans there.
-  public func localScale(at p: Point<From>) -> Double {
-    let e = 0.5
-    let a = apply(Point(x: p.x - e, y: p.y))
-    let b = apply(Point(x: p.x + e, y: p.y))
-    let c = apply(Point(x: p.x, y: p.y - e))
-    let d = apply(Point(x: p.x, y: p.y + e))
-    return (hypot(b.x - a.x, b.y - a.y) + hypot(d.x - c.x, d.y - c.y)) / 2
-  }
 }

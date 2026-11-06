@@ -76,7 +76,7 @@ The two methods agree within 0.05 px for offsets from −8 to +32 px on these sy
 ## Rings and smooth unions
 
 - **Rings.** `ring(inner:outer:)` is the band between two offsets: the outer loops, then the inner loops reversed, filled by the nonzero rule.
-- **Shapes as fields.** `ShapeField` values are negative inside: `Disc`, `RoundedRectangle`, `Capsule`, and `PolygonShape` give exact signed distances. `contour.field` is the cut-out's.
+- **Shapes as fields.** `ShapeField` values are negative inside: `Disc`, `RoundedRectangle`, and `PolygonShape` give exact signed distances. `contour.field` is the cut-out's.
 - **Smooth unions.** `smoothUnion(with:radius:)` joins the cut-out to a shape, blending the seam with the quadratic polynomial smooth minimum, `min(a, b) − h²·radius/4` with `h = max(radius − |a − b|, 0)/radius`. Radius 0 is the plain union, and away from the seam the field is the exact distance to the union. `shape(_:)` contours any field built from these, such as a `Grown` or nested `SmoothUnion`. Results report the contour's departure from the field's zero set, estimated at each edge midpoint as |value| / |gradient|.
 
 ## Clearance

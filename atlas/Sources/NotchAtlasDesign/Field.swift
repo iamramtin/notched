@@ -82,30 +82,6 @@ public struct RoundedRectangle: ShapeField {
   }
 }
 
-/// The points within `radius` of a segment.
-public struct Capsule: ShapeField {
-  public var from: Point<PanelPixels>
-  public var to: Point<PanelPixels>
-  public var radius: Double
-  public init(from: Point<PanelPixels>, to: Point<PanelPixels>, radius: Double) {
-    self.from = from
-    self.to = to
-    self.radius = radius
-  }
-  public func value(_ x: Double, _ y: Double) -> Double {
-    segmentDistance2(x, y, from.x, from.y, to.x, to.y).0.squareRoot() - radius
-  }
-  public var bounds: Rect<PanelPixels> {
-    expand(
-      Rect(
-        x: min(from.x, to.x), y: min(from.y, to.y), width: abs(to.x - from.x), height: abs(to.y - from.y)),
-      by: radius)
-  }
-  public var json: JSONValue {
-    .object(["shape": .string("capsule"), "from": numbers(from), "to": numbers(to), "radius": .number(radius)])
-  }
-}
-
 /// A region bounded by closed loops (outer loops positive area, holes negative), as its exact signed distance.
 public struct PolygonShape: ShapeField {
   let boundary: Boundary
@@ -178,26 +154,6 @@ public struct Grown: ShapeField {
   }
 }
 
-/// A shape cut to a rectangle.
-public struct Clipped: ShapeField {
-  public var base: any ShapeField
-  public var rect: Rect<PanelPixels>
-  public init(_ base: any ShapeField, to rect: Rect<PanelPixels>) {
-    self.base = base
-    self.rect = rect
-  }
-  public func value(_ x: Double, _ y: Double) -> Double {
-    max(base.value(x, y), rect.minX - x, x - rect.maxX, rect.minY - y, y - rect.maxY)
-  }
-  public var bounds: Rect<PanelPixels> {
-    let b = base.bounds
-    let x0 = max(b.minX, rect.minX)
-    let y0 = max(b.minY, rect.minY)
-    return Rect(x: x0, y: y0, width: max(0, min(b.maxX, rect.maxX) - x0), height: max(0, min(b.maxY, rect.maxY) - y0))
-  }
-  public var json: JSONValue { base.json }
-}
-
 // MARK: marching squares
 
 /// An iso-contour: closed loops, region on the left (outer loops positive area), and the largest departure of the
@@ -226,21 +182,6 @@ struct Grid {
 
   func x(_ i: Int) -> Double { x0 + Double(i) * h }
   func y(_ j: Int) -> Double { y0 + Double(j) * h }
-}
-
-/// The zero set of `field` sampled every `spacing` px over its bounds.
-public func isoContour(of field: any ShapeField, spacing: Double = 0.25) throws -> IsoContour {
-  guard spacing > 0 else { throw AtlasError(.usage, "spacing must be positive") }
-  let b = field.bounds
-  guard b.width.isFinite, b.height.isFinite, b.width * b.height / (spacing * spacing) < 5e7 else {
-    throw AtlasError(.usage, "the shape is too large to sample at \(spacing) px")
-  }
-  let grid = Grid(covering: b, spacing: spacing)
-  var values = [Double](repeating: 0, count: grid.nx * grid.ny)
-  for j in 0..<grid.ny {
-    for i in 0..<grid.nx { values[j * grid.nx + i] = field.value(grid.x(i), grid.y(j)) }
-  }
-  return marchingSquares(field.value, gradient: { field.gradient($0, $1) }, grid: grid, values: values)
 }
 
 func marchingSquares(

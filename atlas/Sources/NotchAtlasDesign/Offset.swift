@@ -130,14 +130,6 @@ extension NotchContour {
         ["shape": shape.json, "radius": .number(radius), "offset": .number(offset), "spacing": .number(spacing)]))
   }
 
-  /// The iso-contour of any field built on the cut-out's, clipped to the panel.
-  public func shape(_ field: any ShapeField, spacing: Double = 0.25) throws -> FieldShape {
-    let iso = try panelContour(field, spacing: spacing)
-    return FieldShape(
-      loops: iso.loops, maxDeviation: iso.maxDeviation, status: status,
-      derivation: derivation("field/1", ["field": field.json, "spacing": .number(spacing)]))
-  }
-
   /// `r` cut to the panel widened by four grid spacings.
   func panelWindow(_ r: Rect<PanelPixels>, _ spacing: Double) -> Rect<PanelPixels> {
     let p = expand(panel, by: 4 * spacing)

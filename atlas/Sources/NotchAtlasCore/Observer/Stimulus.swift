@@ -108,11 +108,6 @@ public func renderChannels(_ s: Stimulus, bounds: PixelRect, layout: SubpixelLay
   }
 }
 
-/// The luminance of every pixel of `bounds`, row-major, under `layout`: 1 for full white.
-public func renderLuminance(_ s: Stimulus, bounds: PixelRect, layout: SubpixelLayout) -> [Double] {
-  renderChannels(s, bounds: bounds, layout: layout).map { lv in (0..<3).reduce(0) { $0 + layout.weights[$1] * lv[$1] } }
-}
-
 /// The linear-light grey of every pixel of `bounds`, row-major, before any cuts: each primitive replaces what lies
 /// under it in proportion to the area of the pixel it covers.
 public func render(_ s: Stimulus, bounds: PixelRect) -> [Double] {

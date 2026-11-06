@@ -9,7 +9,7 @@ swift build -c release
 
 ## NotchHalo
 
-A ring of purple light around this Mac's notch, from 6 to 14 px outside its outline, with a caption under it that says where the outline comes from. With a published profile measured or better for the Mac, the ring follows the measured outline and the caption gives its status and 95% error; without one it surrounds the rectangle macOS reports. A click or Esc quits.
+A ring of light in Notched's purple, #5b3fc4, around this Mac's notch, from 6 to 14 px outside its outline, with a caption under it that says where the outline comes from. With a published profile measured or better for the Mac, the ring follows the measured outline and the caption gives its status and 95% error; without one it surrounds the rectangle macOS reports. A click or Esc quits.
 
 ```sh
 swift run -c release NotchHalo

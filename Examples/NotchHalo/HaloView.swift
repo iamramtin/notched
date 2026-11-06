@@ -19,6 +19,11 @@ func caption(_ notch: Notch) -> String {
   return notch.status.rawValue + " · ±" + String(format: "%.1f", worst) + " px"
 }
 
+/// Notched's purple, #5b3fc4, for the ring.
+let haloPurple = Color(.sRGB, red: 0x5b / 255.0, green: 0x3f / 255.0, blue: 0xc4 / 255.0)
+/// A lighter tint of it, #9482d9, for the glow on a dark background, where the purple itself would barely show.
+let haloTint = Color(.sRGB, red: 0x94 / 255.0, green: 0x82 / 255.0, blue: 0xd9 / 255.0)
+
 /// The ring from 6 to 14 px outside the notch, glowing, with the caption under it. Shows `notch.frame(padding:)`
 /// stretched to the view, so it lines up with the notch in a window at `notch.screenRect(padding:)`.
 struct HaloView: View {
@@ -29,8 +34,8 @@ struct HaloView: View {
   var body: some View {
     let shape = DesignShape(ring, frame: notch.frame(padding: haloPadding))
     ZStack(alignment: .bottom) {
-      shape.fill(Color.purple).blur(radius: 5)
-      shape.fill(Color.purple)
+      shape.fill(scheme == .dark ? haloTint : haloPurple).blur(radius: 5)
+      shape.fill(haloPurple)
       Text(caption(notch))
         .font(.system(size: 11, weight: .medium))
         .foregroundStyle(scheme == .dark ? Color.white : Color.black)

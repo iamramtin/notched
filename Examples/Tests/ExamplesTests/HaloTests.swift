@@ -73,7 +73,13 @@ private func measured() throws -> Profile { try promoted(try syntheticSeed(), to
     #expect(isBackdrop(px[4, 4]), "the corner away from the ring: \(px[4, 4])")
     // panel x 1706, 10 px right of the outline, between the ring's 6 and 14 px offsets
     let ring = px[1706 - 1264, 20]
-    #expect(ring[0] > ring[1] + 60 && ring[2] > ring[1] + 60, "the ring is purple: \(ring)")
+    #expect(
+      zip(ring, [0x5b, 0x3f, 0xc4, 255]).allSatisfy { abs($0 - $1) <= 3 }, "the ring is Notched's purple: \(ring)")
+    // panel x 1716, 20 px right of the outline and 6 px beyond the ring: the glow, lighter on a dark background
+    let glow = px[1716 - 1264, 20]
+    #expect(glow[2] > glow[1] + 10 && !isBackdrop(glow), "the glow: \(glow)")
+    // over the dark backdrop only the lighter tint lifts green this far; the purple itself adds under 10
+    #expect(scheme == .dark ? glow[1] >= back + 15 : glow[1] < back - 15, "the glow's tint: \(glow)")
     #expect(px[1512 - 1264, 30][0...2].allSatisfy { $0 < 8 }, "inside the notch: \(px[248, 30])")
     // the caption, centred under the ring in the bottom rows
     var caption = 0

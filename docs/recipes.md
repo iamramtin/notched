@@ -1,0 +1,86 @@
+# Recipes
+
+The command line, one question at a time. Each output below is real: `identify` from a MacBook Pro with a 3024 × 1964 panel, and the rest from the synthetic test profile in `vectors/`, which describes no real display. Build the command line with `swift build -c release` and run it as `.build/release/notched`, or put that folder on the path. Every command also takes `--json`.
+
+## Does this Mac have a notch, and is there a profile for it?
+
+```sh
+notched identify
+```
+
+```
+Built-in Retina Display (1, main): Mac17,2, panel 3024×1964, vendor 1552, product 41052, mode 3024×1964, reported notch 185.0×32.0 pt at (665.0, 0.0)
+```
+
+The reported notch is the rectangle macOS gives. `--profiles DIR` also lists the profiles in a folder that match each display.
+
+## Is this profile valid, and how far can it be trusted?
+
+```sh
+notched validate vectors/profile-synthetic-seed.json
+```
+
+```
+vectors/profile-synthetic-seed.json: valid, status seed
+```
+
+Only `measured`, `corroborated`, and `validated` profiles may be presented as the real outline. A `seed` is a starting point.
+
+## The outline grown by 8 px, as SVG path data for a design tool
+
+```sh
+notched export vectors/profile-synthetic-seed.json --format svg-path --offset 8
+```
+
+```
+M 1704.000 0.000 L 1704.000 0.250 L 1704.000 0.500 L 1704.000 0.750 L 1704.000 1.000 …
+```
+
+The path is in panel pixels, y down, one line long. `--format svg` writes a whole SVG document, and `--out FILE` writes to a file.
+
+## How much room is there beside the notch, and how do offsets change its area?
+
+```sh
+notched design vectors/profile-synthetic-seed.json --offsets 4,8
+```
+
+```
+synthetic-seed: status seed, not authoritative
+spline residual: rms 0.076 px, max 0.474 px
+side-right 0.00 to 43.25 px, mean curvature 0.0001 /px
+corner-right 43.50 to 82.50 px, mean curvature 0.0511 /px
+bottom 82.75 to 413.25 px, mean curvature -0.0001 /px
+corner-left 413.50 to 452.50 px, mean curvature 0.0511 /px
+side-left 452.75 to 496.00 px, mean curvature 0.0001 /px
+offset +4.00 px: area 25338.9 px², deviation 0.0010 (polygon) 0.0199 (distance field), methods agree within 0.0272 px
+offset +8.00 px: area 27334.1 px², deviation 0.0010 (polygon) 0.0155 (distance field), methods agree within 0.0195 px
+free left at 4.00 px clearance: x 0.000, y 0.000, 1324.000 × 64.000 px
+free right at 4.00 px clearance: x 1700.000, y 0.000, 1324.000 × 64.000 px
+free below at 4.00 px clearance: x 0.000, y 68.000, 3024.000 × 1896.000 px
+```
+
+Each offset is computed by two independent methods; "methods agree within" is the largest distance between their results. The free rectangles are the room left beside and below the notch at the given clearance (`--clearance`, 4 px by default). [`design.md`](design.md) covers rings, smooth unions, fits, and an SVG preview.
+
+## Where does panel pixel (1512, 64) land in the display's points?
+
+```sh
+notched transform --from panel-px --to display-pt --geometry 3024x1964,3024x1964,1512x982 1512,64
+```
+
+```
+756.000,32.000
+```
+
+`--geometry` is the panel's size, the display mode's framebuffer size, and its size in points; `--display ID` reads them from an active display instead. `display-pt` has its origin at the display's top-left, y down. `global-pt` uses AppKit's coordinates, origin at the main display's bottom-left, y up, so the same pixel lands at y 950 on a 982 pt display:
+
+```sh
+notched transform --from panel-px --to global-pt --geometry 3024x1964,3024x1964,1512x982 1512,64
+```
+
+```
+756.000,950.000
+```
+
+## The same from Swift
+
+`Notch.builtIn()` in `NotchedMac` gives the built-in display's outline, status, and window frame in one call; [`design.md`](design.md) describes it, and [`Examples/`](../Examples) has two short programs built on it.

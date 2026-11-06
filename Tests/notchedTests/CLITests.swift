@@ -21,10 +21,13 @@ private let packageRoot = URL(fileURLWithPath: #filePath).deletingLastPathCompon
   .deletingLastPathComponent()
 private let seedVector = packageRoot.appendingPathComponent("vectors/profile-synthetic-seed.json").path
 
-private func runCLI(_ arguments: [String]) throws -> (status: Int32, stdout: String, stderr: String) {
+private func runCLI(_ arguments: [String], in directory: URL? = nil) throws -> (
+  status: Int32, stdout: String, stderr: String
+) {
   let process = Process()
   process.executableURL = try binary()
   process.arguments = arguments
+  process.currentDirectoryURL = directory
   let out = Pipe()
   let err = Pipe()
   process.standardOutput = out
@@ -325,5 +328,38 @@ private func scratch() throws -> URL {
     let data = out.fileHandleForReading.readDataToEndOfFile()
     process.waitUntilExit()
     #expect(String(decoding: data, as: UTF8.self) == Notched.version + "\n")
+  }
+}
+
+/// The commands in docs/recipes.md and the output shown under each: a fenced `sh` block of one `notched` command, then
+/// a plain fenced block. Output ending in "…" is the start of a longer line.
+private func recipes() throws -> [(command: String, output: String)] {
+  let text = try String(contentsOf: packageRoot.appendingPathComponent("docs/recipes.md"), encoding: .utf8)
+  let blocks = text.components(separatedBy: "```").enumerated().filter { $0.offset % 2 == 1 }.map(\.element)
+  var out: [(String, String)] = []
+  for (i, block) in blocks.enumerated() where block.hasPrefix("sh\n") && i + 1 < blocks.count {
+    let command = block.dropFirst(3).trimmingCharacters(in: .whitespacesAndNewlines)
+    out.append((command, String(blocks[i + 1].drop { $0 == "\n" })))
+  }
+  return out
+}
+
+@Suite struct RecipeTests {
+  /// Every recipe's command, run from the repository's root, prints what the page shows. `identify` reads the Mac's
+  /// own displays, so its output is an example and is not compared.
+  @Test func everyRecipePrintsItsDocumentedOutput() throws {
+    let all = try recipes()
+    #expect(all.count >= 6, "\(all.map(\.command))")
+    for (command, documented) in all where command != "notched identify" {
+      let words = command.split(separator: " ").map(String.init)
+      try #require(words.first == "notched", "\(command)")
+      let run = try runCLI(Array(words.dropFirst()), in: packageRoot)
+      #expect(run.status == 0, "\(command): \(run.stderr)")
+      if documented.hasSuffix(" …\n") {
+        #expect(run.stdout.hasPrefix(String(documented.dropLast(3))), "\(command)")
+      } else {
+        #expect(run.stdout == documented, "\(command)")
+      }
+    }
   }
 }

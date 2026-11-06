@@ -6,9 +6,15 @@ Notched measures the notch on MacBook displays, the camera housing cut into the 
 
 macOS describes the notch only as a rectangle. On a 3024 × 1964 MacBook Pro panel, it reports a box of 185 × 32 points, but the real cut-out has rounded corners and partly covers the pixels along its edge. Screen capture never sees it at all, so a screenshot shows content the panel itself hides. Notched replaces the rectangle with a measured outline, and every profile states its error and how far to trust it.
 
+## Who it's for
+
+- **Apps around the notch**: `Notch.builtIn()` gives the outline, rings, offsets, and a window frame over the notch.
+- **Screenshots and recordings**: `coverageRaster(_:mode:)` gives each pixel's covered fraction, so a copy shows what the panel shows ([`Examples/mask-png`](Examples/mask-png)).
+- **Design and mock-ups**: `notched export` writes the outline and offsets as SVG, and `notched validate-shape` checks a drawn shape against a profile.
+
 ## Quick start
 
-Requires Swift 6.0 or later (Xcode 16 or its Command Line Tools). The libraries and command line run on macOS 13 or later, Notched Measure on macOS 15, and the portable libraries and tools also build on Linux.
+Requires Swift 6.0 or later (Xcode 16 or its Command Line Tools) and macOS 13, or macOS 15 for Notched Measure. The portable parts also build on Linux.
 
 ```sh
 git clone https://github.com/iamramtin/notched && cd notched
@@ -20,23 +26,7 @@ swift build -c release
 Built-in Retina Display (1, main): Mac17,2, panel 3024×1964, vendor 1552, product 41052, mode 3024×1964, reported notch 185.0×32.0 pt at (665.0, 0.0)
 ```
 
-`identify` lists each display and the rectangle macOS reports. `show` summarises a profile, here the synthetic one the tests use:
-
-```sh
-.build/release/notched show vectors/profile-synthetic-seed.json
-```
-
-```
-synthetic-seed  sha256:887d6da1d358827f514823ee900e946fdddfd168569eeb1468e2d7fd98dba966
-status: seed (not authoritative: never presented as the real outline)
-key: Test1,1, panel 3024×1964, vendor 1552, product 41227
-contour: 3480 vertices, area 23381.082 px²
-error (95th percentile): straight not measured, corner not measured, coverage RMS not measured
-parallax: not measured
-alignment: none
-Instrument verification: none
-measurements: row-mask 0.0.0 2026-11-03 by test
-```
+[`docs/recipes.md`](docs/recipes.md) covers the other commands, one question at a time.
 
 ## Use it from Swift
 
@@ -45,20 +35,24 @@ measurements: row-mask 0.0.0 2026-11-03 by test
 ```
 
 ```swift
-import Foundation
-import NotchedCore
+import NotchedMac
+import NotchedSwiftUI
+import SwiftUI
 
-let bytes = try Data(contentsOf: URL(fileURLWithPath: "Mac17,2-3024x1964.json"))
-guard let profile = try validateProfile(bytes: [UInt8](bytes)).profile else { fatalError("not a valid profile") }
-print(profile.status)               // seed, measured, …
-print(try svgPath(profile).pathData) // the outline as SVG path data, in panel pixels
+// nil when no built-in display with a notch is active
+if let notch = Notch.builtIn() {
+  print(notch.status)  // measured or better, or reported: the rectangle macOS gives
+  let band = try notch.ring(6, 14)  // 6 to 14 px outside the outline
+  let window = notch.screenRect(padding: 64)  // a window frame over the notch
+  let halo = DesignShape(band, frame: notch.frame(padding: 64)).fill(.purple)  // fills that window
+}
 ```
 
-`coverageRaster(_:mode:)` gives each pixel's covered fraction for a display mode, which is what masking a screenshot needs. `NotchedDesign` adds offsets, rings, smooth unions, and clearance for drawing around the notch, and `NotchedSwiftUI` and `NotchedAppKit` draw that geometry as a SwiftUI `Shape` or a `CGPath`.
+`Notch` reads the published profiles and, optionally, a folder of others; a seed never gives its outline. Underneath, `NotchedCore` validates profiles and gives coverage, `NotchedDesign` adds offsets, unions, and clearance, and `NotchedSwiftUI` and `NotchedAppKit` draw them. [`Examples/`](Examples) has two short programs to copy from.
 
 ## Measure a Mac
 
-Notched Measure runs on the Mac being measured and needs no camera. A probe of single lit pixels finds the edge roughly, then an observer session of about 90 minutes pins it down: the observer judges alignments and matches on the panel itself, and calibration against shapes of known geometry removes the observer's own bias. The report exports a `measured` profile with its 95% bounds. See [`docs/measuring.md`](docs/measuring.md).
+Notched Measure runs on the Mac being measured and needs no camera. A probe of single lit pixels finds the edge roughly, then a session of about 90 minutes pins it down: the observer judges alignments on the panel itself, and calibration against shapes of known geometry removes their own bias. It exports a `measured` profile with its 95% bounds ([`docs/measuring.md`](docs/measuring.md)).
 
 ## How far to trust a profile
 
@@ -70,7 +64,7 @@ Notched Measure runs on the Mac being measured and needs no camera. A probe of s
 | `corroborated` | Two independent sessions or methods that agree | Yes |
 | `validated` | Corroborated, and the method checked against a shape of known geometry | Yes |
 
-Every API and tool result that comes from a profile carries its status, and a `seed` stays a seed through every operation. No measured profiles are published yet; [`docs/contributing-profiles.md`](docs/contributing-profiles.md) covers adding one.
+Every result from a profile carries its status, and a `seed` stays a seed through every operation. No measured profiles are published yet; [`docs/contributing-profiles.md`](docs/contributing-profiles.md) covers adding one.
 
 ## What's included
 
@@ -79,21 +73,21 @@ Every API and tool result that comes from a profile carries its status, and a `s
 | `NotchedCore` | macOS, Linux | Profiles, canonical JSON and SHA-256 digests, coordinate transforms, coverage, and reduction |
 | `NotchedDesign` | macOS, Linux | Offsets, rings, smooth unions, clearance, morphs, and fits |
 | `NotchedProfiles` | macOS, Linux | The published profiles, as `BundledProfiles` |
-| `NotchedMac` | macOS | Display identification, and `Notch`: the built-in display's outline in one call |
+| `NotchedMac` | macOS | Display identification, and `Notch` |
 | `NotchedSwiftUI`, `NotchedAppKit` | macOS | `Shape`, `CGPath`, and `CAShapeLayer` adapters |
 | `notched` | macOS, Linux | The command line: `identify` (macOS only), `show`, `validate`, `reduce`, `export`, `design`, `transform`, and `validate-shape` |
 | `notched-mcp` | macOS, Linux | The same operations as an MCP server over standard input and output |
 | Notched Measure | macOS 15 | The measuring app, in `apps/Measure` |
 
-Every command takes `--json`, and no command needs Screen Recording permission. The JSON and MCP interfaces are in [`docs/agents.md`](docs/agents.md).
+Every command takes `--json`; none needs Screen Recording permission. The JSON and MCP interfaces are in [`docs/agents.md`](docs/agents.md).
 
 ## FAQ
 
-**What size is the MacBook notch?** macOS describes the notch through `NSScreen` as a safe-area height and the two menu bar areas beside it, which gives a rectangle of 185 × 32 points on a 3024 × 1964 panel. The real outline is smaller at the corners, and only a measured profile gives it in pixels with an error.
+**What size is the MacBook notch?** macOS gives a safe-area height and the two menu bar areas beside the notch, a rectangle of 185 × 32 points on a 3024 × 1964 panel. The real outline is smaller at the corners, and only a measured profile gives it in pixels with an error.
 
-**Does measuring need a camera or special equipment?** No. Notched Measure uses the panel and the observer's eye: people can see two edges misaligned by far less than a pixel, and the app calibrates for each observer.
+**Does measuring need a camera or special equipment?** No: Notched Measure uses the panel and the observer's eye, which sees two edges misaligned by far less than a pixel.
 
-**Why not use the rectangle macOS reports?** A mask drawn from the rectangle blacks out pixels that are visible on the panel and misses the corners' shape, which shows in screenshots, recordings, and designs placed close to the notch.
+**Why not use the rectangle macOS reports?** A mask drawn from it blacks out pixels the panel shows and misses the corners' shape, which shows in screenshots, recordings, and designs close to the notch.
 
 ## Related
 
@@ -103,7 +97,8 @@ Every command takes `--json`, and no command needs Screen Recording permission. 
 
 - [`docs/definition.md`](docs/definition.md): what a profile measures, its coordinates, and its error figures.
 - [`docs/measuring.md`](docs/measuring.md): running a session, and what its profile claims.
-- [`docs/design.md`](docs/design.md): design geometry and its adapters.
+- [`docs/recipes.md`](docs/recipes.md): the command line, one question at a time.
+- [`docs/design.md`](docs/design.md): `Notch`, design geometry, and its adapters.
 - [`docs/agents.md`](docs/agents.md): the command line's JSON and the MCP server.
 - [`schema/profile.schema.json`](schema/profile.schema.json): the profile schema (JSON Schema 2020-12).
 - [`CONTRIBUTING.md`](CONTRIBUTING.md): building, signing Notched Measure, tests, and checks on hardware.

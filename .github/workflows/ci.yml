@@ -32,6 +32,8 @@ jobs:
       - uses: actions/checkout@v5
       - run: swift --version
       - run: swift test -c release
+      - name: Build and test the examples
+        run: swift test --package-path Examples -c release
       - name: Build the Measure app
         working-directory: apps/Measure
         run: swift build

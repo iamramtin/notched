@@ -1,23 +1,23 @@
 # Contributing
 
-Notched is a Swift package, with Notched Measure as a package of its own in `apps/Measure`. It builds with Swift 6.0 or later (Xcode 16 or its Command Line Tools on macOS); the portable modules and the command line also build on Linux. Format with `swift format format -i -r Sources Tests`; `swift format lint --strict -r Sources Tests apps` must print nothing.
+Notched is a Swift package, with Notched Measure as a package of its own in `apps/Measure`. It builds with Swift 6.0 or later (Xcode 16 or its Command Line Tools on macOS); the portable modules and the command line also build on Linux. The samples in `Examples` are a package of their own too. Format with `swift format format -i -r Sources Tests Examples`; `swift format lint --strict -r Sources Tests apps Examples` must print nothing.
 
 ## Tests
 
-Continuous integration runs the test suite in release builds on Linux and macOS. Release builds run the synthetic measurement tests about 100 times faster than debug builds. To run it locally, on macOS and in the `swift:6.0` container:
+Continuous integration runs the test suite in release builds on Linux and macOS. Release builds run the synthetic measurement tests about 100 times faster than debug builds. To run it locally, on macOS (the first three lines) and in the `swift:6.0` container (the last):
 
 ```sh
 swift test -c release
+swift test --package-path Examples -c release
+(cd apps/Measure && swift build -c release)
 docker run --rm -v "$PWD":/src:ro swift:6.0 bash -c 'cp -r /src /tmp/a && cd /tmp/a && rm -rf .build && swift test -c release'
 ```
 
-Every test passes on both. Four tests are skipped unless `NOTCHED_SHOT_MASK` is set (see the hardware checks). The typed-space tests run `swiftc -typecheck` against the modules the build just made, so they need `swiftc` on the path.
+Every test passes on both. The `Examples` tests run `mask-png` on a generated image and render NotchHalo's view offscreen; with `NOTCHED_SNAPSHOTS=DIR` set they save those images in `DIR` to look at. Four tests are skipped unless `NOTCHED_SHOT_MASK` is set (see the hardware checks). The typed-space tests run `swiftc -typecheck` against the modules the build just made, so they need `swiftc` on the path.
 
 ## Signing Notched Measure
 
 `apps/Measure/scripts/build-app.sh` signs the app with a stable identity and the Hardened Runtime. It never signs ad hoc: an ad-hoc signature changes with every build, and macOS keys its per-app settings to the signature. The app needs no permissions: it draws on the screen and reads display facts, and never captures the screen.
-
-Use an Apple Development certificate if there is one. Otherwise create a self-signed one:
 
 Use an Apple Development certificate if there is one. Otherwise create a self-signed one:
 

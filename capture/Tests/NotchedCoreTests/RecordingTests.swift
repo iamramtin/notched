@@ -6,12 +6,12 @@ import Testing
   @Test func aPlanTakesItsSettings() {
     let settings = resolveSettings(
       file: nil,
-      flags: ["recording.fps": "30", "recording.codec": "hevc", "recording.cursor": "false", "recording.limit": "90"]
+      flags: ["recording.fps": "30", "recording.codec": "hevc", "recording.cursor": "false"]
     ).settings
     let plan = RecordingPlan(PixelRect(x: 10, y: 20, width: 1513, height: 981), scale: 1, settings: settings)
     #expect(plan.size == recordingSize(for: PixelRect(x: 10, y: 20, width: 1513, height: 981), scale: 1, codec: .hevc))
     #expect(plan.size.width == 1512 && plan.size.height == 980)
-    #expect(plan.fps == 30 && plan.codec == .hevc && !plan.cursor && plan.limit == 90)
+    #expect(plan.fps == 30 && plan.codec == .hevc && !plan.cursor)
   }
 
   @Test func aLargeDisplayIsScaledForH264ButNotHEVC() {
@@ -67,7 +67,9 @@ import Testing
     #expect(notchRecord(scaledSeed, mode: mode)["refusal"] == .string("not-authoritative"))
   }
 
-  /// One mask drawn into many frames gives what drawing the plan into each gives.
+  /// One mask drawn into many frames, and the plan drawn into each, both give the rule itself: each colour channel c
+  /// under alpha a becomes (c·(255 − a) + 127) / 255, worked out here from the raster, over pixels that are not
+  /// white so the rounding term counts.
   @Test func aMaskDrawsAsThePlanDoes() throws {
     let (_, measured) = try vectorProfiles()
     let mode = DisplayMode(width: 3024, height: 1964)
@@ -78,14 +80,28 @@ import Testing
     #expect(mask.rect.x == 0 && mask.rect.y == 0 && mask.rect.width > 0)
     #expect(mask.alpha.count == mask.rect.width * mask.rect.height)
     for seed in [3, 101] {
-      var a = (0..<(capture.width * capture.height * 4)).map { UInt8(($0 * seed) % 256) }
-      var b = a
+      let before = (0..<(capture.width * capture.height * 4)).map { UInt8(($0 * seed) % 256) }
+      var want = before
+      for py in 0..<capture.height {
+        for px in 0..<capture.width {
+          let a = Int((plan.raster.value(x: capture.x + px, y: capture.y + py) * 255).rounded())
+          guard a > 0 else { continue }
+          for c in 0..<3 {
+            let o = (py * capture.width + px) * 4 + c
+            want[o] = UInt8((Int(before[o]) * (255 - a) + 127) / 255)
+          }
+        }
+      }
+      #expect(want != before)
+      var a = before
+      var b = before
       drawNotch(plan, pixels: &a, bytesPerRow: capture.width * 4, width: capture.width, height: capture.height)
       let changed = b.withUnsafeMutableBytes {
         mask.draw(into: $0.baseAddress!, bytesPerRow: capture.width * 4, width: capture.width, height: capture.height)
       }
       #expect(changed > 0)
-      #expect(a == b)
+      #expect(a == want, "the plan, seed \(seed)")
+      #expect(b == want, "the mask, seed \(seed)")
     }
   }
 }

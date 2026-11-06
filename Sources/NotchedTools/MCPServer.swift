@@ -2,17 +2,21 @@
 // JSON the command line prints with --json. Nothing here captures the screen.
 import Foundation
 import NotchedCore
+import NotchedProfiles
 
 public struct MCPServer: Sendable {
   /// Directories searched for profiles by id, and for the built-in display's profile.
   public var profileDirectories: [String]
+  /// The published profiles, searched with the directories.
+  public var publishedProfiles: [Profile]
   var session: MCPSession
 
   /// The protocol version agreed at initialize.
   public var protocolVersion: String? { session.protocolVersion }
 
-  public init(profileDirectories: [String]) {
+  public init(profileDirectories: [String], publishedProfiles: [Profile] = BundledProfiles.all) {
     self.profileDirectories = profileDirectories
+    self.publishedProfiles = publishedProfiles
     session = MCPSession(
       name: "notched-mcp", version: Notched.version,
       instructions:
@@ -62,16 +66,16 @@ public struct MCPServer: Sendable {
 
   static let profileProperty = prop(
     "string",
-    "A profile file path, or a profile id in the server's profile directories. Omitted: the built-in display's profile there."
+    "A profile file path, or a profile id among the published profiles and the server's profile directories. Omitted: the built-in display's most trusted profile there."
   )
 
   static let spaces = JSONValue.array(Operations.Space.allCases.map { .string($0.rawValue) })
 
   func profile(_ args: JSONValue) throws -> Profile {
     if let ref = args["profile"]?.stringValue {
-      return try Operations.resolveProfile(ref, directories: profileDirectories)
+      return try Operations.resolveProfile(ref, directories: profileDirectories, published: publishedProfiles)
     }
-    return try Operations.builtInProfile(directories: profileDirectories)
+    return try Operations.builtInProfile(directories: profileDirectories, published: publishedProfiles)
   }
 
   func geometry(_ args: JSONValue) throws -> DisplayGeometry {
@@ -106,7 +110,10 @@ public struct MCPServer: Sendable {
       name: "list_displays",
       summary:
         "The active displays: model, native panel size, vendor, product, current mode, the notch macOS reports, and the matching profiles with their status. macOS only; needs no Screen Recording permission.",
-      input: schema([:]), run: { _, s in try Operations.displays(profileDirectories: s.profileDirectories) }),
+      input: schema([:]),
+      run: { _, s in
+        try Operations.displays(profileDirectories: s.profileDirectories, published: s.publishedProfiles)
+      }),
     Tool(
       name: "get_profile",
       summary: "A profile's summary: key, status, whether it is authoritative, error figures, shape, and methods.",

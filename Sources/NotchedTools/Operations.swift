@@ -4,6 +4,7 @@
 import Foundation
 import NotchedCore
 import NotchedDesign
+import NotchedProfiles
 
 #if canImport(NotchedMac)
   import NotchedMac
@@ -15,34 +16,37 @@ public enum Operations {
   /// A profile file, validated; a profile error lists its problems when it is not valid.
   public static func loadProfile(_ path: String) throws -> Profile { try NotchedCore.loadProfile(atPath: path) }
 
-  /// Every valid profile in `directories`, by file name order; invalid files are skipped.
-  public static func profiles(in directories: [String]) -> [Profile] { directories.flatMap(validProfiles(in:)) }
+  /// Every valid profile in `directories`, by file name order, then the `published` profiles not among them; invalid
+  /// files are skipped.
+  public static func profiles(in directories: [String], published: [Profile] = BundledProfiles.all) -> [Profile] {
+    let found = directories.flatMap(validProfiles(in:))
+    let digests = Set(found.map(\.digest))
+    return found + published.filter { !digests.contains($0.digest) }
+  }
 
-  /// A profile by file path, or by id among the profiles in `directories`.
-  public static func resolveProfile(_ reference: String, directories: [String]) throws -> Profile {
+  /// A profile by file path, or by id among the profiles in `directories` and the `published` ones.
+  public static func resolveProfile(
+    _ reference: String, directories: [String], published: [Profile] = BundledProfiles.all
+  ) throws -> Profile {
     if FileManager.default.fileExists(atPath: reference) { return try loadProfile(reference) }
-    let matches = profiles(in: directories).filter { $0.id == reference }
-    guard let p = matches.first else {
+    let matches = profiles(in: directories, published: published).filter { $0.id == reference }
+    guard let p = mostTrusted(matches) else {
       throw NotchedError(
         .profile,
-        "no profile file or id \(reference) in \(directories.isEmpty ? "no directories" : directories.joined(separator: ", "))"
+        "no profile file or id \(reference) among the published profiles or in \(directories.isEmpty ? "no directories" : directories.joined(separator: ", "))"
       )
     }
     return p
   }
 
-  /// The profile for the built-in display among `directories`: the most trusted, then the newest.
-  public static func builtInProfile(directories: [String]) throws -> Profile {
+  /// The profile for the built-in display among `directories` and the `published` profiles: the most trusted, then
+  /// the newest.
+  public static func builtInProfile(directories: [String], published: [Profile] = BundledProfiles.all) throws
+    -> Profile
+  {
     #if canImport(NotchedMac)
       let facts = MainActor.assumeIsolated { activeDisplayFacts() }
-      guard let builtIn = facts.first(where: \.isBuiltIn) else {
-        throw NotchedError(.display, "no built-in display is active")
-      }
-      guard let best = mostTrusted(profiles(in: directories), for: builtIn.key) else {
-        throw NotchedError(
-          .profile, "no profile for the built-in display (\(builtIn.key.modelIdentifier)) in the profile directories")
-      }
-      return best
+      return try builtInProfile(facts, profiles: profiles(in: directories, published: published))
     #else
       throw NotchedError(.display, "displays are read through macOS; give a profile on this platform")
     #endif
@@ -59,25 +63,66 @@ public enum Operations {
 
   // MARK: identify
 
-  /// The active displays: model, panel, vendor, product, mode, the notch macOS reports, and the matching profiles.
-  public static func displays(profileDirectories: [String]) throws -> JSONValue {
+  /// The active displays: model, panel, vendor, product, mode, the notch macOS reports, and the matching profiles
+  /// among `profileDirectories` and the `published` ones.
+  public static func displays(profileDirectories: [String], published: [Profile] = BundledProfiles.all) throws
+    -> JSONValue
+  {
     #if canImport(NotchedMac)
       let facts = MainActor.assumeIsolated { activeDisplayFacts() }
+      return try displays(facts, profiles: profiles(in: profileDirectories, published: published))
+    #else
+      throw NotchedError(.display, "displays are read through macOS; they are not available on this platform")
+    #endif
+  }
+
+  #if canImport(NotchedMac)
+    /// The most trusted of `profiles` for the built-in display among `facts`, then the newest.
+    public static func builtInProfile(_ facts: [DisplayFacts], profiles: [Profile]) throws -> Profile {
+      guard let builtIn = facts.first(where: \.isBuiltIn) else {
+        throw NotchedError(.display, "no built-in display is active")
+      }
+      guard let best = mostTrusted(profiles, for: builtIn.key) else {
+        throw NotchedError(
+          .profile,
+          "no profile for the built-in display (\(builtIn.key.modelIdentifier)) among the published profiles or in the profile directories"
+        )
+      }
+      return best
+    }
+
+    /// Each display of `facts` with the `profiles` for it, most trusted first: `identify --json` and `list_displays`.
+    public static func displays(_ facts: [DisplayFacts], profiles: [Profile]) throws -> JSONValue {
       guard !facts.isEmpty else { throw NotchedError(.display, "no active displays") }
-      let known = profiles(in: profileDirectories)
       let items: [JSONValue] = facts.map { d in
         var o = d.json.objectValue!
         o["profiles"] = .array(
-          known.filter { $0.key == d.key }.map {
+          byTrust(profiles.filter { $0.key == d.key }).map {
             .object(["id": .string($0.id), "digest": .string($0.digest)].merging(status($0)) { a, _ in a })
           })
         return .object(o)
       }
       return .object(["ok": .bool(true), "displays": .array(items)])
-    #else
-      throw NotchedError(.display, "displays are read through macOS; they are not available on this platform")
-    #endif
-  }
+    }
+
+    /// Each display of `facts` on a line, with the `profiles` for it below, most trusted first: `identify`.
+    public static func identifyText(_ facts: [DisplayFacts], profiles: [Profile]) throws -> String {
+      guard !facts.isEmpty else { throw NotchedError(.display, "no active displays") }
+      return facts.map { d in
+        let k = d.key
+        var line =
+          "\(d.name) (\(d.displayID)\(d.isMain ? ", main" : "")): \(k.modelIdentifier), panel \(k.panelWidth)×\(k.panelHeight), "
+          + "vendor \(k.displayVendor), product \(k.displayProduct), mode \(d.geometry.framebufferWidth)×\(d.geometry.framebufferHeight)"
+        if let n = d.fingerprint.reportedNotch {
+          line += ", reported notch \(n.width)×\(n.height) pt at (\(n.x), \(n.y))"
+        }
+        for m in byTrust(profiles.filter { $0.key == d.key }) {
+          line += "\n  profile \(m.id): \(m.status.rawValue)\(m.status.isAuthoritative ? "" : " (not authoritative)")"
+        }
+        return line
+      }.joined(separator: "\n")
+    }
+  #endif
 
   /// The geometry of the active display `id`.
   public static func displayGeometry(_ id: UInt32) throws -> DisplayGeometry {

@@ -29,7 +29,8 @@ var cliDependencies: [Target.Dependency] = [
   .product(name: "ArgumentParser", package: "swift-argument-parser"),
 ]
 // the operations the command line and the MCP server share
-var toolsDependencies: [Target.Dependency] = ["NotchedCore", "NotchedDesign"]
+var toolsDependencies: [Target.Dependency] = ["NotchedCore", "NotchedDesign", "NotchedProfiles"]
+var toolsTestDependencies: [Target.Dependency] = ["NotchedCore", "NotchedDesign", "NotchedTools"]
 
 #if os(macOS)
   products += [
@@ -49,14 +50,14 @@ var toolsDependencies: [Target.Dependency] = ["NotchedCore", "NotchedDesign"]
   ]
   cliDependencies.append("NotchedMac")
   toolsDependencies.append("NotchedMac")
+  toolsTestDependencies.append("NotchedMac")
 #endif
 
 targets += [
   .target(name: "NotchedTools", dependencies: toolsDependencies),
   .executableTarget(name: "notched", dependencies: cliDependencies),
   .executableTarget(name: "notched-mcp", dependencies: ["NotchedCore", "NotchedTools"]),
-  .testTarget(
-    name: "NotchedToolsTests", dependencies: ["NotchedCore", "NotchedDesign", "NotchedTools"]),
+  .testTarget(name: "NotchedToolsTests", dependencies: toolsTestDependencies),
 ]
 
 let package = Package(

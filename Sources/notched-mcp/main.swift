@@ -3,8 +3,8 @@
 //
 //   notched-mcp [--profiles DIR]...
 //
-// Profile directories are searched for profiles by id and for the built-in display's profile. No tool captures the
-// screen, so the server needs no Screen Recording permission.
+// Profile directories and the published profiles are searched for profiles by id and for the built-in display's
+// profile, the most trusted first. No tool captures the screen, so the server needs no Screen Recording permission.
 import Foundation
 import NotchedCore
 import NotchedTools

@@ -22,12 +22,19 @@ public func validProfiles(in folder: String) -> [Profile] {
   }
 }
 
-/// The most trusted of `profiles`, and among equally trusted ones the most recently measured; nil when there are
-/// none.
-public func mostTrusted(_ profiles: [Profile]) -> Profile? {
-  func newest(_ p: Profile) -> String { p.measurements.map(\.date).max() ?? "" }
-  return profiles.max { ($0.status, newest($0)) < ($1.status, newest($1)) }
+/// `profiles` most trusted first, and among equally trusted ones the most recently measured first; otherwise in the
+/// order given.
+public func byTrust(_ profiles: [Profile]) -> [Profile] {
+  func rank(_ p: Profile) -> (ProfileStatus, String) { (p.status, p.measurements.map(\.date).max() ?? "") }
+  return profiles.enumerated().sorted { a, b in
+    let (ra, rb) = (rank(a.element), rank(b.element))
+    return ra != rb ? ra > rb : a.offset < b.offset
+  }.map(\.element)
 }
+
+/// The most trusted of `profiles`, and among equally trusted ones the most recently measured, then the first given;
+/// nil when there are none.
+public func mostTrusted(_ profiles: [Profile]) -> Profile? { byTrust(profiles).first }
 
 /// The most trusted of the `profiles` for the display with `key`, and among equally trusted ones the most recently
 /// measured; nil when none is for it.

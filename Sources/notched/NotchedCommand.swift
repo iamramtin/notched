@@ -106,33 +106,18 @@ struct Identify: ParsableCommand {
   static let configuration = CommandConfiguration(
     abstract: "List the displays: model, panel, vendor, product, the notch macOS reports, and any matching profile.")
 
-  @Option(help: "A directory of profiles to match against the displays.") var profiles: String?
+  @Option(help: "A directory of profiles to match against the displays, besides the published ones.") var profiles:
+    String?
   @Flag(help: "Print JSON.") var json = false
 
   func run() throws {
     #if canImport(NotchedMac)
       let displays = MainActor.assumeIsolated { activeDisplayFacts() }
-      guard !displays.isEmpty else { throw NotchedError(.display, "no active displays") }
       let known = Operations.profiles(in: profiles.map { [$0] } ?? [])
-      var lines: [String] = []
-      for d in displays {
-        let matches = known.filter { $0.key == d.key }
-        let k = d.key
-        var line =
-          "\(d.name) (\(d.displayID)\(d.isMain ? ", main" : "")): \(k.modelIdentifier), panel \(k.panelWidth)×\(k.panelHeight), "
-          + "vendor \(k.displayVendor), product \(k.displayProduct), mode \(d.geometry.framebufferWidth)×\(d.geometry.framebufferHeight)"
-        if let n = d.fingerprint.reportedNotch {
-          line += ", reported notch \(n.width)×\(n.height) pt at (\(n.x), \(n.y))"
-        }
-        for m in matches {
-          line += "\n  profile \(m.id): \(m.status.rawValue)\(m.status.isAuthoritative ? "" : " (not authoritative)")"
-        }
-        lines.append(line)
-      }
       if json {
-        printJSON(try Operations.displays(profileDirectories: profiles.map { [$0] } ?? []))
+        printJSON(try Operations.displays(displays, profiles: known))
       } else {
-        print(lines.joined(separator: "\n"))
+        print(try Operations.identifyText(displays, profiles: known))
       }
     #else
       throw NotchedError(.display, "identify reads displays through macOS; it is not available on this platform")

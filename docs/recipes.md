@@ -12,7 +12,7 @@ notched identify
 Built-in Retina Display (1, main): Mac17,2, panel 3024×1964, vendor 1552, product 41052, mode 3024×1964, reported notch 185.0×32.0 pt at (665.0, 0.0)
 ```
 
-The reported notch is the rectangle macOS gives. `--profiles DIR` also lists the profiles in a folder that match each display.
+The reported notch is the rectangle macOS gives. Under each display come the published profiles for it, most trusted first, and with `--profiles DIR` those in a folder too; none is published for that Mac yet, so none is listed.
 
 ## Is this profile valid, and how far can it be trusted?
 

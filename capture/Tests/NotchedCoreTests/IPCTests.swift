@@ -179,20 +179,34 @@ import Testing
     #expect(bannersRefusedWarning.contains("System Settings > Notifications"))
   }
 
+  /// Every method, against whether it needs a grant: the table is the rule, so a method moved to the wrong side of
+  /// `needsGrant` fails here.
   @Test func whoMayDoWhat() {
     let g: [String: GrantDecision] = [signed.key: .allow, adhoc.key: .deny]
-    #expect(authorise(.status, client: nil, sameSigner: false, grants: [:]) == .allowed)
-    #expect(authorise(.last, client: nil, sameSigner: false, grants: [:]) == .allowed)
-    #expect(authorise(.configGet, client: nil, sameSigner: false, grants: [:]) == .allowed)
-    #expect(authorise(.capture, client: adhoc, sameSigner: true, grants: g) == .allowed, "same signer")
-    #expect(authorise(.capture, client: signed, sameSigner: false, grants: g) == .allowed)
-    if case .denied = authorise(.recordStart, client: adhoc, sameSigner: false, grants: g) {
-    } else {
-      Issue.record("a denied client was not denied")
-    }
-    if case .denied = authorise(.capture, client: nil, sameSigner: false, grants: g) {
-    } else {
-      Issue.record("an unsigned client was not denied")
+    let grantNeeded: [NotchedCore.Method: Bool] = [
+      .capture: true, .recordStart: true, .recordStop: true, .configSet: true,
+      .status: false, .configGet: false, .last: false,
+    ]
+    #expect(Set(grantNeeded.keys) == Set(NotchedCore.Method.allCases), "every method is in the table")
+    for method in NotchedCore.Method.allCases {
+      let needed = grantNeeded[method] == true
+      #expect(needsGrant(method) == needed, "\(method)")
+      // without a grant: a method that needs one is denied to an unsigned client and asked for by a signed one
+      let unsigned = authorise(method, client: nil, sameSigner: false, grants: [:])
+      let unknown = authorise(method, client: signed, sameSigner: false, grants: [:])
+      if needed {
+        if case .denied = unsigned {} else { Issue.record("\(method): an unsigned client was not denied") }
+        #expect(unknown == .ask, "\(method)")
+        if case .denied = authorise(method, client: adhoc, sameSigner: false, grants: g) {
+        } else {
+          Issue.record("\(method): a denied client was not denied")
+        }
+      } else {
+        #expect(unsigned == .allowed, "\(method)")
+        #expect(unknown == .allowed, "\(method)")
+      }
+      #expect(authorise(method, client: signed, sameSigner: false, grants: g) == .allowed, "\(method)")
+      #expect(authorise(method, client: adhoc, sameSigner: true, grants: g) == .allowed, "\(method): same signer")
     }
     // the bundled MCP server and command line act for agents and scripts: signed like the app, each still needs a
     // grant, kept against the certificate
@@ -227,6 +241,69 @@ import Testing
     #expect(mcp.name == "notched-mcp" && cli.name == "notched")
     let other = ClientIdentity(signingID: "x", certificate: nil, cdhash: "1234")
     #expect(authorise(.configSet, client: other, sameSigner: false, grants: g) == .ask)
+  }
+
+  /// The prompt says what the code signature verifies, not only the client's self-chosen identifier: who signed the
+  /// program, and which program it is. Neither is part of the grant key.
+  @Test func thePromptSaysWhoSignedWhichProgram() {
+    let certificate = String(repeating: "ab", count: 32)
+    let tool = ClientIdentity(
+      signingID: "com.example.tool", certificate: certificate, cdhash: nil,
+      executable: "/Applications/Tool.app/Contents/MacOS/Tool", signer: "Developer ID Application: Example Ltd (AB12)")
+    #expect(
+      grantPrompt(tool, for: .capture).contains(
+        "Signed by: Developer ID Application: Example Ltd (AB12)\nProgram: /Applications/Tool.app/Contents/MacOS/Tool"))
+    let adhocTool = ClientIdentity(
+      signingID: "my-tool", certificate: nil, cdhash: "0b1c", executable: "/Users/someone/.build/debug/my-tool",
+      signer: nil)
+    #expect(
+      grantPrompt(adhocTool, for: .recordStart).contains(
+        "Signed by: no certificate (ad hoc)\nProgram: /Users/someone/.build/debug/my-tool"))
+    let unknown = ClientIdentity(signingID: "x", certificate: certificate, cdhash: nil)
+    #expect(grantPrompt(unknown, for: .capture).contains("Signed by: a certificate without a name\nProgram: unknown"))
+    #expect(
+      tool.key == signed.key && adhocTool.key == adhoc.key.replacingOccurrences(of: "0c0c0c0c0c0c0c0c", with: "0b1c"))
+  }
+
+  /// A capture asked for while one runs is refused before any prompt, so no grant is asked for over the overlay or
+  /// a countdown; stopping, reading, and a setting are not held up by a capture.
+  @Test func busyRefusesBeforeAsking() {
+    let busyError = AtlasError(.capture, "Notched is busy with another capture")
+    #expect(admission(for: .capture, client: signed, sameSigner: false, grants: [:], busy: true) == .refuse(busyError))
+    #expect(
+      admission(for: .recordStart, client: nil, sameSigner: false, grants: [:], busy: true) == .refuse(busyError),
+      "busy wins over the missing signature")
+    #expect(admission(for: .capture, client: signed, sameSigner: false, grants: [:], busy: false) == .ask(signed))
+    #expect(admission(for: .recordStop, client: signed, sameSigner: false, grants: [:], busy: true) == .ask(signed))
+    #expect(admission(for: .status, client: nil, sameSigner: false, grants: [:], busy: true) == .allow)
+    #expect(admission(for: .configSet, client: signed, sameSigner: false, grants: [:], busy: true) == .ask(signed))
+    #expect(
+      admission(for: .capture, client: signed, sameSigner: false, grants: [signed.key: .allow], busy: false) == .allow)
+    #expect(
+      admission(for: .capture, client: adhoc, sameSigner: false, grants: [adhoc.key: .deny], busy: false)
+        == .refuse(AtlasError(.permission, "my-tool is denied in [grants] (\(adhoc.key))")))
+    #expect(
+      admission(for: .capture, client: nil, sameSigner: false, grants: [:], busy: false)
+        == .refuse(AtlasError(.permission, "the client has no valid code signature")))
+  }
+
+  /// Allow and Deny are kept in [grants]; Allow Once is not. Allow and Allow Once admit the request, unless a capture
+  /// started while the prompt was up; Deny refuses it.
+  @Test func eachAnswersEffect() {
+    #expect(GrantAnswer.allow.saved == .allow)
+    #expect(GrantAnswer.allowOnce.saved == nil)
+    #expect(GrantAnswer.deny.saved == .deny)
+    #expect(refusal(after: .allow, for: .capture, busy: false) == nil)
+    #expect(refusal(after: .allowOnce, for: .capture, busy: false) == nil)
+    #expect(
+      refusal(after: .deny, for: .capture, busy: false)
+        == AtlasError(.permission, "the client was not allowed to capture"))
+    #expect(refusal(after: .deny, for: .configSet, busy: true)?.code == .permission, "a denial is said as a denial")
+    let busyError = AtlasError(.capture, "Notched is busy with another capture")
+    #expect(refusal(after: .allow, for: .capture, busy: true) == busyError)
+    #expect(refusal(after: .allowOnce, for: .recordStart, busy: true) == busyError)
+    #expect(refusal(after: .allow, for: .configSet, busy: true) == nil, "a setting is not a capture")
+    #expect(refusal(after: .allow, for: .recordStop, busy: true) == nil)
   }
 }
 

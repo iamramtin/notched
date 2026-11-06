@@ -21,6 +21,12 @@ import Testing
     defer { server.stop() }
     _ = await offPool { callApp(.status, socket: url, timeout: 5) }
     #expect(seen.value == own)
+    // the verified detail for the prompt: the program on disk, and the certificate's name when there is one
+    let executable = try #require(own.executable)
+    #expect(
+      URL(fileURLWithPath: executable).resolvingSymlinksInPath()
+        == Bundle.main.executableURL?.resolvingSymlinksInPath(), "\(executable)")
+    #expect((own.signer != nil) == (own.certificate != nil))
     #expect(sameSigner(own, own) == (own.certificate != nil))
     #expect(!sameSigner(ClientIdentity(signingID: "a", certificate: nil, cdhash: "1"), own))
   }

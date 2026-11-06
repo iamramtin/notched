@@ -17,7 +17,7 @@ Every result that comes from a profile carries its `status` and `authoritative` 
 | `transform` | `notchatlas transform --from SPACE --to SPACE (--display ID \| --geometry G) --json X,Y...` | Points moved between panel-px, framebuffer-px, display-pt, and global-pt |
 | `validate_shape` | `notchatlas validate-shape PROFILE (--path D \| --shape FILE) [--tolerance PX] --json` | How far a drawn shape departs from the outline |
 
-Failures print `{"ok": false, "error": CODE, "message": TEXT}`, with CODE one of `permission`, `display`, `profile`, `capture`, `encoder`, `file`, `timeout`, or `usage`. Exit status: 0 ok, 1 failed, 2 usage. `validate-shape` also exits 1 when the shape is outside the tolerance.
+Failures print `{"ok": false, "error": CODE, "message": TEXT}`, with CODE one of `permission`, `display`, `profile`, `file`, `timeout`, or `usage`. Exit status: 0 ok, 1 failed, 2 usage. `validate-shape` also exits 1 when the shape is outside the tolerance.
 
 ```sh
 notchatlas transform --from panel-px --to global-pt --geometry 3024x1964,3024x1964,1512x982 --json 1328,0 1696,64

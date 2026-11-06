@@ -114,7 +114,10 @@ private func fakeApp(_ answer: @escaping @Sendable (Command) -> Result<JSONValue
     }
     defer { server.stop() }
     let r = try await run(
-      ["capture", "region", "--rect", "10,20,300,200", "--folder", "shots", "--no-clipboard", "--delay", "2"],
+      [
+        "capture", "region", "--rect", "10,20,300,200", "--folder", "shots", "--no-clipboard", "--delay", "2",
+        "--template", "Shot {time}",
+      ],
       socket: url)
     #expect(r.status == 0)
     #expect(r.out == "/tmp/a.png\n")
@@ -125,7 +128,10 @@ private func fakeApp(_ answer: @escaping @Sendable (Command) -> Result<JSONValue
       requests.all == [
         .capture(
           .rect(Rect(x: 10, y: 20, width: 300, height: 200)),
-          settings: ["output.folder": folder, "output.clipboard": "false", "capture.delay": "2.0"])
+          settings: [
+            "output.folder": folder, "output.clipboard": "false", "capture.delay": "2.0",
+            "output.template": "Shot {time}",
+          ])
       ])
   }
 
@@ -139,11 +145,16 @@ private func fakeApp(_ answer: @escaping @Sendable (Command) -> Result<JSONValue
     }
     defer { server.stop() }
     let start = try await run(
-      ["record", "start", "region", "--preset", "top-half", "--fps", "30", "--limit", "5"], socket: url)
+      [
+        "record", "start", "region", "--preset", "top-half", "--fps", "30", "--limit", "5", "--template", "Clip {time}",
+      ],
+      socket: url)
     #expect(start.status == 0 && start.out == "recording to /tmp/r.mp4\n")
     #expect(
       requests.all.first
-        == .recordStart(.preset(.topHalf), settings: ["recording.fps": "30", "recording.limit": "5.0"]))
+        == .recordStart(
+          .preset(.topHalf),
+          settings: ["recording.fps": "30", "recording.limit": "5.0", "recording.template": "Clip {time}"]))
     let stop = try await run(["record", "stop", "--json"], socket: url)
     #expect(stop.status == 1)
     let reply = try JSONValue.parse(Array(stop.out.utf8.dropLast()))
@@ -179,7 +190,8 @@ private func fakeApp(_ answer: @escaping @Sendable (Command) -> Result<JSONValue
     defer { server.stop() }
     #expect(try await run(["config", "get", "recording.fps"], socket: url).out == "30\n")
     let all = try await run(["config", "get"], socket: url)
-    #expect(all.out.contains("output.template = \"Mimeo-{date}_{time}\"\n"))
+    #expect(all.out.contains("output.template = \"Screenshot {date} at {time}\"\n"))
+    #expect(all.out.contains("recording.template = \"Screen Recording {date} at {time}\"\n"))
     #expect(all.out.split(separator: "\n").count == settingKeys.count)
     #expect(try await run(["config", "set", "recording.fps", "24"], socket: url).out == "recording.fps = 24\n")
     let folder = try await run(["config", "set", "output.folder", "~/Shots"], socket: url)

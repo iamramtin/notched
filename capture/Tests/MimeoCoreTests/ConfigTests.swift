@@ -11,7 +11,9 @@ func file(_ text: String) throws -> TOMLValue { try TOMLDocument(text).root }
   @Test func defaults() {
     let s = Settings.standard
     #expect(s.captureDelay == 0 && s.delayedCaptureDelay == 3 && s.display == "main" && s.preset == .full)
-    #expect(s.clipboard && s.save && s.folder == "" && s.template == .standard && !s.openAfter)
+    #expect(
+      s.clipboard && s.save && s.folder == "" && s.screenshotTemplate == .screenshots
+        && s.recordingTemplate == .recordings && !s.openAfter)
     #expect(s.fps == 60 && s.codec == .h264 && s.recordingCursor && !s.captureCursor && s.recordingLimit == 0)
     #expect(s.notchCopy && s.sound && s.hud && s.outline && !s.banner && s.holdSeconds == 0.4)
     #expect(s.bindings.count == 7)
@@ -65,7 +67,7 @@ func file(_ text: String) throws -> TOMLValue { try TOMLDocument(text).root }
     let r = resolveSettings(file: f, environment: ["MIMEO_RECORDING_FPS": "fast"])
     // the file's 30 stands against the environment's bad value; bad file values keep the defaults
     #expect(r.settings.fps == 30 && r.settings.captureDelay == 0 && r.settings.delayedCaptureDelay == 3)
-    #expect(r.settings.display == "main" && r.settings.save && r.settings.template == .standard)
+    #expect(r.settings.display == "main" && r.settings.save && r.settings.screenshotTemplate == .screenshots)
     #expect(r.warnings.count == 6, "\(r.warnings)")
     #expect(r.warnings.contains { $0.contains("MIMEO_RECORDING_FPS") && $0.contains("keeping 30") })
   }

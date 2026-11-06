@@ -22,7 +22,7 @@ struct SettingOptions: ParsableArguments {
   @Option(help: "main, pointer, or a display id.") var display: String?
   @Option(help: "Seconds to wait first.") var delay: Double?
   @Option(help: "The folder to save in.") var folder: String?
-  @Option(help: "The file name template, such as Mimeo-{date}_{time}.") var template: String?
+  @Option(help: "The file name template, such as \"Screenshot {date} at {time}\".") var template: String?
   @Flag(inversion: .prefixedNo, help: "Put the capture on the clipboard.") var clipboard: Bool?
   @Flag(inversion: .prefixedNo, help: "Save the capture to a file.") var save: Bool?
   @Flag(inversion: .prefixedNo, help: "Include the pointer.") var cursor: Bool?
@@ -32,13 +32,13 @@ struct SettingOptions: ParsableArguments {
 
   func validate() throws { _ = try settings(record: false) }
 
-  /// The settings by dotted key; `record` picks the recording keys for the delay and pointer.
+  /// The settings by dotted key; `record` picks the recording keys for the delay, pointer, and name template.
   func settings(record: Bool, extra: [String: String] = [:]) throws -> [String: String] {
     var s: [String: String] = [:]
     if let display { s["capture.display"] = display }
     if let delay { s[record ? "recording.delay" : "capture.delay"] = String(delay) }
     if let folder { s["output.folder"] = absolutePath(folder) }
-    if let template { s["output.template"] = template }
+    if let template { s[record ? "recording.template" : "output.template"] = template }
     if let clipboard { s["output.clipboard"] = String(clipboard) }
     if let save { s["output.save"] = String(save) }
     if let cursor { s[record ? "recording.cursor" : "capture.cursor"] = String(cursor) }

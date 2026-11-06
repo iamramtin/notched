@@ -3,13 +3,14 @@
 import Foundation
 import NotchedCore
 
-/// `2026-11-01` and `15-45-09` in the given time zone, whatever the user's locale and calendar.
+/// `2026-11-01` and `15.45.09`, as macOS names screenshots, in the given time zone, whatever the user's locale and
+/// calendar.
 public func dateAndTime(_ date: Date, timeZone: TimeZone = .current) -> (date: String, time: String) {
   let format = DateFormatter()
   format.locale = Locale(identifier: "en_US_POSIX")
   format.calendar = Calendar(identifier: .gregorian)
   format.timeZone = timeZone
-  format.dateFormat = "yyyy-MM-dd'|'HH-mm-ss"
+  format.dateFormat = "yyyy-MM-dd'|'HH.mm.ss"
   let parts = format.string(from: date).split(separator: "|").map(String.init)
   return (parts[0], parts[1])
 }
@@ -17,12 +18,15 @@ public func dateAndTime(_ date: Date, timeZone: TimeZone = .current) -> (date: S
 /// A file-name template: text with fields in braces.
 ///
 /// - `{date}`: `2026-11-01`
-/// - `{time}`: `15-45-09`
+/// - `{time}`: `15.45.09`
 /// - `{kind}`: `screenshot` or `recording`
 /// - `{display}`: the display's name, such as `built-in`
 /// - `{region}`: the preset region, or `region` or `window`
 public struct NameTemplate: Equatable, Sendable {
-  public static let standard = NameTemplate(unchecked: "Mimeo-{date}_{time}")
+  /// The screenshot name macOS uses: `Screenshot 2026-11-01 at 15.45.09`.
+  public static let screenshots = NameTemplate(unchecked: "Screenshot {date} at {time}")
+  /// The recording name macOS uses: `Screen Recording 2026-11-01 at 15.45.09`.
+  public static let recordings = NameTemplate(unchecked: "Screen Recording {date} at {time}")
   public static let fields = ["date", "time", "kind", "display", "region"]
 
   public let text: String
@@ -67,8 +71,8 @@ public struct NameTemplate: Equatable, Sendable {
   }
 }
 
-/// `<dir>/<name>.<ext>`, or with `-2`, `-3`, and so on added when that name or any of `companions` (other
-/// extensions written beside it, such as `notch.png`) is taken.
+/// `<dir>/<name>.<ext>`, or with ` (2)`, ` (3)`, and so on added, as macOS numbers a taken name, when that name or
+/// any of `companions` (other extensions written beside it, such as `notch.png`) is taken.
 public func availableURL(
   in dir: URL, name: String, ext: String, companions: [String] = [], exists: (URL) -> Bool
 ) -> URL {
@@ -78,7 +82,7 @@ public func availableURL(
   var base = name
   var n = 2
   while urls(base).contains(where: exists) {
-    base = "\(name)-\(n)"
+    base = "\(name) (\(n))"
     n += 1
   }
   return dir.appendingPathComponent("\(base).\(ext)")

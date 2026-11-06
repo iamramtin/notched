@@ -42,7 +42,7 @@ Every command takes `--json`. Captures and recordings take these settings for th
 | `--display main\|pointer\|ID` | `capture.display` |
 | `--delay S` | `capture.delay`, or `recording.delay` for `record start` |
 | `--folder PATH` | `output.folder`; `~` and relative paths are resolved where the command runs |
-| `--template T` | `output.template` |
+| `--template T` | `output.template`, or `recording.template` for `record start` |
 | `--[no-]clipboard`, `--[no-]save`, `--[no-]open` | `output.clipboard`, `output.save`, `output.open` |
 | `--[no-]cursor` | `capture.cursor`, or `recording.cursor` for `record start` |
 | `--set key=value` | any setting, repeatable |
@@ -65,7 +65,7 @@ With `--json`, a failure, a usage error included, also prints `{"ok":false,"erro
 `capture`, `record stop`, and `last` return the capture's record:
 
 ```json
-{"clipboard":true,"display":1,"height":1964,"kind":"screenshot","notch":{"applied":false,"mode":"3024x1964","reason":"the display's profile is seed; the notch is filled in only from a profile measured or better","refusal":"not-authoritative"},"notchPath":null,"ok":true,"path":"/Users/alex/Desktop/Mimeo-2026-11-04_11-20-31.png","rect":[0,0,3024,1964],"scale":2,"width":3024}
+{"clipboard":true,"display":1,"height":1964,"kind":"screenshot","notch":{"applied":false,"mode":"3024x1964","reason":"the display's profile is seed; the notch is filled in only from a profile measured or better","refusal":"not-authoritative"},"notchPath":null,"ok":true,"path":"/Users/alex/Desktop/Screenshot 2026-11-04 at 11.20.31.png","rect":[0,0,3024,1964],"scale":2,"width":3024}
 ```
 
 A recording's record has `"kind":"recording"`, with `seconds`, `frames`, `bytes`, `codec`, `fps`, and `scaled` in place of `scale`. Its notch copy is written after Stop, so `record stop` returns at once with `notchPath` naming where the copy will be and `notch.written` false; `last` shows `notch.written` true once the file is complete. If the copy fails, `last` shows `notchPath` null and the refusal `failed` with the reason; the plain recording stands either way. When the recording ended before Stop (the system's recording indicator was used, or the display went away), `interrupted` gives the error code and message, and the file holds what was written until then; otherwise it is null. `notch.applied` is true for a notch copy, which then names the profile, its digest and status, and the drawing operation; the copy's own file carries the same record (a PNG's description, an MP4's description metadata). Otherwise `refusal` is one of `off`, `no-profile`, `not-authoritative`, `other-display`, `unsealed`, `outside`, `scaled` (a recording scaled down to fit the codec), or `failed` (a recording's copy couldn't be written), with a `reason`.

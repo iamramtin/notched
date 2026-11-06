@@ -26,10 +26,11 @@ A value that is the wrong type or out of range is skipped with a warning naming 
 | `output.clipboard` | boolean | true | Put each capture on the clipboard: a screenshot's image, or a recording's file |
 | `output.save` | boolean | true | Write each capture to a file; when false, a recording is written to the temporary folder instead |
 | `output.folder` | string | `""` | The folder; empty means the folder macOS saves screenshots to |
-| `output.template` | string | `"Mimeo-{date}_{time}"` | The file name, with fields `{date}`, `{time}`, `{kind}`, `{display}`, and `{region}` |
+| `output.template` | string | `"Screenshot {date} at {time}"` | A screenshot's file name, with fields `{date}`, `{time}`, `{kind}`, `{display}`, and `{region}` |
 | `output.open` | boolean | false | Open each file after saving it |
 | `recording.fps` | integer, 1 to 120 | 60 | Frames per second |
 | `recording.codec` | string | `"h264"` | `h264` or `hevc` |
+| `recording.template` | string | `"Screen Recording {date} at {time}"` | A recording's file name, with the same fields as `output.template` |
 | `recording.cursor` | boolean | true | Include the pointer in recordings |
 | `recording.delay` | seconds, 0 to 60 | 0 | Wait before a recording starts |
 | `recording.limit` | seconds, 0 to 3600 | 0 | Stop a recording after this long; 0 for no limit |
@@ -44,7 +45,7 @@ A value that is the wrong type or out of range is skipped with a warning naming 
 
 Numbers may be written with or without a decimal point. A boolean is `true` or `false`; `1` is a number, not true.
 
-File names: `{date}` is `2026-11-01` and `{time}` is `15-45-09`, in local time whatever the language and calendar. A name already taken gets `-2`, `-3`, and so on, and the notch copy shares its name.
+File names follow macOS's own by default, such as `Screenshot 2026-11-01 at 15.45.09.png`: `{date}` is `2026-11-01` and `{time}` is `15.45.09`, in local time whatever the language and calendar. A name already taken gets ` (2)`, ` (3)`, and so on, as macOS numbers it, and the notch copy shares its name. The default names contain spaces, so quote them in a shell.
 
 ## Shortcuts
 

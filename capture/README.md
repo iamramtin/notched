@@ -33,7 +33,7 @@ Requires macOS 15 and Xcode 16 or later, or its Command Line Tools (Swift 6.0). 
    ```
 
    ```
-   /Users/alex/Desktop/Mimeo-2026-11-04_11-20-31.png
+   /Users/alex/Desktop/Screenshot 2026-11-04 at 11.20.31.png
    mimeo: no notch copy: no Notched profile for this display
    ```
 

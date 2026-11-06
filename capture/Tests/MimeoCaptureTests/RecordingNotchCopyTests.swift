@@ -71,7 +71,7 @@ func meanGreen(_ url: URL, in rect: PixelRect) async throws -> [Double] {
   @Test func aCopyIsDrawnIntoEveryFrameAndKeepsTheFilesShape() async throws {
     let dir = try scratch()
     defer { try? FileManager.default.removeItem(at: dir) }
-    let plain = dir.appendingPathComponent("Mimeo-2026-11-06_10-00-00.mp4")
+    let plain = dir.appendingPathComponent("Screen Recording 2026-11-06 at 10.00.00.mp4")
     try await greyMovie(plain, width: 256, height: 128, frames: 30)
     let before = try Data(contentsOf: plain)
     // fully covered at the top left, half covered beside it
@@ -80,14 +80,14 @@ func meanGreen(_ url: URL, in rect: PixelRect) async throws -> [Double] {
       alpha: (0..<32).flatMap { _ in [UInt8](repeating: 255, count: 64) + [UInt8](repeating: 128, count: 64) })
     let record: JSONValue = .object(["applied": .bool(true), "operation": .string(notchOperation)])
     let copy = recordingNotchURL(plain)
-    #expect(copy.lastPathComponent == "Mimeo-2026-11-06_10-00-00.notch.mp4")
+    #expect(copy.lastPathComponent == "Screen Recording 2026-11-06 at 10.00.00.notch.mp4")
 
     let result = try await writeRecordingNotchCopy(of: plain, mask: mask, record: record, to: copy)
     #expect(result.frames == 30 && result.url == copy && result.bytes > 0)
     #expect(try Data(contentsOf: plain) == before, "the plain file is never changed")
     #expect(
       try FileManager.default.contentsOfDirectory(atPath: dir.path).sorted() == [
-        "Mimeo-2026-11-06_10-00-00.mp4", "Mimeo-2026-11-06_10-00-00.notch.mp4",
+        "Screen Recording 2026-11-06 at 10.00.00.mp4", "Screen Recording 2026-11-06 at 10.00.00.notch.mp4",
       ], "no partial file is left")
 
     let facts = try await inspectVideo(copy)

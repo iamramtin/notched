@@ -43,6 +43,29 @@ let blob = try contour.smoothUnion(with: Disc(centre: Point(x: 1512, y: 74), rad
 let room = try contour.freeRectangle(.left, clearance: 4)
 ```
 
+## The notch on this Mac
+
+`Notch` in `NotchedMac` does the lookup, the fallback, and the coordinates in one value:
+
+```swift
+import NotchedMac
+import NotchedSwiftUI
+
+if let notch = Notch.builtIn() {
+  let band = try notch.ring(6, 14)        // DesignPath<PanelPixels>, 6 to 14 px outside the outline
+  let frame = notch.frame(padding: 64)    // the part of the panel a view over the notch shows
+  let window = notch.screenRect(padding: 64)  // the same rectangle in AppKit global coordinates
+  let shape = DesignShape(band, frame: frame)  // fills a view of window's size
+}
+```
+
+- **Lookup.** `Notch.builtIn(extraProfiles:)` reads the built-in display's facts, then takes the most trusted profile for its key, and among equally trusted ones the most recently measured, from the published profiles (`BundledProfiles`) and any valid profiles in `extraProfiles`. It is nil when no built-in display is active or the display reports no notch. `Notch(display:profiles:)` holds the same logic for any `DisplayFacts` and list of profiles.
+- **Fallback.** Only a profile measured or better gives the outline, and `status` is its status. Otherwise the outline is the rectangle macOS reports, converted to panel pixels, with status `reported`. A seed is never presented as the real outline: it is kept apart in `seed`.
+- **Geometry.** `outline` and `bounds` are in panel pixels. `offset(_:)` and `ring(_:_:)` take panel pixels and return a `DesignPath<PanelPixels>`; `contour()` gives the `NotchContour` for every other operation, and its results carry `status`. Rings and offsets of the reported rectangle work the same way, from a valid profile of status `reported`.
+- **Placement.** `frame(padding:)` is `bounds` grown by `padding` panel pixels and cut to the panel, so its top edge is the panel's. `screenRect(padding:)` is that rectangle in AppKit global coordinates, for a window whose content `DesignShape(_:frame:)` stretches the frame onto. On the 3024 × 1964 panel at 1512 × 982 pt, a 368 × 64 px notch at x 1328 px gives `screenRect()` of 184 × 32 pt at (664, 950): its top edge is the screen's.
+
+[`Examples/NotchHalo`](../Examples/NotchHalo) draws a ring around the notch this way.
+
 ## Coordinates
 
 Results are in panel pixels (`Point<PanelPixels>`). Points, vectors, rectangles, transforms, and `DesignPath` carry their space in their type, so passing panel pixels where view coordinates are expected does not compile; a test type-checks such programs against the built modules and expects them to fail. Convert with a `Transform`, such as `DisplayGeometry.panelToPoints`, or `mapping(_:onto:flipY:)` from one rectangle onto another (`flipY` for AppKit's y-up views).

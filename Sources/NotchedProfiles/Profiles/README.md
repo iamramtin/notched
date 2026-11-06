@@ -1,6 +1,6 @@
 # Profiles
 
-Published display cut-out profiles, one JSON file per profile, released under CC0-1.0 (see `../../../LICENSE-DATA`). The `NotchedProfiles` module ships every `.json` file in this folder as `BundledProfiles`.
+Published display cut-out profiles, one JSON file per profile, released under CC0-1.0 (see `../../../LICENSE-DATA`). The `NotchedProfiles` module ships every `.json` file in this folder as `BundledProfiles`, and `Notch.builtIn()` reads them.
 
 No profiles are published yet.
 

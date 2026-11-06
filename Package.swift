@@ -38,10 +38,10 @@ var toolsDependencies: [Target.Dependency] = ["NotchedCore", "NotchedDesign"]
     .library(name: "NotchedAppKit", targets: ["NotchedAppKit"]),
   ]
   targets += [
-    .target(name: "NotchedMac", dependencies: ["NotchedCore"]),
+    .target(name: "NotchedMac", dependencies: ["NotchedCore", "NotchedDesign", "NotchedProfiles"]),
     .target(name: "NotchedSwiftUI", dependencies: ["NotchedCore", "NotchedDesign"]),
     .target(name: "NotchedAppKit", dependencies: ["NotchedCore", "NotchedDesign"]),
-    .testTarget(name: "NotchedMacTests", dependencies: ["NotchedMac"]),
+    .testTarget(name: "NotchedMacTests", dependencies: ["NotchedCore", "NotchedDesign", "NotchedMac"]),
     .testTarget(
       name: "NotchedSwiftUITests", dependencies: ["NotchedCore", "NotchedDesign", "NotchedSwiftUI"]),
     .testTarget(

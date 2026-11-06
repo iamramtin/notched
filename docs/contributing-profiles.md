@@ -1,6 +1,6 @@
 # Contributing profiles
 
-A profile is published when it reaches status `measured` or better and passes `notched validate`. Published profiles live in `Sources/NotchedProfiles/Profiles/`, and the `NotchedProfiles` module ships them as `BundledProfiles`. The tests check that every file there is valid and measured or better. Profiles and test vectors are released under CC0-1.0.
+A profile is published when it reaches status `measured` or better and passes `notched validate`. Published profiles live in `Sources/NotchedProfiles/Profiles/`, and the `NotchedProfiles` module ships them as `BundledProfiles`, so `Notch.builtIn()` finds a display's profile with no setup. The tests check that every file there is valid and measured or better. Profiles and test vectors are released under CC0-1.0.
 
 ## What a profile may contain
 

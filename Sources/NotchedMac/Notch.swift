@@ -28,22 +28,23 @@ public struct Notch: Sendable {
   /// `reported`.
   let shape: Profile
 
-  /// The notch on `display`, from the most trusted of `profiles` for it; nil when the display reports no notch.
-  /// Profiles for other displays are ignored, and seeds never give the outline.
+  /// The notch on `display`, from the most trusted of `profiles` for it; nil when the display reports no notch, or
+  /// the outline is empty, as from a profile that was never validated. Profiles for other displays are ignored, and
+  /// seeds never give the outline.
   public init?(display: DisplayFacts, profiles: [Profile]) {
     guard let reported = display.fingerprint.reportedNotch, let pointsToPanel = display.geometry.panelToPoints.inverse
     else { return nil }
     let measured = mostTrusted(profiles.filter(\.status.isAuthoritative), for: display.key)
-    guard let shape = try? measured ?? reportedProfile(pointsToPanel.apply(reported), display: display) else {
-      return nil
-    }
+    guard let shape = try? measured ?? reportedProfile(pointsToPanel.apply(reported), display: display),
+      let bounds = DesignPath(loops: [shape.polygon]).bounds
+    else { return nil }
     self.display = display
     profile = measured
     seed = mostTrusted(profiles.filter { $0.status == .seed }, for: display.key)
     status = shape.status
     self.shape = shape
     outline = DesignPath(loops: [shape.polygon])
-    bounds = outline.bounds!
+    self.bounds = bounds
   }
 
   /// The notch on the built-in display, from the profiles published with Notched and any valid profiles in

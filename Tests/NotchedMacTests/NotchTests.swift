@@ -129,6 +129,13 @@ private let reportedPanelRect = Rect<PanelPixels>(x: 1328, y: 0, width: 368, hei
     #expect(Notch(display: display(notch: nil), profiles: [measured]) == nil)
   }
 
+  /// A profile that was never validated may have no contour: the notch is then nil, never a crash.
+  @Test func anEmptyOutlineGivesNoNotch() throws {
+    var empty = try promoted(try syntheticSeed(), to: .measured, id: "synthetic-empty")
+    empty.contour = []
+    #expect(Notch(display: display(), profiles: [try empty.sealed()]) == nil)
+  }
+
   /// The fallback is a valid profile of status `reported` whose contour runs within the format's spacing, so every
   /// operation that takes a profile accepts it, and its status travels with every result.
   @Test func theReportedRectangleIsAValidReportedProfile() throws {

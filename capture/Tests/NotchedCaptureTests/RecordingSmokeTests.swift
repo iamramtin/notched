@@ -6,6 +6,23 @@ import NotchedCapture
 import NotchedCore
 import Testing
 
+@Suite struct RecordingFileTests {
+  /// A recording that wrote nothing leaves no file behind; one that wrote something is kept and measured.
+  @Test func anEmptyRecordingIsRemoved() throws {
+    let dir = try scratch()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let empty = dir.appendingPathComponent("empty.mp4")
+    try Data().write(to: empty)
+    #expect(discardIfEmpty(empty) == 0)
+    #expect(!FileManager.default.fileExists(atPath: empty.path))
+    #expect(discardIfEmpty(dir.appendingPathComponent("never.mp4")) == 0, "a missing file is 0 bytes")
+    let written = dir.appendingPathComponent("written.mp4")
+    try Data([1, 2, 3]).write(to: written)
+    #expect(discardIfEmpty(written) == 3)
+    #expect(FileManager.default.fileExists(atPath: written.path))
+  }
+}
+
 @Suite(.enabled(if: CGPreflightScreenCaptureAccess(), "needs Screen Recording")) struct RecordingSmokeTests {
   /// A second of the main display's top quarter: an MP4 of the planned size, codec, and length.
   @Test @MainActor func recordsAPresetRegion() async throws {

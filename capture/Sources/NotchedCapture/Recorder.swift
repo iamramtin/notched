@@ -203,6 +203,8 @@ public final class Recorder: NSObject, SCStreamDelegate, SCStreamOutput, SCRecor
       try await recorder.started.wait(timeout: 10, what: "the recording to start")
     } catch {
       try? await stream.stopCapture()
+      // whatever the output opened before failing to start holds no recording
+      try? FileManager.default.removeItem(at: url)
       throw error
     }
     return recorder
@@ -224,7 +226,7 @@ public final class Recorder: NSObject, SCStreamDelegate, SCStreamOutput, SCRecor
     } catch let e as AtlasError {
       problem = problem ?? e
     }
-    let bytes = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.intValue ?? 0
+    let bytes = discardIfEmpty(url)
     guard bytes > 0 else { throw problem ?? AtlasError(.capture, "no recording at \(url.path)") }
     return RecordingResult(
       url: url, plan: plan, seconds: seconds, frames: frames, bytes: bytes, interruption: problem)
@@ -273,6 +275,14 @@ public final class Recorder: NSObject, SCStreamDelegate, SCStreamOutput, SCRecor
   public func recordingOutputDidFinishRecording(_ recordingOutput: SCRecordingOutput) {
     finished.resolve(.success(()))
   }
+}
+
+/// The size of the file a recording wrote, with an empty one removed: a 0-byte file is no recording, and left
+/// behind it would be reported as one. A missing file counts as 0.
+public func discardIfEmpty(_ url: URL) -> Int {
+  let bytes = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.intValue ?? 0
+  if bytes == 0 { try? FileManager.default.removeItem(at: url) }
+  return bytes
 }
 
 /// A frame's status: complete frames carry new content; idle ones repeat the last.

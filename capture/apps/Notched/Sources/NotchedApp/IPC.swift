@@ -26,6 +26,15 @@ extension AppController {
     }
   }
 
+  /// A quit during a recording finalises it first: the recording is stopped through `stop`, and the quit goes ahead
+  /// once the plain file is written, without waiting for its notch copy.
+  func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+    guard recorder != nil else { return .terminateNow }
+    // stop calls `done` exactly once, on the main actor, whether recorder.stop() returns or throws
+    stop { _ in NSApp.reply(toApplicationShouldTerminate: true) }
+    return .terminateLater
+  }
+
   func applicationWillTerminate(_ notification: Notification) { server?.stop() }
 
   /// Carries out a request once the client may make it. The decision is NotchedCore's `admission`; busy means a

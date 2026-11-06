@@ -52,6 +52,13 @@ Each `[[hotkeys.binding]]` table is one shortcut: `keys`, and a `tap` action, a 
 
 Keys are modifiers and one key joined by `+`: `cmd` (`command`), `shift`, `opt` (`option`, `alt`), `ctrl` (`control`), and `hyper` (all four, as Caps Lock set up as Hyper sends), then a letter, a digit, `f1` to `f12`, `space`, `return`, or `tab`. At least one modifier is required. Keys are positions on the keyboard, so a shortcut stays on the same key whatever the layout.
 
+```toml
+[[hotkeys.binding]]
+keys = "ctrl+opt+s"
+tap = "region"
+hold = "record"
+```
+
 Actions: `full` (the whole display), `region` (draw one), `window` (choose one), `screenshot` (the preset region, after `capture.delayed`), `record` (record the preset region, or stop the running recording), `repeat` (the last capture again), and `notch` (turn `notch.copy` on or off).
 
 Defaults:
@@ -97,6 +104,8 @@ preset = "top-half"
 ## Environment
 
 Each key has a variable: `NOTCHED_` and the key's parts in capitals joined by `_`, such as `NOTCHED_RECORDING_FPS=30` or `NOTCHED_OUTPUT_FOLDER=~/Shots`. Values are read as TOML values; a string may be written without quotes.
+
+The variables are read from the app's environment when it starts, not from the command line's: `NOTCHED_OUTPUT_FOLDER=~/Shots notched capture full` changes nothing. For one command, use `--set key=value` or the command's own option (`--folder ~/Shots`).
 
 ## The file's syntax
 

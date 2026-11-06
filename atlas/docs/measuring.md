@@ -58,7 +58,13 @@ The Report tab reduces one session, or sessions from different days together, an
 - each segment's 95% bound;
 - the calibration results and every check, with whether it passed.
 
-Export the profile, and the trial logs as its evidence. The logs are text and hold no personal data beyond the handle.
+Export the profile, and the trial logs as its evidence. The logs are text and hold no personal data beyond the handle. To use the profile in Notched, put it in `~/Library/Application Support/Notched/profiles` (Notched's menu: Open Profiles Folder); to publish it, see [`contributing-profiles.md`](contributing-profiles.md).
+
+The app keeps its own files in `~/Library/Application Support/NotchAtlas Measure`: the seed as `seeds/<model>-<width>x<height>.json`, with the probe's answers beside it, and each session's trial log as `sessions/<date>-<n>.jsonl`. `notchatlas reduce` reduces those logs too, so a profile can be made again from them without the app:
+
+```sh
+notchatlas reduce ~/Library/Application\ Support/NotchAtlas\ Measure/sessions/2026-11-03-1.jsonl --out profile.json --json
+```
 
 | Check | Fails when | Effect |
 | --- | --- | --- |

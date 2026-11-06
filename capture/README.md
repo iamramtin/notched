@@ -2,35 +2,61 @@
 
 Notched is a menu bar app for screenshots and screen recordings on macOS, with a command-line client. On a Mac with a notch, it can also write a copy of each capture with the notch filled in as the panel shows it, using a measured outline from NotchAtlas.
 
-Screen capture never sees the notch: a screenshot shows content the camera housing hides on the panel itself. Notched keeps the raw capture, and adds the filled-in copy only when the display's NotchAtlas profile is measured or better. Otherwise it says why it did not.
+Screen capture never sees the notch: a screenshot shows content the camera housing hides on the panel itself. Notched keeps the raw capture, and adds the filled-in copy only when the display's NotchAtlas profile is measured or better ([status](../atlas/docs/definition.md#status)). Otherwise it says why it did not.
 
 Captures start from the menu, from global shortcuts (tap and hold, so one shortcut can take a screenshot when tapped and record when held), or from the `notched` command line: screenshots of the full display, a region or a window chosen on an overlay or given exactly, or the preset region after a delay; recordings of the full display or a region; and the last capture again.
 
 ## Quick start
 
-Requires macOS 15 and Swift 6.0 or later. The package depends on `../atlas` by path.
+Requires macOS 15 and Xcode 16 or later, or its Command Line Tools (Swift 6.0). Notched is distributed as source only: there's no notarised download, so the app is built and signed locally. Run these from the repository root.
+
+1. Make a code-signing identity, once, as [`docs/signing.md`](docs/signing.md) shows. A self-signed certificate named `Notched Development` is enough.
+2. Build the app and open it. It runs in the menu bar, with no Dock icon.
+
+   ```sh
+   cd capture/apps/Notched
+   NOTCHED_SIGN_IDENTITY="Notched Development" sh scripts/build-app.sh
+   open build/Notched.app
+   ```
+
+3. Link the command line onto `PATH` (this assumes `~/.local/bin` is on it):
+
+   ```sh
+   mkdir -p ~/.local/bin
+   ln -sf "$PWD/build/Notched.app/Contents/Helpers/notched" ~/.local/bin/notched
+   ```
+
+4. Take a screenshot of the top half of the display:
+
+   ```sh
+   notched capture region --preset top-half
+   ```
+
+   ```
+   /Users/alex/Desktop/Notched-2026-11-04_11-20-31.png
+   notched: no notch copy: no NotchAtlas profile for this display
+   ```
+
+   The first capture asks twice. Notched asks "Allow notched to use Notched?"; choose Allow, which it remembers. Then macOS asks for Screen Recording: turn Notched on in System Settings > Privacy & Security > Screen Recording, and run the command again.
+
+Open at Login needs the app in `/Applications`. To keep it there, copy `build/Notched.app` to `/Applications` and link `/Applications/Notched.app/Contents/Helpers/notched` instead.
+
+No measured profiles are published yet, so until a Mac has one, every capture on it is written plain and says why it has no notch copy, as above. NotchAtlas Measure makes one on the Mac being measured, in a session of about 90 minutes ([`../atlas/docs/measuring.md`](../atlas/docs/measuring.md)). Put it in `~/Library/Application Support/Notched/profiles` (the menu's Open Profiles Folder opens it); `notched status` then shows the profile's status, and the menu shows whether it is used.
+
+## Common tasks
 
 ```sh
-cd capture
-swift build
-swift test -c release
+notched capture full                                    # the whole display
+notched capture region                                  # draw a region on the overlay
+notched capture window                                  # choose a window on the overlay
+notched record start region --preset top-half --limit 10
+notched record stop
+notched last --json                                     # the last result, with any notch copy's path
+notched config set output.folder ~/Shots
+notched status                                          # permission, displays, profiles, and problems
 ```
 
-To build the signed app, see `docs/signing.md`. With the app running:
-
-```sh
-ln -sf "$PWD/apps/Notched/build/Notched.app/Contents/Helpers/notched" ~/.local/bin/notched
-notched capture region --preset top-half
-```
-
-```
-/Users/alex/Desktop/Notched-2026-11-04_11-20-31.png
-notched: no notch copy: no NotchAtlas profile for this display
-```
-
-Put NotchAtlas profiles in `~/Library/Application Support/Notched/profiles`; the menu shows whether the built-in display's profile is used.
-
-Notched is distributed as source only: there's no notarised download, so the app is built and signed locally with a self-made certificate (`docs/signing.md` covers making one in Keychain Access). No measured profiles are published yet, so until one exists for a Mac, every capture on it is written plain and says why it has no notch copy. NotchAtlas Measure makes one on the Mac being measured, in a session of about 90 minutes; see `../atlas/docs/measuring.md`.
+Every command, its options, and its JSON are in [`docs/cli.md`](docs/cli.md); settings and shortcuts are in [`docs/configuration.md`](docs/configuration.md).
 
 ## The notch copy
 
@@ -58,11 +84,13 @@ A recording gets its notch copy after it stops, under the same rule as a screens
 
 ## More
 
-- `docs/configuration.md`: settings, their precedence, shortcuts, grants, and the mapping from Shot.
-- `docs/cli.md`: the command line, its exit status and results, the socket's protocol, and grants.
-- `docs/agents.md`: the command line and `notched-mcp` for agents, with Claude Code and Codex configuration.
-- `docs/signing.md`: the stable signing identity the app needs.
-- `docs/manual-checklist.md`: checks on hardware.
-- `docs/bench.md`: measuring recordings with the notch drawn in.
+- [`docs/configuration.md`](docs/configuration.md): settings, their precedence, shortcuts, grants, and the mapping from Shot.
+- [`docs/cli.md`](docs/cli.md): the command line, its exit status and results, the socket's protocol, and grants.
+- [`docs/agents.md`](docs/agents.md): the command line and `notched-mcp` for agents, with Claude Code and Codex configuration.
+- [`docs/signing.md`](docs/signing.md): the stable signing identity the app needs.
+- [`docs/manual-checklist.md`](docs/manual-checklist.md): checks on hardware.
+- [`docs/bench.md`](docs/bench.md): measuring recordings with the notch drawn in.
+
+Tests: `swift test -c release` in `capture/`; the recording tests need Screen Recording for the terminal and skip without it.
 
 Code is under Apache-2.0 (`LICENSE`).

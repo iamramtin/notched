@@ -237,10 +237,10 @@ public struct MCPServer: Sendable {
         ], required: ["points", "from", "to"]),
       run: { a, s in
         let points = try (a["points"]?.arrayValue ?? []).map { p -> [Double] in
-          guard let xy = p.arrayValue?.compactMap(\.doubleValue), xy.count == 2 else {
+          guard let xy = p.arrayValue?.map(\.doubleValue), xy.count == 2, let x = xy[0], let y = xy[1] else {
             throw AtlasError(.usage, "points must be [x, y] pairs")
           }
-          return xy
+          return [x, y]
         }
         return try Operations.transform(
           points, from: try space(a["from"], "from"), to: try space(a["to"], "to"), geometry: try s.geometry(a))

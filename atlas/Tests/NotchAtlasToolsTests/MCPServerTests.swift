@@ -111,6 +111,21 @@ func tool(_ server: inout MCPServer, _ name: String, _ arguments: String, id: In
     #expect(bad?["structuredContent"]?["error"]?.stringValue == "usage")
   }
 
+  /// A profile file whose contour reaches far beyond the panel is answered with a tool error, not a crash.
+  @Test func anUnboundedContourIsAToolError() throws {
+    let text = try String(contentsOfFile: seedVector, encoding: .utf8)
+    let vertex = #"{"sigma": 0.250, "x": 1329.750, "y": 0.000}"#
+    #expect(text.contains(vertex))
+    let unbounded = text.replacingOccurrences(of: vertex, with: #"{"sigma": 0.250, "x": 1e300, "y": 0.000}"#)
+    let path = FileManager.default.temporaryDirectory.appendingPathComponent("unbounded-\(UUID().uuidString).json")
+    try unbounded.write(to: path, atomically: true, encoding: .utf8)
+    defer { try? FileManager.default.removeItem(at: path) }
+    var s = try started()
+    let r = try tool(&s, "get_profile", #"{"profile":"\#(path.path)"}"#)["result"]
+    #expect(r?["isError"] == .bool(true))
+    #expect(r?["structuredContent"]?["error"]?.stringValue == "profile")
+  }
+
   @Test func exportPathCarriesTheDerivationAndOffset() throws {
     var s = try started()
     let p = try Operations.loadProfile(seedVector)
@@ -128,6 +143,16 @@ func tool(_ server: inout MCPServer, _ name: String, _ arguments: String, id: In
     let svg = try tool(&s, "export_path", #"{"profile":"\#(seedVector)","format":"svg-path","offset":4}"#)["result"]
     let parsed: [Loop<PanelPixels>] = try parseSVGPath(try #require(svg?["structuredContent"]?["data"]?.stringValue))
     #expect(hausdorff(parsed, direct.loops) < 0.001)
+  }
+
+  @Test func transformRefusesAPointWithANonNumber() throws {
+    var s = try started()
+    let geometry =
+      #"{"panelWidth":3024,"panelHeight":1964,"framebufferWidth":3024,"framebufferHeight":1964,"pointWidth":1512,"pointHeight":982}"#
+    let r = try tool(
+      &s, "transform", #"{"points":[[1,"x",2]],"from":"panel-px","to":"display-pt","geometry":\#(geometry)}"#)["result"]
+    #expect(r?["isError"] == .bool(true))
+    #expect(r?["structuredContent"]?["error"]?.stringValue == "usage")
   }
 
   @Test func coverageForAMode() throws {

@@ -71,6 +71,7 @@ public struct Session: Sendable {
     }
     var phases: [(GridPhase, String)] = []
     let pitch = p["pitch"]?.intValue ?? 4
+    guard pitch >= 1 else { throw fail("photometry pitch must be at least 1") }
     for item in o["phases"]?.arrayValue ?? [] {
       guard let dx = item["dx"]?.intValue, let dy = item["dy"]?.intValue, let photo = item["photo"]?.stringValue,
         (0..<pitch).contains(dx), (0..<pitch).contains(dy)

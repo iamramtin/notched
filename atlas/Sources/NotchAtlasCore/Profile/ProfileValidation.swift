@@ -37,8 +37,11 @@ public func validateProfile(bytes: [UInt8]) throws -> ProfileReport {
 /// The semantic rules alone, for a decoded profile; `validateProfile` runs these after the schema.
 public func semanticProblems(_ p: Profile) -> [String] {
   var out: [String] = []
-  if let computed = try? p.computedDigest(), computed != p.digest {
-    out.append("digest is \(p.digest), the content hashes to \(computed)")
+  do {
+    let computed = try p.computedDigest()
+    if computed != p.digest { out.append("digest is \(p.digest), the content hashes to \(computed)") }
+  } catch {
+    out.append("the profile cannot be written in canonical form: \(error)")
   }
   let pts = p.polygon
   let w = Double(p.key.panelWidth)
@@ -56,11 +59,14 @@ public func semanticProblems(_ p: Profile) -> [String] {
       break
     }
   }
-  if let outside = pts.firstIndex(where: { $0.x < 0 || $0.y < 0 || $0.x > w || $0.y > h }) {
+  // The orientation and crossing checks assume vertices on the panel: a vertex far beyond it would overflow the
+  // crossing grid's integer cells or allocate a grid the size of its coordinates.
+  if let outside = pts.firstIndex(where: { !($0.x >= 0 && $0.y >= 0 && $0.x <= w && $0.y <= h) }) {
     out.append("contour vertex \(outside) lies outside the \(p.key.panelWidth)×\(p.key.panelHeight) panel")
+  } else {
+    if signedArea(pts) <= 0 { out.append("contour is not clockwise as seen on the panel (its area is not positive)") }
+    if let (i, j) = firstCrossing(pts) { out.append("contour edges \(i) and \(j) cross") }
   }
-  if signedArea(pts) <= 0 { out.append("contour is not clockwise as seen on the panel (its area is not positive)") }
-  if let (i, j) = firstCrossing(pts) { out.append("contour edges \(i) and \(j) cross") }
   if let coverage = p.coverage {
     var seen = Set<Int>()
     for c in coverage {
@@ -116,11 +122,20 @@ public func signedArea<Space>(_ pts: [Point<Space>]) -> Double {
   return s / 2
 }
 
+/// The largest coordinate magnitude `firstCrossing` buckets; beyond any panel, and small enough that every grid cell
+/// index fits an `Int32`.
+let crossingCoordinateLimit = 1e6
+
 /// The first pair of non-adjacent edges that intersect, by edge index (edge i joins vertex i to i + 1); nil when the
-/// closed polyline is simple. Buckets edges on a grid, so the cost grows with the number of nearby edge pairs.
+/// closed polyline is simple, and nil without a search when a coordinate is not finite or lies beyond
+/// `crossingCoordinateLimit` (such a contour fails the panel check first). Buckets edges on a grid, so the cost grows
+/// with the number of nearby edge pairs.
 func firstCrossing<Space>(_ pts: [Point<Space>]) -> (Int, Int)? {
   let n = pts.count
   guard n >= 4 else { return nil }
+  guard pts.allSatisfy({ abs($0.x) <= crossingCoordinateLimit && abs($0.y) <= crossingCoordinateLimit }) else {
+    return nil
+  }
   let cell = 2.0
   var grid: [Int64: [Int]] = [:]
   func key(_ cx: Int, _ cy: Int) -> Int64 { Int64(cx) << 32 ^ Int64(UInt32(bitPattern: Int32(truncatingIfNeeded: cy))) }

@@ -53,6 +53,32 @@ import Testing
     #expect(report.problems.contains { $0.contains("digest") })
   }
 
+  /// A number the canonical form cannot write must not let a wrong digest through.
+  @Test func unwritableNumbersAreReportedNotSkipped() throws {
+    let bytes = try Data(contentsOf: atlasRoot.appendingPathComponent("vectors/profile-synthetic-seed.json"))
+    var doc = try #require(JSONValue.parse([UInt8](bytes)).objectValue)
+    var fingerprint = try #require(doc["fingerprint"]?.objectValue)
+    fingerprint["scale"] = .number(1e13)
+    doc["fingerprint"] = .object(fingerprint)
+    doc["digest"] = .string("sha256:" + String(repeating: "0", count: 64))
+    let problems = try validateProfile(.object(doc)).problems
+    #expect(!problems.isEmpty, "a profile whose digest cannot be checked validated")
+    #expect(problems.contains { $0.contains("canonical") })
+  }
+
+  /// A vertex far beyond the panel is a problem to report, not a grid to allocate or an integer to overflow.
+  @Test func unboundedVerticesAreReportedNotTrapped() throws {
+    let bytes = try Data(contentsOf: atlasRoot.appendingPathComponent("vectors/profile-synthetic-seed.json"))
+    var doc = try #require(JSONValue.parse([UInt8](bytes)).objectValue)
+    var contour = try #require(doc["contour"]?.arrayValue)
+    var vertex = try #require(contour[7].objectValue)
+    vertex["x"] = .number(1e300)
+    contour[7] = .object(vertex)
+    doc["contour"] = .array(contour)
+    let problems = try validateProfile(.object(doc)).problems
+    #expect(problems.contains { $0.contains("outside") }, "\(problems)")
+  }
+
   @Test func sealingRoundsToTheSerialisedPrecision() throws {
     var p = try syntheticProfile()
     p.contour[0].x += 0.00049

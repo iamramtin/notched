@@ -189,6 +189,52 @@ private func scratch() throws -> URL {
     #expect(summary["status"] == .string("seed") && summary["eligibleStatus"] == .string("measured"))
     #expect(try runCLI(["validate", out]).status == 0)
     #expect(try runCLI(["show", out]).stdout.contains("Instrument verification: none (observer method)"))
+    // a second process, with its own hash seed, writes the same bytes
+    let again = dir.appendingPathComponent("observer-again.json").path
+    #expect(try runCLI(["reduce", log.path, "--out", again, "--json"]).status == 0)
+    #expect(FileManager.default.contents(atPath: again) == FileManager.default.contents(atPath: out))
+  }
+
+  /// With --json, a log that fails a blocking check gives exactly one JSON object and exit status 1.
+  @Test func blockedObserverLogIsOneJSONObject() throws {
+    let dir = try scratch()
+    let truth = notchOutline(x: 1328, width: 368, height: 64, radius: 20)
+    let start = notchOutline(x: 1328.25, width: 367.5, height: 63.75, radius: 20.5)
+    let key = ProfileKey(
+      modelIdentifier: "Test1,1", panelWidth: 3024, panelHeight: 1964, displayVendor: 0, displayProduct: 0)
+    let header = SessionHeader(
+      date: "2026-11-03", observer: "sim", simulated: true, glass: .glossy, alignment: .reflection,
+      colourProfile: "simulated", key: key,
+      fingerprint: Fingerprint(reportedNotch: Rect(x: 664, y: 0, width: 184, height: 32), scale: 2),
+      start: start, plan: try samplePlan(contour: start, panelWidth: 3024, panelHeight: 1964), seed: 5,
+      trialsPerPoint: 20, calibrationTrials: 30)
+    var observer = SimulatedObserver(truth: truth, eye: CameraCentre(x: 1512, y: 32, z: 5000), seed: 6)
+    // a dimmed reference biases matching beyond the blocking limit
+    observer.referenceGain = 1.3
+    let run = try simulateSession(header: header, observer: &observer)
+    let log = dir.appendingPathComponent("session.jsonl")
+    try Data(try run.logBytes()).write(to: log)
+    let r = try runCLI(["reduce", log.path, "--json"])
+    #expect(r.status == 1, "\(r.stderr)")
+    let doc = try JSONValue.parse(r.stdout)
+    #expect(doc["ok"] == .bool(false))
+    #expect(
+      doc["checks"]?.arrayValue?.contains { $0["name"] == .string("matching-bias") && $0["passed"] == .bool(false) }
+        == true)
+  }
+
+  @Test func transformRefusesAGeometryBeyondInt() throws {
+    let r = try runCLI([
+      "transform", "--from", "panel-px", "--to", "display-pt", "--geometry", "1e300x1,1x1,1x1", "1,1",
+    ])
+    #expect(r.status == 2, "\(r.stderr)")
+  }
+
+  @Test func transformRefusesAPointWithANonNumber() throws {
+    let r = try runCLI([
+      "transform", "--from", "panel-px", "--to", "display-pt", "--geometry", "3024x1964,3024x1964,1512x982", "1,x,2",
+    ])
+    #expect(r.status == 2, "\(r.stdout)")
   }
 
   #if !os(macOS)

@@ -35,10 +35,7 @@ enum Storage {
   }
 
   static func loadSeed(_ key: ProfileKey) -> Profile? {
-    guard let data = FileManager.default.contents(atPath: seedURL(key).path),
-      let report = try? validateProfile(bytes: [UInt8](data)), report.ok
-    else { return nil }
-    return report.profile
+    try? loadProfile(atPath: seedURL(key).path)
   }
 
   /// Session logs, newest first.

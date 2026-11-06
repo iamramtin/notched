@@ -383,7 +383,7 @@ import Testing
       Issue.record("no failure")
       return
     }
-    #expect(f.exitStatus == .failed && f.code == "capture")
+    #expect(f.error.exitStatus == 1 && f.error.code == .capture)
   }
 
   @Test func aSecondServerIsRefusedAndAStaleSocketTakenOver() async throws {
@@ -430,7 +430,7 @@ import Testing
       Issue.record("reached")
       return
     }
-    #expect(f.exitStatus == .unreachable)
+    #expect(f.error.exitStatus == 3 && f.error.code == .unreachable)
   }
 }
 

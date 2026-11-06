@@ -13,29 +13,10 @@ public enum Operations {
   // MARK: profiles
 
   /// A profile file, validated; a profile error lists its problems when it is not valid.
-  public static func loadProfile(_ path: String) throws -> Profile {
-    guard let data = FileManager.default.contents(atPath: path) else {
-      throw NotchedError(.file, "cannot read \(path)")
-    }
-    let report = try validateProfile(bytes: [UInt8](data))
-    guard report.ok, let p = report.profile else {
-      throw NotchedError(
-        .profile, "\(path) is not a valid profile: " + report.problems.prefix(5).joined(separator: "; "))
-    }
-    return p
-  }
+  public static func loadProfile(_ path: String) throws -> Profile { try NotchedCore.loadProfile(atPath: path) }
 
   /// Every valid profile in `directories`, by file name order; invalid files are skipped.
-  public static func profiles(in directories: [String]) -> [Profile] {
-    var out: [Profile] = []
-    for dir in directories {
-      let names = (try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []
-      for name in names.sorted() where name.hasSuffix(".json") {
-        if let p = try? loadProfile((dir as NSString).appendingPathComponent(name)) { out.append(p) }
-      }
-    }
-    return out
-  }
+  public static func profiles(in directories: [String]) -> [Profile] { directories.flatMap(validProfiles(in:)) }
 
   /// A profile by file path, or by id among the profiles in `directories`.
   public static func resolveProfile(_ reference: String, directories: [String]) throws -> Profile {
@@ -58,10 +39,7 @@ public enum Operations {
         throw NotchedError(.display, "no built-in display is active")
       }
       let matches = profiles(in: directories).filter { $0.key == builtIn.key }
-      guard
-        let best = matches.max(by: {
-          ($0.status, $0.measurements.map(\.date).max() ?? "") < ($1.status, $1.measurements.map(\.date).max() ?? "")
-        })
+      guard let best = mostTrusted(matches)
       else {
         throw NotchedError(
           .profile, "no profile for the built-in display (\(builtIn.key.modelIdentifier)) in the profile directories")

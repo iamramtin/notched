@@ -20,8 +20,9 @@ final class Asked: @unchecked Sendable {
 
   func send(_ s: inout CaptureMCPServer, _ text: String) throws -> JSONValue? {
     guard let out = s.handle(Array(text.utf8)) else { return nil }
-    #expect(out.last == 0x0a)
-    return try JSONValue.parse(Array(out.dropLast()))
+    // one line, without its newline, which mimeo-mcp adds when writing it
+    #expect(!out.contains(0x0a))
+    return try JSONValue.parse(out)
   }
 
   @Test func initializeAgreesOnAVersionAndListsFourTools() throws {
@@ -33,7 +34,7 @@ final class Asked: @unchecked Sendable {
     #expect(try send(&s, #"{"jsonrpc":"2.0","method":"notifications/initialized"}"#) == nil)
     let old = try #require(
       try send(&s, #"{"jsonrpc":"2.0","id":2,"method":"initialize","params":{"protocolVersion":"1999-01-01"}}"#))
-    #expect(old["result"]?["protocolVersion"] == .string(CaptureMCPServer.protocolVersions[0]))
+    #expect(old["result"]?["protocolVersion"] == .string(MCPSession.protocolVersions[0]))
     let list = try #require(try send(&s, #"{"jsonrpc":"2.0","id":3,"method":"tools/list"}"#))
     let names = list["result"]?["tools"]?.arrayValue?.compactMap { $0["name"]?.stringValue }
     #expect(names == ["capture", "record_start", "record_stop", "last_result"])

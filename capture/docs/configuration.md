@@ -73,7 +73,7 @@ Defaults:
 | ⌃⇧⌘N | notch | |
 | Hyper+R | screenshot | record |
 
-macOS uses ⌃⇧⌘3 and ⌃⇧⌘4 for its own screenshots to the clipboard, and macOS gets a shortcut first while it is on there (System Settings > Keyboard > Keyboard Shortcuts > Screenshots). Notched reports every shortcut that macOS also uses, or that another app has registered: in a pill when the shortcuts are loaded, under the menu's problems, in Settings, and in `notched status`. A binding list in the file replaces the defaults entirely. Shortcuts are reloaded when the menu opens or a setting changes through the app.
+macOS reserves some of these defaults for its own screenshots: ⌃⇧⌘3 and ⌃⇧⌘4 as macOS ships, and any other that is enabled under System Settings > Keyboard > Keyboard Shortcuts > Screenshots (⌃⇧⌘5 can be one). Notched reads the live table, and macOS gets a shortcut first while it is on there. Notched reports every shortcut that macOS also uses, or that another app has registered: in a pill when the shortcuts are loaded, under the menu's problems, in Settings, and in `notched status`. A binding list in the file replaces the defaults entirely. Shortcuts are reloaded when the menu opens or a setting changes through the app.
 
 ## Grants
 

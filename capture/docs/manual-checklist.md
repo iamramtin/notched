@@ -38,7 +38,7 @@ Build it signed (see `signing.md`), then:
 | Recording on the clipboard | After a recording with `output.clipboard` on | Pasting in Finder or a chat app gives the MP4 file |
 | HEVC | Set `recording.codec = "hevc"`, then record | `mdls -name kMDItemCodecs` lists HEVC |
 | Recording with a measured profile | Record a few seconds with a measured profile for the display, then Stop | The pill says "Notch copy: writing name.notch.mp4…", then "Notch copy: name.notch.mp4"; the copy plays with the notch black and the plain file is unchanged |
-| Shortcut problems | Launch with the default shortcuts and the macOS screenshot shortcuts on | A pill lists ⌃⇧⌘3 and ⌃⇧⌘4 as also used by macOS; the menu's problems and Settings say the same |
+| Shortcut problems | Launch with the default shortcuts and the macOS screenshot shortcuts on | A pill lists each default macOS reserves (⌃⇧⌘3 and ⌃⇧⌘4 as macOS ships, plus any other enabled under System Settings > Keyboard > Keyboard Shortcuts > Screenshots) as also used by macOS; the menu's problems and Settings say the same |
 | Tap and hold | With Hyper set up, tap Hyper+R, then hold it past `hotkeys.hold` | A tap takes the delayed preset screenshot; a hold starts recording the preset region; a later tap stops it |
 | Other shortcuts | ⌃⇧⌘W, ⌃⇧⌘R, ⌃⇧⌘N | Window overlay, repeat, and the notch copy toggled |
 | Command line | `Notched.app/Contents/Helpers/notched status`, then `capture full`, `capture region --preset top-half`, `record start`, `record stop`, `last --json` | The first capture asks "Allow notched to use Notched?"; after Allow, paths printed, exit 0, and a pill names `notched` for each capture; a rebuild asks nothing new |

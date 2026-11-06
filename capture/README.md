@@ -66,7 +66,7 @@ Each screenshot is written as captured, as `name.png`. When `notch.copy` is on a
 
 Recordings are H.264 (or HEVC, with `recording.codec`) in MP4, through ScreenCaptureKit's recording output. A region is recorded on whole points with even dimensions, trimming the last point on an odd side when the display's scale is odd, and a region larger than the codec's level allows (4096×2304 for H.264) is scaled down with its aspect ratio kept. The time shows in the menu bar while one runs; Stop Recording, or `recording.limit`, ends it. Notched's own windows, including the outline around a recorded region, are left out.
 
-A recording gets its notch copy after it stops, under the same rule as a screenshot: `name.notch.mp4` is drawn from the plain `name.mp4`, frame by frame, and appears a few seconds after Stop for a short recording (it took about 0.6× the recording's length in `notched-bench`'s runs). The plain file is never changed, and recording itself pays nothing for the copy. A recording scaled down to fit the codec gets no copy, since its pixels are no longer the panel's.
+A recording gets its notch copy after it stops, under the same rule as a screenshot: `name.notch.mp4` is drawn from the plain `name.mp4`, frame by frame, and appears after Stop, in a time proportional to the recording's length that `notched-bench` measures (`docs/bench.md`). The plain file is never changed, and recording itself pays nothing for the copy. A recording scaled down to fit the codec gets no copy, since its pixels are no longer the panel's.
 
 `notched-bench` measures ways of drawing the notch into recordings on a given Mac; see `docs/bench.md`.
 

@@ -1,7 +1,7 @@
 #!/bin/sh
 # Builds Notched.app, signed with a stable code-signing identity and the Hardened Runtime, with the notched command
-# line and the notched-mcp server inside it at Contents/Helpers, signed with the same identity: the app trusts the
-# command line without a grant, and asks once for the MCP server, whose grant then survives rebuilds.
+# line and the notched-mcp server inside it at Contents/Helpers, signed with the same identity: the app asks once
+# about each, and the grant, keyed to the certificate, then survives rebuilds.
 # Never signs ad hoc: macOS keys the Screen Recording grant to the signature, and an ad-hoc signature changes with
 # every build. See capture/docs/signing.md.
 #   NOTCHED_SIGN_IDENTITY="Apple Development: ..." sh scripts/build-app.sh [output.app]

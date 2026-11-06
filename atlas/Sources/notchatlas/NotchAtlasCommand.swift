@@ -218,7 +218,7 @@ struct Reduce: ParsableCommand {
   static let configuration = CommandConfiguration(
     abstract: "Reduce evidence to a profile: observer trial logs (.jsonl), or a camera session file.",
     discussion: """
-      Observer trial logs of one display reduce together: one log gives status measured, logs from two or more days
+      Observer trial logs of one display reduce together: one log gives status measured, logs from two or more days \
       may give corroborated. A camera session file names its photos relative to itself.
       """)
 

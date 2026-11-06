@@ -1,6 +1,6 @@
 // Typed errors that surface as stable codes in JSON output.
 
-/// The codes every NotchAtlas and Notched tool reports in `--json` output.
+/// The codes every NotchAtlas and Mimeo tool reports in `--json` output.
 public enum ErrorCode: String, Sendable, CaseIterable {
   case permission, display, profile, capture, encoder, file, timeout, usage
 }

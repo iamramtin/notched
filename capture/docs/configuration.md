@@ -1,6 +1,6 @@
 # Configuration
 
-Notched's settings live in `~/.config/notched/config.toml`. Every setting has a default, so the file need hold only the keys that differ. The default file lists every key with a comment on what it does.
+Mimeo's settings live in `~/.config/mimeo/config.toml`. Every setting has a default, so the file need hold only the keys that differ. The default file lists every key with a comment on what it does.
 
 ## Precedence
 
@@ -9,7 +9,7 @@ From lowest to highest:
 1. The built-in defaults.
 2. The config file.
 3. The file's section for the display being captured.
-4. `NOTCHED_*` environment variables.
+4. `MIMEO_*` environment variables.
 5. Command-line flags.
 
 A value that is the wrong type or out of range is skipped with a warning naming the key, the layer, and the value kept, and the layer below it stands. A key that is not a setting is ignored with a warning.
@@ -26,7 +26,7 @@ A value that is the wrong type or out of range is skipped with a warning naming 
 | `output.clipboard` | boolean | true | Put each capture on the clipboard: a screenshot's image, or a recording's file |
 | `output.save` | boolean | true | Write each capture to a file; when false, a recording is written to the temporary folder instead |
 | `output.folder` | string | `""` | The folder; empty means the folder macOS saves screenshots to |
-| `output.template` | string | `"Notched-{date}_{time}"` | The file name, with fields `{date}`, `{time}`, `{kind}`, `{display}`, and `{region}` |
+| `output.template` | string | `"Mimeo-{date}_{time}"` | The file name, with fields `{date}`, `{time}`, `{kind}`, `{display}`, and `{region}` |
 | `output.open` | boolean | false | Open each file after saving it |
 | `recording.fps` | integer, 1 to 120 | 60 | Frames per second |
 | `recording.codec` | string | `"h264"` | `h264` or `hevc` |
@@ -39,7 +39,7 @@ A value that is the wrong type or out of range is skipped with a warning naming 
 | `feedback.sound` | boolean | true | Sounds on capture and failure |
 | `feedback.hud` | boolean | true | Countdown and result pills |
 | `feedback.outline` | boolean | true | Outline the region being captured |
-| `feedback.banner` | boolean | false | A notification after each capture; clicking it shows the file in Finder. macOS asks once whether Notched may notify, the first time one is wanted, as a notification with Options > Allow. When macOS refuses, a pill says so once, and the menu's problems and `status`'s `warnings` list it, with a button to System Settings > Notifications, until a banner gets through |
+| `feedback.banner` | boolean | false | A notification after each capture; clicking it shows the file in Finder. macOS asks once whether Mimeo may notify, the first time one is wanted, as a notification with Options > Allow. When macOS refuses, a pill says so once, and the menu's problems and `status`'s `warnings` list it, with a button to System Settings > Notifications, until a banner gets through |
 | `hotkeys.hold` | milliseconds, 150 to 2000 | 400 | How long a shortcut must be held to count as held |
 
 Numbers may be written with or without a decimal point. A boolean is `true` or `false`; `1` is a number, not true.
@@ -73,7 +73,7 @@ Defaults:
 | ⌃⇧⌘N | notch | |
 | Hyper+R | screenshot | record |
 
-macOS reserves some of these defaults for its own screenshots: ⌃⇧⌘3 and ⌃⇧⌘4 as macOS ships, and any other that is enabled under System Settings > Keyboard > Keyboard Shortcuts > Screenshots (⌃⇧⌘5 can be one). Notched reads the live table, and macOS gets a shortcut first while it is on there. Notched reports every shortcut that macOS also uses, or that another app has registered: in a pill when the shortcuts are loaded, under the menu's problems, in Settings, and in `notched status`. A binding list in the file replaces the defaults entirely. Shortcuts are reloaded when the menu opens or a setting changes through the app.
+macOS reserves some of these defaults for its own screenshots: ⌃⇧⌘3 and ⌃⇧⌘4 as macOS ships, and any other that is enabled under System Settings > Keyboard > Keyboard Shortcuts > Screenshots (⌃⇧⌘5 can be one). Mimeo reads the live table, and macOS gets a shortcut first while it is on there. Mimeo reports every shortcut that macOS also uses, or that another app has registered: in a pill when the shortcuts are loaded, under the menu's problems, in Settings, and in `mimeo status`. A binding list in the file replaces the defaults entirely. Shortcuts are reloaded when the menu opens or a setting changes through the app.
 
 ## Grants
 
@@ -81,7 +81,7 @@ The `[grants]` table records which clients of the app's socket may capture, reco
 
 ```toml
 [grants]
-"com.iamramtin.notched.mcp@cert:3f2a9c0d1e4b5a67" = "allow"
+"com.iamramtin.mimeo.mcp@cert:3f2a9c0d1e4b5a67" = "allow"
 "my-tool@cdhash:0b1c2d3e4f5a6b7c" = "deny"
 ```
 
@@ -103,19 +103,19 @@ preset = "top-half"
 
 ## Environment
 
-Each key has a variable: `NOTCHED_` and the key's parts in capitals joined by `_`, such as `NOTCHED_RECORDING_FPS=30` or `NOTCHED_OUTPUT_FOLDER=~/Shots`. Values are read as TOML values; a string may be written without quotes.
+Each key has a variable: `MIMEO_` and the key's parts in capitals joined by `_`, such as `MIMEO_RECORDING_FPS=30` or `MIMEO_OUTPUT_FOLDER=~/Shots`. Values are read as TOML values; a string may be written without quotes.
 
-The variables are read from the app's environment when it starts, not from the command line's: `NOTCHED_OUTPUT_FOLDER=~/Shots notched capture full` changes nothing. For one command, use `--set key=value` or the command's own option (`--folder ~/Shots`).
+The variables are read from the app's environment when it starts, not from the command line's: `MIMEO_OUTPUT_FOLDER=~/Shots mimeo capture full` changes nothing. For one command, use `--set key=value` or the command's own option (`--folder ~/Shots`).
 
 ## The file's syntax
 
-The file is TOML 1.0, of which Notched reads tables, arrays of tables, inline tables, dotted keys, strings on one line (`"…"` with escapes, `'…'` literal), integers, floats, booleans, and arrays. It refuses multi-line strings and dates with the line and column, as it does any malformed line. Changing a setting replaces the value where it is written, keeping comments and layout.
+The file is TOML 1.0, of which Mimeo reads tables, arrays of tables, inline tables, dotted keys, strings on one line (`"…"` with escapes, `'…'` literal), integers, floats, booleans, and arrays. It refuses multi-line strings and dates with the line and column, as it does any malformed line. Changing a setting replaces the value where it is written, keeping comments and layout.
 
 ## Coming from Shot
 
-Shot is the shell screenshot tool Notched replaces. On first launch, Notched imports Shot's settings (`~/.config/shot/config.json`) and its remembered region and notch choice, mapped as follows:
+Shot is the shell screenshot tool Mimeo replaces. On first launch, Mimeo imports Shot's settings (`~/.config/shot/config.json`) and its remembered region and notch choice, mapped as follows:
 
-| Shot | Notched |
+| Shot | Mimeo |
 | --- | --- |
 | `screenshot.delay` | `capture.delayed` (Shot's screenshots always waited) |
 | `screenshot.save`, `screenshot.clipboard`, `screenshot.cursor` | `output.save`, `output.clipboard`, `capture.cursor` |
@@ -125,4 +125,4 @@ Shot is the shell screenshot tool Notched replaces. On first launch, Notched imp
 | the remembered region | `capture.preset` |
 | notch off | `notch.copy = false` |
 
-Shot settings with no counterpart are reported by the import, not copied: `recording.duration` (Notched records until stopped, or until `recording.limit`), `recording.clipboard` (one `output.clipboard` serves both), `notify`, and `hotkeys.bindings` (the defaults include Hyper+R as Shot set it up). An invalid Shot value keeps the Notched default, with a note.
+Shot settings with no counterpart are reported by the import, not copied: `recording.duration` (Mimeo records until stopped, or until `recording.limit`), `recording.clipboard` (one `output.clipboard` serves both), `notify`, and `hotkeys.bindings` (the defaults include Hyper+R as Shot set it up). An invalid Shot value keeps the Mimeo default, with a note.

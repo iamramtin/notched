@@ -35,7 +35,7 @@ Build it with the package (`swift build -c release`); the binary is `.build/rele
 notchatlas-mcp [--profiles DIR]...
 ```
 
-`--profiles` names directories of profile files, such as Notched's `~/Library/Application Support/Notched/profiles`. Tools take a `profile` argument, either a file path or a profile id in those directories; without one they use the built-in display's profile there, the most trusted first. With no profile for the display yet, pass `profile` as the path to `vectors/profile-synthetic-seed.json` to try the tools.
+`--profiles` names directories of profile files, such as Mimeo's `~/Library/Application Support/Mimeo/profiles`. Tools take a `profile` argument, either a file path or a profile id in those directories; without one they use the built-in display's profile there, the most trusted first. With no profile for the display yet, pass `profile` as the path to `vectors/profile-synthetic-seed.json` to try the tools.
 
 To check the server answers:
 

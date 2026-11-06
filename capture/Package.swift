@@ -1,44 +1,44 @@
 // swift-tools-version: 6.0
 import PackageDescription
 
-// NotchedCore is Foundation only and builds on Linux. NotchedCapture (ScreenCaptureKit, AppKit) exists only when the
-// manifest is evaluated on macOS. Notched depends on NotchAtlas only through NotchAtlasCore and NotchAtlasMac.
+// MimeoCore is Foundation only and builds on Linux. MimeoCapture (ScreenCaptureKit, AppKit) exists only when the
+// manifest is evaluated on macOS. Mimeo depends on NotchAtlas only through NotchAtlasCore and NotchAtlasMac.
 
 var targets: [Target] = [
-  .target(name: "NotchedCore", dependencies: [.product(name: "NotchAtlasCore", package: "atlas")]),
-  .testTarget(name: "NotchedCoreTests", dependencies: ["NotchedCore"]),
-  .testTarget(name: "notchedTests", dependencies: ["notched", "NotchedCore"]),
+  .target(name: "MimeoCore", dependencies: [.product(name: "NotchAtlasCore", package: "atlas")]),
+  .testTarget(name: "MimeoCoreTests", dependencies: ["MimeoCore"]),
+  .testTarget(name: "mimeoTests", dependencies: ["mimeo", "MimeoCore"]),
 ]
 
 var cliDependencies: [Target.Dependency] = [
-  "NotchedCore", .product(name: "ArgumentParser", package: "swift-argument-parser"),
+  "MimeoCore", .product(name: "ArgumentParser", package: "swift-argument-parser"),
 ]
 
 var products: [Product] = [
-  .library(name: "NotchedCore", targets: ["NotchedCore"]),
-  .executable(name: "notched", targets: ["notched"]),
-  .executable(name: "notched-mcp", targets: ["notched-mcp"]),
+  .library(name: "MimeoCore", targets: ["MimeoCore"]),
+  .executable(name: "mimeo", targets: ["mimeo"]),
+  .executable(name: "mimeo-mcp", targets: ["mimeo-mcp"]),
 ]
 
 #if os(macOS)
-  products.append(.library(name: "NotchedCapture", targets: ["NotchedCapture"]))
+  products.append(.library(name: "MimeoCapture", targets: ["MimeoCapture"]))
   targets += [
     .target(
-      name: "NotchedCapture",
-      dependencies: ["NotchedCore", .product(name: "NotchAtlasMac", package: "atlas")]),
-    .testTarget(name: "NotchedCaptureTests", dependencies: ["NotchedCapture"]),
+      name: "MimeoCapture",
+      dependencies: ["MimeoCore", .product(name: "NotchAtlasMac", package: "atlas")]),
+    .testTarget(name: "MimeoCaptureTests", dependencies: ["MimeoCapture"]),
     // measures ways of recording with the notch drawn in; run from capture/, never shipped
     .executableTarget(
-      name: "notched-bench",
-      dependencies: ["NotchedCapture", "NotchedCore", .product(name: "NotchAtlasMac", package: "atlas")]),
+      name: "mimeo-bench",
+      dependencies: ["MimeoCapture", "MimeoCore", .product(name: "NotchAtlasMac", package: "atlas")]),
   ]
 #endif
 
-targets.append(.executableTarget(name: "notched", dependencies: cliDependencies))
-targets.append(.executableTarget(name: "notched-mcp", dependencies: ["NotchedCore"]))
+targets.append(.executableTarget(name: "mimeo", dependencies: cliDependencies))
+targets.append(.executableTarget(name: "mimeo-mcp", dependencies: ["MimeoCore"]))
 
 let package = Package(
-  name: "Notched",
+  name: "Mimeo",
   platforms: [.macOS(.v15)],
   products: products,
   dependencies: [

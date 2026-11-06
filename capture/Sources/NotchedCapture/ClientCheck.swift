@@ -37,9 +37,11 @@ private func identity(of code: SecCode) -> ClientIdentity? {
       == errSecSuccess,
     let d = info as? [String: Any], let id = d[kSecCodeInfoIdentifier as String] as? String
   else { return nil }
-  let certificate = (d[kSecCodeInfoCertificates as String] as? [SecCertificate])?.first.map {
-    SHA256.hash([UInt8](SecCertificateCopyData($0) as Data)).hex
-  }
+  let leaf = (d[kSecCodeInfoCertificates as String] as? [SecCertificate])?.first
+  let certificate = leaf.map { SHA256.hash([UInt8](SecCertificateCopyData($0) as Data)).hex }
+  let signer = leaf.flatMap { SecCertificateCopySubjectSummary($0) as String? }
   let cdhash = (d[kSecCodeInfoUnique as String] as? Data).map { $0.map { String(format: "%02x", $0) }.joined() }
-  return ClientIdentity(signingID: id, certificate: certificate, cdhash: cdhash)
+  let executable = (d[kSecCodeInfoMainExecutable as String] as? URL)?.path
+  return ClientIdentity(
+    signingID: id, certificate: certificate, cdhash: cdhash, executable: executable, signer: signer)
 }

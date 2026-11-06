@@ -28,23 +28,20 @@ extension AppController {
 
   func applicationWillTerminate(_ notification: Notification) { server?.stop() }
 
-  /// Carries out a request once the client may make it.
+  /// Carries out a request once the client may make it. The decision is NotchedCore's `admission`; busy means a
+  /// capture is under way or a request is waiting on one.
   func handle(_ command: Command, from client: ClientIdentity?) async -> Result<JSONValue, AtlasError> {
-    // refused before any prompt, so a grant is never asked for over the overlay or a countdown
-    if isCapture(command), reply != nil || busy {
-      return .failure(AtlasError(.capture, "Notched is busy with another capture"))
-    }
-    switch authorise(command.method, client: client, sameSigner: sameSigner(client, own), grants: store.grants()) {
-    case .allowed: break
-    case .denied(let why): return .failure(AtlasError(.permission, why))
-    case .ask:
-      guard let client, ask(client, for: command.method) else {
-        return .failure(AtlasError(.permission, "the client was not allowed to capture"))
-      }
-    }
-    // the prompt runs its own event loop, in which another request or a shortcut may have started a capture
-    if isCapture(command), reply != nil || busy {
-      return .failure(AtlasError(.capture, "Notched is busy with another capture"))
+    let method = command.method
+    let decision = admission(
+      for: method, client: client, sameSigner: sameSigner(client, own), grants: store.grants(),
+      busy: reply != nil || busy)
+    switch decision {
+    case .allow: break
+    case .refuse(let e): return .failure(e)
+    case .ask(let asking):
+      let answer = ask(asking, for: method)
+      // the prompt ran its own event loop, in which another request or a shortcut may have started a capture
+      if let refused = refusal(after: answer, for: method, busy: reply != nil || busy) { return .failure(refused) }
     }
     let name = client.map(\.name) ?? "a client"
     switch command {
@@ -66,7 +63,6 @@ extension AppController {
     case .recordStop:
       return await withCheckedContinuation { c in stop(by: name) { c.resume(returning: $0) } }
     case .capture(let spec, let flags), .recordStart(let spec, let flags):
-      guard reply == nil, !busy else { return .failure(AtlasError(.capture, "Notched is busy with another capture")) }
       let record: Bool
       if case .recordStart = command { record = true } else { record = false }
       return await withCheckedContinuation { c in
@@ -74,13 +70,6 @@ extension AppController {
         self.client = name
         begin(spec, record: record, flags: flags)
       }
-    }
-  }
-
-  func isCapture(_ c: Command) -> Bool {
-    switch c {
-    case .capture, .recordStart: return true
-    default: return false
     }
   }
 
@@ -113,8 +102,10 @@ extension AppController {
 
   private func area(_ r: CGRect) -> Double { r.isNull ? 0 : r.width * r.height }
 
-  /// Asks whether a client may capture: Allow and Deny are recorded in the config file; Allow Once is not.
-  func ask(_ client: ClientIdentity, for method: NotchedCore.Method) -> Bool {
+  /// Asks whether a client may capture, and records the answer as `GrantAnswer.saved` says: Allow and Deny in the
+  /// config file, Allow Once nowhere. The text names the verified signer and program, since the name is the client's
+  /// own choice.
+  func ask(_ client: ClientIdentity, for method: NotchedCore.Method) -> GrantAnswer {
     let alert = NSAlert()
     alert.messageText = "Allow \(client.name) to use Notched?"
     alert.informativeText = grantPrompt(client, for: method)
@@ -125,15 +116,15 @@ extension AppController {
     // above Notched's own overlay and pills
     alert.window.level = NSWindow.Level(NSWindow.Level.screenSaver.rawValue + 1)
     NSApp.activate(ignoringOtherApps: true)
-    let answer = alert.runModal()
-    let decision: GrantDecision? =
-      answer == .alertFirstButtonReturn ? .allow : answer == .alertThirdButtonReturn ? .deny : nil
-    if let decision {
+    let pressed = alert.runModal()
+    let answer: GrantAnswer =
+      pressed == .alertFirstButtonReturn ? .allow : pressed == .alertThirdButtonReturn ? .deny : .allowOnce
+    if let decision = answer.saved {
       do { try store.setGrant(client.key, decision) } catch {
         pill.show("The grant could not be saved\n\(error)", on: nil, seconds: 6)
       }
     }
-    return answer != .alertThirdButtonReturn
+    return answer
   }
 
   /// The app's state for `status`.

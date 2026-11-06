@@ -20,11 +20,20 @@ public struct ClientIdentity: Hashable, Sendable {
   public let certificate: String?
   /// The code directory hash in hex, for an ad hoc signature.
   public let cdhash: String?
+  /// The path of the program's main executable, as the code signature verifies it; for the prompt, not the key.
+  public let executable: String?
+  /// The leaf certificate's subject summary, such as "Developer ID Application: Name (TEAM)"; for the prompt, not the
+  /// key. Nil for an ad hoc signature.
+  public let signer: String?
 
-  public init(signingID: String, certificate: String?, cdhash: String?) {
+  public init(
+    signingID: String, certificate: String?, cdhash: String?, executable: String? = nil, signer: String? = nil
+  ) {
     self.signingID = signingID
     self.certificate = certificate
     self.cdhash = cdhash
+    self.executable = executable
+    self.signer = signer
   }
 
   /// The client's key in [grants]: the signing identifier with the certificate's hash, or the code directory hash,
@@ -53,7 +62,8 @@ public let mcpSigningID = "com.iamramtin.notched.mcp"
 /// or an agent with shell access, not for the person at the menu bar.
 public let helpersNeedingGrant: Set<String> = [cliSigningID, mcpSigningID]
 
-/// The grant prompt's explanation: who asks, for what, and how long an answer lasts.
+/// The grant prompt's explanation: who asks, for what, how long an answer lasts, and what the code signature
+/// verifies about the client (its signer and its program), since the name is the client's own choice.
 public func grantPrompt(_ client: ClientIdentity, for method: Method) -> String {
   let what = method == .configSet ? "change a setting" : "capture the screen"
   let who: String
@@ -70,7 +80,9 @@ public func grantPrompt(_ client: ClientIdentity, for method: Method) -> String 
     client.certificate == nil
     ? "It has no signing certificate, so a rebuilt copy will ask again."
     : "It is signed with a certificate, so the answer outlasts rebuilds."
-  return "\(who) \(lasts)\n\nGrants are listed in Settings and kept in the config file as \(client.key)."
+  let signer = client.signer ?? (client.certificate == nil ? "no certificate (ad hoc)" : "a certificate without a name")
+  let verified = "Signed by: \(signer)\nProgram: \(client.executable ?? "unknown")"
+  return "\(who) \(lasts)\n\n\(verified)\n\nGrants are listed in Settings and kept in the config file as \(client.key)."
 }
 
 public enum GrantDecision: String, Sendable {
@@ -125,4 +137,64 @@ public func authorise(
   case .deny: return .denied("\(client.name) is denied in [grants] (\(client.key))")
   case nil: return .ask
   }
+}
+
+/// Whether a method starts a capture or a recording, which the app carries out one at a time.
+public func startsACapture(_ method: Method) -> Bool {
+  switch method {
+  case .capture, .recordStart: return true
+  case .recordStop, .status, .configGet, .configSet, .last: return false
+  }
+}
+
+/// The refusal for a method that starts a capture while the app is busy with one; nil otherwise.
+public func busyRefusal(_ method: Method, busy: Bool) -> AtlasError? {
+  guard busy, startsACapture(method) else { return nil }
+  return AtlasError(.capture, "Notched is busy with another capture")
+}
+
+/// What the app does with a request before carrying it out.
+public enum Admission: Equatable, Sendable {
+  case allow
+  case refuse(AtlasError)
+  /// No grant yet: the app asks the person about this client, then decides again with `refusal(after:for:busy:)`.
+  case ask(ClientIdentity)
+}
+
+/// The decision on a request from `client`: a capture while the app is busy is refused before any prompt, so a grant
+/// is never asked for over the overlay or a countdown; then the grants decide, or the person is asked.
+public func admission(
+  for method: Method, client: ClientIdentity?, sameSigner: Bool, grants: [String: GrantDecision], busy: Bool
+) -> Admission {
+  if let refused = busyRefusal(method, busy: busy) { return .refuse(refused) }
+  switch authorise(method, client: client, sameSigner: sameSigner, grants: grants) {
+  case .allowed: return .allow
+  case .denied(let why): return .refuse(AtlasError(.permission, why))
+  case .ask:
+    guard let client else { return .refuse(AtlasError(.permission, "the client has no valid code signature")) }
+    return .ask(client)
+  }
+}
+
+/// The person's answer to the grant prompt.
+public enum GrantAnswer: Equatable, Sendable {
+  case allow
+  case allowOnce
+  case deny
+
+  /// What the answer records in [grants]: Allow and Deny; Allow Once nothing, so the next request asks again.
+  public var saved: GrantDecision? {
+    switch self {
+    case .allow: return .allow
+    case .allowOnce: return nil
+    case .deny: return .deny
+    }
+  }
+}
+
+/// The refusal once the person has answered, or nil when the request goes ahead: Deny refuses; Allow and Allow Once
+/// admit the request unless a capture started while the prompt was up, in which the app ran its own event loop.
+public func refusal(after answer: GrantAnswer, for method: Method, busy: Bool) -> AtlasError? {
+  guard answer != .deny else { return AtlasError(.permission, "the client was not allowed to capture") }
+  return busyRefusal(method, busy: busy)
 }

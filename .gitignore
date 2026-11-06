@@ -1,5 +1,11 @@
 .DS_Store
 .build/
 .swiftpm/
-*.xcodeproj/xcuserdata/
 DerivedData/
+
+# Seed profiles made on the owner's hardware; never published.
+profiles/local/
+
+# The signed app bundle
+apps/Measure/build/
+*.xcodeproj/xcuserdata/

@@ -1,0 +1,37 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Linux (Core, Design, CLI)
+    runs-on: ubuntu-latest
+    container: swift:6.0
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - run: swift --version
+      # release: the simulated measurement tests run about 100 times faster than in debug
+      - run: swift test -c release
+
+  macos:
+    name: macOS (all modules)
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - run: swift --version
+      - run: swift test -c release
+      - name: Build the Measure app
+        working-directory: apps/Measure
+        run: swift build

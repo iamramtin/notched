@@ -45,3 +45,48 @@ private func jsonFiles(in folder: URL) throws -> [String] {
     #expect(BundledProfiles.profile(for: unknown) == nil)
   }
 }
+
+@Suite struct BundleLookupTests {
+  func folder() throws -> URL {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("notched-bundle-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    return dir
+  }
+
+  /// Folders without the resource bundle give no profiles, and nothing traps, as in an app packaged without it.
+  @Test func noBundleGivesNoProfiles() throws {
+    let empty = try folder()
+    let missing = empty.appendingPathComponent("missing")
+    #expect(BundledProfiles.directory(searching: [empty, missing]) == nil)
+    #expect(BundledProfiles.profiles(searching: [empty, missing]).isEmpty)
+    #expect(BundledProfiles.directory(searching: []) == nil)
+  }
+
+  /// A resource bundle in any of the folders is found, and its profiles read.
+  @Test func aBundleInAFolderIsFound() throws {
+    let empty = try folder()
+    let resources = try folder()
+    let profiles = resources.appendingPathComponent(BundledProfiles.bundleName).appendingPathComponent("Profiles")
+    try FileManager.default.createDirectory(at: profiles, withIntermediateDirectories: true)
+    let seed = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+      .deletingLastPathComponent().appendingPathComponent("vectors/profile-synthetic-seed.json")
+    try FileManager.default.copyItem(at: seed, to: profiles.appendingPathComponent("synthetic-seed.json"))
+    let found = try #require(BundledProfiles.directory(searching: [empty, resources]))
+    #expect(found.resolvingSymlinksInPath().path == profiles.resolvingSymlinksInPath().path)
+    #expect(BundledProfiles.profiles(searching: [empty, resources]).map(\.id) == ["synthetic-seed"])
+  }
+
+  /// The module's own search finds the bundle the build made, beside the build products.
+  @Test func theBuildsBundleIsAmongTheCandidates() throws {
+    #expect(BundledProfiles.directory(searching: BundledProfiles.candidates) != nil)
+    var bundle = try #require(BundledProfiles.directory)
+    while bundle.pathComponents.count > 1
+      && bundle.lastPathComponent.lowercased() != BundledProfiles.bundleName.lowercased()
+    {
+      bundle.deleteLastPathComponent()
+    }
+    // by its exact name, which a file system that ignores case would not check
+    let siblings = try FileManager.default.contentsOfDirectory(atPath: bundle.deletingLastPathComponent().path)
+    #expect(siblings.contains(BundledProfiles.bundleName), "\(siblings)")
+  }
+}

@@ -12,18 +12,18 @@ swift test -c release
 docker run --rm -v "$PWD":/src:ro swift:6.0 bash -c 'cp -r /src /tmp/a && cd /tmp/a && rm -rf .build && swift test -c release'
 ```
 
-Expected: every test passes on both. Four tests are skipped unless `NOTCHATLAS_SHOT_MASK` is set (see below). The typed-space tests run `swiftc -typecheck` against the modules the build just made, so they need `swiftc` on the path.
+Expected: every test passes on both. Four tests are skipped unless `NOTCHED_SHOT_MASK` is set (see below). The typed-space tests run `swiftc -typecheck` against the modules the build just made, so they need `swiftc` on the path.
 
 ## Hardware checks
 
 | Check | Command | Expected |
 | --- | --- | --- |
-| Display identification needs no permission | Revoke Screen Recording for the terminal, then `notchatlas identify --json` | Exit 0; the built-in display with `modelIdentifier`, the native panel size, `"native": true` at the default mode, and a `reportedNotch` with `y` 0 |
-| Identification in a scaled mode | Choose another size in System Settings > Displays, then `notchatlas identify --json` | The same `key`; `mode` shows the new framebuffer size and `"native": false` |
-| External display | Connect one, then `notchatlas identify` | A second entry with `modelIdentifier` `external` and no `reportedNotch` |
+| Display identification needs no permission | Revoke Screen Recording for the terminal, then `notched identify --json` | Exit 0; the built-in display with `modelIdentifier`, the native panel size, `"native": true` at the default mode, and a `reportedNotch` with `y` 0 |
+| Identification in a scaled mode | Choose another size in System Settings > Displays, then `notched identify --json` | The same `key`; `mode` shows the new framebuffer size and `"native": false` |
+| External display | Connect one, then `notched identify` | A second entry with `modelIdentifier` `external` and no `reportedNotch` |
 | 16-bit TIFF from a camera | Convert a RAW photo to 16-bit TIFF, reduce a session with it | The photo is read, or refused with a `file` error naming the problem |
-| JPEG refused | List a camera JPEG in a session's `photos`, then `notchatlas reduce` | Exit 1, error `file`, message naming tone curves |
-| Shot mask checks | `NOTCHATLAS_SHOT_MASK=<path to a Shot mask file> swift test -c release --filter savedM` | The four mask tests run and pass on the Mac the mask was made for |
+| JPEG refused | List a camera JPEG in a session's `photos`, then `notched reduce` | Exit 1, error `file`, message naming tone curves |
+| Shot mask checks | `NOTCHED_SHOT_MASK=<path to a Shot mask file> swift test -c release --filter savedM` | The four mask tests run and pass on the Mac the mask was made for |
 
 ## Measure app
 
@@ -44,7 +44,7 @@ Build it signed (see `signing.md`), then on the built-in display at its default 
 | Grey matching trials | During matching trials | Two small dots on an even grey background; nothing else lit |
 | Pause and resume | P during a trial, then Return | The answers so far are kept; "Close one eye" and the ring return before trials resume |
 | Live estimate | Finish a block | The contour, interval bars, and the reported rectangle appear; Continue starts the next block's alignment |
-| Report and export | Finish the session | The report shows status, width, centre, segment bounds, calibration, and checks; Export profile writes a profile that `notchatlas validate` accepts |
+| Report and export | Finish the session | The report shows status, width, centre, segment bounds, calibration, and checks; Export profile writes a profile that `notched validate` accepts |
 | Session length and comfort | A full session, V0 trials included | About 90 minutes in eight blocks; blocks short enough to keep attention; note anything uncomfortable |
 | Stripe layout | Photograph a white area of the panel through a macro lens or a magnifier, or ask the manufacturer | Vertical stripes, red, green, blue from left to right, each lit over most of its width; record any difference, since sessions assume this layout (UNVERIFIED) |
 | Subpixel cuts light single colours | During a calibration trial, look at the virtual housing's edge through a magnifier | Across the stripes, whole stripes are dark on the housing's side and fully lit on the other; no stripe is dimmed |
@@ -53,7 +53,7 @@ Build it signed (see `signing.md`), then on the built-in display at its default 
 
 | Check | How | Expected |
 | --- | --- | --- |
-| Preview of a seed | Save a seed with the Measure app's probe, then `notchatlas design "<seed file>" --offsets=-4,4,8,16,32 --ring 2,6 --disc X,Y,10 --fit --svg preview.svg`, with X the notch's centre and Y a few px below it | Offsets follow the outline; the two methods agree within 0.05 px; the status line says seed, not authoritative |
+| Preview of a seed | Save a seed with the Measure app's probe, then `notched design "<seed file>" --offsets=-4,4,8,16,32 --ring 2,6 --disc X,Y,10 --fit --svg preview.svg`, with X the notch's centre and Y a few px below it | Offsets follow the outline; the two methods agree within 0.05 px; the status line says seed, not authoritative |
 | Adapters on screen | Draw a `DesignShape` in a SwiftUI view and a `CAShapeLayer(path:)` in an AppKit view over the notch's frame | Both shapes line up with the preview; the AppKit one is not upside down |
 
 ## Agents

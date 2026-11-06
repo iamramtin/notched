@@ -14,7 +14,7 @@ Use an Apple Development certificate if there is one. Otherwise create a self-si
    security find-identity -v -p codesigning
    ```
 
-The same identity can sign NotchAtlas Measure.
+The same identity can sign Notched Measure.
 
 ## Build
 

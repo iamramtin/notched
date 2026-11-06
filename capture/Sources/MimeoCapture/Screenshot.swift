@@ -2,8 +2,8 @@
 // own windows are left out. An image whose size is not the one asked for is an error, never resized.
 import AppKit
 import MimeoCore
-import NotchAtlasCore
-import NotchAtlasMac
+import NotchedCore
+import NotchedMac
 @preconcurrency import ScreenCaptureKit
 
 /// What to capture.
@@ -41,7 +41,7 @@ public func captureStill(_ target: CaptureTarget, on display: DisplayFacts, curs
     throw captureError(error, doing: "list what can be captured")
   }
   guard let scDisplay = content.displays.first(where: { $0.displayID == display.displayID }) else {
-    throw AtlasError(.display, "display \(display.displayID) cannot be captured")
+    throw NotchedError(.display, "display \(display.displayID) cannot be captured")
   }
   let own = content.applications.filter { $0.processID == ProcessInfo.processInfo.processIdentifier }
   let config = SCStreamConfiguration()
@@ -62,7 +62,7 @@ public func captureStill(_ target: CaptureTarget, on display: DisplayFacts, curs
     rect = full
     if case .rect(let r) = target {
       rect = r.intersection(full)
-      guard !rect.isEmpty else { throw AtlasError(.usage, "the region is not on the display") }
+      guard !rect.isEmpty else { throw NotchedError(.usage, "the region is not on the display") }
       let p = pointRect(rect, scale: scale)
       config.sourceRect = CGRect(x: p.x, y: p.y, width: p.width, height: p.height)
     }
@@ -70,7 +70,7 @@ public func captureStill(_ target: CaptureTarget, on display: DisplayFacts, curs
     config.height = rect.height
   case .window(let id):
     guard let window = content.windows.first(where: { $0.windowID == id }) else {
-      throw AtlasError(.capture, "window \(id) is no longer on screen")
+      throw NotchedError(.capture, "window \(id) is no longer on screen")
     }
     filter = SCContentFilter(desktopIndependentWindow: window)
     config.ignoreShadowsSingleWindow = true
@@ -91,21 +91,21 @@ public func captureStill(_ target: CaptureTarget, on display: DisplayFacts, curs
     throw captureError(error, doing: "capture")
   }
   guard image.width == config.width, image.height == config.height else {
-    throw AtlasError(
+    throw NotchedError(
       .capture, "asked for \(config.width)×\(config.height) px and got \(image.width)×\(image.height); not resized")
   }
   return Still(image: image, rect: rect, display: display, scale: Double(filter.pointPixelScale))
 }
 
 /// A ScreenCaptureKit failure as a typed error: Screen Recording refused is `permission`, anything else `capture`.
-func captureError(_ error: Error, doing what: String) -> AtlasError {
+func captureError(_ error: Error, doing what: String) -> NotchedError {
   if let e = error as? SCStreamError, e.code == .userDeclined {
-    return AtlasError(.permission, "Screen Recording is not allowed for Mimeo")
+    return NotchedError(.permission, "Screen Recording is not allowed for Mimeo")
   }
   if (error as NSError).domain == SCStreamErrorDomain,
     (error as NSError).code == SCStreamError.Code.userDeclined.rawValue
   {
-    return AtlasError(.permission, "Screen Recording is not allowed for Mimeo")
+    return NotchedError(.permission, "Screen Recording is not allowed for Mimeo")
   }
-  return AtlasError(.capture, "could not \(what): \(error.localizedDescription)")
+  return NotchedError(.capture, "could not \(what): \(error.localizedDescription)")
 }

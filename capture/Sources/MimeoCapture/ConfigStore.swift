@@ -2,7 +2,7 @@
 // changed in place, keeping comments.
 import Foundation
 import MimeoCore
-import NotchAtlasCore
+import NotchedCore
 
 public struct ConfigStore: Sendable {
   public let home: URL
@@ -65,7 +65,7 @@ public struct ConfigStore: Sendable {
   public func set(_ path: [String], _ value: TOMLValue) throws {
     try createIfMissing()
     guard let data = FileManager.default.contents(atPath: file.path) else {
-      throw AtlasError(.file, "cannot read \(file.path)")
+      throw NotchedError(.file, "cannot read \(file.path)")
     }
     var doc = try TOMLDocument(String(decoding: data, as: UTF8.self))
     try doc.set(path, value)
@@ -87,7 +87,7 @@ extension ConfigStore {
   public func setGrant(_ key: String, _ decision: GrantDecision?) throws {
     try createIfMissing()
     guard let data = FileManager.default.contents(atPath: file.path) else {
-      throw AtlasError(.file, "cannot read \(file.path)")
+      throw NotchedError(.file, "cannot read \(file.path)")
     }
     var doc = try TOMLDocument(String(decoding: data, as: UTF8.self))
     if let decision {

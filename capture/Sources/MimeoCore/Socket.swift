@@ -1,5 +1,5 @@
 import Foundation
-import NotchAtlasCore
+import NotchedCore
 
 // The app's Unix socket: one JSON message per line each way. The folder is 0700 and the socket 0600, and the server
 // drops a connection from another user before reading from it. POSIX only, so the client builds on Linux too.
@@ -46,7 +46,7 @@ private func address(_ path: String) throws -> sockaddr_un {
   addr.sun_family = sa_family_t(AF_UNIX)
   let bytes = Array(path.utf8)
   guard bytes.count < MemoryLayout.size(ofValue: addr.sun_path) else {
-    throw AtlasError(.file, "the socket path is too long: \(path)")
+    throw NotchedError(.file, "the socket path is too long: \(path)")
   }
   withUnsafeMutableBytes(of: &addr.sun_path) { raw in
     raw.copyBytes(from: bytes)
@@ -61,7 +61,7 @@ private func address(_ path: String) throws -> sockaddr_un {
 private func connectTo(_ path: String) throws -> Int32 {
   var addr = try address(path)
   let fd = socket(AF_UNIX, streamType, 0)
-  guard fd >= 0 else { throw AtlasError(.file, "cannot make a socket: \(String(cString: strerror(errno)))") }
+  guard fd >= 0 else { throw NotchedError(.file, "cannot make a socket: \(String(cString: strerror(errno)))") }
   let r = withUnsafePointer(to: &addr) {
     $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
   }
@@ -166,35 +166,35 @@ public final class LineServer: @unchecked Sendable {
     do {
       try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     } catch {
-      throw AtlasError(.file, "cannot create \(dir.path): \(error.localizedDescription)")
+      throw NotchedError(.file, "cannot create \(dir.path): \(error.localizedDescription)")
     }
     let own = socketURL(environment: [:]).deletingLastPathComponent().standardizedFileURL
     if !existed || dir.standardizedFileURL == own {
-      guard chmod(dir.path, 0o700) == 0 else { throw AtlasError(.file, "cannot make \(dir.path) private") }
+      guard chmod(dir.path, 0o700) == 0 else { throw NotchedError(.file, "cannot make \(dir.path) private") }
     }
     if FileManager.default.fileExists(atPath: url.path) {
       if let other = try? connectTo(url.path) {
         close(other)
-        throw AtlasError(.file, "another process is listening on \(url.path)")
+        throw NotchedError(.file, "another process is listening on \(url.path)")
       }
       unlink(url.path)
     }
     var addr = try address(url.path)
     let s = socket(AF_UNIX, streamType, 0)
-    guard s >= 0 else { throw AtlasError(.file, "cannot make a socket: \(String(cString: strerror(errno)))") }
+    guard s >= 0 else { throw NotchedError(.file, "cannot make a socket: \(String(cString: strerror(errno)))") }
     let bound = withUnsafePointer(to: &addr) {
       $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(s, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
     }
     guard bound == 0, chmod(url.path, 0o600) == 0, listen(s, 16) == 0 else {
       let message = String(cString: strerror(errno))
       close(s)
-      throw AtlasError(.file, "cannot listen on \(url.path): \(message)")
+      throw NotchedError(.file, "cannot listen on \(url.path): \(message)")
     }
     var pipeEnds: [Int32] = [-1, -1]
     guard pipe(&pipeEnds) == 0 else {
       close(s)
       unlink(url.path)
-      throw AtlasError(.file, "cannot make a pipe: \(String(cString: strerror(errno)))")
+      throw NotchedError(.file, "cannot make a pipe: \(String(cString: strerror(errno)))")
     }
     lock.withLock { wakeWrite = pipeEnds[1] }
     let wakeRead = pipeEnds[0]
@@ -300,7 +300,7 @@ public enum CallFailure: Error, Sendable {
   /// No app is listening.
   case unreachable(String)
   /// The app answered with a failure, or the exchange broke.
-  case failed(AtlasError)
+  case failed(NotchedError)
 
   public var exitStatus: ExitStatus {
     switch self {
@@ -343,7 +343,7 @@ public func callApp(_ method: Method, params: JSONValue = .object([:]), socket u
   do {
     request = try RPC.line(RPC.request(id: 1, method: method, params: params))
   } catch {
-    return .failure(.failed(AtlasError(.usage, "cannot encode the request: \(error)")))
+    return .failure(.failed(NotchedError(.usage, "cannot encode the request: \(error)")))
   }
   guard sendAll(fd, request) else {
     return .failure(.unreachable("the Mimeo app closed the connection"))
@@ -351,12 +351,12 @@ public func callApp(_ method: Method, params: JSONValue = .object([:]), socket u
   var reader = LineReader(fd: fd)
   guard let line = reader.next() else {
     if errno == EAGAIN || errno == EWOULDBLOCK {
-      return .failure(.failed(AtlasError(.timeout, "no reply from the Mimeo app within \(Int(timeout)) s")))
+      return .failure(.failed(NotchedError(.timeout, "no reply from the Mimeo app within \(Int(timeout)) s")))
     }
-    return .failure(.failed(AtlasError(.capture, "the Mimeo app closed the connection without replying")))
+    return .failure(.failed(NotchedError(.capture, "the Mimeo app closed the connection without replying")))
   }
   guard let reply = try? JSONValue.parse(line) else {
-    return .failure(.failed(AtlasError(.capture, "the Mimeo app sent a reply that is not JSON")))
+    return .failure(.failed(NotchedError(.capture, "the Mimeo app sent a reply that is not JSON")))
   }
   return RPC.outcome(reply).mapError { .failed($0) }
 }

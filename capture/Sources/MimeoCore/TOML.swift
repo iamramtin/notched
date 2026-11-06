@@ -6,7 +6,7 @@
 // number of lines; inline tables. Refused, with the line and column: multi-line strings, dates and times, and
 // anything malformed, such as a key defined twice.
 import Foundation
-import NotchAtlasCore
+import NotchedCore
 
 public indirect enum TOMLValue: Equatable, Sendable {
   case string(String)
@@ -128,7 +128,7 @@ public struct TOMLDocument: Sendable {
   /// Sets the value at `path`, keeping comments and layout: an existing value is replaced where it is written;
   /// a new key goes at the end of its table's section, or into a new section at the end of the file.
   public mutating func set(_ path: [String], _ value: TOMLValue) throws {
-    guard !path.isEmpty else { throw AtlasError(.usage, "an empty key") }
+    guard !path.isEmpty else { throw NotchedError(.usage, "an empty key") }
     var bytes = Array(text.utf8)
     if let span = spans[path] {
       bytes.replaceSubrange(span, with: Array(value.text.utf8))
@@ -140,7 +140,7 @@ public struct TOMLDocument: Sendable {
       } else if let end = sectionEnds[table] {
         bytes.insert(contentsOf: line, at: end)
       } else if root.value(at: table) != nil {
-        throw AtlasError(
+        throw NotchedError(
           .usage, "\(table.joined(separator: ".")) is not a [table] section in the file; edit it by hand")
       } else {
         if let last = bytes.last, last != 0x0a { bytes.append(0x0a) }
@@ -155,7 +155,7 @@ public struct TOMLDocument: Sendable {
   public mutating func remove(_ path: [String]) throws {
     guard let line = lines[path] else {
       if root.value(at: path) == nil { return }
-      throw AtlasError(.usage, "\(path.joined(separator: ".")) is not on a line of its own; edit it by hand")
+      throw NotchedError(.usage, "\(path.joined(separator: ".")) is not on a line of its own; edit it by hand")
     }
     var bytes = Array(text.utf8)
     bytes.removeSubrange(line)

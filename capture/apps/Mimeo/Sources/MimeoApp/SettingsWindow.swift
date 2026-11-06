@@ -3,7 +3,7 @@
 import AppKit
 import MimeoCapture
 import MimeoCore
-import NotchAtlasCore
+import NotchedCore
 import ServiceManagement
 import SwiftUI
 
@@ -64,7 +64,7 @@ final class SettingsModel {
     do {
       _ = try NameTemplate(template)
       save(["output", "template"], template)
-    } catch let e as AtlasError {
+    } catch let e as NotchedError {
       templateProblem = e.message
     } catch {
       templateProblem = "\(error)"

@@ -1,8 +1,8 @@
-# NotchAtlas
+# Notched
 
-NotchAtlas holds measured, versioned geometry for display cut-outs (the notch on recent MacBook displays), and the tools to make and use it. It defines the profile format, reduces measurements to a profile, derives coverage rasters, row spans, and SVG paths from any profile, and builds design geometry on it: offsets, rings, smooth unions, clearance, morphs, and fitted models.
+Notched holds measured, versioned geometry for display cut-outs (the notch on recent MacBook displays), and the tools to make and use it. It defines the profile format, reduces measurements to a profile, derives coverage rasters, row spans, and SVG paths from any profile, and builds design geometry on it: offsets, rings, smooth unions, clearance, morphs, and fitted models.
 
-macOS reports only a rectangle for the notch: its height and the menu bar space beside it. Screen capture never sees the notch either, so a screenshot shows content the panel hides. NotchAtlas replaces the rectangle with a measured outline, a stated error, and a status that says how far to trust it.
+macOS reports only a rectangle for the notch: its height and the menu bar space beside it. Screen capture never sees the notch either, so a screenshot shows content the panel hides. Notched replaces the rectangle with a measured outline, a stated error, and a status that says how far to trust it.
 
 No measured profiles are published yet.
 
@@ -14,9 +14,9 @@ Requires Swift 6.0 or later (Xcode 16 on macOS). Run from the repository root:
 cd atlas
 swift build -c release
 mkdir -p ~/.local/bin
-ln -sf "$PWD/.build/release/notchatlas" "$PWD/.build/release/notchatlas-mcp" ~/.local/bin/
-notchatlas identify
-notchatlas show vectors/profile-synthetic-seed.json
+ln -sf "$PWD/.build/release/notched" "$PWD/.build/release/notched-mcp" ~/.local/bin/
+notched identify
+notched show vectors/profile-synthetic-seed.json
 ```
 
 The other docs call the tools by name, so this assumes `~/.local/bin` is on `PATH`. `identify` lists each display and the notch macOS reports; `show` summarises a profile:
@@ -50,18 +50,18 @@ Every command takes `--json` and then prints one JSON object. Failures print `{"
 
 | Module | Platforms | Purpose |
 | --- | --- | --- |
-| `NotchAtlasCore` | macOS, Linux | Profiles, canonical serialisation, transforms, derived geometry, measurement and reduction |
-| `NotchAtlasDesign` | macOS, Linux | Design geometry over a contour: offsets, rings, smooth unions, clearance, morphs, fits, SVG |
-| `NotchAtlasMac` | macOS | Display identification and evidence images |
-| `NotchAtlasSwiftUI` | macOS | SwiftUI adapters |
-| `NotchAtlasAppKit` | macOS | `CGPath` and `CAShapeLayer` adapters |
-| `NotchAtlasTools` | macOS, Linux | The operations the command line and the MCP server share |
-| `notchatlas` | macOS, Linux | The command-line tool |
-| `notchatlas-mcp` | macOS, Linux | The geometry MCP server, over standard input and output |
+| `NotchedCore` | macOS, Linux | Profiles, canonical serialisation, transforms, derived geometry, measurement and reduction |
+| `NotchedDesign` | macOS, Linux | Design geometry over a contour: offsets, rings, smooth unions, clearance, morphs, fits, SVG |
+| `NotchedMac` | macOS | Display identification and evidence images |
+| `NotchedSwiftUI` | macOS | SwiftUI adapters |
+| `NotchedAppKit` | macOS | `CGPath` and `CAShapeLayer` adapters |
+| `NotchedTools` | macOS, Linux | The operations the command line and the MCP server share |
+| `notched` | macOS, Linux | The command-line tool |
+| `notched-mcp` | macOS, Linux | The geometry MCP server, over standard input and output |
 
 On Linux, the package contains only the portable modules, the command-line tool, and the MCP server.
 
-`apps/Measure` is NotchAtlas Measure, a macOS 15 app that runs the observer method on the built-in display: the probe for a seed, the sessions, and the report. See `docs/measuring.md`. The only dependency is `swift-argument-parser`, used by the command-line tool.
+`apps/Measure` is Notched Measure, a macOS 15 app that runs the observer method on the built-in display: the probe for a seed, the sessions, and the report. See `docs/measuring.md`. The only dependency is `swift-argument-parser`, used by the command-line tool.
 
 ## How it works
 

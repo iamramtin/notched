@@ -1,6 +1,6 @@
 # Measuring a cut-out
 
-NotchAtlas Measure measures the notch on a Mac's built-in display with no camera: the observer judges stimuli on the panel itself, about 2,975 times in a session of about 90 minutes, and the app reduces those judgements to a profile with stated bounds.
+Notched Measure measures the notch on a Mac's built-in display with no camera: the observer judges stimuli on the panel itself, about 2,975 times in a session of about 90 minutes, and the app reduces those judgements to a profile with stated bounds.
 
 What a profile made this way says, and does not say, is set out under [Claims](#claims).
 
@@ -60,10 +60,10 @@ The Report tab reduces one session, or sessions from different days together, an
 
 Export the profile, and the trial logs as its evidence. The logs are text and hold no personal data beyond the handle. To use the profile in Mimeo, put it in `~/Library/Application Support/Mimeo/profiles` (Mimeo's menu: Open Profiles Folder); to publish it, see [`contributing-profiles.md`](contributing-profiles.md).
 
-The app keeps its own files in `~/Library/Application Support/NotchAtlas Measure`: the seed as `seeds/<model>-<width>x<height>.json`, with the probe's answers beside it, and each session's trial log as `sessions/<date>-<n>.jsonl`. `notchatlas reduce` reduces those logs too, so a profile can be made again from them without the app:
+The app keeps its own files in `~/Library/Application Support/Notched Measure`: the seed as `seeds/<model>-<width>x<height>.json`, with the probe's answers beside it, and each session's trial log as `sessions/<date>-<n>.jsonl`. `notched reduce` reduces those logs too, so a profile can be made again from them without the app:
 
 ```sh
-notchatlas reduce ~/Library/Application\ Support/NotchAtlas\ Measure/sessions/2026-11-03-1.jsonl --out profile.json --json
+notched reduce ~/Library/Application\ Support/Notched\ Measure/sessions/2026-11-03-1.jsonl --out profile.json --json
 ```
 
 | Check | Fails when | Effect |

@@ -4,7 +4,7 @@
 import ArgumentParser
 import Foundation
 import MimeoCore
-import NotchAtlasCore
+import NotchedCore
 
 struct MimeoCLI: ParsableCommand {
   static let configuration = CommandConfiguration(

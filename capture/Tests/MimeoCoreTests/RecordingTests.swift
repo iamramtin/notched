@@ -1,5 +1,5 @@
 import MimeoCore
-import NotchAtlasCore
+import NotchedCore
 import Testing
 
 @Suite struct RecordingTests {
@@ -58,7 +58,7 @@ import Testing
     let writing = recordingNotchRecord(notchRecord(.success(plan), mode: mode), written: false)
     #expect(writing["applied"] == .bool(true) && writing["written"] == .bool(false))
     #expect(recordingNotchRecord(writing, written: true)["written"] == .bool(true))
-    let failed = failedNotchRecord(AtlasError(.encoder, "disk full"), mode: mode)
+    let failed = failedNotchRecord(NotchedError(.encoder, "disk full"), mode: mode)
     #expect(failed["applied"] == .bool(false) && failed["refusal"] == .string("failed"))
     #expect(failed["reason"] == .string("the notch copy could not be written: disk full"))
     #expect(JSONValue.null.merging(["a": .bool(true)]) == .null)

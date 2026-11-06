@@ -1,16 +1,16 @@
 import Foundation
 import MimeoCore
-import NotchAtlasCore
+import NotchedCore
 import Testing
 
-let atlasVectors = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+let notchedVectors = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
   .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("atlas/vectors")
 
-/// The atlas's synthetic seed vector, and the same outline as a measured profile, in memory only.
+/// Notched's synthetic seed vector, and the same outline as a measured profile, in memory only.
 func vectorProfiles() throws -> (seed: Profile, measured: Profile) {
   let bytes = [UInt8](
     try #require(
-      FileManager.default.contents(atPath: atlasVectors.appendingPathComponent("profile-synthetic-seed.json").path)))
+      FileManager.default.contents(atPath: notchedVectors.appendingPathComponent("profile-synthetic-seed.json").path)))
   let seed = try #require(validateProfile(bytes: bytes).profile)
   var m = seed
   m.id = "synthetic-measured"
@@ -23,14 +23,14 @@ func vectorProfiles() throws -> (seed: Profile, measured: Profile) {
 
 @Suite struct CompositingTests {
   /// Over white, each covered pixel becomes 255 − a, so the drawn image gives back the 8-bit alpha, which must hash to
-  /// the atlas vector's digest for every display mode it lists.
-  @Test func bitExactAgainstTheAtlasVectors() throws {
+  /// the Notched vector's digest for every display mode it lists.
+  @Test func bitExactAgainstTheNotchedVectors() throws {
     let (_, measured) = try vectorProfiles()
     let expected = try JSONValue.parse(
       [UInt8](
         try #require(
           FileManager.default.contents(
-            atPath: atlasVectors.appendingPathComponent("profile-synthetic-seed.expected.json").path))))
+            atPath: notchedVectors.appendingPathComponent("profile-synthetic-seed.expected.json").path))))
     let cases = try #require(expected["coverage"]?.arrayValue)
     #expect(cases.count == 3)
     for c in cases {
@@ -139,10 +139,10 @@ func vectorProfiles() throws -> (seed: Profile, measured: Profile) {
     #expect(try JSONValue.parse(line.dropLast())["method"] == .string("record.start"))
     #expect(
       try RPC.outcome(RPC.success(id: .integer(7), result: .object(["ok": .bool(true)]))).get()["ok"] == .bool(true))
-    let failed = RPC.outcome(RPC.failure(id: .integer(7), AtlasError(.permission, "Screen Recording is off")))
-    #expect(throws: AtlasError(.permission, "Screen Recording is off")) { try failed.get() }
+    let failed = RPC.outcome(RPC.failure(id: .integer(7), NotchedError(.permission, "Screen Recording is off")))
+    #expect(throws: NotchedError(.permission, "Screen Recording is off")) { try failed.get() }
     let usage = RPC.outcome(RPC.failure(id: .integer(7), .invalidParams, "no region"))
-    #expect(throws: AtlasError(.usage, "no region")) { try usage.get() }
+    #expect(throws: NotchedError(.usage, "no region")) { try usage.get() }
     // an app failure with a code this client doesn't know is a failure (exit 1), not a usage error
     let newer: JSONValue = .object([
       "jsonrpc": .string("2.0"), "id": .integer(7),
@@ -150,9 +150,9 @@ func vectorProfiles() throws -> (seed: Profile, measured: Profile) {
         "code": .integer(-32000), "message": .string("x"), "data": .object(["error": .string("quota")]),
       ]),
     ])
-    #expect(throws: AtlasError(.capture, "x")) { try RPC.outcome(newer).get() }
-    #expect(ExitStatus(nil) == .ok && ExitStatus(AtlasError(.usage, "")) == .usage)
-    #expect(ExitStatus(AtlasError(.capture, "")) == .failed && ExitStatus.unreachable.rawValue == 3)
+    #expect(throws: NotchedError(.capture, "x")) { try RPC.outcome(newer).get() }
+    #expect(ExitStatus(nil) == .ok && ExitStatus(NotchedError(.usage, "")) == .usage)
+    #expect(ExitStatus(NotchedError(.capture, "")) == .failed && ExitStatus.unreachable.rawValue == 3)
     #expect(Set(Method.allCases.map(\.rawValue)).count == 7)
   }
 }

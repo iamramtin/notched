@@ -2,13 +2,13 @@
 // names, shortcuts), every assertion kept; names follow Mimeo's template.
 import Foundation
 import MimeoCore
-import NotchAtlasCore
+import NotchedCore
 import Testing
 
 func rect(_ x: Int, _ y: Int, _ w: Int, _ h: Int) -> PixelRect { PixelRect(x: x, y: y, width: w, height: h) }
 
-@Test func linksAtlas() {
-  #expect(Mimeo.atlasVersion == NotchAtlas.version)
+@Test func linksNotched() {
+  #expect(Mimeo.notchedVersion == Notched.version)
 }
 
 @Suite struct RegionTests {
@@ -139,7 +139,7 @@ func rect(_ x: Int, _ y: Int, _ w: Int, _ h: Int) -> PixelRect { PixelRect(x: x,
 
   @Test(arguments: ["", "a/{date}", "{date", "{when}", "x}", "a:b"])
   func badTemplatesAreRefused(_ t: String) {
-    #expect(throws: AtlasError.self) { try NameTemplate(t) }
+    #expect(throws: NotchedError.self) { try NameTemplate(t) }
   }
 
   @Test func aTakenNameGetsASuffixCompanionsIncluded() {

@@ -1,6 +1,6 @@
 // Recordings: what a recording of a region captures and encodes, the time shown while it runs, and whether it gets
 // a notch copy.
-import NotchAtlasCore
+import NotchedCore
 
 /// Recordings are H.264 or HEVC in MP4.
 public let recordingExtension = "mp4"
@@ -53,7 +53,7 @@ public func recordingNotchRecord(_ record: JSONValue, written: Bool) -> JSONValu
 }
 
 /// The notch record of a recording whose copy failed: no copy, with the reason.
-public func failedNotchRecord(_ error: AtlasError, mode: DisplayMode) -> JSONValue {
+public func failedNotchRecord(_ error: NotchedError, mode: DisplayMode) -> JSONValue {
   .object([
     "applied": .bool(false), "refusal": .string("failed"),
     "reason": .string("the notch copy could not be written: \(error.message)"), "mode": .string(mode.description),

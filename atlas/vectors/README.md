@@ -13,4 +13,4 @@ Language-neutral cases for checking an implementation of the profile format, rel
 
 The synthetic profile describes no real display, and its status is `seed`.
 
-The Swift test suite checks itself against these files. To regenerate them after an intended change, run the tests with `NOTCHATLAS_WRITE_VECTORS=1` and review the diff before keeping it.
+The Swift test suite checks itself against these files. To regenerate them after an intended change, run the tests with `NOTCHED_WRITE_VECTORS=1` and review the diff before keeping it.

@@ -2,10 +2,10 @@
 import PackageDescription
 
 // MimeoCore is Foundation only and builds on Linux. MimeoCapture (ScreenCaptureKit, AppKit) exists only when the
-// manifest is evaluated on macOS. Mimeo depends on NotchAtlas only through NotchAtlasCore and NotchAtlasMac.
+// manifest is evaluated on macOS. Mimeo depends on Notched only through NotchedCore and NotchedMac.
 
 var targets: [Target] = [
-  .target(name: "MimeoCore", dependencies: [.product(name: "NotchAtlasCore", package: "atlas")]),
+  .target(name: "MimeoCore", dependencies: [.product(name: "NotchedCore", package: "atlas")]),
   .testTarget(name: "MimeoCoreTests", dependencies: ["MimeoCore"]),
   .testTarget(name: "mimeoTests", dependencies: ["mimeo", "MimeoCore"]),
 ]
@@ -25,12 +25,12 @@ var products: [Product] = [
   targets += [
     .target(
       name: "MimeoCapture",
-      dependencies: ["MimeoCore", .product(name: "NotchAtlasMac", package: "atlas")]),
+      dependencies: ["MimeoCore", .product(name: "NotchedMac", package: "atlas")]),
     .testTarget(name: "MimeoCaptureTests", dependencies: ["MimeoCapture"]),
     // measures ways of recording with the notch drawn in; run from capture/, never shipped
     .executableTarget(
       name: "mimeo-bench",
-      dependencies: ["MimeoCapture", "MimeoCore", .product(name: "NotchAtlasMac", package: "atlas")]),
+      dependencies: ["MimeoCapture", "MimeoCore", .product(name: "NotchedMac", package: "atlas")]),
   ]
 #endif
 

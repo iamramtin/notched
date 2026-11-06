@@ -1,6 +1,6 @@
 # Agents
 
-Coding agents and other programs can use NotchAtlas in two ways: the `notchatlas` command line with `--json`, or `notchatlas-mcp`, a Model Context Protocol server over standard input and output. Both give the same JSON, byte for byte, because both call the same operations. Neither captures the screen, so neither needs Screen Recording permission.
+Coding agents and other programs can use Notched in two ways: the `notched` command line with `--json`, or `notched-mcp`, a Model Context Protocol server over standard input and output. Both give the same JSON, byte for byte, because both call the same operations. Neither captures the screen, so neither needs Screen Recording permission.
 
 The command line is the vendor-neutral path: any tool that can run a program and read JSON can use it, with no protocol support. The MCP server is for clients that speak MCP.
 
@@ -10,17 +10,17 @@ Every result that comes from a profile carries its `status` and `authoritative` 
 
 | MCP tool | Command | Result |
 | --- | --- | --- |
-| `list_displays` | `notchatlas identify --json [--profiles DIR]` | The active displays and their matching profiles (macOS only) |
-| `get_profile` | `notchatlas show PROFILE --json` | A profile's key, status, error figures, shape, and methods |
-| `get_coverage` | `notchatlas export PROFILE --format coverage [--mode WxH]` | Each framebuffer pixel's covered fraction for a display mode |
-| `export_path` | `notchatlas export PROFILE --format svg\|svg-path\|points [--offset=PX] --json` | The outline, optionally offset, with its derivation record |
-| `transform` | `notchatlas transform --from SPACE --to SPACE (--display ID \| --geometry G) --json X,Y...` | Points moved between panel-px, framebuffer-px, display-pt, and global-pt |
-| `validate_shape` | `notchatlas validate-shape PROFILE (--path D \| --shape FILE) [--tolerance PX] --json` | How far a drawn shape departs from the outline |
+| `list_displays` | `notched identify --json [--profiles DIR]` | The active displays and their matching profiles (macOS only) |
+| `get_profile` | `notched show PROFILE --json` | A profile's key, status, error figures, shape, and methods |
+| `get_coverage` | `notched export PROFILE --format coverage [--mode WxH]` | Each framebuffer pixel's covered fraction for a display mode |
+| `export_path` | `notched export PROFILE --format svg\|svg-path\|points [--offset=PX] --json` | The outline, optionally offset, with its derivation record |
+| `transform` | `notched transform --from SPACE --to SPACE (--display ID \| --geometry G) --json X,Y...` | Points moved between panel-px, framebuffer-px, display-pt, and global-pt |
+| `validate_shape` | `notched validate-shape PROFILE (--path D \| --shape FILE) [--tolerance PX] --json` | How far a drawn shape departs from the outline |
 
 Failures print `{"ok": false, "error": CODE, "message": TEXT}`, with CODE one of `permission`, `display`, `profile`, `file`, `timeout`, or `usage`. Exit status: 0 ok, 1 failed, 2 usage. `validate-shape` also exits 1 when the shape is outside the tolerance.
 
 ```sh
-notchatlas transform --from panel-px --to global-pt --geometry 3024x1964,3024x1964,1512x982 --json 1328,0 1696,64
+notched transform --from panel-px --to global-pt --geometry 3024x1964,3024x1964,1512x982 --json 1328,0 1696,64
 ```
 
 ```json
@@ -29,10 +29,10 @@ notchatlas transform --from panel-px --to global-pt --geometry 3024x1964,3024x19
 
 ## MCP server
 
-Build it with the package (`swift build -c release`); the binary is `.build/release/notchatlas-mcp`.
+Build it with the package (`swift build -c release`); the binary is `.build/release/notched-mcp`.
 
 ```sh
-notchatlas-mcp [--profiles DIR]...
+notched-mcp [--profiles DIR]...
 ```
 
 `--profiles` names directories of profile files, such as Mimeo's `~/Library/Application Support/Mimeo/profiles`. Tools take a `profile` argument, either a file path or a profile id in those directories; without one they use the built-in display's profile there, the most trusted first. With no profile for the display yet, pass `profile` as the path to `vectors/profile-synthetic-seed.json` to try the tools.
@@ -40,7 +40,7 @@ notchatlas-mcp [--profiles DIR]...
 To check the server answers:
 
 ```sh
-printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | notchatlas-mcp
+printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | notched-mcp
 ```
 
 The server speaks MCP protocol versions 2025-11-25, 2025-06-18, 2025-03-26, and 2024-11-05, agreeing on the client's version when it is one of these and the newest otherwise. It answers `initialize`, `ping`, `tools/list`, and `tools/call`. A tool's result is its JSON document as text content, and also as structured content from 2025-06-18 on. A failure is a tool error (`isError: true`) whose content is the failure JSON above. Messages are one per line; diagnostics go to standard error.
@@ -75,7 +75,7 @@ Replace the paths with absolute paths on the machine.
 Claude Code, from a terminal:
 
 ```sh
-claude mcp add notchatlas -- /path/to/atlas/.build/release/notchatlas-mcp --profiles /path/to/profiles
+claude mcp add notched -- /path/to/atlas/.build/release/notched-mcp --profiles /path/to/profiles
 ```
 
 Or in a project's `.mcp.json`:
@@ -83,8 +83,8 @@ Or in a project's `.mcp.json`:
 ```json
 {
   "mcpServers": {
-    "notchatlas": {
-      "command": "/path/to/atlas/.build/release/notchatlas-mcp",
+    "notched": {
+      "command": "/path/to/atlas/.build/release/notched-mcp",
       "args": ["--profiles", "/path/to/profiles"]
     }
   }
@@ -94,7 +94,7 @@ Or in a project's `.mcp.json`:
 Codex, in `~/.codex/config.toml`:
 
 ```toml
-[mcp_servers.notchatlas]
-command = "/path/to/atlas/.build/release/notchatlas-mcp"
+[mcp_servers.notched]
+command = "/path/to/atlas/.build/release/notched-mcp"
 args = ["--profiles", "/path/to/profiles"]
 ```

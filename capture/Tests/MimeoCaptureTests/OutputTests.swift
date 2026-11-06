@@ -2,11 +2,11 @@ import AppKit
 import Foundation
 import MimeoCapture
 import MimeoCore
-import NotchAtlasCore
-import NotchAtlasMac
+import NotchedCore
+import NotchedMac
 import Testing
 
-let atlasVectors = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+let notchedVectors = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
   .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("atlas/vectors")
 
 func scratch() throws -> URL {
@@ -48,7 +48,7 @@ func bgra(_ img: CGImage) -> [UInt8] {
 func measuredVectorProfile() throws -> Profile {
   let bytes = [UInt8](
     try #require(
-      FileManager.default.contents(atPath: atlasVectors.appendingPathComponent("profile-synthetic-seed.json").path)))
+      FileManager.default.contents(atPath: notchedVectors.appendingPathComponent("profile-synthetic-seed.json").path)))
   var m = try #require(validateProfile(bytes: bytes).profile)
   m.id = "synthetic-measured"
   m.status = .measured
@@ -193,7 +193,7 @@ func measuredVectorProfile() throws -> Profile {
     defer { try? FileManager.default.removeItem(at: dir) }
     let measured = try measuredVectorProfile()
     let seedBytes = try #require(
-      FileManager.default.contents(atPath: atlasVectors.appendingPathComponent("profile-synthetic-seed.json").path))
+      FileManager.default.contents(atPath: notchedVectors.appendingPathComponent("profile-synthetic-seed.json").path))
     try seedBytes.write(to: dir.appendingPathComponent("a-seed.json"))
     try Data("{ broken".utf8).write(to: dir.appendingPathComponent("b-broken.json"))
     #expect(ProfileStore.profile(for: measured.key, in: dir)?.status == .seed)
@@ -262,7 +262,7 @@ func measuredVectorProfile() throws -> Profile {
     #expect(still.image.width == r.width && still.image.height == r.height && still.rect == r)
   }
 
-  /// A real capture of the built-in display's top quarter, delivered with the atlas vector's outline under this
+  /// A real capture of the built-in display's top quarter, delivered with the Notched vector's outline under this
   /// display's key as a measured profile (in memory only, at the panel's own size): the notch copy is black at the
   /// outline's centre, and the raw capture is not.
   @Test @MainActor func aRealCaptureGetsItsNotchCopy() async throws {

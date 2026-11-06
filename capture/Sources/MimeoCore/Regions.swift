@@ -2,7 +2,7 @@
 // follow ScreenCaptureKit's: origin at the display's top-left corner, y down. A display's pixel size is its size in
 // points times its point-to-pixel scale, so nothing here assumes a resolution or a scale.
 import Foundation
-import NotchAtlasCore
+import NotchedCore
 
 /// A preset part of one display.
 public enum Region: String, CaseIterable, Sendable {

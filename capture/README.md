@@ -1,8 +1,8 @@
 # Mimeo
 
-Mimeo is a menu bar app for screenshots and screen recordings on macOS, with a command-line client. On a Mac with a notch, it can also write a copy of each capture with the notch filled in as the panel shows it, using a measured outline from NotchAtlas.
+Mimeo is a menu bar app for screenshots and screen recordings on macOS, with a command-line client. On a Mac with a notch, it can also write a copy of each capture with the notch filled in as the panel shows it, using a measured outline from Notched.
 
-Screen capture never sees the notch: a screenshot shows content the camera housing hides on the panel itself. Mimeo keeps the raw capture, and adds the filled-in copy only when the display's NotchAtlas profile is measured or better ([status](../atlas/docs/definition.md#status)). Otherwise it says why it did not.
+Screen capture never sees the notch: a screenshot shows content the camera housing hides on the panel itself. Mimeo keeps the raw capture, and adds the filled-in copy only when the display's Notched profile is measured or better ([status](../atlas/docs/definition.md#status)). Otherwise it says why it did not.
 
 Captures start from the menu, from global shortcuts (tap and hold, so one shortcut can take a screenshot when tapped and record when held), or from the `mimeo` command line: screenshots of the full display, a region or a window chosen on an overlay or given exactly, or the preset region after a delay; recordings of the full display or a region; and the last capture again.
 
@@ -34,14 +34,14 @@ Requires macOS 15 and Xcode 16 or later, or its Command Line Tools (Swift 6.0). 
 
    ```
    /Users/alex/Desktop/Mimeo-2026-11-04_11-20-31.png
-   mimeo: no notch copy: no NotchAtlas profile for this display
+   mimeo: no notch copy: no Notched profile for this display
    ```
 
    The first capture asks twice. Mimeo asks "Allow mimeo to use Mimeo?"; choose Allow, which it remembers. Then macOS asks for Screen Recording: turn Mimeo on in System Settings > Privacy & Security > Screen Recording, and run the command again.
 
 Open at Login needs the app in `/Applications`. To keep it there, copy `build/Mimeo.app` to `/Applications` and link `/Applications/Mimeo.app/Contents/Helpers/mimeo` instead.
 
-No measured profiles are published yet, so until a Mac has one, every capture on it is written plain and says why it has no notch copy, as above. NotchAtlas Measure makes one on the Mac being measured, in a session of about 90 minutes ([`../atlas/docs/measuring.md`](../atlas/docs/measuring.md)). Put it in `~/Library/Application Support/Mimeo/profiles` (the menu's Open Profiles Folder opens it); `mimeo status` then shows the profile's status, and the menu shows whether it is used.
+No measured profiles are published yet, so until a Mac has one, every capture on it is written plain and says why it has no notch copy, as above. Notched Measure makes one on the Mac being measured, in a session of about 90 minutes ([`../atlas/docs/measuring.md`](../atlas/docs/measuring.md)). Put it in `~/Library/Application Support/Mimeo/profiles` (the menu's Open Profiles Folder opens it); `mimeo status` then shows the profile's status, and the menu shows whether it is used.
 
 ## Common tasks
 

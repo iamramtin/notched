@@ -3,15 +3,15 @@
 import AppKit
 import MimeoCapture
 import MimeoCore
-import NotchAtlasCore
-import NotchAtlasMac
+import NotchedCore
+import NotchedMac
 
 extension AppController {
   func startServer() {
     let url = socketURL()
     let server = LineServer(url: url) { [weak self] peer, line in
       await RPC.respond(to: line) { command in
-        guard let self else { return .failure(AtlasError(.capture, "Mimeo is quitting")) }
+        guard let self else { return .failure(NotchedError(.capture, "Mimeo is quitting")) }
         let client = peer.auditToken.flatMap(clientIdentity(auditToken:))
         return await self.handle(command, from: client)
       }
@@ -19,7 +19,7 @@ extension AppController {
     do {
       try server.start()
       self.server = server
-    } catch let e as AtlasError {
+    } catch let e as NotchedError {
       pill.show("The command line can't reach Mimeo\n\(e.message)", on: nil, seconds: 10)
     } catch {
       pill.show("The command line can't reach Mimeo\n\(error)", on: nil, seconds: 10)
@@ -39,7 +39,7 @@ extension AppController {
 
   /// Carries out a request once the client may make it. The decision is MimeoCore's `admission`; busy means a
   /// capture is under way or a request is waiting on one.
-  func handle(_ command: Command, from client: ClientIdentity?) async -> Result<JSONValue, AtlasError> {
+  func handle(_ command: Command, from client: ClientIdentity?) async -> Result<JSONValue, NotchedError> {
     let method = command.method
     let decision = admission(
       for: method, client: client, sameSigner: sameSigner(client, own), grants: store.grants(),
@@ -64,10 +64,10 @@ extension AppController {
         try store.set(key.split(separator: ".").map(String.init), value)
         reloadHotkeys()
         return .success(value.json)
-      } catch let e as AtlasError {
+      } catch let e as NotchedError {
         return .failure(e)
       } catch {
-        return .failure(AtlasError(.file, "\(error)"))
+        return .failure(NotchedError(.file, "\(error)"))
       }
     case .recordStop:
       return await withCheckedContinuation { c in stop(by: name) { c.resume(returning: $0) } }
@@ -93,7 +93,7 @@ extension AppController {
     case .rect(let r): start(kind: .region(r), delayed: false, record: record, flags: flags)
     case .window(let id):
       guard let d = display(ofWindow: id) else {
-        return abort(AtlasError(.capture, "window \(id) is not on screen"))
+        return abort(NotchedError(.capture, "window \(id) is not on screen"))
       }
       run(CaptureRequest(kind: .window(id), displayID: d.displayID, delayed: false, flags: flags))
     case .choose(let windowMode): choose(windowMode: windowMode, record: record, flags: flags)

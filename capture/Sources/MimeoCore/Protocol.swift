@@ -1,7 +1,7 @@
 // The protocol between the app and its clients (the mimeo command line and mimeo-mcp): JSON-RPC 2.0, one
-// message per line, over a Unix socket. Messages use NotchAtlas's canonical JSON.
+// message per line, over a Unix socket. Messages use Notched's canonical JSON.
 import Foundation
-import NotchAtlasCore
+import NotchedCore
 
 /// The app's methods.
 public enum Method: String, CaseIterable, Sendable {
@@ -15,7 +15,7 @@ public enum Method: String, CaseIterable, Sendable {
 }
 
 public enum RPC {
-  /// JSON-RPC's own error codes, and one for the app's failures, whose `data.error` is a NotchAtlas error code.
+  /// JSON-RPC's own error codes, and one for the app's failures, whose `data.error` is a Notched error code.
   public enum Code: Int, Sendable {
     case parse = -32700
     case invalidRequest = -32600
@@ -40,8 +40,8 @@ public enum RPC {
     ])
   }
 
-  /// The app's failure: code -32000 with the NotchAtlas error code in `data.error`.
-  public static func failure(id: JSONValue, _ e: AtlasError) -> JSONValue {
+  /// The app's failure: code -32000 with the Notched error code in `data.error`.
+  public static func failure(id: JSONValue, _ e: NotchedError) -> JSONValue {
     .object([
       "jsonrpc": .string("2.0"), "id": id,
       "error": .object([
@@ -54,16 +54,16 @@ public enum RPC {
   /// One line: the message's compact canonical JSON and a newline.
   public static func line(_ message: JSONValue) throws -> [UInt8] { try message.canonicalCompact() + [0x0a] }
 
-  /// A reply's outcome: its result, or its failure as a NotchAtlas error (JSON-RPC's own errors as usage errors).
-  public static func outcome(_ reply: JSONValue) -> Result<JSONValue, AtlasError> {
+  /// A reply's outcome: its result, or its failure as a Notched error (JSON-RPC's own errors as usage errors).
+  public static func outcome(_ reply: JSONValue) -> Result<JSONValue, NotchedError> {
     if let r = reply["result"] { return .success(r) }
-    guard let e = reply["error"] else { return .failure(AtlasError(.capture, "the app sent a reply with no result")) }
+    guard let e = reply["error"] else { return .failure(NotchedError(.capture, "the app sent a reply with no result")) }
     let message = e["message"]?.stringValue ?? "the app reported a failure"
     if let raw = e["data"]?["error"]?.stringValue {
       // an app failure; a code this client doesn't know is still a failure, not a usage error
-      return .failure(AtlasError(ErrorCode(rawValue: raw) ?? .capture, message))
+      return .failure(NotchedError(ErrorCode(rawValue: raw) ?? .capture, message))
     }
-    return .failure(AtlasError(.usage, message))
+    return .failure(NotchedError(.usage, message))
   }
 }
 
@@ -72,7 +72,7 @@ extension RPC {
   /// a valid request's command is carried out by `run`. A notification (a request without an id) is run and gets
   /// no reply, as JSON-RPC asks.
   public static func respond(
-    to line: [UInt8], run: (Command) async -> Result<JSONValue, AtlasError>
+    to line: [UInt8], run: (Command) async -> Result<JSONValue, NotchedError>
   ) async -> [UInt8] {
     func reply(_ v: JSONValue) -> [UInt8] { (try? RPC.line(v)) ?? [] }
     guard let request = try? JSONValue.parse(line) else {
@@ -114,7 +114,7 @@ public enum ExitStatus: Int32, Sendable {
   case usage = 2
   case unreachable = 3
 
-  public init(_ e: AtlasError?) {
+  public init(_ e: NotchedError?) {
     guard let e else {
       self = .ok
       return

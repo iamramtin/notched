@@ -4,8 +4,8 @@
 import AppKit
 import MimeoCapture
 import MimeoCore
-import NotchAtlasCore
-import NotchAtlasMac
+import NotchedCore
+import NotchedMac
 import UserNotifications
 
 /// A capture to make, and to make again with Repeat.
@@ -41,7 +41,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
   /// The last capture's result, as the app reports it.
   var lastResult: JSONValue?
   /// Answers the request that started the capture in progress, if one did; and the client that sent it.
-  var reply: ((Result<JSONValue, AtlasError>) -> Void)?
+  var reply: ((Result<JSONValue, NotchedError>) -> Void)?
   var client: String?
   var hotkeys: Hotkeys!
   var installed: (bindings: [HotkeyBinding], hold: Double)?
@@ -246,7 +246,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let displays = activeDisplayFacts()
     let setting = store.settings(flags: flags).settings.display
     guard let d = chooseDisplay(setting, among: displays, pointer: NSEvent.mouseLocation) else {
-      abort(AtlasError(.display, "the display in capture.display (\(setting)) is not active"))
+      abort(NotchedError(.display, "the display in capture.display (\(setting)) is not active"))
       return
     }
     run(CaptureRequest(kind: kind, displayID: d.displayID, delayed: delayed, record: record, flags: flags))
@@ -254,8 +254,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
   func choose(windowMode: Bool, record: Bool = false, flags: [String: String] = [:]) {
     guard !busy else { return refuseWhileBusy() }
-    guard !(record && recorder != nil) else { return abort(AtlasError(.capture, "a recording is already running")) }
-    guard permitted() else { return abort(AtlasError(.permission, "Screen Recording is not allowed for Mimeo")) }
+    guard !(record && recorder != nil) else { return abort(NotchedError(.capture, "a recording is already running")) }
+    guard permitted() else { return abort(NotchedError(.permission, "Screen Recording is not allowed for Mimeo")) }
     busy = true
     let shown = overlay.begin(displays: activeDisplayFacts(), windowMode: windowMode, windows: !record) {
       [weak self] choice in
@@ -263,7 +263,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
       self.busy = false
       switch choice {
       case .cancelled:
-        self.finish(.failure(AtlasError(.capture, "cancelled on the overlay")))
+        self.finish(.failure(NotchedError(.capture, "cancelled on the overlay")))
       case .region(let d, let r, let delayed):
         self.run(
           CaptureRequest(
@@ -272,7 +272,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         self.run(CaptureRequest(kind: .window(id), displayID: d.displayID, delayed: delayed, flags: flags))
       }
     }
-    if !shown { abort(AtlasError(.display, "no display could show the overlay")) }
+    if !shown { abort(NotchedError(.display, "no display could show the overlay")) }
   }
 
   /// Whether Screen Recording is allowed; if not, explains why it is needed and offers to open its settings.
@@ -293,11 +293,11 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
   func run(_ request: CaptureRequest) {
     guard !busy else { return refuseWhileBusy() }
     guard !(request.record && recorder != nil) else {
-      return abort(AtlasError(.capture, "a recording is already running"))
+      return abort(NotchedError(.capture, "a recording is already running"))
     }
-    guard permitted() else { return abort(AtlasError(.permission, "Screen Recording is not allowed for Mimeo")) }
+    guard permitted() else { return abort(NotchedError(.permission, "Screen Recording is not allowed for Mimeo")) }
     guard let display = activeDisplayFacts().first(where: { $0.displayID == request.displayID }) else {
-      abort(AtlasError(.display, "display \(request.displayID) is no longer active"))
+      abort(NotchedError(.display, "display \(request.displayID) is no longer active"))
       return
     }
     let (settings, _) = store.settings(sections: display.settingsSections, flags: request.flags)
@@ -318,13 +318,13 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let px = snappedRect(
           r, pointWidth: Int(display.geometry.pointWidth), pointHeight: Int(display.geometry.pointHeight), scale: scale)
       else {
-        abort(AtlasError(.usage, "the region is not on the display"))
+        abort(NotchedError(.usage, "the region is not on the display"))
         return
       }
       target = .rect(px)
     case .window(let id):
       guard !request.record else {
-        abort(AtlasError(.usage, "windows are captured as screenshots only"))
+        abort(NotchedError(.usage, "windows are captured as screenshots only"))
         return
       }
       regionLabel = "window"
@@ -433,10 +433,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
               seconds: 6)
           }
           self.finish(.success(result.json))
-        } catch let e as AtlasError {
+        } catch let e as NotchedError {
           self.abort(e)
         } catch {
-          self.abort(AtlasError(.capture, "\(error)"))
+          self.abort(NotchedError(.capture, "\(error)"))
         }
       }
     }
@@ -497,12 +497,12 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 "recording": .bool(true), "path": .string(url.path), "width": .integer(r.plan.size.width),
                 "height": .integer(r.plan.size.height),
               ])))
-        } catch let e as AtlasError {
+        } catch let e as NotchedError {
           self.outline.hide()
           self.abort(e)
         } catch {
           self.outline.hide()
-          self.abort(AtlasError(.capture, "\(error)"))
+          self.abort(NotchedError(.capture, "\(error)"))
         }
       }
     }
@@ -527,9 +527,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
   /// Stops the recording and reports the file: on the clipboard, opened, and summed up, as the settings say; `done`
   /// gets the result.
-  func stop(by requester: String? = nil, done: ((Result<JSONValue, AtlasError>) -> Void)? = nil) {
+  func stop(by requester: String? = nil, done: ((Result<JSONValue, NotchedError>) -> Void)? = nil) {
     guard let recorder, let (display, settings) = recording else {
-      done?(.failure(AtlasError(.capture, "no recording is running")))
+      done?(.failure(NotchedError(.capture, "no recording is running")))
       return
     }
     self.recorder = nil
@@ -590,11 +590,11 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             of: result, plan: copy.plan, record: record, to: copy.url, reported: json, display: display,
             settings: settings, requester: requester, clipboardChange: clipboardChange)
         }
-      } catch let e as AtlasError {
+      } catch let e as NotchedError {
         fail(e)
         done?(.failure(e))
       } catch {
-        let e = AtlasError(.capture, "\(error)")
+        let e = NotchedError(.capture, "\(error)")
         fail(e)
         done?(.failure(e))
       }
@@ -611,13 +611,13 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let mask = NotchMask(plan)
     let source = result.url
     Task.detached(priority: .utility) {
-      let outcome: Result<RecordingNotchCopy, AtlasError>
+      let outcome: Result<RecordingNotchCopy, NotchedError>
       do {
         outcome = .success(try await writeRecordingNotchCopy(of: source, mask: mask, record: record, to: url))
-      } catch let e as AtlasError {
+      } catch let e as NotchedError {
         outcome = .failure(e)
       } catch {
-        outcome = .failure(AtlasError(.file, "\(error)"))
+        outcome = .failure(NotchedError(.file, "\(error)"))
       }
       await MainActor.run {
         self.notchCopyFinished(
@@ -628,7 +628,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
   }
 
   func notchCopyFinished(
-    _ outcome: Result<RecordingNotchCopy, AtlasError>, of result: RecordingResult, record: JSONValue,
+    _ outcome: Result<RecordingNotchCopy, NotchedError>, of result: RecordingResult, record: JSONValue,
     reported: JSONValue, display: DisplayFacts, settings: Settings, requester: String?, clipboardChange: Int?
   ) {
     let screen = NSScreen.screens.first { screenID($0) == display.displayID }
@@ -657,7 +657,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
   /// A failure shown, and sent to the request that started the capture. Only for the capture in hand: a capture
   /// asked for while another runs is refused with `refuseWhileBusy`, which leaves the running one alone.
-  func abort(_ e: AtlasError) {
+  func abort(_ e: NotchedError) {
     busy = false
     fail(e)
     finish(.failure(e))
@@ -671,7 +671,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
   }
 
   /// Answers the request that started the capture in progress, if any.
-  func finish(_ r: Result<JSONValue, AtlasError>) {
+  func finish(_ r: Result<JSONValue, NotchedError>) {
     let r0 = reply
     reply = nil
     client = nil
@@ -709,7 +709,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
   }
 
   /// Shows a failure. It doesn't change `busy`: the capture that failed resets that itself.
-  func fail(_ e: AtlasError) {
+  func fail(_ e: NotchedError) {
     play("Basso", if: store.settings().settings.sound)
     // without Screen Recording, permitted() has already explained; a refusal despite it shows as any failure
     if e.code == .permission && !ScreenRecording.allowed { return }

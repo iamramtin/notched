@@ -1,6 +1,6 @@
 import Foundation
 import MimeoCore
-import NotchAtlasCore
+import NotchedCore
 import Testing
 
 /// What a fake app was asked.
@@ -62,7 +62,7 @@ final class Asked: @unchecked Sendable {
   @Test func failuresAreToolErrors() throws {
     var (s, asked) = server { m in
       switch m {
-      case .recordStop: return .failure(.failed(AtlasError(.capture, "no recording is running")))
+      case .recordStop: return .failure(.failed(NotchedError(.capture, "no recording is running")))
       case .last: return .success(.null)
       default: return .failure(.unreachable("the Mimeo app is not running"))
       }

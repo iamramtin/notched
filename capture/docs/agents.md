@@ -22,7 +22,7 @@ mimeo capture region --preset top-half --no-clipboard --json
 ```
 
 ```json
-{"clipboard":false,"display":1,"height":982,"kind":"screenshot","notch":{"applied":false,"mode":"3024x1964","reason":"no NotchAtlas profile for this display","refusal":"no-profile"},"notchPath":null,"ok":true,"path":"/Users/alex/Desktop/Mimeo-2026-11-04_11-20-31.png","rect":[0,0,3024,982],"scale":2,"width":3024}
+{"clipboard":false,"display":1,"height":982,"kind":"screenshot","notch":{"applied":false,"mode":"3024x1964","reason":"no Notched profile for this display","refusal":"no-profile"},"notchPath":null,"ok":true,"path":"/Users/alex/Desktop/Mimeo-2026-11-04_11-20-31.png","rect":[0,0,3024,982],"scale":2,"width":3024}
 ```
 
 ## MCP server

@@ -1,7 +1,7 @@
 import Foundation
 import MimeoCapture
 import MimeoCore
-import NotchAtlasCore
+import NotchedCore
 import Testing
 
 @Suite struct ClientTests {

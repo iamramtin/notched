@@ -2,18 +2,18 @@
 // SCRecordingOutput as H.264 or HEVC in MP4. Mimeo's own windows are left out.
 import AVFoundation
 import MimeoCore
-import NotchAtlasCore
-import NotchAtlasMac
+import NotchedCore
+import NotchedMac
 @preconcurrency import ScreenCaptureKit
 
 /// Resolves once, with a result; waiters after that get it at once.
 final class Signal: @unchecked Sendable {
   private let lock = NSLock()
-  private var result: Result<Void, AtlasError>?
+  private var result: Result<Void, NotchedError>?
   private var waiters: [CheckedContinuation<Void, Error>] = []
 
   /// The first call wins; later ones do nothing.
-  func resolve(_ r: Result<Void, AtlasError>) {
+  func resolve(_ r: Result<Void, NotchedError>) {
     lock.lock()
     guard result == nil else {
       lock.unlock()
@@ -30,7 +30,7 @@ final class Signal: @unchecked Sendable {
   func wait(timeout: Double, what: String) async throws {
     let timer = Task {
       try? await Task.sleep(nanoseconds: UInt64(max(0, timeout) * 1e9))
-      if !Task.isCancelled { self.resolve(.failure(AtlasError(.timeout, "timed out waiting for \(what)"))) }
+      if !Task.isCancelled { self.resolve(.failure(NotchedError(.timeout, "timed out waiting for \(what)"))) }
     }
     defer { timer.cancel() }
     try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, Error>) in
@@ -55,7 +55,7 @@ public struct RecordingResult: Sendable {
   public let frames: Int
   public let bytes: Int
   /// Why the recording ended before Stop, when it did: the file holds what was written until then.
-  public let interruption: AtlasError?
+  public let interruption: NotchedError?
 
   public var json: JSONValue {
     .object([
@@ -87,12 +87,12 @@ public final class Recorder: NSObject, SCStreamDelegate, SCStreamOutput, SCRecor
   private let lock = NSLock()
   private var count = 0
   private var began: Date?
-  private var ended: (@Sendable (AtlasError) -> Void)?
-  private var failure: AtlasError?
+  private var ended: (@Sendable (NotchedError) -> Void)?
+  private var failure: NotchedError?
   private var stream: SCStream?
   private var output: SCRecordingOutput?
 
-  private init(plan: RecordingPlan, url: URL, ended: (@Sendable (AtlasError) -> Void)?) {
+  private init(plan: RecordingPlan, url: URL, ended: (@Sendable (NotchedError) -> Void)?) {
     self.plan = plan
     self.url = url
     self.ended = ended
@@ -106,7 +106,7 @@ public final class Recorder: NSObject, SCStreamDelegate, SCStreamOutput, SCRecor
   }
 
   /// Why the stream ended by itself, if it has.
-  public var endedEarly: AtlasError? { lock.withLock { failure } }
+  public var endedEarly: NotchedError? { lock.withLock { failure } }
 
   /// Frames with new content so far.
   public var frames: Int {
@@ -119,7 +119,7 @@ public final class Recorder: NSObject, SCStreamDelegate, SCStreamOutput, SCRecor
   /// frame is being written.
   public static func start(
     _ target: CaptureTarget, on display: DisplayFacts, settings: Settings, to url: URL,
-    ended: (@Sendable (AtlasError) -> Void)? = nil
+    ended: (@Sendable (NotchedError) -> Void)? = nil
   ) async throws -> Recorder {
     let content: SCShareableContent
     do {
@@ -128,7 +128,7 @@ public final class Recorder: NSObject, SCStreamDelegate, SCStreamOutput, SCRecor
       throw captureError(error, doing: "list what can be captured")
     }
     guard let scDisplay = content.displays.first(where: { $0.displayID == display.displayID }) else {
-      throw AtlasError(.display, "display \(display.displayID) cannot be captured")
+      throw NotchedError(.display, "display \(display.displayID) cannot be captured")
     }
     let own = content.applications.filter { $0.processID == ProcessInfo.processInfo.processIdentifier }
     let filter = SCContentFilter(display: scDisplay, excludingApplications: own, exceptingWindows: [])
@@ -140,13 +140,13 @@ public final class Recorder: NSObject, SCStreamDelegate, SCStreamOutput, SCRecor
     switch target {
     case .display: rect = full
     case .rect(let r): rect = r.intersection(full)
-    case .window: throw AtlasError(.usage, "windows are captured as screenshots only")
+    case .window: throw NotchedError(.usage, "windows are captured as screenshots only")
     }
-    guard !rect.isEmpty else { throw AtlasError(.usage, "the region is not on the display") }
+    guard !rect.isEmpty else { throw NotchedError(.usage, "the region is not on the display") }
     let plan = RecordingPlan(rect, scale: scale, settings: settings)
     // 4:2:0 video needs even sides; a 1-pixel side can't be trimmed to one
     guard plan.size.width >= 2, plan.size.height >= 2, plan.size.width % 2 == 0, plan.size.height % 2 == 0 else {
-      throw AtlasError(.usage, "the region is too small to record: at least 2×2 px")
+      throw NotchedError(.usage, "the region is too small to record: at least 2×2 px")
     }
 
     let config = SCStreamConfiguration()
@@ -167,13 +167,13 @@ public final class Recorder: NSObject, SCStreamDelegate, SCStreamOutput, SCRecor
     let outputConfig = SCRecordingOutputConfiguration()
     let codec: AVVideoCodecType = plan.codec == .hevc ? .hevc : .h264
     guard outputConfig.availableOutputFileTypes.contains(.mp4) else {
-      throw AtlasError(
+      throw NotchedError(
         .encoder,
         "ScreenCaptureKit offers no MP4 output here (offers: \(outputConfig.availableOutputFileTypes.map(\.rawValue).joined(separator: ", ")))"
       )
     }
     guard outputConfig.availableVideoCodecTypes.contains(codec) else {
-      throw AtlasError(
+      throw NotchedError(
         .encoder,
         "ScreenCaptureKit offers no \(plan.codec.rawValue) encoder here (offers: \(outputConfig.availableVideoCodecTypes.map(\.rawValue).joined(separator: ", ")))"
       )
@@ -184,7 +184,7 @@ public final class Recorder: NSObject, SCStreamDelegate, SCStreamOutput, SCRecor
     do {
       try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
     } catch {
-      throw AtlasError(.file, "cannot create \(url.deletingLastPathComponent().path): \(error.localizedDescription)")
+      throw NotchedError(.file, "cannot create \(url.deletingLastPathComponent().path): \(error.localizedDescription)")
     }
 
     let recorder = Recorder(plan: plan, url: url, ended: ended)
@@ -223,18 +223,18 @@ public final class Recorder: NSObject, SCStreamDelegate, SCStreamOutput, SCRecor
     do {
       // the recording output may still be closing the file after the stream failed
       try await finished.wait(timeout: early == nil ? 20 : 5, what: "the recording to be written")
-    } catch let e as AtlasError {
+    } catch let e as NotchedError {
       problem = problem ?? e
     }
     let bytes = discardIfEmpty(url)
-    guard bytes > 0 else { throw problem ?? AtlasError(.capture, "no recording at \(url.path)") }
+    guard bytes > 0 else { throw problem ?? NotchedError(.capture, "no recording at \(url.path)") }
     return RecordingResult(
       url: url, plan: plan, seconds: seconds, frames: frames, bytes: bytes, interruption: problem)
   }
 
   /// The stream ended by itself: start fails if it hasn't returned yet; the file's own finish (or a timeout in
   /// `stop`) settles what was written.
-  private func end(_ e: AtlasError) {
+  private func end(_ e: NotchedError) {
     started.resolve(.failure(e))
     lock.withLock { if failure == nil { failure = e } }
     lock.lock()
@@ -267,7 +267,7 @@ public final class Recorder: NSObject, SCStreamDelegate, SCStreamOutput, SCRecor
   }
 
   public func recordingOutput(_ recordingOutput: SCRecordingOutput, didFailWithError error: Error) {
-    let e = AtlasError(.encoder, "the recording failed: \(error.localizedDescription)")
+    let e = NotchedError(.encoder, "the recording failed: \(error.localizedDescription)")
     end(e)
     finished.resolve(.failure(e))
   }
@@ -307,7 +307,7 @@ public struct VideoFacts: Sendable {
 public func inspectVideo(_ url: URL) async throws -> VideoFacts {
   let asset = AVURLAsset(url: url)
   guard let track = try await asset.loadTracks(withMediaType: .video).first else {
-    throw AtlasError(.file, "\(url.lastPathComponent) has no video track")
+    throw NotchedError(.file, "\(url.lastPathComponent) has no video track")
   }
   let (size, formats) = try await track.load(.naturalSize, .formatDescriptions)
   let duration = try await asset.load(.duration)

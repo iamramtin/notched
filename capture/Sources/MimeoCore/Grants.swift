@@ -10,7 +10,7 @@
 // server: each acts for whoever runs it, a script or an agent, so the person grants each once like any other client.
 // Reading status, the last result, and settings needs no grant either; captures, recordings, and changing a setting
 // do.
-import NotchAtlasCore
+import NotchedCore
 
 /// A client, as its code signature identifies it.
 public struct ClientIdentity: Hashable, Sendable {
@@ -148,15 +148,15 @@ public func startsACapture(_ method: Method) -> Bool {
 }
 
 /// The refusal for a method that starts a capture while the app is busy with one; nil otherwise.
-public func busyRefusal(_ method: Method, busy: Bool) -> AtlasError? {
+public func busyRefusal(_ method: Method, busy: Bool) -> NotchedError? {
   guard busy, startsACapture(method) else { return nil }
-  return AtlasError(.capture, "Mimeo is busy with another capture")
+  return NotchedError(.capture, "Mimeo is busy with another capture")
 }
 
 /// What the app does with a request before carrying it out.
 public enum Admission: Equatable, Sendable {
   case allow
-  case refuse(AtlasError)
+  case refuse(NotchedError)
   /// No grant yet: the app asks the person about this client, then decides again with `refusal(after:for:busy:)`.
   case ask(ClientIdentity)
 }
@@ -169,9 +169,9 @@ public func admission(
   if let refused = busyRefusal(method, busy: busy) { return .refuse(refused) }
   switch authorise(method, client: client, sameSigner: sameSigner, grants: grants) {
   case .allowed: return .allow
-  case .denied(let why): return .refuse(AtlasError(.permission, why))
+  case .denied(let why): return .refuse(NotchedError(.permission, why))
   case .ask:
-    guard let client else { return .refuse(AtlasError(.permission, "the client has no valid code signature")) }
+    guard let client else { return .refuse(NotchedError(.permission, "the client has no valid code signature")) }
     return .ask(client)
   }
 }
@@ -194,7 +194,7 @@ public enum GrantAnswer: Equatable, Sendable {
 
 /// The refusal once the person has answered, or nil when the request goes ahead: Deny refuses; Allow and Allow Once
 /// admit the request unless a capture started while the prompt was up, in which the app ran its own event loop.
-public func refusal(after answer: GrantAnswer, for method: Method, busy: Bool) -> AtlasError? {
-  guard answer != .deny else { return AtlasError(.permission, "the client was not allowed to capture") }
+public func refusal(after answer: GrantAnswer, for method: Method, busy: Bool) -> NotchedError? {
+  guard answer != .deny else { return NotchedError(.permission, "the client was not allowed to capture") }
   return busyRefusal(method, busy: busy)
 }

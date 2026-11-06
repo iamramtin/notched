@@ -1,7 +1,7 @@
 // File names: a template with fields, timestamps independent of the user's locale and calendar, and a suffix when a
 // name is taken.
 import Foundation
-import NotchAtlasCore
+import NotchedCore
 
 /// `2026-11-01` and `15-45-09` in the given time zone, whatever the user's locale and calendar.
 public func dateAndTime(_ date: Date, timeZone: TimeZone = .current) -> (date: String, time: String) {
@@ -31,25 +31,25 @@ public struct NameTemplate: Equatable, Sendable {
 
   /// A template, or a usage error naming an unknown field, an unclosed brace, or a path separator.
   public init(_ text: String) throws {
-    guard !text.isEmpty else { throw AtlasError(.usage, "the name template is empty") }
+    guard !text.isEmpty else { throw NotchedError(.usage, "the name template is empty") }
     guard !text.contains("/"), !text.contains(":") else {
-      throw AtlasError(.usage, "the name template \(text) contains a path separator")
+      throw NotchedError(.usage, "the name template \(text) contains a path separator")
     }
     var rest = Substring(text)
     while let open = rest.firstIndex(of: "{") {
       guard let close = rest[open...].firstIndex(of: "}") else {
-        throw AtlasError(.usage, "the name template \(text) has an unclosed {")
+        throw NotchedError(.usage, "the name template \(text) has an unclosed {")
       }
       let field = String(rest[rest.index(after: open)..<close])
       guard NameTemplate.fields.contains(field) else {
-        throw AtlasError(
+        throw NotchedError(
           .usage,
           "the name template \(text) has an unknown field {\(field)}; fields are "
             + NameTemplate.fields.map { "{\($0)}" }.joined(separator: ", "))
       }
       rest = rest[rest.index(after: close)...]
     }
-    if rest.contains("}") { throw AtlasError(.usage, "the name template \(text) has a } with no {") }
+    if rest.contains("}") { throw NotchedError(.usage, "the name template \(text) has a } with no {") }
     self.text = text
   }
 

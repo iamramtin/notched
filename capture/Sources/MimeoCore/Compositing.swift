@@ -1,8 +1,8 @@
 // The notch copy: black drawn over a captured image in proportion to how much of each pixel the cut-out covers, as
-// the panel shows it, from a NotchAtlas profile's coverage raster for the display mode. Only a profile measured or
+// the panel shows it, from a Notched profile's coverage raster for the display mode. Only a profile measured or
 // better is used; otherwise the reason is returned and only the raw capture is written.
 import Foundation
-import NotchAtlasCore
+import NotchedCore
 
 /// Why a capture got no notch copy.
 public enum NotchRefusal: Error, Equatable, Sendable {
@@ -36,7 +36,7 @@ public enum NotchRefusal: Error, Equatable, Sendable {
   public var message: String {
     switch self {
     case .turnedOff: return "notch.copy is off"
-    case .noProfile: return "no NotchAtlas profile for this display"
+    case .noProfile: return "no Notched profile for this display"
     case .notAuthoritative(let s):
       return "the display's profile is \(s.rawValue); the notch is filled in only from a profile measured or better"
     case .otherDisplay: return "the profile is for another display"

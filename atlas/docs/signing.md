@@ -7,7 +7,7 @@
 Use an Apple Development certificate if there is one. Otherwise create a self-signed one:
 
 1. Open Keychain Access, then Keychain Access > Certificate Assistant > Create a Certificate.
-2. Name it (for example `NotchAtlas Development`), choose Identity Type "Self-Signed Root" and Certificate Type "Code Signing", and create it.
+2. Name it (for example `Notched Development`), choose Identity Type "Self-Signed Root" and Certificate Type "Code Signing", and create it.
 3. Check that it is listed:
 
    ```sh
@@ -18,8 +18,8 @@ Use an Apple Development certificate if there is one. Otherwise create a self-si
 
 ```sh
 cd atlas/apps/Measure
-NOTCHATLAS_SIGN_IDENTITY="NotchAtlas Development" sh scripts/build-app.sh
-open "build/NotchAtlas Measure.app"
+NOTCHED_SIGN_IDENTITY="Notched Development" sh scripts/build-app.sh
+open "build/Notched Measure.app"
 ```
 
-The script refuses to run without `NOTCHATLAS_SIGN_IDENTITY`. The app needs no permissions: it draws on the screen and reads display facts, and never captures the screen.
+The script refuses to run without `NOTCHED_SIGN_IDENTITY`. The app needs no permissions: it draws on the screen and reads display facts, and never captures the screen.

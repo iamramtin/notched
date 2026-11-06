@@ -89,8 +89,9 @@ func measuredVectorProfile() throws -> Profile {
     #expect(board.data(forType: .tiff) != nil)
   }
 
-  /// The notch copy of a captured image is NotchedCore's rule applied to its pixels, in a capture that starts left of
-  /// the notch and below the panel's top.
+  /// The notch copy of a captured image is the rule itself applied to its pixels: each colour channel c under alpha a
+  /// becomes (c·(255 − a) + 127) / 255, worked out here from the raster, in a capture that starts left of the notch
+  /// and below the panel's top, over pixels that are not white so the rounding term counts.
   @Test func theNotchCopyIsTheCoreRule() throws {
     let profile = try measuredVectorProfile()
     let capture = PixelRect(x: 1300, y: 4, width: 120, height: 70)
@@ -102,10 +103,20 @@ func measuredVectorProfile() throws -> Profile {
       (UInt8((x * 7) % 256), UInt8((y * 11) % 256), 200)
     }
     let copy = try #require(notchCopy(of: img, plan: plan))
-    var want = bgra(img)
-    drawNotch(plan, pixels: &want, bytesPerRow: capture.width * 4, width: capture.width, height: capture.height)
+    let before = bgra(img)
+    var want = before
+    for py in 0..<capture.height {
+      for px in 0..<capture.width {
+        let a = Int((plan.raster.value(x: capture.x + px, y: capture.y + py) * 255).rounded())
+        guard a > 0 else { continue }
+        for c in 0..<3 {
+          let o = (py * capture.width + px) * 4 + c
+          want[o] = UInt8((Int(before[o]) * (255 - a) + 127) / 255)
+        }
+      }
+    }
+    #expect(want != before)
     #expect(bgra(copy) == want)
-    #expect(bgra(copy) != bgra(img))
   }
 
   @Test @MainActor func deliverWritesBothFilesAndTheRecord() throws {
@@ -211,6 +222,8 @@ func measuredVectorProfile() throws -> Profile {
     let (s, w) = store.settings(environment: [:])
     #expect(!s.notchCopy && w.isEmpty, "\(w)")
   }
+
+  /// Shot's settings that cannot be read are said so, beside the import's own notes.
 
   @Test func withoutShotTheDefaults() throws {
     let home = try scratch()

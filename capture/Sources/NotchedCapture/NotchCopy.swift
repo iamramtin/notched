@@ -16,9 +16,7 @@ public func notchCopy(of image: CGImage, plan: NotchPlan) -> CGImage? {
   else { return nil }
   ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
   guard let data = ctx.data else { return nil }
-  let bytes = data.bindMemory(to: UInt8.self, capacity: w * h * 4)
-  var pixels = Array(UnsafeBufferPointer(start: bytes, count: w * h * 4))
-  drawNotch(plan, pixels: &pixels, bytesPerRow: w * 4, width: w, height: h)
-  pixels.withUnsafeBufferPointer { src in bytes.update(from: src.baseAddress!, count: src.count) }
+  // drawn in place: the context's bitmap is the copy's pixels
+  NotchMask(plan).draw(into: data, bytesPerRow: ctx.bytesPerRow, width: w, height: h)
   return ctx.makeImage()
 }

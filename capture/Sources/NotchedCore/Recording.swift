@@ -11,22 +11,20 @@ public struct RecordingPlan: Equatable, Sendable {
   public var fps: Int
   public var codec: Codec
   public var cursor: Bool
-  /// Seconds after which the recording stops by itself; 0 for no limit.
-  public var limit: Double
 
-  public init(size: RecordingSize, fps: Int, codec: Codec, cursor: Bool, limit: Double) {
+  public init(size: RecordingSize, fps: Int, codec: Codec, cursor: Bool) {
     self.size = size
     self.fps = fps
     self.codec = codec
     self.cursor = cursor
-    self.limit = limit
   }
 
-  /// The plan for recording `rect` (framebuffer pixels at `scale`) with `settings`.
+  /// The plan for recording `rect` (framebuffer pixels at `scale`) with `settings`. The recording limit is not the
+  /// stream's: the app's timer applies it from the settings.
   public init(_ rect: PixelRect, scale: Double, settings: Settings) {
     self.init(
       size: recordingSize(for: rect, scale: scale, codec: settings.codec), fps: settings.fps, codec: settings.codec,
-      cursor: settings.recordingCursor, limit: settings.recordingLimit)
+      cursor: settings.recordingCursor)
   }
 }
 

@@ -44,9 +44,7 @@ enum Storage {
   /// Session logs, newest first.
   static func sessionLogs() -> [URL] {
     let urls =
-      (try? FileManager.default.contentsOfDirectory(
-        at: sessions, includingPropertiesForKeys: [.contentModificationDateKey]))
-      ?? []
+      (try? FileManager.default.contentsOfDirectory(at: sessions, includingPropertiesForKeys: nil)) ?? []
     return urls.filter { $0.pathExtension == "jsonl" }.sorted { $0.lastPathComponent > $1.lastPathComponent }
   }
 

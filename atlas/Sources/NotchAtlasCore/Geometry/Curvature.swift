@@ -103,11 +103,6 @@ public struct ContourCurvature: Sendable {
     vertexSegments = bySegment
   }
 
-  /// The segment holding parameter `s`, or the nearest one.
-  public func segment(at s: Double) -> CurveSegment? {
-    segmentAt(segments, s, length: length, closed: isClosed)
-  }
-
   public func point(at s: Double) -> Point<PanelPixels> {
     let (x, y) = spline.value(s)
     return Point(x: x, y: y)

@@ -139,8 +139,10 @@ struct SettingsView: View {
       }
       Section("Clients") {
         if model.grants.isEmpty {
-          Text("No client has asked yet. The notched command line, signed like the app, needs no grant.")
-            .foregroundStyle(.secondary)
+          Text(
+            "No client has asked yet. The notched command line and notched-mcp each ask once, the first time they capture."
+          )
+          .foregroundStyle(.secondary)
         }
         ForEach(model.grants, id: \.key) { g in
           HStack {

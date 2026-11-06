@@ -91,11 +91,15 @@ func lapseByBlock(_ log: TrialLog) -> [Double] {
   var lapse = [Double](repeating: 0.02, count: blocks)
   var byPoint: [String: [TrialRecord]] = [:]
   for t in log.trials where t.answer != .cantTell { byPoint[t.point, default: []].append(t) }
+  // the points in the plan's order, so every sum runs the same way in every process
+  let points: [(id: String, trials: [TrialRecord])] = log.header.plan.compactMap { p in
+    byPoint[p.id].map { (p.id, $0) }
+  }
   let vernier = Dictionary(uniqueKeysWithValues: log.header.plan.map { ($0.id, $0.task.isVernier) })
   let gaps = Dictionary(uniqueKeysWithValues: log.header.plan.map { ($0.id, vernierGap($0)) })
   var sigma = (vernier: 0.2, slope: 0.01, matching: 0.08)
   var mu: [String: Double] = [:]
-  for (id, trials) in byPoint {
+  for (id, trials) in points {
     let xs = trials.map(\.x).sorted()
     mu[id] = xs[xs.count / 2]
   }
@@ -121,19 +125,19 @@ func lapseByBlock(_ log: TrialLog) -> [Double] {
     return (sigma.vernier * sigma.vernier + pow(sigma.slope * g, 2)).squareRoot()
   }
   for _ in 0..<5 {
-    for (id, trials) in byPoint {
+    for (id, trials) in points {
       let xs = trials.map(\.x)
       let s = sigmaFor(id)
       mu[id] = golden(xs.min()! - 1, xs.max()! + 1) { m in
         trials.reduce(0) { $0 + nll($1, mu: m, sigma: s, lapse: blockLapse($1)) }
       }
     }
-    let vTrials = byPoint.filter { vernier[$0.key] == true }
-    let mTrials = byPoint.filter { vernier[$0.key] != true }
-    func total(_ trials: [String: [TrialRecord]]) -> Double {
-      trials.reduce(0) { acc, kv in
-        let sd = sigmaFor(kv.key)
-        return kv.value.reduce(acc) { $0 + nll($1, mu: mu[kv.key]!, sigma: sd, lapse: blockLapse($1)) }
+    let vTrials = points.filter { vernier[$0.id] == true }
+    let mTrials = points.filter { vernier[$0.id] != true }
+    func total(_ trials: [(id: String, trials: [TrialRecord])]) -> Double {
+      trials.reduce(0) { acc, point in
+        let sd = sigmaFor(point.id)
+        return point.trials.reduce(acc) { $0 + nll($1, mu: mu[point.id]!, sigma: sd, lapse: blockLapse($1)) }
       }
     }
     sigma.vernier = exp(
@@ -715,6 +719,10 @@ public func reduceObserverLogs(_ logs: [TrialLog], options o: ObserverReductionO
   guard let first = logs.first else { throw AtlasError(.usage, "no trial logs") }
   guard logs.allSatisfy({ $0.header.key == first.header.key }) else {
     throw AtlasError(.usage, "the trial logs are for different displays")
+  }
+  // each point's normal and gap come from the start contour and the plan, so pooling needs the same of both
+  guard logs.allSatisfy({ $0.header.plan == first.header.plan && $0.header.start == first.header.start }) else {
+    throw AtlasError(.usage, "the trial logs start from different seeds, so their points cannot be pooled")
   }
   let sessions = logs.map { estimateSession($0, options: o) }
   // pool each point across sessions, inverse-variance weighted

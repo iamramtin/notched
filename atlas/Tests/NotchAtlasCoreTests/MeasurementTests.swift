@@ -365,4 +365,18 @@ struct Rig {
   @Test func sessionErrorsAreUsageErrors() {
     #expect(throws: AtlasError.self) { try Session.decode(.object(["method": .string("probe")])) }
   }
+
+  /// A photometry pitch below 1 is refused before any phase range is built on it.
+  @Test(arguments: [0, -1])
+  func photometryPitchBelowOneIsRefused(_ pitch: Int) throws {
+    let start = try syntheticProfile()
+    let document: JSONValue = .object([
+      "method": .string("photometry"), "scope": .string("device"), "contributor": .string("test"),
+      "date": .string("2026-11-03"), "key": start.json["key"]!, "fingerprint": start.json["fingerprint"]!,
+      "start": .string("start"), "photos": .array([.string("target")]),
+      "phases": .array([.object(["dx": .integer(0), "dy": .integer(0), "photo": .string("p")])]),
+      "photometry": .object(["pitch": .integer(pitch)]),
+    ])
+    #expect(throws: AtlasError.self) { try Session.decode(document) }
+  }
 }

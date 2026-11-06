@@ -450,6 +450,19 @@ func p95(_ v: [Double]) -> Double { percentile95(v.map(abs)) ?? .nan }
     #expect(r.profile == nil)
   }
 
+  /// Logs that started from different contours measure different normals, so their points cannot be pooled.
+  @Test func logsFromDifferentStartsAreRefused() throws {
+    var o = ObserverRig.observer(seed: 31)
+    let bytes = try simulateSession(header: try ObserverRig.header(seed: 31), observer: &o).logBytes()
+    let a = try TrialLog.parse(bytes)
+    var moved = try ObserverRig.header(seed: 31)
+    moved.start = moved.start.map { Point(x: $0.x, y: $0.y + 0.5) }
+    let trialLines = bytes[(try #require(bytes.firstIndex(of: 0x0a)) + 1)...]
+    let b = try TrialLog.parse(try ObserverRun(header: moved).logBytes() + trialLines)
+    #expect(b.header.plan == a.header.plan && b.header.start != a.header.start)
+    #expect(throws: AtlasError.self) { try reduceObserverLogs([a, b]) }
+  }
+
   @Test func twoSessionsOnDifferentDaysCorroborate() throws {
     let a = try ObserverRig.log(seed: 21, date: "2026-11-03")
     let b = try ObserverRig.log(seed: 22, date: "2026-11-05")

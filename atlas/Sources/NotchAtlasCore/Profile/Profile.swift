@@ -1,4 +1,4 @@
-// Profile: one display cut-out, schema 0.1. See schema/profile.schema.json and docs/definition.md.
+// Profile: one display cut-out, schema 0.2. See schema/profile.schema.json and docs/definition.md.
 
 /// How far a profile's geometry can be trusted. Ordered: each level implies the ones before it.
 public enum ProfileStatus: String, Sendable, CaseIterable, Comparable {

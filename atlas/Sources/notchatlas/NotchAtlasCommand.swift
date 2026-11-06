@@ -113,16 +113,9 @@ struct Identify: ParsableCommand {
       let displays = MainActor.assumeIsolated { activeDisplayFacts() }
       guard !displays.isEmpty else { throw AtlasError(.display, "no active displays") }
       let known = Operations.profiles(in: profiles.map { [$0] } ?? [])
-      var items: [JSONValue] = []
       var lines: [String] = []
       for d in displays {
         let matches = known.filter { $0.key == d.key }
-        var o = d.json.objectValue!
-        o["profiles"] = .array(
-          matches.map {
-            .object(["id": .string($0.id), "digest": .string($0.digest)].merging(statusJSON($0)) { a, _ in a })
-          })
-        items.append(.object(o))
         let k = d.key
         var line =
           "\(d.name) (\(d.displayID)\(d.isMain ? ", main" : "")): \(k.modelIdentifier), panel \(k.panelWidth)×\(k.panelHeight), "
@@ -297,11 +290,12 @@ extension Reduce {
       if out != nil { printReport(r) }
       return
     }
+    // the report object already says which checks failed; a second JSON object would not parse as one document
     if json {
       printJSON(.object(o))
-    } else {
-      printReport(r)
+      throw ExitCode(1)
     }
+    printReport(r)
     let failed = r.checks.filter { $0.blocking && !$0.passed }.map(\.name).joined(separator: ", ")
     throw AtlasError(.profile, "no profile: blocking check failed: \(failed)")
   }
@@ -413,9 +407,9 @@ struct TransformPoints: ParsableCommand {
       throw AtlasError(.usage, "give --display or --geometry")
     }
     let xy = try points.map { s -> [Double] in
-      let v = s.split(separator: ",").compactMap { Double($0) }
-      guard v.count == 2 else { throw AtlasError(.usage, "point \(s): use X,Y") }
-      return v
+      let v = s.split(separator: ",").map { Double($0) }
+      guard v.count == 2, let x = v[0], let y = v[1] else { throw AtlasError(.usage, "point \(s): use X,Y") }
+      return [x, y]
     }
     let doc = try Operations.transform(xy, from: f, to: t, geometry: g)
     if json {
@@ -438,10 +432,13 @@ struct TransformPoints: ParsableCommand {
     else { throw AtlasError(.usage, "--geometry: use PANELWxPANELH,FBWxFBH,PTWxPTH[,ORIGINX,ORIGINY]") }
     let origin = parts.count == 5 ? (Double(parts[3]), Double(parts[4])) : (0, 0)
     guard let ox = origin.0, let oy = origin.1 else { throw AtlasError(.usage, "--geometry: bad origin") }
+    guard let panelWidth = Int(exactly: panel.0), let panelHeight = Int(exactly: panel.1),
+      let framebufferWidth = Int(exactly: fb.0), let framebufferHeight = Int(exactly: fb.1)
+    else { throw AtlasError(.usage, "--geometry: panel and framebuffer sizes are whole pixels") }
     return try Operations.geometry(
       from: .object([
-        "panelWidth": .integer(Int(panel.0)), "panelHeight": .integer(Int(panel.1)),
-        "framebufferWidth": .integer(Int(fb.0)), "framebufferHeight": .integer(Int(fb.1)),
+        "panelWidth": .integer(panelWidth), "panelHeight": .integer(panelHeight),
+        "framebufferWidth": .integer(framebufferWidth), "framebufferHeight": .integer(framebufferHeight),
         "pointWidth": .number(pt.0), "pointHeight": .number(pt.1), "originX": .number(ox), "originY": .number(oy),
       ]))
   }

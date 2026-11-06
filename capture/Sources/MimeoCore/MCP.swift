@@ -1,17 +1,17 @@
-// The capture MCP server's protocol: initialize, ping, tools/list, and tools/call over newline-delimited JSON-RPC.
-// Each tool is one request to the Mimeo app over its socket, so a tool's result is the JSON `mimeo … --json`
-// prints, and the app, not the server, decides whether the client may capture.
+// The capture MCP server: an MCPSession and its tools. Each tool is one request to the Mimeo app over its socket, so
+// a tool's result is the JSON `mimeo … --json` prints, and the app, not the server, decides whether the client may
+// capture.
 import NotchedCore
 
 public struct CaptureMCPServer {
-  /// The protocol versions spoken, newest first.
-  public static let protocolVersions = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]
-
   /// Sends one request to the app; `callApp` in use, a fake in tests.
   public typealias Call = (Method, JSONValue, Double) -> Result<JSONValue, CallFailure>
 
-  public private(set) var protocolVersion: String?
+  private var session = MCPSession(name: "mimeo-mcp", version: Mimeo.version, tools: Self.tools.map(\.mcp))
   private let call: Call
+
+  /// The protocol version agreed at initialize.
+  public var protocolVersion: String? { session.protocolVersion }
 
   public init(call: @escaping Call) { self.call = call }
 
@@ -21,6 +21,8 @@ public struct CaptureMCPServer {
     let method: Method
     let input: JSONValue
     let timeout: Double
+
+    var mcp: MCPTool { MCPTool(name: name, summary: summary, input: input) }
   }
 
   static let captureProperties: [String: JSONValue] = [
@@ -83,78 +85,31 @@ public struct CaptureMCPServer {
       input: .object(["type": .string("object"), "properties": .object([:])]), timeout: 10),
   ]
 
-  /// The reply line for a message line; nil for notifications and for replies sent by the client.
+  /// The reply to one line, as one line without its newline; nil for notifications and for replies sent by the
+  /// client.
   public mutating func handle(_ line: [UInt8]) -> [UInt8]? {
-    guard let message = try? JSONValue.parse(line), case .object(let o) = message else {
-      return try? RPC.line(RPC.failure(id: .null, .parse, "the message is not a JSON object"))
-    }
-    guard let method = o["method"]?.stringValue else { return nil }
-    guard let id = o["id"] else { return nil }
-    let params = o["params"] ?? .object([:])
-    func reply(_ v: JSONValue) -> [UInt8]? { try? RPC.line(v) }
-    switch method {
-    case "initialize":
-      let asked = params["protocolVersion"]?.stringValue ?? ""
-      let version = Self.protocolVersions.contains(asked) ? asked : Self.protocolVersions[0]
-      protocolVersion = version
-      return reply(
-        RPC.success(
-          id: id,
-          result: .object([
-            "protocolVersion": .string(version),
-            "capabilities": .object(["tools": .object(["listChanged": .bool(false)])]),
-            "serverInfo": .object(["name": .string("mimeo-mcp"), "version": .string(Mimeo.version)]),
-          ])))
-    case "ping":
-      return reply(RPC.success(id: id, result: .object([:])))
-    case "tools/list":
-      return reply(
-        RPC.success(
-          id: id,
-          result: .object([
-            "tools": .array(
-              Self.tools.map {
-                .object(["name": .string($0.name), "description": .string($0.summary), "inputSchema": $0.input])
-              })
-          ])))
-    case "tools/call":
-      guard let name = params["name"]?.stringValue, let tool = Self.tools.first(where: { $0.name == name }) else {
-        return reply(RPC.failure(id: id, .invalidParams, "no tool \(params["name"]?.stringValue ?? "named")"))
+    let call = self.call
+    return session.handle(line) { tool, arguments in
+      guard let t = Self.tools.first(where: { $0.name == tool.name }) else {
+        return (NotchedError(.usage, "no tool \(tool.name)").json, true)
       }
-      let output = run(tool, arguments: params["arguments"] ?? .object([:]))
-      return reply(RPC.success(id: id, result: content(output)))
-    default:
-      return reply(RPC.failure(id: id, .methodNotFound, "no method \(method)"))
+      return Self.run(t, arguments: arguments, call: call)
     }
   }
 
   /// A tool's output, and whether it failed.
-  private func run(_ tool: Tool, arguments: JSONValue) -> (JSONValue, Bool) {
-    func failure(_ code: String, _ message: String) -> (JSONValue, Bool) {
-      (.object(["ok": .bool(false), "error": .string(code), "message": .string(message)]), true)
-    }
+  private static func run(_ tool: Tool, arguments: JSONValue, call: Call) -> (output: JSONValue, isError: Bool) {
     // checked here as the app would, so a bad argument is named without asking the app
     if case .failure(let e) = decodeCommand(method: tool.method.rawValue, params: arguments) {
-      return failure("usage", e.message)
+      return (NotchedError(.usage, e.message).json, true)
     }
     switch call(tool.method, arguments, tool.timeout) {
     case .success(.null) where tool.method == .last:
-      return failure("capture", "no capture yet")
+      return (NotchedError(.capture, "no capture yet").json, true)
     case .success(let r):
       return (r, false)
     case .failure(let f):
-      return failure(f.code, f.message)
+      return (f.error.json, true)
     }
-  }
-
-  private func content(_ output: (JSONValue, Bool)) -> JSONValue {
-    let text = String(decoding: (try? output.0.canonicalCompact()) ?? [], as: UTF8.self)
-    var result: [String: JSONValue] = [
-      "content": .array([.object(["type": .string("text"), "text": .string(text)])]), "isError": .bool(output.1),
-    ]
-    if (protocolVersion ?? Self.protocolVersions[0]) >= "2025-06-18", case .object = output.0 {
-      result["structuredContent"] = output.0
-    }
-    return .object(result)
   }
 }

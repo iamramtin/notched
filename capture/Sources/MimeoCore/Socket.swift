@@ -302,24 +302,11 @@ public enum CallFailure: Error, Sendable {
   /// The app answered with a failure, or the exchange broke.
   case failed(NotchedError)
 
-  public var exitStatus: ExitStatus {
+  /// The failure as a Notched error: code `unreachable` when no app is listening.
+  public var error: NotchedError {
     switch self {
-    case .unreachable: return .unreachable
-    case .failed(let e): return ExitStatus(e)
-    }
-  }
-
-  public var message: String {
-    switch self {
-    case .unreachable(let m): return m
-    case .failed(let e): return e.message
-    }
-  }
-
-  public var code: String {
-    switch self {
-    case .unreachable: return "unreachable"
-    case .failed(let e): return e.code.rawValue
+    case .unreachable(let m): return NotchedError(.unreachable, m)
+    case .failed(let e): return e
     }
   }
 }

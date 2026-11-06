@@ -1,115 +1,40 @@
-// The geometry MCP server's protocol: JSON-RPC 2.0, one message per line on standard input and output (the MCP
-// stdio transport). It answers initialize (negotiating the protocol version), ping, tools/list, and tools/call, and
-// ignores notifications. Each tool runs an Operations function, so its result is the JSON the command line prints
-// with --json. Nothing here captures the screen.
+// The geometry MCP server: an MCPSession and its tools. Each tool runs an Operations function, so its result is the
+// JSON the command line prints with --json. Nothing here captures the screen.
 import Foundation
 import NotchedCore
 
 public struct MCPServer: Sendable {
-  /// Protocol versions this server speaks, newest first.
-  public static let protocolVersions = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]
-
   /// Directories searched for profiles by id, and for the built-in display's profile.
   public var profileDirectories: [String]
+  var session: MCPSession
+
   /// The protocol version agreed at initialize.
-  public private(set) var protocolVersion: String?
+  public var protocolVersion: String? { session.protocolVersion }
 
   public init(profileDirectories: [String]) {
     self.profileDirectories = profileDirectories
+    session = MCPSession(
+      name: "notched-mcp", version: Notched.version,
+      instructions:
+        "Measured display cut-out geometry in panel pixels (origin top-left, y down). Results carry the profile's status; only measured or better may be presented as the real outline. No tool captures the screen.",
+      tools: Self.tools.map(\.mcp))
   }
 
   /// The response to one line of input, as one line without its newline; nil when nothing is owed (a notification,
   /// or a batch of them).
   public mutating func handle(_ line: [UInt8]) -> [UInt8]? {
-    let message: JSONValue
-    do {
-      message = try JSONValue.parse(line)
-    } catch {
-      return encode(failure(.null, -32700, "Parse error"))
-    }
-    if let batch = message.arrayValue {
-      guard !batch.isEmpty else { return encode(failure(.null, -32600, "Invalid Request: empty batch")) }
-      let replies = batch.compactMap { respond($0) }
-      return replies.isEmpty ? nil : encode(.array(replies))
-    }
-    return respond(message).map(encode)
-  }
-
-  func encode(_ v: JSONValue) -> [UInt8] {
-    (try? v.canonicalCompact())
-      ?? Array(#"{"error":{"code":-32603,"message":"Internal error"},"id":null,"jsonrpc":"2.0"}"#.utf8)
-  }
-
-  func failure(_ id: JSONValue, _ code: Int, _ message: String) -> JSONValue {
-    .object([
-      "jsonrpc": .string("2.0"), "id": id, "error": .object(["code": .integer(code), "message": .string(message)]),
-    ])
-  }
-
-  func success(_ id: JSONValue, _ result: JSONValue) -> JSONValue {
-    .object(["jsonrpc": .string("2.0"), "id": id, "result": result])
-  }
-
-  mutating func respond(_ message: JSONValue) -> JSONValue? {
-    guard message.objectValue != nil, message["jsonrpc"]?.stringValue == "2.0",
-      let method = message["method"]?.stringValue
-    else {
-      // a response from the client, or something that is not a request
-      if message["result"] != nil || message["error"] != nil { return nil }
-      return failure(message["id"] ?? .null, -32600, "Invalid Request")
-    }
-    guard let id = message["id"] else { return nil }  // a notification: nothing is owed
-    let params = message["params"] ?? .object([:])
-    switch method {
-    case "initialize":
-      let asked = params["protocolVersion"]?.stringValue ?? ""
-      let version = Self.protocolVersions.contains(asked) ? asked : Self.protocolVersions[0]
-      protocolVersion = version
-      return success(
-        id,
-        .object([
-          "protocolVersion": .string(version),
-          "capabilities": .object(["tools": .object(["listChanged": .bool(false)])]),
-          "serverInfo": .object(["name": .string("notched-mcp"), "version": .string(Notched.version)]),
-          "instructions": .string(
-            "Measured display cut-out geometry in panel pixels (origin top-left, y down). Results carry the profile's status; only measured or better may be presented as the real outline. No tool captures the screen."
-          ),
-        ]))
-    case "ping":
-      return success(id, .object([:]))
-    case "tools/list":
-      return success(id, .object(["tools": .array(Self.tools.map(\.description))]))
-    case "tools/call":
-      guard let name = params["name"]?.stringValue else { return failure(id, -32602, "Invalid params: no tool name") }
-      guard let tool = Self.tools.first(where: { $0.name == name }) else {
-        return failure(id, -32602, "Unknown tool: \(name)")
+    let server = self
+    return session.handle(line) { tool, arguments in
+      guard let t = Self.tools.first(where: { $0.name == tool.name }) else {
+        return (NotchedError(.usage, "no tool \(tool.name)").json, true)
       }
-      let arguments = params["arguments"] ?? .object([:])
-      guard arguments.objectValue != nil else {
-        return failure(id, -32602, "Invalid params: arguments must be an object")
-      }
-      let output: JSONValue
-      var isError = false
       do {
-        output = try tool.run(arguments, self)
+        return (try t.run(arguments, server), false)
       } catch let e as NotchedError {
-        output = e.json
-        isError = true
+        return (e.json, true)
       } catch {
-        output = NotchedError(.usage, "\(error)").json
-        isError = true
+        return (NotchedError(.usage, "\(error)").json, true)
       }
-      var result: [String: JSONValue] = [
-        "content": .array([
-          .object(["type": .string("text"), "text": .string(String(decoding: encode(output), as: UTF8.self))])
-        ]),
-        "isError": .bool(isError),
-      ]
-      // structured content arrived with 2025-06-18
-      if (protocolVersion ?? Self.protocolVersions[0]) >= "2025-06-18" { result["structuredContent"] = output }
-      return success(id, .object(result))
-    default:
-      return failure(id, -32601, "Method not found: \(method)")
     }
   }
 
@@ -121,9 +46,7 @@ public struct MCPServer: Sendable {
     let input: JSONValue
     let run: @Sendable (JSONValue, MCPServer) throws -> JSONValue
 
-    var description: JSONValue {
-      .object(["name": .string(name), "description": .string(summary), "inputSchema": input])
-    }
+    var mcp: MCPTool { MCPTool(name: name, summary: summary, input: input) }
   }
 
   static func schema(_ properties: [String: JSONValue], required: [String] = []) -> JSONValue {

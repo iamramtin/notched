@@ -24,5 +24,5 @@ for a in CommandLine.arguments.dropFirst() {
 var server = CaptureMCPServer { method, params, timeout in callApp(method, params: params, timeout: timeout) }
 while let line = readLine(strippingNewline: true) {
   guard !line.trimmingCharacters(in: .whitespaces).isEmpty else { continue }
-  if let reply = server.handle(Array(line.utf8)) { FileHandle.standardOutput.write(Data(reply)) }
+  if let reply = server.handle(Array(line.utf8)) { FileHandle.standardOutput.write(Data(reply + [0x0a])) }
 }

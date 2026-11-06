@@ -36,17 +36,17 @@ struct NotchedCommand: ParsableCommand {
         print(fullMessage(for: error))
         terminate(0)
       }
-      fail(NotchedError(.usage, fullMessage(for: error)), json: json, status: 2)
+      fail(NotchedError(.usage, fullMessage(for: error)), json: json)
     }
     do {
       var c = command
       try c.run()
     } catch let e as NotchedError {
-      fail(e, json: json, status: e.code == .usage ? 2 : 1)
+      fail(e, json: json)
     } catch let e as MeasureError {
-      fail(e.notchedError, json: json, status: e.notchedError.code == .usage ? 2 : 1)
+      fail(e.notchedError, json: json)
     } catch let e as JSONParseError {
-      fail(NotchedError(.file, e.description), json: json, status: 1)
+      fail(NotchedError(.file, e.description), json: json)
     } catch let e as ExitCode {
       terminate(e.rawValue)
     } catch {
@@ -56,7 +56,7 @@ struct NotchedCommand: ParsableCommand {
         print(fullMessage(for: error))
         terminate(0)
       }
-      fail(NotchedError(.usage, fullMessage(for: error)), json: json, status: 2)
+      fail(NotchedError(.usage, fullMessage(for: error)), json: json)
     }
   }
 }
@@ -64,13 +64,14 @@ struct NotchedCommand: ParsableCommand {
 /// The process's exit, outside any type, where `exit` would name ParsableCommand's own method.
 func terminate(_ status: Int32) -> Never { exit(status) }
 
-func fail(_ e: NotchedError, json: Bool, status: Int32) -> Never {
+/// Prints a failure, as JSON with `--json`, and exits with its status.
+func fail(_ e: NotchedError, json: Bool) -> Never {
   if json {
     printJSON(e.json)
   } else {
     FileHandle.standardError.write(Data("notched: \(e.message)\n".utf8))
   }
-  exit(status)
+  exit(e.exitStatus)
 }
 
 func printJSON(_ v: JSONValue) {

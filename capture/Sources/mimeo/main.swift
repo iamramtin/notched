@@ -81,13 +81,12 @@ func report(_ reply: Result<JSONValue, CallFailure>, json: Bool, print show: (JS
   case .success(let r):
     if json { emit(r) } else { show(r) }
   case .failure(let f):
-    if json {
-      emit(.object(["ok": .bool(false), "error": .string(f.code), "message": .string(f.message)]))
-    }
-    var message = "mimeo: \(f.message)"
-    if case .unreachable = f { message += "\nStart it with: open -a Mimeo" }
+    let e = f.error
+    if json { emit(e.json) }
+    var message = "mimeo: \(e.message)"
+    if e.code == .unreachable { message += "\nStart it with: open -a Mimeo" }
     FileHandle.standardError.write(Data((message + "\n").utf8))
-    throw ExitCode(f.exitStatus.rawValue)
+    throw ExitCode(e.exitStatus)
   }
 }
 
@@ -359,7 +358,7 @@ do {
   // with --json, a usage error is a failure document too, so a program reading standard output sees why
   if CommandLine.arguments.contains("--json") {
     let message = (error as? ValidationError)?.message ?? MimeoCLI.message(for: error)
-    emit(.object(["ok": .bool(false), "error": .string("usage"), "message": .string(message)]))
+    emit(NotchedError(.usage, message).json)
   }
   exit(ExitStatus.usage.rawValue)
 }

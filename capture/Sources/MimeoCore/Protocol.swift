@@ -115,13 +115,6 @@ public enum ExitStatus: Int32, Sendable {
   case unreachable = 3
 
   public init(_ e: NotchedError?) {
-    guard let e else {
-      self = .ok
-      return
-    }
-    switch e.code {
-    case .usage: self = .usage
-    default: self = .failed
-    }
+    self = e.flatMap { ExitStatus(rawValue: $0.exitStatus) } ?? .ok
   }
 }

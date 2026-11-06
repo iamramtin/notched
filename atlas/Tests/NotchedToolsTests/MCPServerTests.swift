@@ -30,7 +30,7 @@ func tool(_ server: inout MCPServer, _ name: String, _ arguments: String, id: In
 
   @Test func initializeNegotiatesTheVersion() throws {
     for (asked, agreed) in [
-      ("2025-06-18", "2025-06-18"), ("2024-11-05", "2024-11-05"), ("2099-01-01", MCPServer.protocolVersions[0]),
+      ("2025-06-18", "2025-06-18"), ("2024-11-05", "2024-11-05"), ("2099-01-01", MCPSession.protocolVersions[0]),
     ] {
       var s = MCPServer(profileDirectories: [])
       let r = try #require(

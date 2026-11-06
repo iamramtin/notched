@@ -33,8 +33,9 @@ public struct ConfigStore: Sendable {
       if shotConfig != nil && json == nil {
         notes.append("Shot's config.json is not valid JSON; started from the defaults")
       }
-      (text, notes) = try importShot(config: json, region: region, notch: notch)
-      notes.insert("imported Shot's settings", at: 0)
+      let imported: [String]
+      (text, imported) = try importShot(config: json, region: region, notch: notch)
+      notes = ["imported Shot's settings"] + notes + imported
     }
     try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
     try Data(text.utf8).write(to: file, options: .atomic)

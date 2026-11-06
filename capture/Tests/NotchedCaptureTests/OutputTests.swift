@@ -224,6 +224,18 @@ func measuredVectorProfile() throws -> Profile {
   }
 
   /// Shot's settings that cannot be read are said so, beside the import's own notes.
+  @Test func aBrokenShotConfigIsNotedAndTheRestImported() throws {
+    let home = try scratch()
+    defer { try? FileManager.default.removeItem(at: home) }
+    let store = ConfigStore(home: home)
+    try FileManager.default.createDirectory(
+      at: home.appendingPathComponent(".config/shot"), withIntermediateDirectories: true)
+    try Data("{ broken".utf8).write(to: home.appendingPathComponent(".config/shot/config.json"))
+    let notes = try #require(try store.createIfMissing())
+    #expect(notes.first == "imported Shot's settings")
+    #expect(notes.contains("Shot's config.json is not valid JSON; started from the defaults"), "\(notes)")
+    #expect(store.settings(environment: [:]).settings == Settings.standard)
+  }
 
   @Test func withoutShotTheDefaults() throws {
     let home = try scratch()

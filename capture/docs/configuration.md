@@ -104,7 +104,7 @@ The file is TOML 1.0, of which Notched reads tables, arrays of tables, inline ta
 
 ## Coming from Shot
 
-Shot's settings (`~/.config/shot/config.json`) and its remembered region and notch choice map to Notched's as follows:
+Shot is the shell screenshot tool Notched replaces. On first launch, Notched imports Shot's settings (`~/.config/shot/config.json`) and its remembered region and notch choice, mapped as follows:
 
 | Shot | Notched |
 | --- | --- |

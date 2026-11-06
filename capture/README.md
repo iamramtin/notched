@@ -26,7 +26,11 @@ notched capture region --preset top-half
 ```
 /Users/alex/Desktop/Notched-2026-11-04_11-20-31.png
 notched: no notch copy: no NotchAtlas profile for this display
-``` Put NotchAtlas profiles in `~/Library/Application Support/Notched/profiles`; the menu shows whether the built-in display's profile is used.
+```
+
+Put NotchAtlas profiles in `~/Library/Application Support/Notched/profiles`; the menu shows whether the built-in display's profile is used.
+
+Notched is distributed as source only: there's no notarised download, so the app is built and signed locally with a self-made certificate (`docs/signing.md` covers making one in Keychain Access). No measured profiles are published yet, so until one exists for a Mac, every capture on it is written plain and says why it has no notch copy. NotchAtlas Measure makes one on the Mac being measured, in a session of about 90 minutes; see `../atlas/docs/measuring.md`.
 
 ## The notch copy
 

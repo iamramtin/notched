@@ -35,7 +35,13 @@ Build it with the package (`swift build -c release`); the binary is `.build/rele
 notchatlas-mcp [--profiles DIR]...
 ```
 
-`--profiles` names directories of profile files. Tools take a `profile` argument, either a file path or a profile id in those directories; without one they use the built-in display's profile there, the most trusted first.
+`--profiles` names directories of profile files, such as Notched's `~/Library/Application Support/Notched/profiles`. Tools take a `profile` argument, either a file path or a profile id in those directories; without one they use the built-in display's profile there, the most trusted first. With no profile for the display yet, pass `profile` as the path to `vectors/profile-synthetic-seed.json` to try the tools.
+
+To check the server answers:
+
+```sh
+printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | notchatlas-mcp
+```
 
 The server speaks MCP protocol versions 2025-11-25, 2025-06-18, 2025-03-26, and 2024-11-05, agreeing on the client's version when it is one of these and the newest otherwise. It answers `initialize`, `ping`, `tools/list`, and `tools/call`. A tool's result is its JSON document as text content, and also as structured content from 2025-06-18 on. A failure is a tool error (`isError: true`) whose content is the failure JSON above. Messages are one per line; diagnostics go to standard error.
 

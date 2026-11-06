@@ -2,9 +2,10 @@
 
 `notched` asks the running Notched app for screenshots and recordings over the app's Unix socket, and prints what was written. The app does the capturing, so the command line needs no Screen Recording permission of its own.
 
-The signed app bundle carries it at `Notched.app/Contents/Helpers/notched`, signed with the app's identity. Link it onto `PATH`:
+The signed app bundle carries it at `Notched.app/Contents/Helpers/notched`, signed with the app's identity. Link it onto `PATH`, from `capture/apps/Notched`:
 
 ```sh
+mkdir -p ~/.local/bin
 ln -sf "$PWD/build/Notched.app/Contents/Helpers/notched" ~/.local/bin/notched
 ```
 
@@ -25,6 +26,13 @@ notched status
 notched config get [key]
 notched config set key value
 notched last
+```
+
+A window id is the window's CGWindowID. These list the windows on screen with their ids and owners:
+
+```sh
+swift -e 'import CoreGraphics
+for w in CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as! [[String: Any]] where w["kCGWindowLayer"] as? Int == 0 { print(w["kCGWindowNumber"]!, w["kCGWindowOwnerName"]!) }'
 ```
 
 Every command takes `--json`. Captures and recordings take these settings for the one request, as the command-line layer above the config file and the environment:

@@ -13,6 +13,27 @@ A profile never contains a serial number, a host name, a file path, a real name,
 
 ## Make a profile
 
+NotchAtlas Measure makes a profile on the Mac being measured, with no camera ([`measuring.md`](measuring.md)):
+
+1. Make a seed with Run probe, or import a Shot mask as one.
+2. Run a session, about 90 minutes, from the seed.
+3. In the Report tab, export the profile, and export the trial logs as its evidence.
+4. Validate it:
+
+   ```sh
+   notchatlas validate profile.json
+   ```
+
+   ```
+   profile.json: valid, status measured
+   ```
+
+5. Place the profile in `profiles/` and open a pull request. Never commit the evidence; a reviewer may ask for the trial logs to reduce them again.
+
+## Camera methods
+
+Edge integration and occlusion photometry measure the edge from photographs of a target shown on the panel. The reduction is in `notchatlas reduce`, but no shipped tool draws the target yet, so these steps need a target drawn to `targetLayout` in `NotchAtlasCore` by other means.
+
 1. Run `notchatlas identify` on the Mac and note the key of the display to measure.
 2. Photograph the measurement target from a tripod, square to the panel, with focus and exposure locked and the white field below clipping.
 3. Convert the photos to 16-bit linear TIFF, or to PFM. JPEG and HEIC are refused because their tone curves and compression move edges.
@@ -52,4 +73,4 @@ Reduction is deterministic: the same evidence, session, and tool version give by
 
 ## Seed profiles
 
-A seed may stay on one machine under `profiles/local/`, which version control ignores. Seeds are never published.
+NotchAtlas Measure keeps the seeds it makes in `~/Library/Application Support/NotchAtlas Measure/seeds`. A seed may also be copied to `profiles/local/`, which version control ignores. Seeds are never published.

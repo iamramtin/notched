@@ -65,25 +65,69 @@ private func measured() throws -> Profile { try promoted(try syntheticSeed(), to
     let name = "notch-halo-\(isMeasured ? "measured" : "reported")-\(scheme == .dark ? "dark" : "light").png"
     try snapshot(image, name)
 
-    // the window over frame(padding: 64), (1264, 0, 496, 128) px, at 2 px per point: one image pixel per panel pixel
-    #expect(image.width == 496 && image.height == 128)
+    // the window over frame(padding: 112), (1216, 0, 592, 176) px, at 2 px per point: one image pixel per panel pixel
+    let pad = Int(haloPadding)
+    #expect(image.width == 368 + 2 * pad && image.height == 64 + pad)
     let px = try Pixels(image)
     let back = scheme == .dark ? 31 : 235
-    func isBackdrop(_ p: [Int]) -> Bool { p[0...2].allSatisfy { abs($0 - back) <= 2 } }
+    func isBackdrop(_ p: [Int], within tolerance: Int = 2) -> Bool {
+      p[0...2].allSatisfy { abs($0 - back) <= tolerance }
+    }
     #expect(isBackdrop(px[4, 4]), "the corner away from the ring: \(px[4, 4])")
     // panel x 1706, 10 px right of the outline, between the ring's 6 and 14 px offsets
-    let ring = px[1706 - 1264, 20]
+    let ring = px[1706 - 1328 + pad, 20]
     #expect(
       zip(ring, [0x5b, 0x3f, 0xc4, 255]).allSatisfy { abs($0 - $1) <= 3 }, "the ring is Notched's purple: \(ring)")
     // panel x 1716, 20 px right of the outline and 6 px beyond the ring: the glow, lighter on a dark background
-    let glow = px[1716 - 1264, 20]
+    let glow = px[1716 - 1328 + pad, 20]
     #expect(glow[2] > glow[1] + 10 && !isBackdrop(glow), "the glow: \(glow)")
     // over the dark backdrop only the lighter tint lifts green this far; the purple itself adds under 10
     #expect(scheme == .dark ? glow[1] >= back + 15 : glow[1] < back - 15, "the glow's tint: \(glow)")
-    #expect(px[1512 - 1264, 30][0...2].allSatisfy { $0 < 8 }, "inside the notch: \(px[248, 30])")
-    // the caption, centred under the ring in the bottom rows
-    var caption = 0
-    for y in 100..<128 { for x in 150..<346 where !isBackdrop(px[x, y]) { caption += 1 } }
-    #expect(caption > 300, "\(caption) caption pixels")
+    #expect(px[1512 - 1328 + pad, 30][0...2].allSatisfy { $0 < 8 }, "inside the notch: \(px[296, 30])")
+
+    // the glow fades to nothing before any edge: the left, right, and bottom edges are the backdrop, and no row or
+    // column of the render is cut where the glow is still visible
+    for x in [0, 1, image.width - 2, image.width - 1] {
+      for y in 0..<image.height { #expect(isBackdrop(px[x, y], within: 1), "edge column \(x), row \(y): \(px[x, y])") }
+    }
+    for y in [image.height - 1] {
+      for x in 0..<image.width { #expect(isBackdrop(px[x, y], within: 1), "bottom row, column \(x): \(px[x, y])") }
+    }
+    // from the ring outwards the glow falls off smoothly: each step from the ring to the edge changes a channel by
+    // at most 12, and the sum of the changes is the one fall from the glow to the backdrop
+    for (from, to, y) in [(1716 - 1328 + pad, image.width, 20), (pad - 16, 0, 20)] {
+      let step = from < to ? 1 : -1
+      var last = px[from, y]
+      var worst = 0
+      var x = from + step
+      while x != to {
+        worst = max(worst, zip(px[x, y], last).map { abs($0 - $1) }.max()!)
+        last = px[x, y]
+        x += step
+      }
+      #expect(worst <= 12, "row \(y) from \(from) towards \(to): largest step \(worst)")
+    }
+    // below the notch the glow is gone before the caption starts: the column under the ring's middle is the backdrop
+    // from 40 px below the ring to the caption's top
+    let captionRows = (0..<image.height).filter { y in
+      (150..<440).contains { !isBackdrop(px[$0, y], within: 6) } && y > 100
+    }
+    let top = try #require(captionRows.first, "no caption")
+    #expect(top > 64 + 14 + 44, "the caption starts at row \(top), inside the glow")
+    for y in (64 + 14 + 44)..<top { #expect((150..<440).allSatisfy { isBackdrop(px[$0, y], within: 3) }, "row \(y)") }
+    #expect(captionRows.count > 20, "\(captionRows.count) caption rows")
+    #expect(captionRows.last! < image.height - 2, "the caption ends inside the window")
+  }
+
+  @Test func describesTheModeAndTheRectangles() throws {
+    let notch = try #require(Notch(display: display(), profiles: []))
+    #expect(
+      describe(notch) == """
+        mode: 1512.000 × 982.000 pt, framebuffer 3024 × 1964 px, panel 3024 × 1964 px
+        scale: 2.000 framebuffer px per point, 2.000 × 2.000 panel px per point
+        reported notch: 184.000 × 32.000 at (664.000, 0.000) pt, top-left origin
+        outline bounds: 368.000 × 64.000 at (1328.000, 0.000) panel px
+        window: 296.000 × 88.000 at (608.000, 894.000) pt, AppKit global
+        """)
   }
 }

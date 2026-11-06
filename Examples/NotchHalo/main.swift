@@ -1,7 +1,7 @@
 // NotchHalo: draws a ring of light around this Mac's notch, from its published profile, or around the rectangle macOS
 // reports when there is none, and says which. A click or Esc quits.
 //
-//   swift run NotchHalo [--profiles DIR]
+//   swift run NotchHalo [--profiles DIR] [--verbose]
 import AppKit
 import Foundation
 import NotchedCore
@@ -32,6 +32,7 @@ do {
   fail("\(error)")
 }
 print(caption(notch))
+if arguments.contains("--verbose") { print(describe(notch)) }
 
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)

@@ -206,6 +206,54 @@ private let reportedPanelRect = Rect<PanelPixels>(x: 1328, y: 0, width: 368, hei
     #expect(close(notch.screenRect(), CGRect(x: 498, y: 712.5, width: 138, height: 24)), "\(notch.screenRect())")
     #expect(close(notch.screenRect(padding: 24), CGRect(x: 489, y: 703.5, width: 156, height: 33)))
   }
+
+  /// More Space on the 3024×1964 panel: 1800×1169 pt on a 3600×2338 framebuffer, larger than the panel and not an
+  /// integer multiple of it, so a point is 1.68 panel pixels across and 1964/1169 down. The conversion is exact: a
+  /// reported 220×38 pt notch at x 790 pt is 369.6×63.8 px at x 1327.2 px, and the window frame is the same rectangle in
+  /// points, its top edge the screen's.
+  @Test func aScaledModeLargerThanThePanelConvertsExactly() throws {
+    let facts = display(
+      framebuffer: (3600, 2338), points: (1800, 1169), notch: Rect(x: 790, y: 0, width: 220, height: 38))
+    let notch = try #require(Notch(display: facts, profiles: []))
+    let sx = 3024.0 / 1800
+    let sy = 1964.0 / 1169
+    #expect(
+      close(notch.bounds, Rect(x: 790 * sx, y: 0, width: 220 * sx, height: 38 * sy), within: 1e-3), "\(notch.bounds)")
+    #expect(close(notch.bounds, Rect(x: 1327.2, y: 0, width: 369.6, height: 63.8434), within: 1e-3), "\(notch.bounds)")
+    #expect(
+      close(notch.screenRect(), CGRect(x: 790, y: 1131, width: 220, height: 38), within: 1e-3), "\(notch.screenRect())")
+    #expect(notch.screenRect().maxY == 1169)
+    // the contour is kept to 0.001 px, so the rectangle is exact to 0.001 pt; a padding of 112 panel px is 66.667 pt across and 112 × 1169 / 1964 = 66.667 pt down
+    let padded = notch.screenRect(padding: 112)
+    #expect(
+      close(
+        padded, CGRect(x: 790 - 112 / sx, y: 1131 - 112 / sy, width: 220 + 2 * 112 / sx, height: 38 + 112 / sy),
+        within: 1e-3))
+    #expect(padded.maxY == 1169)
+    // the frame and the screen rectangle are one rectangle in two spaces
+    let panelToGlobal = facts.geometry.panelToGlobal.apply(notch.frame(padding: 112))
+    #expect(
+      close(
+        CGRect(x: panelToGlobal.x, y: panelToGlobal.y, width: panelToGlobal.width, height: panelToGlobal.height), padded
+      ))
+  }
+
+  /// What macOS reports in points is rounded; the conversion adds nothing to that. The real notch is 370×64 px at x
+  /// 1330, which is 220.238×38.095 pt at x 791.667 pt in this mode. Reporting it to the whole point leaves the notch
+  /// up to half a point, 0.84 px, from the reported edge, so a ring 6 px out can sit up to 6.84 px from the hardware
+  /// edge, or 5.16 px, with no error in the conversion itself.
+  @Test func aRoundedReportMovesTheEdgeByHalfAPointAtMost() throws {
+    let sx = 3024.0 / 1800
+    let sy = 1964.0 / 1169
+    let real = Rect<PanelPixels>(x: 1330, y: 0, width: 370, height: 64)
+    for (x, w, h) in [(792.0, 220.0, 38.0), (791.5, 220.5, 38.5)] {
+      let facts = display(framebuffer: (3600, 2338), points: (1800, 1169), notch: Rect(x: x, y: 0, width: w, height: h))
+      let b = try #require(Notch(display: facts, profiles: [])).bounds
+      for (got, want) in [(b.minX, real.minX), (b.maxX, real.maxX), (b.maxY, real.maxY)] {
+        #expect(abs(got - want) <= 0.5 * max(sx, sy) + 1e-9, "\(got) against \(want) in \(b)")
+      }
+    }
+  }
 }
 
 private func loops(_ path: DesignPath<PanelPixels>) -> [Loop<PanelPixels>] {

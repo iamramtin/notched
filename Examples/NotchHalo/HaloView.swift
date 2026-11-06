@@ -6,8 +6,34 @@ import NotchedSwiftUI
 import SwiftUI
 
 /// How far the window reaches past the notch on each side, in panel pixels: room for the ring, its glow, and the
-/// caption.
-let haloPadding = 64.0
+/// caption below it. The glow's blur reaches about 3 radii past the ring, 22 pt below the notch, and the caption sits
+/// beyond that, so the glow fades to nothing before the caption and before the window's edge.
+let haloPadding = 112.0
+
+/// The blur radius of the glow, in points.
+let glowRadius = 5.0
+
+/// The space between the caption and the window's bottom edge, in points.
+let captionInset = 6.0
+
+/// The numbers a hardware check needs: the display mode, what macOS reports for the notch, and where the outline and
+/// the window land.
+func describe(_ notch: Notch) -> String {
+  let g = notch.display.geometry
+  func n(_ v: Double) -> String { String(format: "%.3f", v) }
+  func rect<S>(_ r: Rect<S>) -> String { "\(n(r.width)) × \(n(r.height)) at (\(n(r.x)), \(n(r.y)))" }
+  var lines = [
+    "mode: \(n(g.pointWidth)) × \(n(g.pointHeight)) pt, framebuffer \(g.framebufferWidth) × \(g.framebufferHeight) px, "
+      + "panel \(g.panelWidth) × \(g.panelHeight) px",
+    "scale: \(n(g.scale)) framebuffer px per point, \(n(Double(g.panelWidth) / g.pointWidth)) × "
+      + "\(n(Double(g.panelHeight) / g.pointHeight)) panel px per point",
+  ]
+  if let r = notch.display.fingerprint.reportedNotch { lines.append("reported notch: \(rect(r)) pt, top-left origin") }
+  lines.append("outline bounds: \(rect(notch.bounds)) panel px")
+  let w = notch.screenRect(padding: haloPadding)
+  lines.append("window: \(n(w.width)) × \(n(w.height)) at (\(n(w.minX)), \(n(w.minY))) pt, AppKit global")
+  return lines.joined(separator: "\n")
+}
 
 /// Where the outline comes from: the profile's status and its 95% error, or the reported rectangle.
 func caption(_ notch: Notch) -> String {
@@ -34,7 +60,7 @@ struct HaloView: View {
   var body: some View {
     let shape = DesignShape(ring, frame: notch.frame(padding: haloPadding))
     ZStack(alignment: .bottom) {
-      shape.fill(scheme == .dark ? haloTint : haloPurple).blur(radius: 5)
+      shape.fill(scheme == .dark ? haloTint : haloPurple).blur(radius: glowRadius)
       shape.fill(haloPurple)
       Text(caption(notch))
         .font(.system(size: 11, weight: .medium))
@@ -42,7 +68,7 @@ struct HaloView: View {
         .padding(.horizontal, 8)
         .padding(.vertical, 2)
         .background(Capsule().fill(scheme == .dark ? Color.black.opacity(0.7) : Color.white.opacity(0.85)))
-        .padding(.bottom, 2)
+        .padding(.bottom, captionInset)
     }
   }
 }

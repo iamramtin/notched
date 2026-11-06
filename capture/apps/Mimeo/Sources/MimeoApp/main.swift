@@ -472,7 +472,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
       settings.save
       ? outputFolder(settings.folder, home: home, screencaptureLocation: screencaptureLocation())
       : FileManager.default.temporaryDirectory.appendingPathComponent("Mimeo", isDirectory: true)
-    let name = settings.template.name(date: Date(), kind: "recording", display: display.fileLabel, region: region)
+    let name = settings.recordingTemplate.name(
+      date: Date(), kind: "recording", display: display.fileLabel, region: region)
     let url = availableURL(in: folder, name: name, ext: recordingExtension, companions: ["notch.\(recordingExtension)"])
     {
       FileManager.default.fileExists(atPath: $0.path)

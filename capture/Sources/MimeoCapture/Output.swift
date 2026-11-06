@@ -123,7 +123,8 @@ public func deliver(
   var notchPath: URL?
   if settings.save {
     let folder = outputFolder(settings.folder, home: home, screencaptureLocation: screencaptureLocation())
-    let name = settings.template.name(date: date, kind: "screenshot", display: still.display.fileLabel, region: region)
+    let name = settings.screenshotTemplate.name(
+      date: date, kind: "screenshot", display: still.display.fileLabel, region: region)
     let url = availableURL(in: folder, name: name, ext: "png", companions: ["notch.png"]) {
       FileManager.default.fileExists(atPath: $0.path)
     }

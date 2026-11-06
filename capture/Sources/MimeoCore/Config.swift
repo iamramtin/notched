@@ -68,12 +68,15 @@ let keyDefinitions: [KeyDefinition] = [
   KeyDefinition(path: ["output", "save"], kind: .bool, standard: .bool(true), perDisplay: false),
   KeyDefinition(path: ["output", "folder"], kind: .string, standard: .string(""), perDisplay: false),
   KeyDefinition(
-    path: ["output", "template"], kind: .template, standard: .string(NameTemplate.standard.text), perDisplay: false),
+    path: ["output", "template"], kind: .template, standard: .string(NameTemplate.screenshots.text), perDisplay: false),
   KeyDefinition(path: ["output", "open"], kind: .bool, standard: .bool(false), perDisplay: false),
   KeyDefinition(path: ["recording", "fps"], kind: .integer(1...120), standard: .integer(60), perDisplay: true),
   KeyDefinition(
     path: ["recording", "codec"], kind: .choice(Codec.allCases.map(\.rawValue)), standard: .string("h264"),
     perDisplay: true),
+  KeyDefinition(
+    path: ["recording", "template"], kind: .template, standard: .string(NameTemplate.recordings.text),
+    perDisplay: false),
   KeyDefinition(path: ["recording", "cursor"], kind: .bool, standard: .bool(true), perDisplay: true),
   KeyDefinition(path: ["recording", "delay"], kind: .number(0...60), standard: .float(0), perDisplay: true),
   KeyDefinition(path: ["recording", "limit"], kind: .number(0...3600), standard: .float(0), perDisplay: true),
@@ -124,7 +127,8 @@ public struct Settings: Equatable, Sendable {
   public var clipboard: Bool { flag("output.clipboard") }
   public var save: Bool { flag("output.save") }
   public var folder: String { text("output.folder") }
-  public var template: NameTemplate { (try? NameTemplate(text("output.template"))) ?? .standard }
+  public var screenshotTemplate: NameTemplate { (try? NameTemplate(text("output.template"))) ?? .screenshots }
+  public var recordingTemplate: NameTemplate { (try? NameTemplate(text("recording.template"))) ?? .recordings }
   public var openAfter: Bool { flag("output.open") }
   public var fps: Int { self["recording.fps"]?.intValue ?? 60 }
   public var codec: Codec { Codec(rawValue: text("recording.codec")) ?? .h264 }
@@ -364,12 +368,13 @@ public func defaultConfigText() -> String {
   clipboard = true       # put each capture on the clipboard
   save = true            # write each capture to a file
   folder = ""            # empty: the folder macOS saves screenshots to
-  template = "Mimeo-{date}_{time}"   # fields: {date} {time} {kind} {display} {region}
+  template = "Screenshot {date} at {time}"   # fields: {date} {time} {kind} {display} {region}
   open = false           # open each file after saving it
 
   [recording]
   fps = 60
   codec = "h264"         # h264 or hevc
+  template = "Screen Recording {date} at {time}"
   cursor = true
   delay = 0              # seconds before a recording starts
   limit = 0              # seconds after which a recording stops; 0 for none

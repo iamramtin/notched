@@ -15,6 +15,7 @@ final class SettingsModel {
   let changed: () -> Void
   var folder = ""
   var template = ""
+  var recordingTemplate = ""
   var templateProblem: String?
   var loginStatus = SMAppService.mainApp.status
   var loginProblem: String?
@@ -31,7 +32,8 @@ final class SettingsModel {
   func reload() {
     let s = store.settings().settings
     folder = s.folder
-    template = s.template.text
+    template = s.screenshotTemplate.text
+    recordingTemplate = s.recordingTemplate.text
     templateProblem = nil
     loginStatus = SMAppService.mainApp.status
     grants = store.grants().sorted { $0.key < $1.key }.map { ($0.key, $0.value) }
@@ -60,10 +62,12 @@ final class SettingsModel {
     }
   }
 
-  func saveTemplate() {
+  /// Saves a name template, screenshots' under output.template and recordings' under recording.template.
+  func saveTemplate(recording: Bool = false) {
+    let text = recording ? recordingTemplate : template
     do {
-      _ = try NameTemplate(template)
-      save(["output", "template"], template)
+      _ = try NameTemplate(text)
+      save(recording ? ["recording", "template"] : ["output", "template"], text)
     } catch let e as NotchedError {
       templateProblem = e.message
     } catch {
@@ -117,8 +121,12 @@ struct SettingsView: View {
           }
         }
         HStack {
-          TextField("Name", text: $model.template).onSubmit { model.saveTemplate() }
+          TextField("Screenshot name", text: $model.template).onSubmit { model.saveTemplate() }
           Button("Save") { model.saveTemplate() }
+        }
+        HStack {
+          TextField("Recording name", text: $model.recordingTemplate).onSubmit { model.saveTemplate(recording: true) }
+          Button("Save") { model.saveTemplate(recording: true) }
         }
         Text("Fields: {date}, {time}, {kind}, {display}, {region}").font(.caption).foregroundStyle(.secondary)
         if let p = model.templateProblem { Text(p).font(.caption).foregroundStyle(.red) }

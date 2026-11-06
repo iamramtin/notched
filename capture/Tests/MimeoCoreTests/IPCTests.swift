@@ -136,7 +136,8 @@ import Testing
   @Test func settingsAsJSON() {
     let j = resolveSettings(file: nil, flags: ["recording.fps": "24"]).settings.json
     #expect(j["recording.fps"] == .integer(24))
-    #expect(j["output.template"] == .string("Mimeo-{date}_{time}"))
+    #expect(j["output.template"] == .string("Screenshot {date} at {time}"))
+    #expect(j["recording.template"] == .string("Screen Recording {date} at {time}"))
     #expect(j.objectValue?.count == settingKeys.count)
   }
 }

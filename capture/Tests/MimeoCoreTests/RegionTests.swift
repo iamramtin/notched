@@ -127,10 +127,14 @@ func rect(_ x: Int, _ y: Int, _ w: Int, _ h: Int) -> PixelRect { PixelRect(x: x,
 
   @Test func templateFillsItsFields() throws {
     let (d, t) = dateAndTime(when, timeZone: utc)
-    #expect(d == "2026-11-01" && t == "15-45-09")
+    #expect(d == "2026-11-01" && t == "15.45.09")
+    // the names macOS gives its own screenshots and recordings
     #expect(
-      NameTemplate.standard.name(date: when, timeZone: utc, kind: "screenshot", display: "built-in", region: "full")
-        == "Mimeo-2026-11-01_15-45-09")
+      NameTemplate.screenshots.name(date: when, timeZone: utc, kind: "screenshot", display: "built-in", region: "full")
+        == "Screenshot 2026-11-01 at 15.45.09")
+    #expect(
+      NameTemplate.recordings.name(date: when, timeZone: utc, kind: "recording", display: "built-in", region: "full")
+        == "Screen Recording 2026-11-01 at 15.45.09")
     let custom = try NameTemplate("{kind} {region} on {display} {date}")
     #expect(
       custom.name(date: when, timeZone: utc, kind: "recording", display: "LG/27:1", region: "top-half")
@@ -142,15 +146,17 @@ func rect(_ x: Int, _ y: Int, _ w: Int, _ h: Int) -> PixelRect { PixelRect(x: x,
     #expect(throws: NotchedError.self) { try NameTemplate(t) }
   }
 
+  /// A taken name is numbered as macOS numbers it, " (2)" and on, and a companion taken counts as the name taken.
   @Test func aTakenNameGetsASuffixCompanionsIncluded() {
     let dir = URL(fileURLWithPath: "/tmp/shots", isDirectory: true)
-    let first = availableURL(in: dir, name: "Mimeo-2026-11-01_15-45-09", ext: "png") { _ in false }
-    #expect(first.path == "/tmp/shots/Mimeo-2026-11-01_15-45-09.png")
-    let taken: Set<String> = ["Mimeo-2026-11-01_15-45-09.png", "Mimeo-2026-11-01_15-45-09-2.notch.png"]
-    let third = availableURL(in: dir, name: "Mimeo-2026-11-01_15-45-09", ext: "png", companions: ["notch.png"]) {
+    let name = "Screenshot 2026-11-01 at 15.45.09"
+    let first = availableURL(in: dir, name: name, ext: "png") { _ in false }
+    #expect(first.path == "/tmp/shots/Screenshot 2026-11-01 at 15.45.09.png")
+    let taken: Set<String> = ["\(name).png", "\(name) (2).notch.png"]
+    let third = availableURL(in: dir, name: name, ext: "png", companions: ["notch.png"]) {
       taken.contains($0.lastPathComponent)
     }
-    #expect(third.lastPathComponent == "Mimeo-2026-11-01_15-45-09-3.png")
+    #expect(third.lastPathComponent == "Screenshot 2026-11-01 at 15.45.09 (3).png")
   }
 }
 

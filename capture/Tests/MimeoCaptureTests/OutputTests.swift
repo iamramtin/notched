@@ -137,14 +137,14 @@ func measuredVectorProfile() throws -> Profile {
     let r = try deliver(still, settings: settings, profile: profile, region: "region", date: date, home: home)
     let path = try #require(r.path)
     let notch = try #require(r.notchPath)
-    #expect(path.lastPathComponent.hasPrefix("Mimeo-2026-11-0") && path.pathExtension == "png")
+    #expect(path.lastPathComponent.hasPrefix("Screenshot 2026-11-0") && path.pathExtension == "png")
     #expect(notch.lastPathComponent == path.deletingPathExtension().lastPathComponent + ".notch.png")
     let record = try JSONValue.parse(Array(try #require(pngDescription(try Data(contentsOf: notch))).utf8))
     #expect(record["applied"] == .bool(true) && record["digest"]?.stringValue == profile.digest)
     #expect(pngDescription(try Data(contentsOf: path)) == nil, "the raw capture is left as captured")
     // a second capture at the same second takes the next free name for both files
     let again = try deliver(still, settings: settings, profile: profile, region: "region", date: date, home: home)
-    #expect(again.path?.lastPathComponent == path.deletingPathExtension().lastPathComponent + "-2.png")
+    #expect(again.path?.lastPathComponent == path.deletingPathExtension().lastPathComponent + " (2).png")
     // a seed profile: only the raw file, and the reason
     var seed = profile
     seed.status = .seed

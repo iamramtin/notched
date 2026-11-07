@@ -106,6 +106,7 @@ Build it signed (see Signing NotchFit), then on the built-in display at its defa
 | Shoulders | Return, then → from 0 px | 0 px is the minimum and the HUD says so; the outline gains grey wedges under the top edge as the radius grows |
 | Pointer | Hold the button near a side, the bottom, a lower corner, then beside the top of a side, in each stage | Only the current stage's value moves, snapped to a pixel, and both sides follow; hovering changes nothing |
 | Blink | B | The dots blink, 0.4 s on and 0.4 s off |
+| Detail | In the review, D, then → | The corners grow squarer in 0.1 steps; the dots stay a continuous line round the curve and meet the side without a one-pixel jog; Return goes back to the review |
 | Review and save | Return to Review, then Return | The values, the file, and "seed" are listed; Return saves, and the toast shows at the bottom right |
 | A second save keeps the first | Run it again and save | The first Return in Review asks for a second; afterwards `<model>-<width>x<height>.previous.json` holds the earlier seed |
 | The saved file | `notched validate "<seed file>"` | `valid, status seed`; method `hand-fit`, every vertex sigma null |

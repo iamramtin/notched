@@ -1,6 +1,6 @@
 # Contributing
 
-Notched is a Swift package, with Notched Measure as a package of its own in `apps/Measure`. It builds with Swift 6.0 or later (Xcode 16 or its Command Line Tools on macOS); the portable modules and the command line also build on Linux. The samples in `Examples` are a package of their own too. Format with `swift format format -i -r Sources Tests Examples`; `swift format lint --strict -r Sources Tests apps Examples` must print nothing.
+Notched is a Swift package, with Notched Measure and NotchFit as packages of their own in `apps/Measure` and `apps/NotchFit`. It builds with Swift 6.0 or later (Xcode 16 or its Command Line Tools on macOS); the portable modules and the command line also build on Linux. The samples in `Examples` are a package of their own too. Format with `swift format format -i -r Sources Tests Examples`; `swift format lint --strict -r Sources Tests apps Examples` must print nothing.
 
 ## Tests
 
@@ -10,10 +10,11 @@ Continuous integration runs the test suite in release builds on Linux and macOS.
 swift test -c release
 swift test --package-path Examples -c release
 (cd apps/Measure && swift build -c release)
+(cd apps/NotchFit && swift build && swift test)
 docker run --rm -v "$PWD":/src:ro swift:6.0 bash -c 'cp -r /src /tmp/a && cd /tmp/a && rm -rf .build && swift test -c release'
 ```
 
-Every test passes on both. The `Examples` tests run `mask-png` on a generated image and render NotchHalo's view offscreen; with `NOTCHED_SNAPSHOTS=DIR` set they save those images in `DIR` to look at. The README and design guide's Swift programs are type-checked against the built modules, and every command in `docs/recipes.md` is run and its output compared with the page. Four tests are skipped unless `NOTCHED_SHOT_MASK` is set (see the hardware checks). The typed-space tests run `swiftc -typecheck` against the modules the build just made, so they need `swiftc` on the path.
+Every test passes on both. The `Examples` tests run `mask-png` on a generated image and render NotchHalo's view offscreen; with `NOTCHED_SNAPSHOTS=DIR` set they save those images in `DIR` to look at. The NotchFit app's tests render its HUD, Review card, and toast the same way, saving them with `NOTCHFIT_SNAPSHOTS=DIR`. The README and design guide's Swift programs are type-checked against the built modules, and every command in `docs/recipes.md` is run and its output compared with the page. Four tests are skipped unless `NOTCHED_SHOT_MASK` is set (see the hardware checks). The typed-space tests run `swiftc -typecheck` against the modules the build just made, so they need `swiftc` on the path.
 
 ## Signing Notched Measure
 
@@ -38,6 +39,18 @@ open "build/Notched Measure.app"
 ```
 
 The script refuses to run without `NOTCHED_SIGN_IDENTITY`.
+
+## Signing NotchFit
+
+`apps/NotchFit/scripts/build-app.sh` signs NotchFit exactly as Notched Measure is signed: a stable identity from `NOTCHED_SIGN_IDENTITY`, the Hardened Runtime, never ad hoc. It needs no permissions: it draws over the notch, reads display facts, and writes one file under `~/Library/Application Support/Notched Measure/seeds`. It asks once for a handle, which it remembers; `--handle NAME` sets it without asking.
+
+```sh
+cd apps/NotchFit
+NOTCHED_SIGN_IDENTITY="Notched Development" sh scripts/build-app.sh
+open "build/NotchFit.app"
+```
+
+`--seeds DIR` reads and writes seeds in `DIR` instead, for trying it out: `open build/NotchFit.app --args --seeds /tmp/seeds`.
 
 ## Checks on hardware
 
@@ -77,6 +90,29 @@ Build it signed (see Signing Notched Measure), then on the built-in display at i
 | Session length and comfort | A full session, V0 trials included | About 90 minutes in eight blocks; blocks short enough to keep attention; note anything uncomfortable |
 | Stripe layout | Photograph a white area of the panel through a macro lens or a magnifier, or ask the manufacturer | Vertical stripes, red, green, blue from left to right, each lit over most of its width; record any difference, since sessions assume this layout (UNVERIFIED) |
 | Subpixel cuts light single colours | During a calibration trial, look at the virtual housing's edge through a magnifier | Across the stripes, whole stripes are dark on the housing's side and fully lit on the other; no stripe is dimmed |
+
+### NotchFit app
+
+Build it signed (see Signing NotchFit), then on the built-in display at its default size, with True Tone off:
+
+| Check | How | Expected |
+| --- | --- | --- |
+| The app needs no permission | Open it with Screen Recording revoked | The outline opens over the notch with no prompt, after a handle is asked once |
+| Placement | Open it | A black apron round the notch, mid grey inside the outline, gold dots, a gold mark on each side, and a dark HUD 10 pt under the apron |
+| The start is 1 px out | Read the HUD | Width 370 px, edges 1327 and 1697 on a 3024 px panel; the dots stand 1 px off the housing on both sides, with grey between |
+| Snug | Press ← once | Width 368 px; the dots touch the housing on both sides and no grey shows; one more ← hides them |
+| Depth | ↓ and ↑ | The dots on the bottom edge touch the housing at the same depth; the HUD's depth is the reported 64 px when snug |
+| Corners | Return, then → or ↑ ↓ | The dots follow the housing round each corner; too small leaves grey behind them, too large hides them; E makes the radii independent |
+| Shoulders | Return, then → from 0 px | 0 px is the minimum and the HUD says so; the outline gains grey wedges under the top edge as the radius grows |
+| Pointer | Hold the button near a side, the bottom, a lower corner, then beside the top of a side, in each stage | Only the current stage's value moves, snapped to a pixel, and both sides follow; hovering changes nothing |
+| Blink | B | The dots blink, 0.4 s on and 0.4 s off |
+| Review and save | Return to Review, then Return | The values, the file, and "seed" are listed; Return saves, and the toast shows at the bottom right |
+| A second save keeps the first | Run it again and save | The first Return in Review asks for a second; afterwards `<model>-<width>x<height>.previous.json` holds the earlier seed |
+| The saved file | `notched validate "<seed file>"` | `valid, status seed`; method `hand-fit`, every vertex sigma null |
+| A session starts from it | Open Notched Measure | Its Seed section names the hand fit, and a session can start |
+| A scaled mode is refused | Choose another size in System Settings > Displays | A card offers Displays settings, and nothing is fitted |
+| External display | Make an external display main | The outline and HUD open on the built-in display only |
+| Full screen | Run it with an app in full screen | The outline stays over the notch, the pointer is hidden, and a drag shows it |
 
 ### Design geometry
 

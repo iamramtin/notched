@@ -74,3 +74,5 @@ Reduction is deterministic: the same evidence, session, and tool version give by
 ## Seed profiles
 
 Notched Measure keeps the seeds it makes in `~/Library/Application Support/Notched Measure/seeds`. A seed may also be copied to `profiles/local/`, which version control ignores. Seeds are never published.
+
+A hand fit made with NotchFit is a seed: method `hand-fit`, status `seed`, no measured error. It is never published, and `notched validate` refuses it at any higher status. Only a Notched Measure session or a camera reduction can make a profile `measured`.

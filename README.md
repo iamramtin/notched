@@ -52,19 +52,19 @@ if let notch = Notch.builtIn() {
 
 ## Measure a Mac
 
-Notched Measure runs on the Mac being measured and needs no camera. A probe of single lit pixels finds the edge roughly, then a session of about 90 minutes pins it down: the observer judges alignments on the panel itself, and calibration against shapes of known geometry removes their own bias. It exports a `measured` profile with its 95% bounds ([`docs/measuring.md`](docs/measuring.md)).
+Notched Measure runs on the Mac being measured and needs no camera. A probe of single lit pixels finds the edge roughly, then a session of about 90 minutes pins it down: the observer judges alignments on the panel itself, and calibration against shapes of known geometry removes their own bias. It exports a `measured` profile with its 95% bounds ([`docs/measuring.md`](docs/measuring.md)). NotchFit makes a quicker, rougher start: a dotted outline set by eye against the housing, pixel by pixel, saved as a seed.
 
 ## How far to trust a profile
 
 | Status | Means | Presented as the real outline |
 | --- | --- | --- |
 | `reported` | Only the rectangle macOS reports | No |
-| `seed` | A starting point, such as a probe | No |
+| `seed` | A starting point, such as a probe or a hand fit | No |
 | `measured` | One session of a measurement method, with its error | Yes |
 | `corroborated` | Two independent sessions or methods that agree | Yes |
 | `validated` | Corroborated, and the method checked against a shape of known geometry | Yes |
 
-Every result from a profile carries its status, and a `seed` stays a seed through every operation. No measured profiles are published yet; [`docs/contributing-profiles.md`](docs/contributing-profiles.md) covers adding one.
+Every result from a profile carries its status, and a `seed` stays a seed through every operation. A hand fit, set by eye in NotchFit, is a `seed` with no measured error: `notched validate` refuses a higher status unless a camera or observer method is among its measurements. No measured profiles are published yet; [`docs/contributing-profiles.md`](docs/contributing-profiles.md) covers adding one.
 
 ## What's included
 
@@ -73,11 +73,13 @@ Every result from a profile carries its status, and a `seed` stays a seed throug
 | `NotchedCore` | macOS, Linux | Profiles, canonical JSON and SHA-256 digests, coordinate transforms, coverage, and reduction |
 | `NotchedDesign` | macOS, Linux | Offsets, rings, smooth unions, clearance, morphs, and fits |
 | `NotchedProfiles` | macOS, Linux | The published profiles, as `BundledProfiles` |
+| `NotchFitCore` | macOS, Linux | The logic of a hand fit: parameters, pointer zones, dots, contour, and the seed profile |
 | `NotchedMac` | macOS | Display identification, and `Notch` |
 | `NotchedSwiftUI`, `NotchedAppKit` | macOS | `Shape`, `CGPath`, and `CAShapeLayer` adapters |
 | `notched` | macOS, Linux | The command line: `identify` (macOS only), `show`, `validate`, `reduce`, `export`, `design`, `transform`, and `validate-shape` |
 | `notched-mcp` | macOS, Linux | The same operations as an MCP server over standard input and output |
 | Notched Measure | macOS 15 | The measuring app, in `apps/Measure` |
+| NotchFit | macOS 13 | A hand fit of the notch, saved as a seed for Notched Measure, in `apps/NotchFit` |
 
 Every command takes `--json`; none needs Screen Recording permission. The JSON and MCP interfaces are in [`docs/agents.md`](docs/agents.md).
 
@@ -101,6 +103,6 @@ Every command takes `--json`; none needs Screen Recording permission. The JSON a
 - [`docs/design.md`](docs/design.md): `Notch`, design geometry, and its adapters.
 - [`docs/agents.md`](docs/agents.md): the command line's JSON and the MCP server.
 - [`schema/profile.schema.json`](schema/profile.schema.json): the profile schema (JSON Schema 2020-12).
-- [`CONTRIBUTING.md`](CONTRIBUTING.md): building, signing Notched Measure, tests, and checks on hardware.
+- [`CONTRIBUTING.md`](CONTRIBUTING.md): building, signing Notched Measure and NotchFit, tests, and checks on hardware.
 
 Code is under Apache-2.0 ([`LICENSE`](LICENSE)). Profiles and test vectors are under CC0-1.0 ([`LICENSE-DATA`](LICENSE-DATA)).

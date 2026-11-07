@@ -1,0 +1,23 @@
+name: Bug report
+description: Something in Notched doesn't work as documented.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: The command or code, what you expected, and what you got. Paste output as text.
+    validations:
+      required: true
+  - type: input
+    id: mac
+    attributes:
+      label: Mac and macOS
+      description: Output of `notched identify` (model, panel, and mode), and the macOS version. Leave out serial numbers and host names.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Notched version
+      description: Output of `notched --version`, or the commit.

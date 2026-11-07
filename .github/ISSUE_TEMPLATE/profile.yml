@@ -1,0 +1,16 @@
+name: Profile or measurement question
+description: A profile that fails validation, or a measuring session that went wrong.
+labels: [profile]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: The `notched validate` output, or what the measuring app showed. Attach the profile file, not the evidence photos.
+    validations:
+      required: true
+  - type: input
+    id: mac
+    attributes:
+      label: Mac and display
+      description: Output of `notched identify`. Leave out serial numbers and host names.

@@ -12,6 +12,11 @@ import SwiftUI
 /// A borderless window AppKit leaves where it is put, over the menu bar included, and that takes key presses.
 final class HaloWindow: NSWindow {
   override var canBecomeKey: Bool { true }
+  /// The first click quits, even when it only activates the window.
+  override func sendEvent(_ event: NSEvent) {
+    if event.type == .leftMouseDown { NSApp.terminate(nil) }
+    super.sendEvent(event)
+  }
   override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 }
 

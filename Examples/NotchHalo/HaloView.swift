@@ -10,8 +10,8 @@ import SwiftUI
 /// beyond that, so the glow fades to nothing before the caption and before the window's edge.
 let haloPadding = 112.0
 
-/// The blur radius of the glow, in points.
-let glowRadius = 5.0
+/// The blur radii of the glow's layers, widest first, in points. Stacked, they fade out in steps with no visible edge.
+let glowRadii: [Double] = [7, 5.5, 4, 2.5, 1]
 
 /// The space between the caption and the window's bottom edge, in points.
 let captionInset = 6.0
@@ -60,14 +60,16 @@ struct HaloView: View {
   var body: some View {
     let shape = DesignShape(ring, frame: notch.frame(padding: haloPadding))
     ZStack(alignment: .bottom) {
-      shape.fill(scheme == .dark ? haloTint : haloPurple).blur(radius: glowRadius)
+      ForEach(glowRadii, id: \.self) { radius in
+        shape.fill(scheme == .dark ? haloTint : haloPurple).opacity(0.4).blur(radius: radius)
+      }
       shape.fill(haloPurple)
       Text(caption(notch))
         .font(.system(size: 11, weight: .medium))
         .foregroundStyle(scheme == .dark ? Color.white : Color.black)
         .padding(.horizontal, 8)
         .padding(.vertical, 2)
-        .background(Capsule().fill(scheme == .dark ? Color.black.opacity(0.7) : Color.white.opacity(0.85)))
+        .background(Capsule().fill(scheme == .dark ? Color.black.opacity(0.4) : Color.white.opacity(0.85)))
         .padding(.bottom, captionInset)
     }
   }

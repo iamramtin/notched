@@ -227,3 +227,33 @@ private func point(_ x: Double, _ y: Double) -> Point<PanelPixels> { Point(x: x,
     #expect(s.fit.width == 368)
   }
 }
+
+@Suite struct TargetMarkTests {
+  private let f = fit(halfWidth: 184, depth: 64, corner: 20, shoulder: 8)
+
+  @Test(arguments: [Target.width, .depth, .cornerRadius, .cornerX, .cornerY, .shoulder])
+  func marksAreOnTheOutlineAndMirrored(_ target: Target) {
+    let marks = f.marks(for: target)
+    #expect(marks.count == 2)
+    #expect(marks[0].point.x + marks[1].point.x == 3024)
+    #expect(marks[0].point.y == marks[1].point.y)
+    #expect(marks[0].outward.dx == -marks[1].outward.dx && marks[0].outward.dy == marks[1].outward.dy)
+    let contour = f.shape.contour()
+    for m in marks {
+      let nearest = contour.map { $0.distance(to: m.point) }.min()!
+      #expect(nearest < 0.3, "\(target) mark \(m.point) is \(nearest) from the outline")
+      #expect(abs(m.outward.length - 1) < 1e-9)
+      // a step outward leaves the cut-out; a step inward does not
+      let out = m.point + m.outward * 1.5
+      let into = m.point + m.outward * -1.5
+      #expect(!f.shape.contains(x: out.x, y: out.y), "\(target) \(m.point)")
+      #expect(f.shape.contains(x: into.x, y: into.y), "\(target) \(m.point)")
+    }
+  }
+
+  @Test func sharpCornersAndNoShoulderStillGetMarks() {
+    let sharp = fit(halfWidth: 184, depth: 64)
+    #expect(sharp.marks(for: .cornerRadius)[0].point == Point(x: 1696, y: 64))
+    #expect(sharp.marks(for: .shoulder)[0].point == Point(x: 1696, y: 0))
+  }
+}

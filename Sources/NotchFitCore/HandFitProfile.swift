@@ -1,0 +1,36 @@
+// The saved result: a hand fit as a schema 0.3 seed profile.
+import Foundation
+import NotchedCore
+
+extension HandFit {
+  /// A sealed seed profile for this fit: status `seed`, scope `device`, one `hand-fit` measurement, no sigma, error,
+  /// parallax, evidence, or observer, alignment and instrument verification `none`. Never a probe or a row mask.
+  ///
+  /// - Parameters:
+  ///   - key: the display the fit is for.
+  ///   - fingerprint: what macOS reported for it.
+  ///   - date: YYYY-MM-DD.
+  ///   - contributor: the contributor's handle.
+  public func profile(key: ProfileKey, fingerprint: Fingerprint, date: String, contributor: String) throws -> Profile {
+    guard key.panelWidth == panelWidth, key.panelHeight == panelHeight else {
+      throw NotchedError(
+        .profile, "the fit is for a \(panelWidth)×\(panelHeight) panel, not \(key.panelWidth)×\(key.panelHeight)")
+    }
+    let contour = shape.contour().map {
+      ContourVertex(x: thousandths($0.x), y: thousandths($0.y), sigma: nil)
+    }
+    return try Profile(
+      id: "\(key.modelIdentifier)-\(key.panelWidth)x\(key.panelHeight)-hand-fit-\(date)", key: key,
+      fingerprint: fingerprint, contour: contour, status: .seed, scope: .device,
+      measurements: [Measurement(method: .handFit, version: notchFitVersion, date: date, contributor: contributor)]
+    ).sealed()
+  }
+}
+
+/// Whether `handle` is a valid contributor handle: letters, digits, `-` and `_`, starting with a letter or digit, at
+/// most 39 characters.
+public func isValidHandle(_ handle: String) -> Bool {
+  handle.range(of: #"^[A-Za-z0-9][A-Za-z0-9_-]{0,38}$"#, options: .regularExpression) != nil
+}
+
+private func thousandths(_ v: Double) -> Double { (v * 1000).rounded() / 1000 }

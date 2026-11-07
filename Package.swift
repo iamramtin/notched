@@ -1,7 +1,7 @@
 // swift-tools-version: 6.0
 import PackageDescription
 
-// NotchedCore, NotchedDesign, and NotchedProfiles are Foundation only and build on Linux. The Mac, SwiftUI, and AppKit adapters
+// NotchedCore, NotchedDesign, NotchedProfiles, and NotchFitCore are Foundation only and build on Linux. The Mac, SwiftUI, and AppKit adapters
 // exist only when the manifest is evaluated on macOS, so `swift build` and `swift test` on Linux cover exactly the
 // portable modules.
 
@@ -9,6 +9,7 @@ var products: [Product] = [
   .library(name: "NotchedCore", targets: ["NotchedCore"]),
   .library(name: "NotchedDesign", targets: ["NotchedDesign"]),
   .library(name: "NotchedProfiles", targets: ["NotchedProfiles"]),
+  .library(name: "NotchFitCore", targets: ["NotchFitCore"]),
   .executable(name: "notched", targets: ["notched"]),
   .executable(name: "notched-mcp", targets: ["notched-mcp"]),
 ]
@@ -18,9 +19,12 @@ var targets: [Target] = [
   .target(name: "NotchedDesign", dependencies: ["NotchedCore"]),
   // the published profiles, shipped as resources
   .target(name: "NotchedProfiles", dependencies: ["NotchedCore"], resources: [.copy("Profiles")]),
+  // the logic behind apps/NotchFit: parameters, pointer zones, dots, contour, and the hand-fit profile
+  .target(name: "NotchFitCore", dependencies: ["NotchedCore", "NotchedDesign"]),
   .testTarget(name: "NotchedCoreTests", dependencies: ["NotchedCore"], resources: [.copy("Resources")]),
   .testTarget(name: "NotchedDesignTests", dependencies: ["NotchedCore", "NotchedDesign"]),
   .testTarget(name: "NotchedProfilesTests", dependencies: ["NotchedCore", "NotchedProfiles"]),
+  .testTarget(name: "NotchFitCoreTests", dependencies: ["NotchedCore", "NotchedDesign", "NotchFitCore"]),
   .testTarget(name: "notchedTests", dependencies: ["notched", "notched-mcp"]),
 ]
 

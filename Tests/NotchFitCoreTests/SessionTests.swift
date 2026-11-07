@@ -1,0 +1,229 @@
+import Foundation
+import NotchFitCore
+import NotchedCore
+import Testing
+
+private func point(_ x: Double, _ y: Double) -> Point<PanelPixels> { Point(x: x, y: y) }
+
+@Suite struct PointerZoneTests {
+  private let box = fit(halfWidth: 184, depth: 64, corner: 20, shoulder: 8)
+
+  @Test func theBoxStageHasSidesAndTheBottom() {
+    #expect(box.target(at: point(1328, 30), stage: .box) == .width)
+    #expect(box.target(at: point(1330, 30), stage: .box) == .width)
+    #expect(box.target(at: point(1696 + 20, 30), stage: .box) == .width)
+    #expect(box.target(at: point(1512, 64), stage: .box) == .depth)
+    #expect(box.target(at: point(1512, 64 + 24), stage: .box) == .depth)
+    // beyond 24 px of the outline nothing is live, in the middle of the notch included
+    #expect(box.target(at: point(1512, 20), stage: .box) == nil)
+    #expect(box.target(at: point(1328 - 25, 30), stage: .box) == nil)
+    #expect(box.target(at: point(1512, 64 + 25), stage: .box) == nil)
+  }
+
+  @Test func theCornersStageIsInsideEitherLowerCorner() {
+    #expect(box.target(at: point(1340, 55), stage: .corners) == .cornerRadius)
+    #expect(box.target(at: point(1512 + 172, 55), stage: .corners) == .cornerRadius)
+    #expect(box.target(at: point(1512, 30), stage: .corners) == nil)
+    #expect(box.target(at: point(1340, 10), stage: .corners) == nil)
+    var elliptical = box
+    elliptical.toggleCircular()
+    #expect(elliptical.target(at: point(1330, 40), stage: .corners) == .cornerY)  // nearer the side: tall and thin
+    #expect(elliptical.target(at: point(1340, 62), stage: .corners) == .cornerX)
+  }
+
+  @Test func aCornerOfZeroStillHasAZone() {
+    let f = fit(halfWidth: 184, depth: 64, corner: 0)
+    #expect(f.target(at: point(1335, 60), stage: .corners) == .cornerRadius)
+  }
+
+  @Test func theShouldersStageIsBesideTheTopOfASide() {
+    #expect(box.target(at: point(1328 - 4, 4), stage: .shoulders) == .shoulder)
+    #expect(box.target(at: point(1696 + 10, 10), stage: .shoulders) == .shoulder)
+    #expect(box.target(at: point(1328 - 4, 40), stage: .shoulders) == nil)
+    #expect(box.target(at: point(1512, 4), stage: .shoulders) == nil)
+  }
+
+  @Test func otherStagesZonesAreInert() {
+    #expect(box.target(at: point(1328, 30), stage: .corners) == nil)
+    #expect(box.target(at: point(1328, 30), stage: .shoulders) == nil)
+    #expect(box.target(at: point(1340, 55), stage: .shoulders) == nil)
+    #expect(box.target(at: point(1328 - 4, 4), stage: .box) == .width)  // the side's own zone, not the shoulder's
+    for p in [point(1328, 30), point(1512, 64), point(1340, 55), point(1324, 4)] {
+      #expect(box.target(at: p, stage: .review) == nil)
+    }
+  }
+
+  @Test func aDragSnapsToThePixelUnderThePointerMirrored() {
+    let f = fit(halfWidth: 185, depth: 64)
+    // the pixel under the pointer becomes the dot: column 1327 puts the edge at 1328
+    #expect(f.settingTarget(.width, at: point(1327.4, 30)).width == 368)
+    #expect(f.settingTarget(.width, at: point(1696.9, 30)).width == 368)  // its mirror, column 1696
+    #expect(f.settingTarget(.width, at: point(1300, 30)).width == 422)  // dot column 1300: edge 1301
+    #expect(f.settingTarget(.depth, at: point(1512, 70.8)).depth == 70)
+    #expect(f.settingTarget(.depth, at: point(1512, 70.8)).left == f.left)
+  }
+
+  @Test func aCornerDragSetsTheRadiiFromThePixel() {
+    let f = fit(halfWidth: 184, depth: 64)
+    // 20 px in from the side and 20 px up from the bottom
+    let p = f.settingTarget(.cornerRadius, at: point(1347.5, 44.5))
+    #expect(p.cornerX == 20 && p.cornerY == 20)
+    var elliptical = f
+    elliptical.toggleCircular()
+    let e = elliptical.settingTarget(.cornerX, at: point(1337.5, 60))
+    #expect(e.cornerX == 10 && e.cornerY == 0)
+    #expect(elliptical.settingTarget(.cornerY, at: point(1337.5, 50)).cornerY == 14)
+  }
+
+  @Test func aShoulderDragSetsTheRadiusFromTheDistanceToTheSide() {
+    let f = fit(halfWidth: 184, depth: 64, corner: 20)
+    #expect(f.settingTarget(.shoulder, at: point(1327.5, 3)).shoulder == 1)
+    #expect(f.settingTarget(.shoulder, at: point(1320.5, 3)).shoulder == 8)
+    #expect(f.settingTarget(.shoulder, at: point(1696 + 7.5, 3)).shoulder == 8)
+    #expect(f.settingTarget(.shoulder, at: point(1400, 3)).shoulder == 0)  // inside the notch: the minimum
+  }
+}
+
+@Suite struct SessionFlowTests {
+  private func session(replaces: Bool = false) -> FitSession {
+    let start = HandFit.start(
+      panelWidth: 3024, panelHeight: 1964, reported: Rect(x: 665, y: 0, width: 185, height: 32), scale: 2)
+    return FitSession(reported: Rect(x: 1330, y: 0, width: 370, height: 64), start: start, replacesSeed: replaces)
+  }
+
+  @Test func theReportedRectangleTheStartAndTheResultStayApart() {
+    var s = session()
+    #expect(s.reported.x == 1330 && s.start.left == 1327)
+    _ = s.press(.left)
+    #expect(s.fit.left == 1328 && s.fit.right == 1696)
+    #expect(s.start.left == 1327 && s.reported == Rect(x: 1330, y: 0, width: 370, height: 64))
+  }
+
+  @Test func oneLeftArrowGivesSnugFromTheStart() {
+    var s = session()
+    #expect(s.stage == .box && s.target == .width && s.fit.width == 370)
+    _ = s.press(.left)
+    #expect(s.fit.width == 368)
+    _ = s.press(.left, shift: true)
+    #expect(s.fit.width == 360)
+    _ = s.press(.right)
+    #expect(s.fit.width == 362)
+  }
+
+  @Test func boxKeys() {
+    var s = session()
+    _ = s.press(.down)
+    #expect(s.fit.depth == 65 && s.target == .depth)
+    _ = s.press(.up, shift: true)
+    #expect(s.fit.depth == 61)
+    _ = s.press(.right)
+    #expect(s.target == .width)
+  }
+
+  @Test func returnLocksAndBackspaceGoesBackKeepingValues() {
+    var s = session()
+    _ = s.press(.left)
+    #expect(s.press(.lock) == .none && s.stage == .corners)
+    _ = s.press(.right, shift: true)  // circular: the linked radius
+    #expect(s.fit.cornerX == 4 && s.fit.cornerY == 4)
+    _ = s.press(.lock)
+    #expect(s.stage == .shoulders && s.target == .shoulder)
+    _ = s.press(.right)
+    #expect(s.fit.shoulder == 1)
+    _ = s.press(.lock)
+    #expect(s.stage == .review)
+    _ = s.press(.back)
+    #expect(s.stage == .shoulders && s.fit.shoulder == 1)
+    _ = s.press(.back)
+    _ = s.press(.back)
+    #expect(s.stage == .box && s.fit.width == 368 && s.fit.cornerX == 4)
+  }
+
+  @Test func backspaceInBoxResetsToTheStart() {
+    var s = session()
+    _ = s.press(.left, shift: true)
+    _ = s.press(.down)
+    _ = s.press(.back)
+    #expect(s.stage == .box && s.fit.width == 370 && s.fit.depth == 64)
+  }
+
+  @Test func cornersCircularOrElliptical() {
+    var s = session()
+    _ = s.press(.lock)
+    _ = s.press(.down, shift: true)  // circular: any arrow moves the linked radius
+    #expect(s.fit.cornerX == 4 && s.fit.cornerY == 4 && s.target == .cornerRadius)
+    _ = s.press(.toggleCorners)
+    #expect(!s.fit.circular && s.target == .cornerX)
+    _ = s.press(.right)
+    _ = s.press(.down, shift: true)
+    #expect(s.fit.cornerX == 5 && s.fit.cornerY == 8 && s.target == .cornerY)
+    _ = s.press(.toggleCorners)
+    #expect(s.fit.circular && s.fit.cornerX == 8 && s.fit.cornerY == 8)
+  }
+
+  @Test func shouldersStopAtZero() {
+    var s = session()
+    _ = s.press(.lock)
+    _ = s.press(.lock)
+    _ = s.press(.left)
+    #expect(s.fit.shoulder == 0)
+    #expect(s.press(.up) == .none && s.fit.shoulder == 0)  // no vertical key in this stage
+  }
+
+  @Test func escapeAsksThenClosesAndAnyOtherKeyResumes() {
+    var s = session()
+    #expect(s.press(.escape) == .none && s.confirmingCancel)
+    #expect(s.press(.left) == .none && !s.confirmingCancel)
+    #expect(s.fit.width == 370, "the resuming key does nothing else")
+    _ = s.press(.escape)
+    #expect(s.press(.escape) == .close)
+  }
+
+  @Test func returnInReviewSaves() {
+    var s = session()
+    for _ in 0..<3 { _ = s.press(.lock) }
+    #expect(s.stage == .review)
+    #expect(s.press(.left) == .none && s.fit.width == 370, "Review is read only")
+    #expect(s.press(.lock) == .save)
+  }
+
+  @Test func aSecondReturnConfirmsReplacingASeed() {
+    var s = session(replaces: true)
+    for _ in 0..<3 { _ = s.press(.lock) }
+    #expect(s.press(.lock) == .none && s.confirmingReplace)
+    #expect(s.press(.back) == .none && !s.confirmingReplace && s.stage == .shoulders)
+    _ = s.press(.lock)
+    _ = s.press(.lock)
+    #expect(s.press(.lock) == .save)
+  }
+
+  @Test func blinkToggles() {
+    var s = session()
+    _ = s.press(.blink)
+    #expect(s.blinking)
+    _ = s.press(.blink)
+    #expect(!s.blinking)
+  }
+
+  @Test func hoveringChangesTheTargetNotTheValue() {
+    var s = session()
+    let before = s.fit
+    s.hover(at: point(1512, 64))
+    #expect(s.target == .depth && s.fit == before)
+    s.hover(at: point(1512, 20))  // no zone there: the target stays
+    #expect(s.target == .depth)
+  }
+
+  @Test func draggingSetsTheValueUnderThePointer() {
+    var s = session()
+    s.drag(to: point(1327.5, 30))
+    #expect(s.fit.width == 368 && s.target == .width)
+    s.drag(to: point(1512, 70))
+    #expect(s.fit.depth == 70 && s.target == .depth)
+    s.drag(to: point(1512, 20))  // outside every zone: inert
+    #expect(s.fit.depth == 70)
+    _ = s.press(.lock)
+    s.drag(to: point(1328, 30))  // a Box zone in the Corners stage: inert
+    #expect(s.fit.width == 368)
+  }
+}

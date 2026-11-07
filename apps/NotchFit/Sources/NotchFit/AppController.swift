@@ -146,8 +146,9 @@ final class AppController {
     window.onClose = { NSApp.terminate(nil) }
     window.contentView = hosting
     let screen = NSScreen.screens.first(where: { builtIn($0) }) ?? NSScreen.main ?? NSScreen.screens[0]
+    // under the notch, below the menu bar, where the outline would have been
     window.setFrameOrigin(
-      CGPoint(x: screen.frame.midX - size.width / 2, y: screen.frame.midY - size.height / 2 + screen.frame.height / 6))
+      CGPoint(x: screen.frame.midX - size.width / 2, y: screen.visibleFrame.maxY - size.height - 12))
     card = window
     NSApp.activate(ignoringOtherApps: true)
     window.makeKeyAndOrderFront(nil)

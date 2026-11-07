@@ -63,7 +63,7 @@ final class AppModel {
   var sessionNeeds: [String] {
     var needs: [String] = []
     if !ready { needs.append("the display check above to pass") }
-    if seed == nil { needs.append("a seed (run the probe)") }
+    if seed == nil { needs.append("a seed (run the probe, or fit one by hand with NotchFit)") }
     if !handleValid { needs.append("a handle under Observer (letters, digits, - or _)") }
     if glass == nil { needs.append("the display glass under Observer") }
     return needs

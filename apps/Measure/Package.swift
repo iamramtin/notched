@@ -13,6 +13,12 @@ let package = Package(
       dependencies: [
         .product(name: "NotchedCore", package: "notched"),
         .product(name: "NotchedMac", package: "notched"),
-      ])
+      ]),
+    .testTarget(
+      name: "NotchedMeasureTests",
+      dependencies: [
+        "NotchedMeasure",
+        .product(name: "NotchedCore", package: "notched"),
+      ]),
   ]
 )

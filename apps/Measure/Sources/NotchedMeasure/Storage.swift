@@ -4,7 +4,11 @@ import Foundation
 import NotchedCore
 
 enum Storage {
+  /// A directory standing in for Application Support/Notched Measure; tests set it.
+  nonisolated(unsafe) static var rootOverride: URL?
+
   static var root: URL {
+    if let rootOverride { return rootOverride }
     let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
     return base.appendingPathComponent("Notched Measure", isDirectory: true)
   }
@@ -20,9 +24,10 @@ enum Storage {
     seeds.appendingPathComponent("\(key.modelIdentifier)-\(key.panelWidth)x\(key.panelHeight).json")
   }
 
+  /// Saves the seed, keeping the one it replaces as `<display>.previous.json`, one generation deep.
   static func saveSeed(_ p: Profile) throws {
     try ensure()
-    try Data(try p.fileBytes()).write(to: seedURL(p.key), options: .atomic)
+    try writeKeepingPrevious(try p.fileBytes(), to: seedURL(p.key))
   }
 
   /// Keeps a probe's answers beside the seeds, as `<display>.probe.json`, replacing the last probe's.

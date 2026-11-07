@@ -1,6 +1,6 @@
 # Contributing profiles
 
-A profile is published when it reaches status `measured` or better and passes `notched validate`. Published profiles live in `Sources/NotchedProfiles/Profiles/`, and the `NotchedProfiles` module ships them as `BundledProfiles`, so `Notch.builtIn()` finds a display's profile with no setup. The tests check that every file there is valid and measured or better. Profiles and test vectors are released under CC0-1.0.
+A profile is published when it reaches status `measured` or better and passes `notched validate`; a seed may stand in for a display that has none (see Seed profiles). Published profiles live in `Sources/NotchedProfiles/Profiles/`, and the `NotchedProfiles` module ships them as `BundledProfiles`, so `Notch.builtIn()` finds a display's profile with no setup. The tests check that every file there is valid and measured or better. Profiles and test vectors are released under CC0-1.0.
 
 ## What a profile may contain
 
@@ -73,6 +73,6 @@ Reduction is deterministic: the same evidence, session, and tool version give by
 
 ## Seed profiles
 
-Notched Measure keeps the seeds it makes in `~/Library/Application Support/Notched Measure/seeds`. A seed may also be copied to `profiles/local/`, which version control ignores. Seeds are never published.
+Notched Measure keeps the seeds it makes in `~/Library/Application Support/Notched Measure/seeds`. A seed may also be copied to `profiles/local/`, which version control ignores. A seed is published only when a display has no measured profile, as a stand-in for one unit, and a measured profile replaces it. `Notch` never gives a published seed as the outline unless the caller passes `allowSeed`.
 
-A hand fit made with NotchFit is a seed: method `hand-fit`, status `seed`, no measured error. It is never published, and `notched validate` refuses it at any higher status. Only a Notched Measure session or a camera reduction can make a profile `measured`.
+A hand fit made with NotchFit is a seed: method `hand-fit`, status `seed`, no measured error. `notched validate` refuses it at any higher status. Only a Notched Measure session or a camera reduction can make a profile `measured`.

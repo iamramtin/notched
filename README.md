@@ -48,7 +48,7 @@ if let notch = Notch.builtIn() {
 }
 ```
 
-`Notch` reads the published profiles and, optionally, a folder of others; a seed never gives its outline. Underneath, `NotchedCore` validates profiles and gives coverage, `NotchedDesign` adds offsets, unions, and clearance, and `NotchedSwiftUI` and `NotchedAppKit` draw them. [`Examples/`](Examples) has two short programs to copy from.
+`Notch` reads the published profiles and, optionally, a folder of others; a seed gives the outline only when the caller passes `allowSeed: true`, and its status stays `seed`. Underneath, `NotchedCore` validates profiles and gives coverage, `NotchedDesign` adds offsets, unions, and clearance, and `NotchedSwiftUI` and `NotchedAppKit` draw them. [`Examples/`](Examples) has two short programs to copy from.
 
 ## Measure a Mac
 
@@ -64,7 +64,7 @@ Notched Measure runs on the Mac being measured and needs no camera. A probe of s
 | `corroborated` | Two independent sessions or methods that agree | Yes |
 | `validated` | Corroborated, and the method checked against a shape of known geometry | Yes |
 
-Every result from a profile carries its status, and a `seed` stays a seed through every operation. A hand fit, set by eye in NotchFit, is a `seed` with no measured error: `notched validate` refuses a higher status unless a camera or observer method is among its measurements. No measured profiles are published yet; [`docs/contributing-profiles.md`](docs/contributing-profiles.md) covers adding one.
+Every result from a profile carries its status, and a `seed` stays a seed through every operation. A hand fit, set by eye in NotchFit, is a `seed` with no measured error: `notched validate` refuses a higher status unless a camera or observer method is among its measurements. No measured profiles are published yet; one hand-fit seed is, for a 14-inch MacBook Pro (M5). [`docs/contributing-profiles.md`](docs/contributing-profiles.md) covers adding a profile.
 
 ## What's included
 

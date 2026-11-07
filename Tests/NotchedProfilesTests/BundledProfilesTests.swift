@@ -12,14 +12,15 @@ private func jsonFiles(in folder: URL) throws -> [String] {
 }
 
 @Suite struct BundledProfilesTests {
-  /// Every file in the folder is a valid profile at measured or better, so none is skipped at run time and no seed is
-  /// ever published. Passes with an empty folder.
+  /// Every file in the folder is a valid profile at seed or better, so none is skipped at run time. A seed is
+  /// published only as a hand fit or a probe for one unit, and only gives an outline when a caller allows it. Passes
+  /// with an empty folder.
   @Test func everyFileIsAPublishableProfile() throws {
     let names = try jsonFiles(in: sourceFolder)
     for name in names {
       do {
         let profile = try loadProfile(atPath: sourceFolder.appendingPathComponent(name).path)
-        #expect(profile.status.isAuthoritative, "\(name) has status \(profile.status.rawValue)")
+        #expect(profile.status >= .seed, "\(name) has status \(profile.status.rawValue)")
       } catch {
         Issue.record("\(name): \(error)")
       }

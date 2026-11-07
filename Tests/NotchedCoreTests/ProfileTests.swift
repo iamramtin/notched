@@ -138,6 +138,15 @@ import Testing
     }
   }
 
+  /// A seed passes only when the caller allows it, keeps its status, and a reported profile never passes.
+  @Test func aSeedPassesOnlyByName() throws {
+    let seed = try syntheticProfile(status: .seed)
+    #expect(try authoritative(seed, allowSeed: true).get().status == .seed)
+    if case .success = authoritative(seed, allowSeed: false) { Issue.record("a seed passed without allowSeed") }
+    let reported = try syntheticProfile(status: .reported)
+    if case .success = authoritative(reported, allowSeed: true) { Issue.record("a reported profile passed") }
+  }
+
   @Test(arguments: [ProfileStatus.measured, .corroborated, .validated])
   func measuredAndAboveAreAuthoritative(_ status: ProfileStatus) throws {
     let p = try syntheticProfile(status: status)

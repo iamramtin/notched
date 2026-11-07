@@ -109,6 +109,45 @@ private let reportedPanelRect = Rect<PanelPixels>(x: 1328, y: 0, width: 368, hei
     }
   }
 
+  /// With `allowSeed` a seed gives the outline, and its status says so.
+  @Test func aSeedGivesItsOutlineOnlyWhenAllowed() throws {
+    let seed = try syntheticSeed()
+    let notch = try #require(Notch(display: display(), profiles: [seed], allowSeed: true))
+    #expect(notch.status == .seed)
+    #expect(notch.profile?.id == seed.id && notch.seed?.id == seed.id)
+    #expect(notch.outline == DesignPath(loops: [seed.polygon]))
+    #expect(notch.status.isAuthoritative == false)
+    #expect(Notch(display: display(), profiles: [seed], allowSeed: false)?.status == .reported)
+  }
+
+  /// A measured profile still wins, and the newest seed wins among seeds.
+  @Test func aMeasuredProfileBeatsASeedAndTheNewestSeedWins() throws {
+    let seed = try syntheticSeed()
+    let measured = try promoted(seed, to: .measured, id: "synthetic-measured")
+    #expect(Notch(display: display(), profiles: [seed, measured], allowSeed: true)?.status == .measured)
+    var newer = seed
+    newer.id = "newer-seed"
+    newer.measurements = [Measurement(method: .handFit, version: "0.1.0", date: "2026-11-07", contributor: "test")]
+    newer = try newer.sealed()
+    let notch = try #require(Notch(display: display(), profiles: [seed, newer], allowSeed: true))
+    #expect(notch.profile?.id == "newer-seed")
+  }
+
+  /// Seeds come from the folder, and a `.previous.json` copy is never one of them.
+  @Test func currentSeedsLeavePreviousCopiesOut() throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("seeds-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let seed = try syntheticSeed()
+    try Data(try seed.fileBytes()).write(to: folder.appendingPathComponent("Test1,1-3024x1964.json"))
+    var old = seed
+    old.id = "old-seed"
+    try Data(try old.sealed().fileBytes()).write(to: folder.appendingPathComponent("Test1,1-3024x1964.previous.json"))
+    try Data("{}".utf8).write(to: folder.appendingPathComponent("Test1,1-3024x1964.probe.json"))
+    #expect(Notch.currentSeeds(in: folder).map(\.id) == [seed.id])
+    #expect(Notch.currentSeeds(in: folder.appendingPathComponent("missing")).isEmpty)
+  }
+
   @Test func noProfileGivesTheReportedRectangle() throws {
     let notch = try #require(Notch(display: display(), profiles: []))
     #expect(notch.status == .reported)

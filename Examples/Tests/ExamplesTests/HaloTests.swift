@@ -30,6 +30,13 @@ private func measured() throws -> Profile { try promoted(try syntheticSeed(), to
     #expect(caption(notch) == "measured · ±0.3 px")
   }
 
+  @Test func aSeedSaysHowItWasMade() throws {
+    var seed = try syntheticSeed()
+    seed.measurements = [Measurement(method: .handFit, version: "0.1.0", date: "2026-11-07", contributor: "test")]
+    let notch = try #require(Notch(display: display(), profiles: [try seed.sealed()], allowSeed: true))
+    #expect(caption(notch) == "seed · hand fit")
+  }
+
   @Test func theReportedRectangleSaysSo() throws {
     let none = try #require(Notch(display: display(), profiles: []))
     #expect(caption(none) == "reported rectangle · no profile")

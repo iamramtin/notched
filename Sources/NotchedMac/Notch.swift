@@ -1,5 +1,6 @@
 // Notch: a display's notch in one value. The outline comes from the most trusted profile measured or better, or is
-// the rectangle macOS reports when there is none, and the value knows where it lies on screen.
+// the rectangle macOS reports when there is none, and the value knows where it lies on screen. A caller may opt in to
+// a seed, such as a hand fit; its status then stays `seed`.
 import CoreGraphics
 import Foundation
 import NotchedCore
@@ -10,13 +11,15 @@ import NotchedProfiles
 ///
 /// The outline comes from the most trusted profile for the display at `measured` or better. Without one it is the
 /// rectangle macOS reports, with status `reported`. A `seed` is never presented as the real outline: a seed for the
-/// display is kept apart, in `seed`.
+/// display is kept apart, in `seed`, unless the caller passes `allowSeed`. Then a seed gives the outline when no
+/// measured profile exists, and `status` stays `seed`, so every result still says it is not authoritative.
 public struct Notch: Sendable {
   /// The display the notch is on.
   public let display: DisplayFacts
-  /// The profile the outline comes from, measured or better; nil when the outline is the reported rectangle.
+  /// The profile the outline comes from: measured or better, or a seed when `allowSeed` was passed and no measured
+  /// profile exists; nil when the outline is the reported rectangle.
   public let profile: Profile?
-  /// The most trusted seed for the display, if any. Never used for the outline.
+  /// The most trusted seed for the display, if any. Gives the outline only when `profile` is that seed.
   public let seed: Profile?
   /// The profile's status, or `reported` when the outline is the reported rectangle.
   public let status: ProfileStatus
@@ -30,11 +33,12 @@ public struct Notch: Sendable {
 
   /// The notch on `display`, from the most trusted of `profiles` for it; nil when the display reports no notch, or
   /// the outline is empty, as from a profile that was never validated. Profiles for other displays are ignored, and
-  /// seeds never give the outline.
-  public init?(display: DisplayFacts, profiles: [Profile]) {
+  /// seeds give the outline only with `allowSeed`, and only when no measured profile exists.
+  public init?(display: DisplayFacts, profiles: [Profile], allowSeed: Bool = false) {
     guard let reported = display.fingerprint.reportedNotch, let pointsToPanel = display.geometry.panelToPoints.inverse
     else { return nil }
-    let measured = mostTrusted(profiles.filter(\.status.isAuthoritative), for: display.key)
+    let measured = mostTrusted(
+      profiles.filter { $0.status.isAuthoritative || (allowSeed && $0.status == .seed) }, for: display.key)
     guard let shape = try? measured ?? reportedProfile(pointsToPanel.apply(reported), display: display),
       let bounds = DesignPath(loops: [shape.polygon]).bounds
     else { return nil }
@@ -47,13 +51,32 @@ public struct Notch: Sendable {
     self.bounds = bounds
   }
 
+  /// Notched Measure's and NotchFit's seeds folder, `~/Library/Application Support/Notched Measure/seeds`.
+  public static var seedsFolder: URL {
+    FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+      .appendingPathComponent("Notched Measure", isDirectory: true).appendingPathComponent("seeds", isDirectory: true)
+  }
+
+  /// The valid profiles in `folder` that are current seeds: `<model>-<width>x<height>.previous.json` copies are left
+  /// out, since they are the seed a newer one replaced.
+  public static func currentSeeds(in folder: URL) -> [Profile] {
+    let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+    return names.sorted().filter { $0.hasSuffix(".json") && !$0.hasSuffix(".previous.json") }.compactMap {
+      try? loadProfile(atPath: folder.appendingPathComponent($0).path)
+    }.filter { $0.status == .seed }
+  }
+
   /// The notch on the built-in display, from the profiles published with Notched and any valid profiles in
   /// `extraProfiles`; nil when no built-in display is active or it reports no notch.
+  ///
+  /// With `allowSeed`, the seeds in `seedsFolder` join the profiles, and the most trusted seed gives the outline when
+  /// no measured profile exists. The newest seed wins among seeds of equal status.
   @MainActor
-  public static func builtIn(extraProfiles: URL? = nil) -> Notch? {
+  public static func builtIn(extraProfiles: URL? = nil, allowSeed: Bool = false, seedsFolder: URL? = nil) -> Notch? {
     guard let display = activeDisplayFacts().first(where: \.isBuiltIn) else { return nil }
     let extra = extraProfiles.map { validProfiles(in: $0.path) } ?? []
-    return Notch(display: display, profiles: extra + BundledProfiles.all)
+    let seeds = allowSeed ? currentSeeds(in: seedsFolder ?? Self.seedsFolder) : []
+    return Notch(display: display, profiles: seeds + extra + BundledProfiles.all, allowSeed: allowSeed)
   }
 
   /// The outline prepared for `NotchedDesign`: clearance, smooth unions, and fits. Its results carry `status`.

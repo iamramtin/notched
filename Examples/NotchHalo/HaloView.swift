@@ -41,7 +41,11 @@ func caption(_ notch: Notch) -> String {
     return notch.seed == nil ? "reported rectangle · no profile" : "reported rectangle · seed not shown"
   }
   let bounds = [profile.error.contourMax95Straight, profile.error.contourMax95Corner].compactMap { $0 }
-  guard let worst = bounds.max() else { return notch.status.rawValue }
+  guard let worst = bounds.max() else {
+    // a seed has no error to give: say how it was made
+    let how = profile.measurements.first.map { " · " + $0.method.rawValue.replacingOccurrences(of: "-", with: " ") }
+    return notch.status.rawValue + (notch.status == .seed ? how ?? "" : "")
+  }
   return notch.status.rawValue + " · ±" + String(format: "%.1f", worst) + " px"
 }
 

@@ -93,9 +93,14 @@ Rect<PanelPixels>(x: 1303.0, y: 0.0, width: 418.0, height: 78.0)
 ## Make a profile
 
 - **NotchFit** is a hand fit. It draws a dotted outline over the notch, and you set it against the housing pixel by pixel. It saves a `seed`.
+
+  ![NotchFit's dotted outline, too wide on the left and snug on the right, at 6 times its size](docs/images/notchfit-dots.png)
+
+  ![NotchFit's HUD in the Box stage](docs/images/notchfit-hud.png)
+
 - **Notched Measure** needs no camera. A probe finds the edge roughly, then a session of about 90 minutes pins it down: you judge alignments on the panel itself, and calibration against shapes of known geometry removes your own bias. It exports a `measured` profile with 95% bounds.
 
-Both are signed locally, as [`CONTRIBUTING.md`](CONTRIBUTING.md#signing-notchfit) shows. [`docs/measuring.md`](docs/measuring.md) covers the details.
+Both are signed locally, as [`CONTRIBUTING.md`](CONTRIBUTING.md#signing-notchfit) shows. [`docs/demo.md`](docs/demo.md) walks through a hand fit to a drawn ring, and [`docs/measuring.md`](docs/measuring.md) covers the details.
 
 ## How far to trust a profile
 
@@ -146,6 +151,7 @@ It doesn't capture the screen or ask for Screen Recording permission. It doesn't
 
 - [`docs/definition.md`](docs/definition.md): what a profile measures, its coordinates, and its error figures.
 - [`docs/measuring.md`](docs/measuring.md): running a session, and what its profile claims.
+- [`docs/demo.md`](docs/demo.md): from a hand fit to a ring around the notch.
 - [`docs/recipes.md`](docs/recipes.md): the command line, one question at a time.
 - [`docs/design.md`](docs/design.md): `Notch`, design geometry, and its adapters.
 - [`docs/agents.md`](docs/agents.md): the command line's JSON and the MCP server.

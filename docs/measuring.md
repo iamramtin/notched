@@ -21,6 +21,10 @@ An edge is placed where the answers change from hidden to visible. When every an
 
 NotchFit makes a seed faster than the probe, by eye. It draws a one-pixel dotted outline over the notch, every panel pixel just outside the fitted edge, and a person sets it against the housing in three stages: width and depth, the lower corners, then the shoulders. In the review, D opens an optional fifth stage, Detail, that makes the corners squarer than a circle in tenths, for a housing whose corners are not round. The outline is symmetric about the panel's centre line, so each value applies to both sides, and a dot that vanishes is behind the housing. Return locks a stage, Backspace goes back, and the review screen shows the values before Return saves. The seed is written to the same file the probe writes, `seeds/<model>-<width>x<height>.json`. A seed already there is copied to `<model>-<width>x<height>.previous.json` first, one generation deep; the probe and a mask import keep the same copy. NotchFit starts from that file's fitted values when it exists. A hand fit is recorded as method `hand-fit`, with no sigma on any vertex and no error figures, and a session starts from it like any other seed. Build and open it as [Signing NotchFit](../CONTRIBUTING.md#signing-notchfit) describes.
 
+![NotchFit's Corners stage](images/notchfit-corners.png)
+
+![NotchFit's Detail stage](images/notchfit-detail.png)
+
 A seed is never presented as the outline. If the seed is too far from the edge somewhere, the session reports those points as out of range and leaves them out; plan the next session from the result.
 
 ## A session

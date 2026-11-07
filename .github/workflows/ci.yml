@@ -39,3 +39,8 @@ jobs:
         run: |
           swift build
           swift test
+      - name: Build and test the NotchFit app
+        working-directory: apps/NotchFit
+        run: |
+          swift build
+          swift test

@@ -8,4 +8,5 @@ profiles/local/
 
 # The signed app bundle
 apps/Measure/build/
+apps/NotchFit/build/
 *.xcodeproj/xcuserdata/

@@ -1,0 +1,206 @@
+// What the HUD says: every string, from the session, so the window only lays it out.
+import Foundation
+import NotchedCore
+
+/// One step in the stage strip.
+public struct StageStep: Equatable, Sendable {
+  public enum State: Equatable, Sendable { case done, current, upcoming }
+  public var number: Int
+  public var title: String
+  public var state: State
+
+  public init(number: Int, title: String, state: State) {
+    self.number = number
+    self.title = title
+    self.state = state
+  }
+}
+
+/// A key and what it does.
+public struct KeyHint: Equatable, Sendable {
+  public var keys: String
+  public var action: String
+
+  public init(keys: String, action: String) {
+    self.keys = keys
+    self.action = action
+  }
+}
+
+/// A value shown beside the target: the other one in the stage, or the corner mode.
+public struct HUDChip: Equatable, Sendable {
+  public var title: String
+  public var selected: Bool
+
+  public init(title: String, selected: Bool) {
+    self.title = title
+    self.selected = selected
+  }
+}
+
+/// The HUD of a fitting stage.
+public struct HUDContent: Equatable, Sendable {
+  public var stages: [StageStep]
+  /// What the next key moves, such as "Width, both sides".
+  public var target: String
+  /// The target's value in panel px, such as "370 px".
+  public var value: String
+  public var detail: String
+  public var chips: [HUDChip]
+  /// How far one key press moves it.
+  public var step: String
+  public var pointerHint: String
+  public var keys: [KeyHint]
+  /// Always shown: what a hand fit is worth.
+  public var caption: String
+  /// A question the user must answer with a key, or nil.
+  public var notice: String?
+}
+
+/// The caption every stage carries.
+public let trustCaption = "hand fit, saves as a seed, below measured"
+
+private func px(_ v: Double) -> String { "\(Int(v)) px" }
+
+extension FitSession {
+  public var hud: HUDContent {
+    let stages = Stage.allCases.map { s in
+      StageStep(
+        number: s.rawValue + 1, title: s.title,
+        state: s.rawValue < stage.rawValue ? .done : (s == stage ? .current : .upcoming))
+    }
+    var content = HUDContent(
+      stages: stages, target: "", value: "", detail: "", chips: [], step: "1 px", pointerHint: "", keys: [],
+      caption: trustCaption, notice: nil)
+    let f = fit
+    switch stage {
+    case .box:
+      content.keys = [
+        KeyHint(keys: "← →", action: "width"), KeyHint(keys: "↑ ↓", action: "depth"),
+        KeyHint(keys: "⇧", action: "4 px"), KeyHint(keys: "⏎", action: "lock"), KeyHint(keys: "⌫", action: "reset"),
+        KeyHint(keys: "B", action: "blink"), KeyHint(keys: "esc", action: "cancel"),
+      ]
+      if target == .depth {
+        content.target = "Depth"
+        content.value = px(f.depth)
+        content.detail = "reported \(px(reported.maxY)) · width \(px(f.width))"
+        content.pointerHint = "Pointer near the bottom · drag sets the depth, keys refine"
+        content.chips = [
+          HUDChip(title: "Width \(px(f.width))", selected: false), HUDChip(title: "Depth", selected: true),
+        ]
+      } else {
+        content.target = "Width, both sides"
+        content.value = px(f.width)
+        content.detail =
+          f.width == start.width && f.left == start.left
+          ? "start: reported width, recentred · edges \(Int(f.left)) and \(Int(f.right))"
+          : "edges \(Int(f.left)) and \(Int(f.right)) · started at \(px(start.width)), \(Int(start.left)) to \(Int(start.right))"
+        content.step = "1 px a side"
+        content.pointerHint = "Pointer near a side · drag sets the width, keys refine"
+        content.chips = [
+          HUDChip(title: "Width", selected: true), HUDChip(title: "Depth \(px(f.depth))", selected: false),
+        ]
+      }
+    case .corners:
+      content.keys = [
+        KeyHint(keys: "← →", action: f.circular ? "radius" : "radius x"),
+        KeyHint(keys: "↑ ↓", action: f.circular ? "radius" : "radius y"),
+        KeyHint(keys: "E", action: f.circular ? "elliptical" : "circular"), KeyHint(keys: "⇧", action: "4 px"),
+        KeyHint(keys: "⏎", action: "lock"), KeyHint(keys: "⌫", action: "back"), KeyHint(keys: "B", action: "blink"),
+        KeyHint(keys: "esc", action: "cancel"),
+      ]
+      content.target = "Lower corners, both"
+      content.value = "\(Int(f.cornerX)) × \(Int(f.cornerY)) px"
+      content.detail = f.circular ? "circular · radius x and y linked" : "elliptical · radius x and y apart"
+      content.pointerHint = "Pointer inside a lower corner · drag sets the radius, keys refine"
+      content.chips = [
+        HUDChip(title: "Circular", selected: f.circular), HUDChip(title: "Elliptical", selected: !f.circular),
+      ]
+    case .shoulders:
+      content.keys = [
+        KeyHint(keys: "← →", action: "radius"), KeyHint(keys: "⇧", action: "4 px"), KeyHint(keys: "⏎", action: "lock"),
+        KeyHint(keys: "⌫", action: "back"), KeyHint(keys: "B", action: "blink"), KeyHint(keys: "esc", action: "cancel"),
+      ]
+      content.target = "Shoulders, both"
+      content.value = px(f.shoulder)
+      content.detail =
+        f.shoulder == 0
+        ? "minimum, 0 px · the side runs straight to the top edge"
+        : "quarter-round · minimum 0 px, maximum \(px(f.maximumShoulder))"
+      content.pointerHint = "Pointer beside the top of a side · drag sets the radius, keys refine"
+      content.chips = [HUDChip(title: "Quarter-round", selected: true)]
+    case .review:
+      content.target = "Review"
+      content.keys = [
+        KeyHint(keys: "⏎", action: "save"), KeyHint(keys: "⌫", action: "back"), KeyHint(keys: "esc", action: "cancel"),
+      ]
+    }
+    if confirmingCancel {
+      content.notice = "Close without saving? esc again closes · any other key resumes"
+    } else if confirmingReplace {
+      content.notice =
+        "A seed for this display is saved. ⏎ again replaces it; the old one is kept as the previous seed."
+    }
+    return content
+  }
+}
+
+/// What the Review screen lists. The window supplies the facts only it knows.
+public struct ReviewContext: Equatable, Sendable {
+  /// Such as "Built-in Retina Display · Mac17,2 · 1512 × 982 pt (default size)".
+  public var display: String
+  /// The seed file, as shown: `~/Library/Application Support/Notched Measure/seeds/Mac17,2-3024x1964.json`.
+  public var seedPath: String
+  public var previousName: String
+
+  public init(display: String, seedPath: String, previousName: String) {
+    self.display = display
+    self.seedPath = seedPath
+    self.previousName = previousName
+  }
+}
+
+/// One row of the Review screen.
+public struct ReviewRow: Equatable, Sendable {
+  public var label: String
+  public var value: String
+  public var detail: String
+
+  public init(label: String, value: String, detail: String) {
+    self.label = label
+    self.value = value
+    self.detail = detail
+  }
+}
+
+extension FitSession {
+  /// The rows of the Review screen: the fit's values, and what it started from and what macOS reports.
+  public var reviewRows: [ReviewRow] {
+    let f = fit
+    return [
+      ReviewRow(
+        label: "Centre", value: px(f.centre), detail: "the panel's centre, fixed; every value applies to both sides"),
+      ReviewRow(
+        label: "Width", value: px(f.width),
+        detail:
+          "edges \(Int(f.left)) and \(Int(f.right)) · started at \(px(start.width)), \(Int(start.left)) to \(Int(start.right))"
+      ),
+      ReviewRow(
+        label: "Depth", value: px(f.depth),
+        detail: f.depth == reported.maxY ? "as reported" : "reported \(px(reported.maxY))"),
+      ReviewRow(
+        label: "Lower corners", value: "\(Int(f.cornerX)) × \(Int(f.cornerY)) px",
+        detail: f.circular ? "circular" : "elliptical"),
+      ReviewRow(label: "Shoulders", value: px(f.shoulder), detail: "quarter-round"),
+      ReviewRow(
+        label: "Reported", value: px(reported.width),
+        detail:
+          "\(Int(reported.minX)) to \(Int(reported.maxX)), centre \(Int(reported.minX + reported.width / 2)), as macOS gives it"
+      ),
+    ]
+  }
+
+  /// The line under the rows: what the file is, and what it is not.
+  public static let reviewStatus =
+    "seed · method hand-fit, schema 0.3 · no measured error · not shown as the outline. Only a Notched Measure session or a camera reduction can make it measured."
+}

@@ -1,4 +1,4 @@
-// Profile: one display cut-out, schema 0.2. See schema/profile.schema.json and docs/definition.md.
+// Profile: one display cut-out, schema 0.3 (0.2 profiles still decode). See schema/profile.schema.json and docs/definition.md.
 
 /// How far a profile's geometry can be trusted. Ordered: each level implies the ones before it.
 public enum ProfileStatus: String, Sendable, CaseIterable, Comparable {
@@ -60,10 +60,11 @@ public struct Fingerprint: Equatable, Sendable {
 public struct ContourVertex: Equatable, Sendable {
   public var x: Double
   public var y: Double
-  /// One standard deviation of the vertex's position along the contour normal, in panel pixels.
-  public var sigma: Double
+  /// One standard deviation of the vertex's position along the contour normal, in panel pixels; nil when not measured,
+  /// as for a hand fit.
+  public var sigma: Double?
 
-  public init(x: Double, y: Double, sigma: Double) {
+  public init(x: Double, y: Double, sigma: Double?) {
     self.x = x
     self.y = y
     self.sigma = sigma
@@ -118,6 +119,8 @@ public enum MeasurementMethod: String, Sendable, CaseIterable {
   case photometry
   case observerVernier = "observer-vernier"
   case observerMatching = "observer-matching"
+  /// A shape set by eye against the housing, with no camera and no reduction. Schema 0.3.
+  case handFit = "hand-fit"
 
   /// Methods that reduce evidence to a measured contour.
   public var isReduction: Bool { [.edgeIntegration, .photometry, .observerVernier, .observerMatching].contains(self) }
@@ -226,9 +229,16 @@ public struct Measurement: Equatable, Sendable {
 /// A display cut-out profile. Immutable once published: derived geometry never changes it. `digest` covers every
 /// other field; `Profile.sealed` computes it.
 public struct Profile: Equatable, Sendable {
-  public static let schemaVersion = "0.2"
+  /// The schema version new profiles are written in.
+  public static let schemaVersion = "0.3"
+  /// The schema versions `decode` accepts.
+  public static let supportedSchemaVersions = ["0.2", "0.3"]
+  /// The first schema version that allows a hand-fit measurement and a vertex without a sigma.
+  public static let handFitSchemaVersion = "0.3"
   public static let definition = "orthographic-occlusion/1"
 
+  /// The schema version the profile is written in; part of the digest.
+  public var schema: String
   public var id: String
   public var key: ProfileKey
   public var fingerprint: Fingerprint
@@ -247,11 +257,13 @@ public struct Profile: Equatable, Sendable {
   public var digest: String
 
   public init(
-    id: String, key: ProfileKey, fingerprint: Fingerprint, contour: [ContourVertex], coverage: [CoveragePixel]? = nil,
-    status: ProfileStatus, scope: ProfileScope, error: ProfileError = ProfileError(), parallax: Parallax? = nil,
-    measurements: [Measurement] = [], evidenceDigest: String? = nil, observer: ObserverSummary? = nil,
-    alignment: Alignment = .none, instrumentVerification: InstrumentVerification = .none, digest: String = ""
+    schema: String = Profile.schemaVersion, id: String, key: ProfileKey, fingerprint: Fingerprint,
+    contour: [ContourVertex], coverage: [CoveragePixel]? = nil, status: ProfileStatus, scope: ProfileScope,
+    error: ProfileError = ProfileError(), parallax: Parallax? = nil, measurements: [Measurement] = [],
+    evidenceDigest: String? = nil, observer: ObserverSummary? = nil, alignment: Alignment = .none,
+    instrumentVerification: InstrumentVerification = .none, digest: String = ""
   ) {
+    self.schema = schema
     self.id = id
     self.key = key
     self.fingerprint = fingerprint

@@ -20,7 +20,7 @@
     }
   ],
   "description": "What derives from profile-synthetic-seed.json: its digest, coverage rasters (8-bit alpha digest and total coverage in millionths), row spans, and SVG path data digest.",
-  "digest": "sha256:887d6da1d358827f514823ee900e946fdddfd168569eeb1468e2d7fd98dba966",
+  "digest": "sha256:a63d90a90cc9ebc738fda7e2eaa775cc054dc1e6bdce3d063dfebfb37947fae7",
   "rowSpans": [
     [0, 1328000000, 1696000000, 1000000],
     [1, 1328000000, 1696000000, 1000000],

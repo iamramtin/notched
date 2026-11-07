@@ -13,7 +13,7 @@ extension Profile {
     func n(_ d: Double) -> JSONValue { .number(d) }
     func opt(_ d: Double?) -> JSONValue { d.map(JSONValue.number) ?? .null }
     var o: [String: JSONValue] = [
-      "schema": .string(Profile.schemaVersion),
+      "schema": .string(schema),
       "id": .string(id),
       "key": .object([
         "modelIdentifier": .string(key.modelIdentifier), "panelWidth": .integer(key.panelWidth),
@@ -27,7 +27,7 @@ extension Profile {
         "scale": n(fingerprint.scale),
       ]),
       "definition": .string(Profile.definition),
-      "contour": .array(contour.map { .object(["x": n($0.x), "y": n($0.y), "sigma": n($0.sigma)]) }),
+      "contour": .array(contour.map { .object(["x": n($0.x), "y": n($0.y), "sigma": opt($0.sigma)]) }),
       "status": .string(status.rawValue),
       "scope": .string(scope.rawValue),
       "error": .object([
@@ -96,7 +96,9 @@ extension Profile {
       guard let s = x?.stringValue else { throw fail("\(what) is not a string") }
       return s
     }
-    guard v["schema"]?.stringValue == schemaVersion else { throw fail("schema is not \(schemaVersion)") }
+    guard let schema = v["schema"]?.stringValue, supportedSchemaVersions.contains(schema) else {
+      throw fail("schema is not one of \(supportedSchemaVersions.joined(separator: ", "))")
+    }
     guard v["definition"]?.stringValue == definition else { throw fail("definition is not \(definition)") }
     let k = v["key"]
     let key = ProfileKey(
@@ -116,7 +118,7 @@ extension Profile {
     guard let contourItems = v["contour"]?.arrayValue else { throw fail("contour is not a list") }
     let contour = try contourItems.map {
       ContourVertex(
-        x: try num($0["x"], "contour x"), y: try num($0["y"], "contour y"), sigma: try num($0["sigma"], "sigma"))
+        x: try num($0["x"], "contour x"), y: try num($0["y"], "contour y"), sigma: try optNum($0["sigma"], "sigma"))
     }
     var coverage: [CoveragePixel]?
     if let items = v["coverage"]?.arrayValue {
@@ -157,7 +159,8 @@ extension Profile {
         rawValue: try str(v["instrumentVerification"], "instrumentVerification"))
     else { throw fail("unknown instrumentVerification") }
     return Profile(
-      id: try str(v["id"], "id"), key: key, fingerprint: fingerprint, contour: contour, coverage: coverage,
+      schema: schema, id: try str(v["id"], "id"), key: key, fingerprint: fingerprint, contour: contour,
+      coverage: coverage,
       status: status, scope: scope, error: error, parallax: parallax, measurements: measurements,
       evidenceDigest: evidence, observer: observer, alignment: alignment, instrumentVerification: verification,
       digest: digest)

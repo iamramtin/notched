@@ -3483,7 +3483,7 @@
     {"sigma": 0.250, "x": 1328.000, "y": 0.250}
   ],
   "definition": "orthographic-occlusion/1",
-  "digest": "sha256:887d6da1d358827f514823ee900e946fdddfd168569eeb1468e2d7fd98dba966",
+  "digest": "sha256:a63d90a90cc9ebc738fda7e2eaa775cc054dc1e6bdce3d063dfebfb37947fae7",
   "error": {"contourMax95Corner": null, "contourMax95Straight": null, "coverageRMS": null},
   "evidenceDigest": null,
   "fingerprint": {
@@ -3498,7 +3498,7 @@
   ],
   "observer": null,
   "parallax": null,
-  "schema": "0.2",
+  "schema": "0.3",
   "scope": "model",
   "status": "seed",
   "units": {"length": "panel-px", "parallax": "mm"}

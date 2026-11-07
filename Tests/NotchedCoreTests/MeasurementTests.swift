@@ -156,7 +156,7 @@ struct Rig {
     let report = try validateProfile(bytes: try r.profile.fileBytes())
     #expect(report.problems == [])
     let measured = r.profile.contour.indices.filter {
-      r.profile.contour[$0].sigma > 0 && r.profile.contour[$0].y >= 1.5
+      (r.profile.contour[$0].sigma ?? 0) > 0 && r.profile.contour[$0].y >= 1.5
     }
     let err = measured.map { signedDistance(r.profile.contour[$0].point, Rig.truth) }
     let corners = curvedVertices(r.profile.polygon)
@@ -356,7 +356,9 @@ struct Rig {
     #expect(r.profile.status == .measured && r.profile.measurements.first?.method == .photometry)
     #expect(try validateProfile(bytes: try r.profile.fileBytes()).problems == [])
     #expect((r.profile.coverage?.count ?? 0) > 1000 && r.profile.error.coverageRMS != nil)
-    let err = r.profile.contour.filter { $0.sigma > 0 && $0.y >= 1.5 }.map { signedDistance($0.point, Rig.truth) }
+    let err = r.profile.contour.filter { ($0.sigma ?? 0) > 0 && $0.y >= 1.5 }.map {
+      signedDistance($0.point, Rig.truth)
+    }
     #expect(abs(meanOf(err)) <= 0.05 && rms(err) <= 0.1, "mean \(meanOf(err)), RMS \(rms(err))")
     // the same evidence again: the same bytes
     #expect(try reduceSession(session, startProfile: start, load: load).profile.fileBytes() == r.profile.fileBytes())

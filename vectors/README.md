@@ -9,6 +9,7 @@ Language-neutral cases for checking an implementation of the profile format, rel
 | `rasterize.json` | Polygons and the exact area coverage of each pixel, in millionths |
 | `transforms.json` | Points in panel pixels, framebuffer pixels, display points, and AppKit global points, in millionths |
 | `profile-synthetic-seed.json` | A synthetic seed profile; its bytes are its own canonical form |
+| `schema-0.2/profile-synthetic-seed.json` | The same profile in schema 0.2, frozen, which still validates |
 | `profile-synthetic-seed.expected.json` | That profile's digest, coverage rasters for three modes, row spans, and SVG path digest |
 
 The synthetic profile describes no real display, and its status is `seed`.

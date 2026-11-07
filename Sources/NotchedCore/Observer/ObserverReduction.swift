@@ -528,7 +528,7 @@ func measuredContour(start: [Point<PanelPixels>], estimates: [PointEstimate], pa
       x: rebuilt[i].point.x, y: rebuilt[i].point.y,
       sigma: border[i] ? 0 : interpolate(obs.map(\.s), obs.map(\.sigma), arc[i]!))
   }
-  return subdivide(vertices, corners: vertices.map { _ in false }, measured: vertices.map { $0.sigma > 0 }).0
+  return subdivide(vertices, corners: vertices.map { _ in false }, measured: vertices.map { ($0.sigma ?? 0) > 0 }).0
 }
 
 /// A discrete smoothing spline in the plane: x and y as functions of the parameter, each a sequence of knot values
@@ -771,7 +771,7 @@ public func reduceObserverLogs(_ logs: [TrialLog], options o: ObserverReductionO
   var monotonic = true
   var rowSigma: [Int: Double] = [:]
   for v in vertices {
-    rowSigma[Int(v.y.rounded(.down)), default: 0] = max(rowSigma[Int(v.y.rounded(.down))] ?? 0, v.sigma)
+    rowSigma[Int(v.y.rounded(.down)), default: 0] = max(rowSigma[Int(v.y.rounded(.down))] ?? 0, v.sigma ?? 0)
   }
   var probe = try Profile(
     id: "check", key: key, fingerprint: first.header.fingerprint, contour: vertices, status: .seed, scope: .device,

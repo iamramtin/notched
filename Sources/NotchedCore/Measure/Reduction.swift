@@ -57,8 +57,8 @@ public func reduceStations(
   var measuredFlags = first.map { !$0.fixed }
   (vertices, corners, measuredFlags) = subdivide(vertices, corners: corners, measured: measuredFlags)
   let measured = vertices.indices.filter { measuredFlags[$0] }
-  let straight = measured.filter { !corners[$0] }.map { 1.96 * vertices[$0].sigma }
-  let corner = measured.filter { corners[$0] }.map { 1.96 * vertices[$0].sigma }
+  let straight = measured.filter { !corners[$0] }.map { 1.96 * (vertices[$0].sigma ?? 0) }
+  let corner = measured.filter { corners[$0] }.map { 1.96 * (vertices[$0].sigma ?? 0) }
   let error = ProfileError(
     contourMax95Straight: percentile95(straight) ?? 0, contourMax95Corner: percentile95(corner) ?? 0,
     coverageRMS: coverageRMS)
@@ -91,7 +91,8 @@ func subdivide(_ v: [ContourVertex], corners: [Bool], measured: [Bool]) -> ([Con
     if parts > 1 {
       for k in 1..<parts {
         let t = Double(k) / Double(parts)
-        out.append(ContourVertex(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, sigma: max(a.sigma, b.sigma)))
+        out.append(
+          ContourVertex(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, sigma: max(a.sigma ?? 0, b.sigma ?? 0)))
         c.append(corners[i] || corners[(i + 1) % v.count])
         m.append(measured[i] && measured[(i + 1) % v.count])
       }

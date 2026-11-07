@@ -39,7 +39,7 @@ import Testing
     let p = try syntheticProfile()
     #expect(p.digest.hasPrefix("sha256:") && p.digest.count == 71)
     var changed = p
-    changed.contour[10].sigma += 0.001
+    changed.contour[10].sigma = (changed.contour[10].sigma ?? 0) + 0.001
     #expect(try changed.computedDigest() != p.digest)
     var redigested = p
     redigested.digest = "sha256:" + String(repeating: "0", count: 64)
@@ -119,7 +119,7 @@ import Testing
     p.evidenceDigest = nil
     p.measurements = [Measurement(method: .probe, version: "0.0.0", date: "2026-11-03", contributor: "test")]
     let problems = semanticProblems(try p.sealed())
-    #expect(problems.contains { $0.contains("needs a measurement by a reduction method") })
+    #expect(problems.contains { $0.contains("needs a measurement by a camera or observer method") })
     #expect(problems.contains { $0.contains("contourMax95") })
     #expect(problems.contains { $0.contains("evidenceDigest") })
   }
@@ -242,5 +242,67 @@ extension RowMask {
     var m = self
     m.rows[m.rows.count - 1] = Array(m.rows[m.rows.count - 1].prefix(2)) + [part]
     return m
+  }
+}
+
+@Suite struct HandFitSchemaTests {
+  /// A hand-fit seed: every sigma null, no error figures, one hand-fit measurement.
+  private func handFit(status: ProfileStatus = .seed, schema: String = Profile.schemaVersion) throws -> Profile {
+    var p = try syntheticProfile()
+    p.schema = schema
+    p.status = status
+    p.contour = p.contour.map { ContourVertex(x: $0.x, y: $0.y, sigma: nil) }
+    p.measurements = [Measurement(method: .handFit, version: "0.1.0", date: "2026-11-07", contributor: "test")]
+    return try p.sealed()
+  }
+
+  @Test func handFitSeedValidatesUnderThisSchema() throws {
+    let p = try handFit()
+    #expect(p.schema == "0.3")
+    let report = try validateProfile(bytes: try p.fileBytes())
+    #expect(report.ok, "\(report.problems)")
+    #expect(report.profile == p)
+    #expect(report.profile?.contour.allSatisfy { $0.sigma == nil } == true)
+    #expect(report.profile?.error == ProfileError())
+  }
+
+  @Test func nullSigmaIsWrittenAsNull() throws {
+    let text = String(decoding: try handFit().fileBytes(), as: UTF8.self)
+    #expect(text.contains(#"{"sigma": null, "x": 1328.000, "y": 0.250}"#))
+  }
+
+  @Test(arguments: [ProfileStatus.measured, .corroborated, .validated])
+  func handFitIsRefusedAboveSeed(_ status: ProfileStatus) throws {
+    let report = try validateProfile(bytes: try handFit(status: status).fileBytes())
+    #expect(!report.ok)
+    #expect(report.problems.contains { $0.contains("camera or observer method") }, "\(report.problems)")
+  }
+
+  /// A camera method does not excuse a vertex without a sigma at measured or above.
+  @Test func measuredNeedsEverySigma() throws {
+    var p = try handFit(status: .measured)
+    p.measurements.append(Measurement(method: .photometry, version: "0.1.0", date: "2026-11-07", contributor: "test"))
+    p.error = ProfileError(contourMax95Straight: 0.1, contourMax95Corner: 0.3)
+    p.evidenceDigest = SHA256.hash(Array("evidence".utf8)).prefixed
+    let report = try validateProfile(bytes: try p.sealed().fileBytes())
+    #expect(report.problems.contains { $0.contains("sigma at every contour vertex") }, "\(report.problems)")
+  }
+
+  @Test func schemaTwoHasNoHandFitAndNoNullSigma() throws {
+    let report = try validateProfile(bytes: try handFit(schema: "0.2").fileBytes())
+    #expect(report.problems.contains { $0.contains("no hand-fit method") }, "\(report.problems)")
+    #expect(report.problems.contains { $0.contains("sigma at every contour vertex") }, "\(report.problems)")
+  }
+
+  /// The frozen 0.2 vector keeps validating, and keeps its own bytes and digest.
+  @Test func schemaTwoProfileStillValidates() throws {
+    let bytes = [UInt8](
+      try Data(contentsOf: packageRoot.appendingPathComponent("vectors/schema-0.2/profile-synthetic-seed.json")))
+    let report = try validateProfile(bytes: bytes)
+    #expect(report.ok, "\(report.problems)")
+    let p = try #require(report.profile)
+    #expect(p.schema == "0.2")
+    #expect(p.digest == "sha256:887d6da1d358827f514823ee900e946fdddfd168569eeb1468e2d7fd98dba966")
+    #expect(try p.fileBytes() == bytes)
   }
 }

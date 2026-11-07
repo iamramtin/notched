@@ -1,6 +1,6 @@
 # Definition
 
-A Notched profile describes a display cut-out as **orthographic occlusion in panel pixels**: the set of points on the panel's pixel plane that the cut-out hides when viewed straight on, perpendicular to the panel. Schema 0.2 names this definition `orthographic-occlusion/1`.
+A Notched profile describes a display cut-out as **orthographic occlusion in panel pixels**: the set of points on the panel's pixel plane that the cut-out hides when viewed straight on, perpendicular to the panel. Schema 0.3 names this definition `orthographic-occlusion/1`. Schema 0.2 profiles stay valid; 0.3 adds the `hand-fit` method and a vertex `sigma` that may be null.
 
 ## Coordinates
 
@@ -35,12 +35,25 @@ Even a straight-on photograph sees each side of the cut-out at a different angle
 | Status | Meaning | Authoritative |
 | --- | --- | --- |
 | `reported` | Only what macOS reports: a rectangle, never the real outline | no |
-| `seed` | A starting point: a probe on the panel, an imported mask, or a shape not measured by a reduction method | no |
+| `seed` | A starting point: a probe on the panel, an imported mask, a hand fit, or a shape not measured by a reduction method | no |
 | `measured` | One session reduced by a reduction method (observer vernier and matching, edge integration, or photometry), with its error figures and evidence digest | yes |
 | `corroborated` | Two independent sessions or methods that agree within their errors. By the observer method: both tasks, on two or more days, agreeing on the straight edges, by an observer whose calibration allows it | yes |
 | `validated` | Corroborated, with the method's error confirmed against an artefact of known shape | yes |
 
+A status above `seed` needs a measurement by a camera method (`edge-integration`, `photometry`) or an observer method (`observer-vernier`, `observer-matching`), and a sigma at every contour vertex. A `hand-fit` measurement, a shape set by eye against the housing, never reaches `measured`.
+
 Code that presents geometry as the real outline requires an `AuthoritativeProfile`, which only `authoritative(_:)` produces, and only for `measured` or better. Every command and export reports the status beside the geometry. No code path falls back to the rectangle macOS reports.
+
+## Hand fit
+
+Schema 0.3's `hand-fit` method records a shape set by eye against the housing, with no camera and no reduction:
+
+- `status` is `seed` and `scope` is `device`.
+- Every vertex `sigma` is null, meaning not measured.
+- `error`, `parallax`, `evidenceDigest`, and `observer` are null; `alignment` and `instrumentVerification` are `none`.
+- The one measurement names the tool version, the date, and the contributor's handle.
+
+A schema 0.2 profile has no `hand-fit` method and no null `sigma`.
 
 ## Instrument verification
 

@@ -17,7 +17,10 @@ public let maximumContourSpacing = 0.25
 /// - the contour is closed by its last edge, spaced at most 0.25 px, clockwise as seen on the panel (positive area in
 ///   y-down coordinates), simple (no edge crosses another), and inside the panel;
 /// - coverage pixels lie inside the panel, each listed once;
-/// - `measured` and above carry a measurement by a reduction method and every error figure for it.
+/// - schema 0.2 has no `hand-fit` method and no vertex without a sigma;
+/// - a status above `seed` needs a measurement by a camera or observer method, so a hand fit stays a seed;
+/// - `measured` and above carry a measurement by a reduction method, a sigma at every vertex, and every error figure
+///   for it.
 public func validateProfile(_ document: JSONValue) throws -> ProfileReport {
   let schema = try JSONSchema(try JSONValue.parse(profileSchemaText))
   let violations = try schema.validate(document)
@@ -80,12 +83,24 @@ public func semanticProblems(_ p: Profile) -> [String] {
       }
     }
   }
+  if p.schema != Profile.handFitSchemaVersion {
+    if p.measurements.contains(where: { $0.method == .handFit }) {
+      out.append("schema \(p.schema) has no hand-fit method; it needs schema \(Profile.handFitSchemaVersion)")
+    }
+    if p.contour.contains(where: { $0.sigma == nil }) {
+      out.append("schema \(p.schema) needs a sigma at every contour vertex")
+    }
+  }
   let observerMethods = p.measurements.filter { $0.method.isObserver }
   if !observerMethods.isEmpty && p.observer == nil { out.append("observer methods need an observer record") }
   if observerMethods.isEmpty && p.observer != nil { out.append("an observer record needs an observer method") }
-  if p.status.isAuthoritative {
+  if p.status > .seed {
     if !p.measurements.contains(where: { $0.method.isReduction }) {
-      out.append("status \(p.status.rawValue) needs a measurement by a reduction method")
+      out.append(
+        "status \(p.status.rawValue) needs a measurement by a camera or observer method; a hand fit stays a seed")
+    }
+    if p.contour.contains(where: { $0.sigma == nil }) {
+      out.append("status \(p.status.rawValue) needs a sigma at every contour vertex")
     }
     if p.error.contourMax95Straight == nil || p.error.contourMax95Corner == nil {
       out.append("status \(p.status.rawValue) needs contourMax95Straight and contourMax95Corner")

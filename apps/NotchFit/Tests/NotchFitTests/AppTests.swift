@@ -138,6 +138,11 @@ private func session(replaces: Bool = false) -> FitSession {
   func staged(_ stage: Stage) -> FitSession {
     var s = session(replaces: true)
     _ = s.press(.left)
+    if stage == .detail {
+      for _ in 0..<3 { _ = s.press(.lock) }
+      _ = s.press(.refine)
+      return s
+    }
     while s.stage != stage {
       _ = s.press(.lock)
       if s.stage == .corners { _ = s.press(.right, shift: true) }
@@ -146,7 +151,7 @@ private func session(replaces: Bool = false) -> FitSession {
     return s
   }
 
-  @Test(arguments: [Stage.box, .corners, .shoulders])
+  @Test(arguments: [Stage.box, .corners, .shoulders, .detail])
   @MainActor func theHUDFitsItsCardAndTheWindow(_ stage: Stage) throws {
     let s = staged(stage)
     let image = try render(HUDCard(hud: s.hud))
@@ -220,6 +225,6 @@ private func session(replaces: Bool = false) -> FitSession {
     let dot = try pixel(image, 1327 - band.x, 10)
     #expect(dot == [0xf6, 0xc2, 0x7a, 255])
     #expect(try pixel(image, 1512 - band.x, 30) == [0x55, 0x55, 0x5c, 255])
-    #expect(try pixel(image, 1327 - band.x, 11) == [0, 0, 0, 255], "every other pixel along the side")
+    #expect(try pixel(image, 1327 - band.x, 11) == [0xf6, 0xc2, 0x7a, 255], "every pixel along the side")
   }
 }

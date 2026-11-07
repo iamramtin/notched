@@ -112,10 +112,22 @@ import Testing
     #expect(!f.dots.contains { $0.row > 64 })
   }
 
-  @Test func everyOtherPixelAlongTheSideHasADot() {
+  @Test func everyPixelAlongTheSideHasADot() {
     let f = fit(halfWidth: 184, depth: 64)
     let rows = f.dots.filter { $0.column == 1696 && $0.row < 60 }.map(\.row).sorted()
-    #expect(rows == Array(stride(from: 0, to: 60, by: 2)))
+    #expect(rows == Array(0..<60))
+  }
+
+  /// No gap in the ring: every dot touches the next in the ordering, corners and shoulders included.
+  @Test func theRingIsContinuous() {
+    var f = fit(corner: 20, shoulder: 8)
+    for squareness in [2.0, 3.5] {
+      f.setExponent(squareness)
+      let right = f.dots.filter { $0.column >= 1512 }
+      for (a, b) in zip(right, right.dropFirst()) {
+        #expect(abs(a.column - b.column) <= 1 && abs(a.row - b.row) <= 1, "\(a) then \(b) at \(squareness)")
+      }
+    }
   }
 
   @Test func dotsAreOrderedAlongTheOutline() {

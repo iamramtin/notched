@@ -6,6 +6,8 @@ import NotchedCore
 /// The three steps of a hand fit, then the review.
 public enum Stage: Int, CaseIterable, Sendable {
   case box, corners, shoulders, review
+  /// Optional, after the review: the corners' squareness.
+  case detail
 
   public var title: String {
     switch self {
@@ -13,6 +15,7 @@ public enum Stage: Int, CaseIterable, Sendable {
     case .corners: "Corners"
     case .shoulders: "Shoulders"
     case .review: "Review"
+    case .detail: "Detail"
     }
   }
 }
@@ -24,6 +27,8 @@ public enum Target: Equatable, Sendable {
   case cornerRadius
   case cornerX, cornerY
   case shoulder
+  /// The lower corners' squareness.
+  case squareness
 }
 
 /// How far a zone reaches from the outline, panel px.
@@ -54,7 +59,7 @@ extension HandFit {
       let reach = max(shoulder, zoneReach)
       guard dx >= halfWidth, dx <= halfWidth + reach, y >= 0, y <= reach else { return nil }
       return .shoulder
-    case .review:
+    case .review, .detail:
       return nil
     }
   }
@@ -80,6 +85,8 @@ extension HandFit {
       out.setCornerY(depth - Double(row))
     case .shoulder:
       out.setShoulder(distance - halfWidth + 0.5)
+    case .squareness:
+      break
     }
     return out
   }

@@ -1,4 +1,4 @@
-// The outline's dots: panel pixels just outside the fitted edge, every other one along it.
+// The outline's dots: every panel pixel just outside the fitted edge.
 import Foundation
 import NotchedCore
 
@@ -13,8 +13,7 @@ public struct PanelPixel: Hashable, Sendable {
 }
 
 extension HandFit {
-  /// The pixels outside the cut-out with a 4-neighbour inside it: the ring one pixel out from the edge. Not mirrored
-  /// down to every other pixel; see `dots`.
+  /// The pixels outside the cut-out with a 4-neighbour inside it: the ring one pixel out from the edge.
   public var outerRing: Set<PanelPixel> {
     let shape = shape
     var ring = Set<PanelPixel>()
@@ -36,11 +35,10 @@ extension HandFit {
     return ring
   }
 
-  /// The dots, ordered clockwise along the outline from the top of the right side: every other pixel of the ring.
+  /// The dots, ordered clockwise along the outline from the top of the right side: every pixel of the ring.
   ///
-  /// The right half is ordered by where each pixel's centre projects on the outline and every second pixel kept,
-  /// starting with the first; the left half is its mirror image, so the set is symmetric about the centre line for any
-  /// parity. Pixels on the panel's edge rows are kept as they fall; a pixel above the panel does not exist.
+  /// The right half is ordered by where each pixel's centre projects on the outline; the left half is its mirror image.
+  /// A pixel above the panel does not exist, so the ring starts at row 0.
   public var dots: [PanelPixel] {
     let path = shape.rightHalfPath
     let ring = outerRing.filter { Double($0.column) + 0.5 >= centre }
@@ -62,7 +60,7 @@ extension HandFit {
     let ordered = ring.map { (pixel: $0, at: position($0)) }.sorted {
       ($0.at, $0.pixel.row, $0.pixel.column) < ($1.at, $1.pixel.row, $1.pixel.column)
     }.map(\.pixel)
-    let right = ordered.enumerated().filter { $0.offset % 2 == 0 }.map(\.element)
+    let right = ordered
     var left: [PanelPixel] = []
     for p in right.reversed() {
       let mirror = PanelPixel(column: panelWidth - 1 - p.column, row: p.row)

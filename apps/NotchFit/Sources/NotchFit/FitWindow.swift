@@ -159,6 +159,7 @@ final class FitWindowController {
       switch event.charactersIgnoringModifiers?.lowercased() {
       case "e": return .toggleCorners
       case "b": return .blink
+      case "d": return .refine
       default: return .other
       }
     }

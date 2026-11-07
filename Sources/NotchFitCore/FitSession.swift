@@ -11,6 +11,8 @@ public enum FitKey: Equatable, Sendable {
   /// Backspace: back one stage; in Box, reset the box.
   case back
   case escape
+  /// D: in Review, refine the corners' squareness.
+  case refine
   /// E: circular or elliptical corners.
   case toggleCorners
   /// B: blink the dots.
@@ -85,6 +87,11 @@ public struct FitSession: Equatable, Sendable {
       confirmingCancel = true
     case .blink:
       blinking.toggle()
+    case .refine:
+      if stage == .review {
+        stage = .detail
+        target = .squareness
+      }
     case .lock:
       return lock()
     case .back:
@@ -118,6 +125,8 @@ public struct FitSession: Equatable, Sendable {
       } else {
         return .save
       }
+    case .detail:
+      stage = .review
     }
     return .none
   }
@@ -136,6 +145,8 @@ public struct FitSession: Equatable, Sendable {
     case .review:
       stage = .shoulders
       target = .shoulder
+    case .detail:
+      stage = .review
     }
   }
 
@@ -169,6 +180,9 @@ public struct FitSession: Equatable, Sendable {
       }
     case .review:
       break
+    case .detail:
+      target = .squareness
+      fit.setExponent(fit.exponent + sign * (step == 1 ? 0.1 : 0.5))
     }
   }
 }

@@ -62,6 +62,8 @@ public let trustCaption = "hand fit, saves as a seed, below measured"
 
 private func px(_ v: Double) -> String { "\(Int(v)) px" }
 
+private func squareness(_ e: Double) -> String { String(format: "%.1f", e) }
+
 extension FitSession {
   public var hud: HUDContent {
     let stages = Stage.allCases.map { s in
@@ -132,7 +134,22 @@ extension FitSession {
     case .review:
       content.target = "Review"
       content.keys = [
-        KeyHint(keys: "⏎", action: "save"), KeyHint(keys: "⌫", action: "back"), KeyHint(keys: "esc", action: "cancel"),
+        KeyHint(keys: "⏎", action: "save"), KeyHint(keys: "D", action: "detail"), KeyHint(keys: "⌫", action: "back"),
+        KeyHint(keys: "esc", action: "cancel"),
+      ]
+    case .detail:
+      content.target = "Corner squareness, both"
+      content.value = squareness(f.exponent)
+      content.detail =
+        f.exponent == HandFit.roundExponent ? "round, as a circle or ellipse" : "squarer corners, the same radii"
+      content.step = "0.1"
+      content.pointerHint = "Keys only · makes the corners meet the sides and the bottom more squarely"
+      content.chips = [HUDChip(title: "Squareness", selected: true)]
+      content.keys = [
+        KeyHint(keys: "← →", action: "squareness"), KeyHint(keys: "⇧", action: "0.5"),
+        KeyHint(keys: "⏎", action: "review"),
+        KeyHint(keys: "⌫", action: "review"), KeyHint(keys: "B", action: "blink"),
+        KeyHint(keys: "esc", action: "cancel"),
       ]
     }
     if confirmingCancel {
@@ -192,6 +209,9 @@ extension FitSession {
         label: "Lower corners", value: "\(Int(f.cornerX)) × \(Int(f.cornerY)) px",
         detail: f.circular ? "circular" : "elliptical"),
       ReviewRow(label: "Shoulders", value: px(f.shoulder), detail: "quarter-round"),
+      ReviewRow(
+        label: "Corner shape", value: squareness(f.exponent),
+        detail: f.exponent == HandFit.roundExponent ? "round" : "squarer than round"),
       ReviewRow(
         label: "Reported", value: px(reported.width),
         detail:

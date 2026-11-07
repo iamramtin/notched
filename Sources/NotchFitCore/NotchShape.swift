@@ -15,9 +15,12 @@ public struct NotchShape: Equatable, Sendable {
   public var cornerX: Double
   public var cornerY: Double
   public var shoulder: Double
+  /// The lower corners' squareness: 2 is a quarter ellipse, larger is squarer, as in NotchedDesign's superellipse.
+  public var exponent: Double
 
   public init(
-    centre: Double, halfWidth: Double, depth: Double, cornerX: Double = 0, cornerY: Double = 0, shoulder: Double = 0
+    centre: Double, halfWidth: Double, depth: Double, cornerX: Double = 0, cornerY: Double = 0, shoulder: Double = 0,
+    exponent: Double = 2
   ) {
     self.centre = centre
     self.halfWidth = halfWidth
@@ -25,6 +28,7 @@ public struct NotchShape: Equatable, Sendable {
     self.cornerX = cornerX
     self.cornerY = cornerY
     self.shoulder = shoulder
+    self.exponent = exponent
   }
 
   /// The left side's x.
@@ -38,7 +42,7 @@ public struct NotchShape: Equatable, Sendable {
   public func grown(by distance: Double, shoulder: Double) -> NotchShape {
     NotchShape(
       centre: centre, halfWidth: halfWidth + distance, depth: depth + distance, cornerX: cornerX + distance,
-      cornerY: cornerY + distance, shoulder: shoulder)
+      cornerY: cornerY + distance, shoulder: shoulder, exponent: exponent)
   }
 
   /// Whether the point lies inside the cut-out. The sides, the bottom, and the top edge count as inside; the shoulder's
@@ -55,7 +59,7 @@ public struct NotchShape: Equatable, Sendable {
     if cornerX > 0, cornerY > 0, dx > halfWidth - cornerX, y > depth - cornerY {
       let ex = (dx - (halfWidth - cornerX)) / cornerX
       let ey = (y - (depth - cornerY)) / cornerY
-      return ex * ex + ey * ey <= 1
+      return pow(ex, exponent) + pow(ey, exponent) <= 1
     }
     return true
   }
@@ -69,17 +73,22 @@ public struct NotchShape: Equatable, Sendable {
     var raw: [Point<PanelPixels>] = [
       Point(x: centre, y: 0), Point(x: right + shoulder, y: 0),
     ]
-    func arc(cx: Double, cy: Double, rx: Double, ry: Double, from a0: Double, to a1: Double) {
+    func arc(cx: Double, cy: Double, rx: Double, ry: Double, exponent: Double, from a0: Double, to a1: Double) {
       let length = max(rx, ry) * abs(a1 - a0)
       let n = max(1, Int((length / step).rounded(.up)))
       for k in 0...n {
         let a = a0 + (a1 - a0) * Double(k) / Double(n)
-        raw.append(Point(x: cx + rx * cos(a), y: cy + ry * sin(a)))
+        raw.append(
+          Point(
+            x: cx + rx * pow(abs(cos(a)), 2 / exponent) * (cos(a) < 0 ? -1 : 1),
+            y: cy + ry * pow(abs(sin(a)), 2 / exponent) * (sin(a) < 0 ? -1 : 1)))
       }
     }
-    if shoulder > 0 { arc(cx: right + shoulder, cy: shoulder, rx: shoulder, ry: shoulder, from: -.pi / 2, to: -.pi) }
+    if shoulder > 0 {
+      arc(cx: right + shoulder, cy: shoulder, rx: shoulder, ry: shoulder, exponent: 2, from: -.pi / 2, to: -.pi)
+    }
     if cornerX > 0, cornerY > 0 {
-      arc(cx: right - cornerX, cy: depth - cornerY, rx: cornerX, ry: cornerY, from: 0, to: .pi / 2)
+      arc(cx: right - cornerX, cy: depth - cornerY, rx: cornerX, ry: cornerY, exponent: exponent, from: 0, to: .pi / 2)
     } else {
       raw.append(Point(x: right, y: depth))
     }
@@ -108,7 +117,7 @@ public struct NotchShape: Equatable, Sendable {
 
 private func deduplicated(_ pts: [Point<PanelPixels>]) -> [Point<PanelPixels>] {
   var out: [Point<PanelPixels>] = []
-  for p in pts where out.last.map({ $0.distance(to: p) > 1e-9 }) ?? true { out.append(p) }
+  for p in pts where out.last.map({ $0.distance(to: p) > 1e-6 }) ?? true { out.append(p) }
   return out
 }
 

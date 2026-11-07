@@ -66,7 +66,7 @@ struct KeyCap: View {
 
 struct HUDCard: View {
   let hud: HUDContent
-  static let width = 380.0
+  static let width = 420.0
 
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
@@ -216,7 +216,8 @@ struct ReviewCard: View {
           .background(RoundedRectangle(cornerRadius: 8).fill(Palette.gold.opacity(0.16)))
       }
       FlowKeys(keys: [
-        KeyHint(keys: "⌫", action: "Back"), KeyHint(keys: "esc", action: "Cancel"),
+        KeyHint(keys: "⌫", action: "Back"), KeyHint(keys: "D", action: "Detail"),
+        KeyHint(keys: "esc", action: "Cancel"),
         KeyHint(keys: "⏎", action: session.confirmingReplace ? "Replace seed" : "Save seed"),
       ])
     }

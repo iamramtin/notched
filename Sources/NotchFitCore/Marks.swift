@@ -22,7 +22,7 @@ extension HandFit {
       one = TargetMark(point: Point(x: right, y: depth / 2), outward: Vector(dx: 1, dy: 0))
     case .depth:
       one = TargetMark(point: Point(x: centre + halfWidth / 2, y: depth), outward: Vector(dx: 0, dy: 1))
-    case .cornerRadius, .cornerX, .cornerY:
+    case .cornerRadius, .cornerX, .cornerY, .squareness:
       let rx = cornerX
       let ry = cornerY
       if rx > 0, ry > 0 {

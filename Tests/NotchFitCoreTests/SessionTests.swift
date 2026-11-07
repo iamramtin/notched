@@ -1,6 +1,7 @@
 import Foundation
 import NotchFitCore
 import NotchedCore
+import NotchedDesign
 import Testing
 
 private func point(_ x: Double, _ y: Double) -> Point<PanelPixels> { Point(x: x, y: y) }
@@ -255,5 +256,90 @@ private func point(_ x: Double, _ y: Double) -> Point<PanelPixels> { Point(x: x,
     let sharp = fit(halfWidth: 184, depth: 64)
     #expect(sharp.marks(for: .cornerRadius)[0].point == Point(x: 1696, y: 64))
     #expect(sharp.marks(for: .shoulder)[0].point == Point(x: 1696, y: 0))
+  }
+}
+
+@Suite struct DetailStageTests {
+  private func review() -> FitSession {
+    let start = HandFit.start(
+      panelWidth: 3024, panelHeight: 1964, reported: Rect(x: 665, y: 0, width: 185, height: 32), scale: 2)
+    var s = FitSession(reported: Rect(x: 1330, y: 0, width: 370, height: 64), start: start, replacesSeed: false)
+    for _ in 0..<3 { _ = s.press(.lock) }
+    return s
+  }
+
+  @Test func detailIsReachedFromReviewOnly() {
+    var s = review()
+    #expect(s.press(.refine) == .none && s.stage == .detail && s.target == .squareness)
+    _ = s.press(.back)
+    #expect(s.stage == .review)
+    var early = FitSession(
+      reported: Rect(x: 1330, y: 0, width: 370, height: 64), start: s.start, replacesSeed: false)
+    _ = early.press(.refine)
+    #expect(early.stage == .box)
+  }
+
+  @Test func arrowsSetTheSquarenessInTenthsWithinItsRange() {
+    var s = review()
+    _ = s.press(.refine)
+    _ = s.press(.right)
+    #expect(s.fit.exponent == 2.1)
+    _ = s.press(.right, shift: true)
+    #expect(s.fit.exponent == 2.6)
+    _ = s.press(.left, shift: true)
+    _ = s.press(.left, shift: true)
+    #expect(s.fit.exponent == 2.0, "round is the minimum")
+    for _ in 0..<100 { _ = s.press(.right, shift: true) }
+    #expect(s.fit.exponent == 6.0)
+    #expect(s.hud.value == "6.0" && s.hud.stages.last?.state == .current)
+  }
+
+  @Test func returnGoesBackToReviewAndThenSaves() {
+    var s = review()
+    _ = s.press(.refine)
+    #expect(s.press(.lock) == .none && s.stage == .review)
+    #expect(s.press(.lock) == .save)
+  }
+
+  @Test func pointerZonesAreInertInDetail() {
+    let f = fit(corner: 20)
+    #expect(f.target(at: Point(x: 1340, y: 55), stage: .detail) == nil)
+  }
+}
+
+@Suite struct SquareCornerShapeTests {
+  @Test func squarerCornersEnclosePixelsRoundOnesLeaveOut() {
+    var round = fit(corner: 20)
+    var square = round
+    square.setExponent(4)
+    #expect(abs(signedArea(square.shape.contour())) > abs(signedArea(round.shape.contour())) + 20)
+    #expect(square.shape.contains(x: 1332, y: 60) && !round.shape.contains(x: 1332, y: 60))
+    round.setExponent(2)
+  }
+
+  @Test func theContourStaysValidAndMirrored() throws {
+    var f = fit(corner: 20, shoulder: 6)
+    f.setExponent(3.4)
+    let contour = f.shape.contour()
+    for (i, a) in contour.enumerated() {
+      let gap = a.distance(to: contour[(i + 1) % contour.count])
+      #expect(gap <= 0.25 && gap > 0)
+    }
+    #expect(signedArea(contour) > 0)
+    let profile = try f.profile(key: testKey, fingerprint: testFingerprint, date: "2026-11-07", contributor: "x")
+    let report = try validateProfile(bytes: try profile.fileBytes())
+    #expect(report.ok, "\(report.problems)")
+    let dots = Set(f.dots)
+    for d in dots { #expect(dots.contains(PanelPixel(column: 3023 - d.column, row: d.row))) }
+  }
+
+  @Test func exponentTwoIsTheCircle() {
+    let f = fit(corner: 20, shoulder: 8)
+    let model = NotchModel(left: 1328, right: 1696, depth: 64, cornerRadius: 20, exponent: 2, shoulderRadius: 8)
+    #expect(abs(signedArea(f.shape.contour()) - signedArea(Array(model.outline))) < 0.5)
+    var square = f
+    square.setExponent(3)
+    let theirs = NotchModel(left: 1328, right: 1696, depth: 64, cornerRadius: 20, exponent: 3, shoulderRadius: 8)
+    #expect(abs(signedArea(square.shape.contour()) - signedArea(Array(theirs.outline))) < 0.5)
   }
 }

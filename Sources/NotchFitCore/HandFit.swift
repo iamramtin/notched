@@ -21,6 +21,8 @@ public struct HandFit: Equatable, Sendable {
   public private(set) var circular: Bool
   /// The quarter-round shoulder's radius, px; 0 is the minimum.
   public private(set) var shoulder: Double
+  /// The lower corners' squareness: 2 is round, larger is squarer, in tenths.
+  public private(set) var exponent: Double
 
   /// The centre line's x, panel px: fixed at the middle of the panel.
   public var centre: Double { Double(panelWidth) / 2 }
@@ -32,7 +34,8 @@ public struct HandFit: Equatable, Sendable {
   /// The shape the values describe.
   public var shape: NotchShape {
     NotchShape(
-      centre: centre, halfWidth: halfWidth, depth: depth, cornerX: cornerX, cornerY: cornerY, shoulder: shoulder)
+      centre: centre, halfWidth: halfWidth, depth: depth, cornerX: cornerX, cornerY: cornerY, shoulder: shoulder,
+      exponent: exponent)
   }
 
   /// A fit with the given box and no corners or shoulders, kept within the limits.
@@ -45,8 +48,12 @@ public struct HandFit: Equatable, Sendable {
     cornerY = 0
     circular = true
     shoulder = 0
+    exponent = Self.roundExponent
     clamp()
   }
+
+  public static let roundExponent = 2.0
+  public static let exponentRange = 2.0...6.0
 
   // MARK: limits
 
@@ -120,6 +127,12 @@ public struct HandFit: Equatable, Sendable {
   /// Sets the shoulder, stopping at 0 and at `maximumShoulder`.
   public mutating func setShoulder(_ value: Double) {
     shoulder = min(max(value.rounded(), 0), maximumShoulder)
+  }
+
+  /// Sets the corners' squareness, in tenths within `exponentRange`.
+  public mutating func setExponent(_ value: Double) {
+    let tenths = (value * 10).rounded() / 10
+    exponent = min(max(tenths, Self.exponentRange.lowerBound), Self.exponentRange.upperBound)
   }
 
   // MARK: start

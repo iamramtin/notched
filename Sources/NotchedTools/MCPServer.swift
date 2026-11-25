@@ -179,22 +179,47 @@ public struct MCPServer: Sendable {
     Tool(
       name: "validate_shape",
       summary:
-        "How far a drawn shape departs from the profile's outline, both clipped to the panel: the largest distance between the two outlines, the largest per segment, and whether it is within tolerance. Takes SVG path data or an SVG document's first path.",
+        "How far a drawn shape departs from the profile's outline, both clipped to the panel: the largest distance between the two outlines, the largest per segment, and whether it is within tolerance. Give exactly one of svg_or_path (SVG path data or an SVG document's first path) or image (a picture of the shape, macOS only: the outline of the largest area of the ink colour is traced; the picture is converted to sRGB, an untagged one is read as sRGB, colours outside sRGB are clipped, and the result's traced says so).",
       input: schema(
         [
           "profile": profileProperty,
           "svg_or_path": prop("string", "SVG path data, or an SVG document whose first <path> is the shape."),
+          "image": prop("string", "Path of a picture of the shape; needs ink. macOS only."),
+          "ink": prop("string", "For image: the ink's colour in sRGB, RRGGBB."),
+          "ink_tolerance": prop(
+            "number", "For image: how far from the ink a pixel counts as ink, in 8-bit RGB units; 16 when omitted."),
+          "region": prop(
+            "array",
+            "For image: trace only inside [x, y, width, height], picture pixels; the whole picture when omitted.",
+            ["items": .object(["type": .string("integer")])]),
           "tolerance": prop("number", "The largest acceptable distance, panel pixels; 0.5 when omitted."),
-          "space": prop("string", "The shape's coordinate space; panel-px when omitted.", ["enum": spaces]),
+          "space": prop(
+            "string", "The shape's coordinate space; panel-px when omitted. A picture: panel-px or framebuffer-px.",
+            ["enum": spaces]),
           "display": prop("integer", "For a shape outside panel pixels: an active display's id."),
           "geometry": geometryProperty,
-        ], required: ["svg_or_path"]),
+        ], required: []),
       run: { a, s in
-        guard let shape = a["svg_or_path"]?.stringValue else { throw NotchedError(.usage, "svg_or_path is required") }
         let sp = try space(a["space"], "space", default: .panel)
-        return try Operations.validateShape(
-          try s.profile(a), shape: shape, tolerance: a["tolerance"]?.doubleValue ?? 0.5, space: sp,
-          geometry: sp == .panel ? nil : try s.geometry(a))
+        let tolerance = a["tolerance"]?.doubleValue ?? 0.5
+        let profile = try s.profile(a)
+        let geometry = sp == .panel ? nil : try s.geometry(a)
+        if let image = a["image"]?.stringValue {
+          guard a["svg_or_path"] == nil else { throw NotchedError(.usage, "give one of svg_or_path and image") }
+          guard Operations.canReadImages else { throw NotchedError(.usage, Operations.imageNeedsMacOS) }
+          guard let ink = a["ink"]?.stringValue else { throw NotchedError(.usage, "image needs ink, RRGGBB") }
+          return try Operations.validateShape(
+            profile, imageFile: image, ink: ink,
+            inkTolerance: a["ink_tolerance"]?.doubleValue ?? Operations.defaultInkTolerance,
+            region: try a["region"].map {
+              try Operations.pixelRegion(($0.arrayValue ?? []).map(\.intValue), named: "region")
+            },
+            tolerance: tolerance, space: sp, geometry: geometry)
+        }
+        guard a["image"] == nil, let shape = a["svg_or_path"]?.stringValue else {
+          throw NotchedError(.usage, "give svg_or_path or image")
+        }
+        return try Operations.validateShape(profile, shape: shape, tolerance: tolerance, space: sp, geometry: geometry)
       }),
   ]
 }

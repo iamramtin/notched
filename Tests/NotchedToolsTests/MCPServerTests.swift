@@ -155,6 +155,36 @@ func tool(_ server: inout MCPServer, _ name: String, _ arguments: String, id: In
     #expect(r?["structuredContent"]?["error"]?.stringValue == "usage")
   }
 
+  @Test func validateShapeTakesAPictureOrPathDataNotBothNorNeither() throws {
+    var s = try started()
+    let list = try #require(try call(&s, #"{"jsonrpc":"2.0","id":"a","method":"tools/list"}"#))
+    let validate = try #require(
+      (list["result"]?["tools"]?.arrayValue ?? []).first { $0["name"]?.stringValue == "validate_shape" })
+    let properties = try #require(validate["inputSchema"]?["properties"]?.objectValue)
+    for name in ["image", "ink", "ink_tolerance", "region", "svg_or_path", "space", "geometry"] {
+      #expect(properties[name] != nil, "\(name)")
+    }
+    for arguments in [
+      #"{"profile":"\#(seedVector)"}"#,
+      #"{"profile":"\#(seedVector)","svg_or_path":"M0 0 H1 V1 Z","image":"x.png","ink":"000000"}"#,
+      #"{"profile":"\#(seedVector)","image":"x.png"}"#,
+      #"{"profile":"\#(seedVector)","image":"x.png","ink":"000000","region":[1,2,3]}"#,
+    ] {
+      let r = try tool(&s, "validate_shape", arguments)["result"]
+      #expect(r?["isError"] == .bool(true), "\(arguments)")
+      #expect(r?["structuredContent"]?["error"]?.stringValue == "usage", "\(arguments)")
+    }
+  }
+
+  @Test(.enabled(if: !Operations.canReadImages, "the no-ImageIO message only appears off macOS"))
+  func aPictureNeedsMacOSElsewhere() throws {
+    var s = try started()
+    let r = try tool(&s, "validate_shape", #"{"profile":"\#(seedVector)","image":"x.png","ink":"000000"}"#)["result"]
+    #expect(r?["isError"] == .bool(true))
+    #expect(r?["structuredContent"]?["error"]?.stringValue == "usage")
+    #expect(r?["structuredContent"]?["message"]?.stringValue == "--image needs macOS (ImageIO)")
+  }
+
   @Test func coverageForAMode() throws {
     var s = try started()
     let r = try tool(&s, "get_coverage", #"{"profile":"\#(seedVector)","display_mode":"1512x982"}"#)["result"]

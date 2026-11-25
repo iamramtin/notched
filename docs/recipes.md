@@ -81,6 +81,27 @@ notched transform --from panel-px --to global-pt --geometry 3024x1964,3024x1964,
 756.000,950.000
 ```
 
+## Does the shape on screen follow the outline?
+
+`vectors/shape-outline-synthetic.png` is a picture of the synthetic profile's outline in black on grey, 1800 × 80 px with its top-left at the panel's. `--ink` is the shape's colour, `RRGGBB` in sRGB (a `#` starts a shell comment, so it is left off):
+
+```sh
+notched validate-shape vectors/profile-synthetic-seed.json --image vectors/shape-outline-synthetic.png --ink 000000
+```
+
+```
+within: largest distance 0.464 px from synthetic-seed (tolerance 0.500)
+  bottom 0.000 px
+  corner-left 0.464 px
+  corner-right 0.464 px
+  side-left 0.354 px
+  side-right 0.354 px
+traced 864 vertices; 1 ink area, largest traced
+note: the profile's status is seed: this compares against an outline that is not authoritative
+```
+
+The outline of the largest area of that colour is traced, to a fraction of a pixel from the antialiased edge, and compared as a drawn shape would be. The synthetic outline is a staircase of whole-pixel rows, so the traced line cuts its corners by up to half a pixel; a smooth outline traces within about 0.15 px. A screenshot works the same: `screencapture -x shot.png`, then `--image shot.png` with the ink's colour. Pictures are converted to sRGB first, a picture with no colour profile is read as sRGB, and colours outside sRGB are clipped; reading a picture needs macOS. [`agents.md`](agents.md) lists the options, and [`definition.md`](definition.md) the rules.
+
 ## The same from Swift
 
 `Notch.builtIn()` in `NotchedMac` gives the built-in display's outline, status, and window frame in one call; [`design.md`](design.md) describes it, and [`Examples/`](../Examples) has two short programs built on it.

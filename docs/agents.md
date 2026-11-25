@@ -15,9 +15,9 @@ Every result that comes from a profile carries its `status` and `authoritative` 
 | `get_coverage` | `notched export PROFILE --format coverage [--mode WxH]` | Each framebuffer pixel's covered fraction for a display mode |
 | `export_path` | `notched export PROFILE --format svg\|svg-path\|points [--offset=PX] --json` | The outline, optionally offset, with its derivation record |
 | `transform` | `notched transform --from SPACE --to SPACE (--display ID \| --geometry G) --json X,Y...` | Points moved between panel-px, framebuffer-px, display-pt, and global-pt |
-| `validate_shape` | `notched validate-shape PROFILE (--path D \| --shape FILE) [--tolerance PX] --json` | How far a drawn shape departs from the outline |
+| `validate_shape` | `notched validate-shape PROFILE (--path D \| --shape FILE \| --image FILE --ink HEX) [--tolerance PX] [--space SPACE (--geometry G \| --display ID)] --json` | How far a drawn shape, or a picture of one, departs from the outline |
 
-Failures print `{"ok": false, "error": CODE, "message": TEXT}`, with CODE one of `permission`, `display`, `profile`, `file`, `timeout`, or `usage`. Exit status: 0 ok, 1 failed, 2 usage. `validate-shape` also exits 1 when the shape is outside the tolerance.
+Failures print `{"ok": false, "error": CODE, "message": TEXT}`, with CODE one of `permission`, `display`, `profile`, `file`, `timeout`, or `usage`. Exit status: 0 ok, 1 failed, 2 usage. `validate-shape` also exits 1 when the shape is outside the tolerance. `--image` needs macOS: elsewhere it exits 2 with `--image needs macOS (ImageIO)`.
 
 ```sh
 notched transform --from panel-px --to global-pt --geometry 3024x1964,3024x1964,1512x982 --json 1328,0 1696,64
@@ -52,7 +52,7 @@ The server speaks MCP protocol versions 2025-11-25, 2025-06-18, 2025-03-26, and 
 | `get_coverage` | `profile`, `display_mode` (such as `3024x1964`; the panel's own size when omitted) |
 | `export_path` | `profile`, `format` (`svg`, `svg-path`, or `points`), `offset` (px; 0 when omitted) |
 | `transform` | `points` (`[x, y]` pairs), `from`, `to`, and `display` (an id from `list_displays`) or `geometry` |
-| `validate_shape` | `profile`, `svg_or_path`, `tolerance` (px; 0.5 when omitted), `space` (panel-px when omitted), and `display` or `geometry` for a shape outside panel pixels |
+| `validate_shape` | `profile`; exactly one of `svg_or_path` or `image` (a picture's path, with `ink`, and optionally `ink_tolerance` and `region`); `tolerance` (px; 0.5 when omitted), `space` (panel-px when omitted), and `display` or `geometry` for a shape outside panel pixels |
 
 A `geometry` object has `panelWidth`, `panelHeight`, `framebufferWidth`, `framebufferHeight` (pixels), `pointWidth`, `pointHeight` (points), and optionally `originX`, `originY`, the display's bottom-left corner in AppKit global points.
 
@@ -67,6 +67,16 @@ within: largest distance 0.498 px from synthetic-seed (tolerance 0.600)
   side-right 0.000 px
 note: the profile's status is seed: this compares against an outline that is not authoritative
 ```
+
+### A picture of the shape
+
+`image` (`--image` on the command line) is a picture of the shape, such as a screenshot, and `ink` (`--ink`) the shape's colour as `RRGGBB`, in sRGB. Reading a picture needs ImageIO, so it works on macOS only: on Linux `--image` and the `image` argument fail with a usage error, `--image needs macOS (ImageIO)`, and every other part of `validate-shape` works.
+
+- **Colour.** The picture is converted to sRGB before anything is compared, so `ink` always means sRGB. A picture with no colour profile is read as sRGB. Colours outside sRGB's gamut are clipped. The result's `traced` says which colour space the file declared (`sourceColorSpace`, or `untagged`) and that it was converted (`convertedToSRGB`).
+- **Which pixels.** Pixel (i, j) is the square [i, i+1) × [j, j+1) of `space`, with the picture's top-left at the space's origin: a full capture, or a strip anchored at the top. `space` is panel-px or framebuffer-px; the second needs `geometry` or `display`, and the picture may not be larger than the space. `region` (`--region X,Y,W,H`, picture pixels) limits what is traced; use it when something else of the same colour is on screen.
+- **What is traced.** The outline of the largest connected area of ink; `traced.blobs` counts the areas found. `ink_tolerance` (`--ink-tolerance`, 16) is how far in 8-bit RGB units a colour may be from the ink and still count; antialiased edges are placed to a fraction of a pixel by where their colour falls between the ink and the background, the most frequent other colour in the region. A solid background gives the best result. [`definition.md`](definition.md) has the rules.
+- **Result.** The same document as for path data, with `traced`: `vertices`, `region`, `blobs`, `ink`, `inkTolerance`, `background`, `sourceColorSpace`, and `convertedToSRGB`.
+- **No ink.** A picture with no pixel within the tolerance of the ink is a usage error (exit 2) that names the region and the nearest colour, such as `no pixel within 16 of 000000 in region 0,0,3024,80; nearest is 202020 at 32`. A check that must fail when nothing was drawn should treat any non-zero exit as failure.
 
 ## Client configuration
 

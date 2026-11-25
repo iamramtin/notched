@@ -10,6 +10,7 @@ Language-neutral cases for checking an implementation of the profile format, rel
 | `transforms.json` | Points in panel pixels, framebuffer pixels, display points, and AppKit global points, in millionths |
 | `profile-synthetic-seed.json` | A synthetic seed profile; its bytes are its own canonical form |
 | `schema-0.2/profile-synthetic-seed.json` | The same profile in schema 0.2, frozen, which still validates |
+| `shape-outline-synthetic.png` | A 1800 × 80 picture of that profile's outline in black on grey, with no colour profile, for `validate-shape --image`; macOS tests regenerate it byte for byte |
 | `profile-synthetic-seed.expected.json` | That profile's digest, coverage rasters for three modes, row spans, and SVG path digest |
 
 The synthetic profile describes no real display, and its status is `seed`.

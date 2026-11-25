@@ -120,3 +120,15 @@ Derived geometry is a pure function of a profile and never changes it. Each resu
 | `svg-path/1` | The contour as SVG path data in panel pixels at 0.001 px |
 
 The 8-bit alpha form of a raster rounds each value to the nearest 1/255, an error of at most 0.5/255, which the API reports with it.
+
+### Traced shapes
+
+`validate-shape --image` compares a picture of a drawn shape with a profile's outline. It is not derived from a profile; this is how the picture becomes a shape.
+
+- **Colour.** The picture is read through ImageIO on macOS and converted to 8-bit sRGB, alpha not premultiplied. The ink given as hex is sRGB. A picture with no colour profile is untagged and is read as sRGB, with no conversion. Colours outside sRGB's gamut are clipped. The result's `traced.sourceColorSpace` is the file's colour space name or `untagged`, and `traced.convertedToSRGB` is `true`. Lossy formats move edges; a PNG is the evidence to give.
+- **Pixels.** Pixel (i, j) is the square [i, i+1) × [j, j+1), the convention of the coverage raster, and the picture's top-left is the origin of the space it is in (panel-px, or framebuffer-px with a geometry). A full capture or a strip anchored at the top both fit.
+- **Coverage.** The background is the most frequent colour in the region among the pixels farther than the ink tolerance from the ink; ties go to the lowest RRGGBB. A pixel within the tolerance of the ink has coverage 1. Any other pixel lying within the tolerance of the segment from ink to background has coverage 1 − t, where t is its projection onto that segment, clamped to 0…1: exact for ink blended linearly over a flat background. Every other pixel, and every fully transparent one, has coverage 0.
+- **Outline.** Ink areas are the 8-connected pixels with coverage 0.5 or more that include some pixel within the tolerance of the ink. The largest area, by pixel count, is traced; the first in reading order wins a tie. The outline is the 0.5 level of the coverage sampled at pixel centres (i + 0.5, j + 0.5), by marching squares with linear interpolation, with coverage 0 outside the region, so a shape touching the top edge closes along y = 0. Holes are filled first: what the area does not hold and the region's left, right, and bottom edges cannot reach is inside the shape, including a cavity open only at the top edge, so a ring around the notch traces as the notch's surround. Only the outer loop is kept. A cell with two diagonal inside corners joins them when the cell's mean is 0.5 or more.
+- **Accuracy.** A straight edge on a pixel boundary traces exactly, but a corner of whole pixels is cut by up to 0.36 px, because the level line passes between pixel centres. A straight edge antialiased by a box filter carries at most 0.09 px of bias. All of it is inside the 0.5 px default tolerance.
+
+The result is the same document as a path shape, plus `traced`.

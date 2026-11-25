@@ -56,11 +56,24 @@ import Testing
 
   @Test func aStrayColourOffTheInkLineLeavesTheResultUnchanged() throws {
     let plain = try traceInk(Self.strip, ink: InkColor(hex: "000000"), tolerance: 16)
-    // a red block touching the shape's right shoulder
-    let touched = painting(Self.strip, PixelRect(x: 1539, y: 34, width: 6, height: 12), (255, 0, 0))
+    // a dark red block flush against the shape's right edge (the circle ends at x = 1536): it lies 82 units off the
+    // ink-background line yet its coverage by projection is 0.74, so it would join the shape if the line test failed
+    let touched = painting(Self.strip, PixelRect(x: 1536, y: 34, width: 6, height: 12), (100, 0, 0))
     let t = try traceInk(touched, ink: InkColor(hex: "000000"), tolerance: 16)
     #expect(t.loop == plain.loop)
     #expect(t.blobs == 1)
+  }
+
+  @Test func solidInkOffTheExactColourCountsOnlyWithinTheTolerance() throws {
+    let black = try traceInk(Self.strip, ink: InkColor(hex: "000000"), tolerance: 16)
+    let offBlack = picture(of: [Self.outline], width: Self.width, height: Self.height, ink: (8, 0, 0))
+    // 8 units off black: inside a tolerance of 16, outside a tolerance of 4
+    let t = try traceInk(offBlack, ink: InkColor(hex: "000000"), tolerance: 16)
+    #expect(hausdorff([t.loop], [black.loop]) <= 0.05)
+    #expect(t.blobs == 1)
+    #expect(throws: NotchedError(.usage, "no pixel within 4 of 000000 in region 0,0,1800,80; nearest is 080000 at 8")) {
+      try traceInk(offBlack, ink: InkColor(hex: "000000"), tolerance: 4)
+    }
   }
 
   @Test func aSmallSpeckIsCountedAndTheLargestAreaTraced() throws {

@@ -92,6 +92,17 @@ import Testing
     }
   }
 
+  @Test func aSpeckIsCountedAndLeavesTheResultAlone() throws {
+    let plain = try check(picture(of: [Self.profile.polygon], width: Self.width, height: Self.height))
+    let speck = painting(
+      picture(of: [Self.profile.polygon], width: Self.width, height: Self.height),
+      PixelRect(x: 300, y: 40, width: 5, height: 5), (0, 0, 0))
+    let doc = try check(speck)
+    #expect(doc["traced"]?["blobs"] == .integer(2))
+    #expect(doc["maxDeviation"] == plain["maxDeviation"])
+    #expect(doc["within"] == plain["within"])
+  }
+
   @Test func aRegionTracesThatAreaAndIsEchoed() throws {
     let both = painting(
       picture(of: [Self.profile.polygon], width: Self.width, height: Self.height),

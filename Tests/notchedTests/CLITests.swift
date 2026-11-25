@@ -320,6 +320,16 @@ private func scratch() throws -> URL {
             "--json",
           ]
         ))
+      // the tolerance is echoed in the document, so a server that drops it differs from the command line
+      calls.append(
+        (
+          "validate_shape",
+          #"{"profile":"\#(seedVector)","image":"\#(outlinePicture)","ink":"000000","ink_tolerance":8,"region":[1200,0,600,80]}"#,
+          [
+            "validate-shape", seedVector, "--image", outlinePicture, "--ink", "000000", "--ink-tolerance", "8",
+            "--region", "1200,0,600,80", "--json",
+          ]
+        ))
     #endif
     var lines = [#"{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}"#]
     for (i, c) in calls.enumerated() {

@@ -69,7 +69,7 @@ Edge integration and occlusion photometry measure the edge from photographs of a
 
 6. Place the profile in `Sources/NotchedProfiles/Profiles/` and open a pull request with the command lines used. Never commit the evidence.
 
-Reduction is deterministic: the same evidence, session, and tool version give byte-identical profiles, whatever order the photos are listed in. A reviewer can re-run it from the evidence to check a profile.
+Reduction is deterministic: the same evidence, session, and tool version give byte-identical profiles, whatever order the photos are listed in. A reviewer can re-run it from the evidence to check a profile. Profiles reduced before 0.3.0 name tool version 0.0.0.
 
 ## Seed profiles
 

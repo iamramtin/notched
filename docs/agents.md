@@ -43,7 +43,7 @@ To check the server answers:
 printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | notched-mcp
 ```
 
-The server speaks MCP protocol versions 2025-11-25, 2025-06-18, 2025-03-26, and 2024-11-05, agreeing on the client's version when it is one of these and the newest otherwise. It answers `initialize`, `ping`, `tools/list`, and `tools/call`. A tool's result is its JSON document as text content, and also as structured content from 2025-06-18 on. A failure is a tool error (`isError: true`) whose content is the failure JSON above. Messages are one per line; diagnostics go to standard error.
+The server speaks MCP protocol versions 2025-11-25, 2025-06-18, 2025-03-26, and 2024-11-05, agreeing on the client's version when it is one of these and the newest otherwise. It answers `initialize`, `ping`, `tools/list`, and `tools/call`. A tool's result is its JSON document as text content, and also as structured content from 2025-06-18 on. A failure is a tool error (`isError: true`) whose content is the failure JSON above. Messages are one per line; diagnostics go to standard error. Before 0.3.0 the server reported version 0.0.0.
 
 | Tool | Arguments |
 | --- | --- |

@@ -111,7 +111,7 @@ Profiles are stored in a canonical JSON form, so the same profile always has the
 
 ## Derived geometry
 
-Derived geometry is a pure function of a profile and never changes it. Each result carries a derivation record: the profile's id and digest, the operation and its version, the parameters, and the library version. Everything Notched wrote with a version before 0.3.0 says 0.0.0: a derivation record's `libraryVersion`, the measurement version in profiles from `reduce` (camera and observer) and in seed profiles (probe and import), the trial log's `tool` field, and the MCP server's version. Nothing already written is rewritten.
+Derived geometry is a pure function of a profile and never changes it. Each result carries a derivation record: the profile's id and digest, the operation and its version, the parameters, and the library version. Everything Notched wrote with a version before 0.3.0 says 0.0.0: a derivation record's `libraryVersion`, the measurement version in camera-reduced profiles and in seed profiles (probe and import), the trial log's `tool` field (observer-reduced profiles carry their trial log's, so a log written before 0.3.0 gives 0.0.0 whenever it is reduced), and the MCP server's version. Nothing already written is rewritten.
 
 | Operation | Result |
 | --- | --- |

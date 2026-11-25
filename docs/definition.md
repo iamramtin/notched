@@ -51,7 +51,7 @@ Schema 0.3's `hand-fit` method records a shape set by eye against the housing, w
 - `status` is `seed` and `scope` is `device`.
 - Every vertex `sigma` is null, meaning not measured.
 - `error`, `parallax`, `evidenceDigest`, and `observer` are null; `alignment` and `instrumentVerification` are `none`.
-- The one measurement names the tool version, the date, and the contributor's handle. Written before 0.3.0, it says 0.0.0.
+- The one measurement names the tool version, the date, and the contributor's handle.
 
 A schema 0.2 profile has no `hand-fit` method and no null `sigma`.
 
@@ -111,7 +111,7 @@ Profiles are stored in a canonical JSON form, so the same profile always has the
 
 ## Derived geometry
 
-Derived geometry is a pure function of a profile and never changes it. Each result carries a derivation record: the profile's id and digest, the operation and its version, the parameters, and the library version. Everything Notched wrote with a version before 0.3.0 says 0.0.0: a derivation record's `libraryVersion`, the measurement version in profiles from `reduce` and seed import, the trial log's `tool` field, and the MCP server's version. Nothing already written is rewritten.
+Derived geometry is a pure function of a profile and never changes it. Each result carries a derivation record: the profile's id and digest, the operation and its version, the parameters, and the library version. Everything Notched wrote with a version before 0.3.0 says 0.0.0: a derivation record's `libraryVersion`, the measurement version in profiles from `reduce` (camera and observer) and in seed profiles (probe and import), the trial log's `tool` field, and the MCP server's version. Nothing already written is rewritten.
 
 | Operation | Result |
 | --- | --- |

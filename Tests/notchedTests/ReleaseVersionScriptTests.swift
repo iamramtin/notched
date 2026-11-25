@@ -69,7 +69,7 @@ private func check(_ arguments: [String], in directory: URL) throws -> (status: 
     #expect(try check(["0.3.0", "no-such-rev"], in: repo).status == 2)
   }
 
-  @Test func worksPipedToShFromAnotherRepository() throws {
+  @Test func worksPipedThroughShellFromAnotherRepository() throws {
     let repo = try repository(version: "0.3.0")
     defer { try? FileManager.default.removeItem(at: repo) }
     let process = Process()

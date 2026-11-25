@@ -1,0 +1,129 @@
+import Foundation
+import NotchedCore
+import NotchedDesign
+import NotchedTestSupport
+import Testing
+
+/// Tracing runs on in-memory pictures, so every case here runs on Linux too.
+@Suite struct InkTraceTests {
+  static let width = 1800
+  static let height = 80
+  /// A smooth shape without cusps: a circle of radius 36 as a 720-gon, centred at (1500, 40).
+  static let outline: Loop<PanelPixels> = (0..<720).map { i in
+    let a = Double(i) * .pi / 360
+    return Point(x: 1500 + 36 * cos(a), y: 40 + 36 * sin(a))
+  }
+  static let strip = picture(of: [outline], width: width, height: height)
+  /// A corner of whole pixels is cut by the level line passing between pixel centres: at most 0.5 / √2.
+  static let cornerCut = 0.3536
+
+  @Test func aWholePixelRectangleTracesWithItsCornersCut() throws {
+    let box = rectangle(x: 10, y: 8, width: 10, height: 7)
+    let t = try traceInk(
+      picture(of: [box], width: 40, height: 30), ink: InkColor(hex: "000000"), tolerance: 16)
+    #expect(hausdorff([t.loop], [box]) <= Self.cornerCut)
+    // the straight edges lie on the box's edges: only the four corners are cut
+    let onEdge = t.loop.filter { $0.x == 10 || $0.x == 20 || $0.y == 8 || $0.y == 15 }
+    #expect(onEdge.count >= t.loop.count - 4, "\(t.loop)")
+    #expect(t.blobs == 1)
+    #expect(t.region == PixelRect(x: 0, y: 0, width: 40, height: 30))
+    #expect(t.background.description == "808080")
+  }
+
+  @Test func aShapeTouchingTheTopEdgeClosesAlongIt() throws {
+    let box = rectangle(x: 10, y: 0, width: 10, height: 7)
+    let t = try traceInk(picture(of: [box], width: 40, height: 30), ink: InkColor(hex: "000000"), tolerance: 16)
+    #expect(hausdorff([t.loop], [box]) <= Self.cornerCut)
+  }
+
+  @Test func theNotchOutlineTracesWithinAFifthOfAPixel() throws {
+    let t = try traceInk(Self.strip, ink: InkColor(hex: "000000"), tolerance: 16)
+    let gap = hausdorff([t.loop], [Self.outline])
+    #expect(gap <= 0.15, "\(gap)")
+  }
+
+  @Test func aColourInkOnADarkBackgroundGivesTheSameLoop() throws {
+    let black = try traceInk(Self.strip, ink: InkColor(hex: "000000"), tolerance: 16)
+    let colour = picture(
+      of: [Self.outline], width: Self.width, height: Self.height, ink: (0xE0, 0xB0, 0x40),
+      background: (0x20, 0x20, 0x20)
+    )
+    let t = try traceInk(colour, ink: InkColor(hex: "e0b040"), tolerance: 16)
+    // two different colour pairs round to different 8-bit steps, so the loops agree to the quantisation of each
+    #expect(hausdorff([t.loop], [black.loop]) <= 0.05)
+    #expect(t.background.description == "202020")
+  }
+
+  @Test func aStrayColourOffTheInkLineLeavesTheResultUnchanged() throws {
+    let plain = try traceInk(Self.strip, ink: InkColor(hex: "000000"), tolerance: 16)
+    // a red block touching the shape's right shoulder
+    let touched = painting(Self.strip, PixelRect(x: 1539, y: 34, width: 6, height: 12), (255, 0, 0))
+    let t = try traceInk(touched, ink: InkColor(hex: "000000"), tolerance: 16)
+    #expect(t.loop == plain.loop)
+    #expect(t.blobs == 1)
+  }
+
+  @Test func aSmallSpeckIsCountedAndTheLargestAreaTraced() throws {
+    let plain = try traceInk(Self.strip, ink: InkColor(hex: "000000"), tolerance: 16)
+    let speck = painting(Self.strip, PixelRect(x: 300, y: 40, width: 5, height: 5), (0, 0, 0))
+    let t = try traceInk(speck, ink: InkColor(hex: "000000"), tolerance: 16)
+    #expect(t.loop == plain.loop)
+    #expect(t.blobs == 2)
+  }
+
+  @Test func aRegionPicksTheAreaToTrace() throws {
+    let distractor = painting(Self.strip, PixelRect(x: 100, y: 10, width: 400, height: 60), (0, 0, 0))
+    let whole = try traceInk(distractor, ink: InkColor(hex: "000000"), tolerance: 16)
+    #expect(whole.blobs == 2)
+    #expect(hausdorff([whole.loop], [rectangle(x: 100, y: 10, width: 400, height: 60)]) <= Self.cornerCut)
+    let region = PixelRect(x: 1300, y: 0, width: 500, height: 80)
+    let t = try traceInk(distractor, ink: InkColor(hex: "000000"), tolerance: 16, region: region)
+    #expect(t.region == region)
+    #expect(t.blobs == 1)
+    #expect(hausdorff([t.loop], [Self.outline]) <= 0.15)
+  }
+
+  @Test func aRingTracesItsOuterEdge() throws {
+    let box = rectangle(x: 10, y: 10, width: 30, height: 30)
+    let hole = Array(rectangle(x: 18, y: 18, width: 14, height: 14).reversed())
+    let t = try traceInk(
+      picture(of: [box, hole], width: 60, height: 50), ink: InkColor(hex: "000000"), tolerance: 16)
+    #expect(hausdorff([t.loop], [box]) <= Self.cornerCut)
+  }
+
+  @Test func noInkIsAUsageErrorNamingTheRegionAndTheNearestColour() {
+    let empty = picture(coverage: [Double](repeating: 0, count: 100 * 20), width: 100, height: 20)
+    #expect(
+      throws: NotchedError(.usage, "no pixel within 16 of 000000 in region 0,0,100,20; nearest is 808080 at 222")
+    ) {
+      try traceInk(empty, ink: InkColor(hex: "000000"), tolerance: 16)
+    }
+  }
+
+  @Test func inkTooCloseToTheBackgroundIsRefused() {
+    let near = picture(
+      of: [rectangle(x: 2, y: 2, width: 5, height: 5)], width: 20, height: 20, ink: (0, 0, 0), background: (10, 10, 10))
+    #expect(throws: NotchedError.self) { try traceInk(near, ink: InkColor(hex: "000000"), tolerance: 16) }
+  }
+
+  @Test func aRegionOutsideThePictureIsRefused() {
+    for region in [
+      PixelRect(x: 1700, y: 0, width: 200, height: 80), PixelRect(x: 0, y: 0, width: 10, height: 81),
+      PixelRect(x: -1, y: 0, width: 10, height: 10), PixelRect(x: 0, y: 0, width: 0, height: 10),
+    ] {
+      #expect(throws: NotchedError.self, "\(region)") {
+        try traceInk(Self.strip, ink: InkColor(hex: "000000"), tolerance: 16, region: region)
+      }
+    }
+  }
+
+  @Test(arguments: ["000000", "#000000", "abcdef", "ABCDEF"])
+  func hexColoursParse(_ text: String) throws {
+    #expect(try InkColor(hex: text).description == text.replacingOccurrences(of: "#", with: "").lowercased())
+  }
+
+  @Test(arguments: ["", "#", "12345", "1234567", "gg0000", "#-12345", "0x0000"])
+  func badHexColoursAreUsageErrors(_ text: String) {
+    #expect(throws: NotchedError.self) { try InkColor(hex: text) }
+  }
+}

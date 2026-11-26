@@ -305,7 +305,10 @@ public enum Operations {
       return i
     }
     func num(_ k: String, _ d: Double? = nil) throws -> Double {
-      if let x = v[k]?.doubleValue, x.isFinite { return x }
+      if let raw = v[k] {
+        guard let x = raw.doubleValue, x.isFinite else { throw NotchedError(.usage, "geometry.\(k) must be a number") }
+        return x
+      }
       if let d { return d }
       throw NotchedError(.usage, "geometry.\(k) must be a number")
     }

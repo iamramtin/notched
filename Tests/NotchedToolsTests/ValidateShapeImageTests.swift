@@ -142,6 +142,14 @@ import Testing
     #expect(throws: NotchedError.self) { try check(full, space: .framebuffer) }
   }
 
+  /// The message reaches MCP callers as well as the command line, so it names no flag.
+  @Test func theSizeHintForAPanelPictureNamesNoFlag() throws {
+    let wide = picture(of: [Self.profile.polygon], width: 3100, height: 80)
+    let error = try #require(throws: NotchedError.self) { try check(wide) }
+    #expect(error.message.contains("use space framebuffer-px for a capture in framebuffer pixels"), "\(error.message)")
+    #expect(!error.message.contains("--"), "\(error.message)")
+  }
+
   @Test(arguments: [Operations.Space.points, .global])
   func aPictureIsOnlyInPixelSpaces(_ space: Operations.Space) {
     let image = picture(of: [Self.profile.polygon], width: Self.width, height: Self.height)
@@ -157,7 +165,7 @@ import Testing
 
   #if !canImport(ImageIO)
     @Test func aPictureFileNeedsMacOS() {
-      #expect(throws: NotchedError(.usage, "--image needs macOS (ImageIO)")) {
+      #expect(throws: NotchedError(.usage, "reading a picture needs macOS (ImageIO)")) {
         try Operations.validateShape(Self.profile, imageFile: "x.png", ink: "000000", tolerance: 0.5)
       }
     }

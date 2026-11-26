@@ -220,6 +220,9 @@ public struct MCPServer: Sendable {
         guard a["image"] == nil, let shape = a["svg_or_path"]?.stringValue else {
           throw NotchedError(.usage, "give svg_or_path or image")
         }
+        guard a["ink"] == nil, a["ink_tolerance"] == nil, a["region"] == nil else {
+          throw NotchedError(.usage, "ink, ink_tolerance, and region go with image")
+        }
         return try Operations.validateShape(profile, shape: shape, tolerance: tolerance, space: sp, geometry: geometry)
       }),
   ]

@@ -450,8 +450,8 @@ struct ValidateShape: ParsableCommand {
   @Option(help: "SVG path data.") var path: String?
   @Option(help: "A picture of the shape (macOS): the outline of its ink is the shape.") var image: String?
   @Option(help: "The ink's colour in sRGB, RRGGBB, for --image.") var ink: String?
-  @Option(help: "How far from the ink colour a pixel counts as ink, in 8-bit RGB units, for --image.")
-  var inkTolerance = Operations.defaultInkTolerance
+  @Option(help: "How far from the ink colour a pixel counts as ink, in 8-bit RGB units, for --image (default 16).")
+  var inkTolerance: Double?
   @Option(help: "Only trace inside X,Y,W,H, in picture pixels, for --image.") var region: String?
   @Option(help: "The shape's space: panel-px, framebuffer-px, display-pt, or global-pt (a picture: first two).")
   var space = Operations.Space.panel.rawValue
@@ -473,10 +473,13 @@ struct ValidateShape: ParsableCommand {
       guard shape == nil, path == nil else { throw NotchedError(.usage, "give one of --image, --shape, and --path") }
       guard let ink else { throw NotchedError(.usage, "--image needs --ink RRGGBB") }
       doc = try Operations.validateShape(
-        p, imageFile: image, ink: ink, inkTolerance: inkTolerance, region: try region.map(parseRegion),
+        p, imageFile: image, ink: ink, inkTolerance: inkTolerance ?? Operations.defaultInkTolerance,
+        region: try region.map(parseRegion),
         tolerance: tolerance, space: sp, geometry: g)
     } else {
-      guard ink == nil, region == nil else { throw NotchedError(.usage, "--ink and --region go with --image") }
+      guard ink == nil, inkTolerance == nil, region == nil else {
+        throw NotchedError(.usage, "--ink, --ink-tolerance, and --region go with --image")
+      }
       let text: String
       if let shape {
         text = String(decoding: try readFile(shape), as: UTF8.self)

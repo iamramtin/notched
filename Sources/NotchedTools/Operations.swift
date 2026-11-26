@@ -358,7 +358,7 @@ public enum Operations {
       throw NotchedError(
         .usage,
         "the \(image.width)×\(image.height) picture is larger than the \(limit.width)×\(limit.height) \(space.rawValue) space"
-          + (space == .panel ? "; give --space framebuffer-px for a capture in framebuffer pixels" : ""))
+          + (space == .panel ? "; use space framebuffer-px for a capture in framebuffer pixels" : ""))
     }
     let trace = try traceInk(image, ink: inkColor, tolerance: inkTolerance, region: region)
     let doc = try compare(
@@ -415,7 +415,7 @@ public enum Operations {
   }
 
   /// The message when `--image` is used where ImageIO is missing.
-  public static let imageNeedsMacOS = "--image needs macOS (ImageIO)"
+  public static let imageNeedsMacOS = "reading a picture needs macOS (ImageIO)"
 
   /// The comparison both forms share: `loops`, given in `space`, against the profile's outline on the panel.
   private static func compare(

@@ -169,6 +169,10 @@ func tool(_ server: inout MCPServer, _ name: String, _ arguments: String, id: In
       #"{"profile":"\#(seedVector)","svg_or_path":"M0 0 H1 V1 Z","image":"x.png","ink":"000000"}"#,
       #"{"profile":"\#(seedVector)","image":"x.png"}"#,
       #"{"profile":"\#(seedVector)","image":"x.png","ink":"000000","region":[1,2,3]}"#,
+      // image-only arguments with path data are refused, not ignored
+      #"{"profile":"\#(seedVector)","svg_or_path":"M0 0 H1 V1 Z","ink":"000000"}"#,
+      #"{"profile":"\#(seedVector)","svg_or_path":"M0 0 H1 V1 Z","ink_tolerance":8}"#,
+      #"{"profile":"\#(seedVector)","svg_or_path":"M0 0 H1 V1 Z","region":[0,0,1,1]}"#,
     ] {
       let r = try tool(&s, "validate_shape", arguments)["result"]
       #expect(r?["isError"] == .bool(true), "\(arguments)")
@@ -182,7 +186,7 @@ func tool(_ server: inout MCPServer, _ name: String, _ arguments: String, id: In
     let r = try tool(&s, "validate_shape", #"{"profile":"\#(seedVector)","image":"x.png","ink":"000000"}"#)["result"]
     #expect(r?["isError"] == .bool(true))
     #expect(r?["structuredContent"]?["error"]?.stringValue == "usage")
-    #expect(r?["structuredContent"]?["message"]?.stringValue == "--image needs macOS (ImageIO)")
+    #expect(r?["structuredContent"]?["message"]?.stringValue == "reading a picture needs macOS (ImageIO)")
   }
 
   @Test(.enabled(if: !Operations.canReadImages, "the no-ImageIO message only appears off macOS"))
@@ -194,7 +198,8 @@ func tool(_ server: inout MCPServer, _ name: String, _ arguments: String, id: In
     ] {
       var s = try started()
       let r = try tool(&s, "validate_shape", arguments)["result"]
-      #expect(r?["structuredContent"]?["message"]?.stringValue == "--image needs macOS (ImageIO)", "\(arguments)")
+      #expect(
+        r?["structuredContent"]?["message"]?.stringValue == "reading a picture needs macOS (ImageIO)", "\(arguments)")
     }
   }
 

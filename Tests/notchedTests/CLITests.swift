@@ -431,7 +431,7 @@ private let imageIO: Bool = {
     let r = try runCLI(["validate-shape", seedVector, "--image", "x.png", "--ink", "000000", "--json"])
     #expect(r.status == 2)
     let doc = try JSONValue.parse(r.stdout)
-    #expect(doc["error"] == .string("usage") && doc["message"] == .string("--image needs macOS (ImageIO)"))
+    #expect(doc["error"] == .string("usage") && doc["message"] == .string("reading a picture needs macOS (ImageIO)"))
   }
 
   @Test(.enabled(if: !imageIO, "off macOS --image is refused, which is all that can be checked"))
@@ -442,7 +442,7 @@ private let imageIO: Bool = {
       let r = try runCLI(["validate-shape"] + extra + ["--image", "x.png", "--json"])
       #expect(r.status == 2, "\(extra)")
       let doc = try JSONValue.parse(r.stdout)
-      #expect(doc["message"] == .string("--image needs macOS (ImageIO)"), "\(extra): \(r.stdout)")
+      #expect(doc["message"] == .string("reading a picture needs macOS (ImageIO)"), "\(extra): \(r.stdout)")
     }
   }
 
@@ -451,6 +451,8 @@ private let imageIO: Bool = {
       ["validate-shape", seedVector, "--json"],
       ["validate-shape", seedVector, "--image", "x.png", "--path", "M0 0 H1 V1 Z", "--ink", "000000", "--json"],
       ["validate-shape", seedVector, "--path", "M0 0 H1 V1 Z", "--ink", "000000", "--json"],
+      ["validate-shape", seedVector, "--path", "M0 0 H1 V1 Z", "--region", "0,0,1,1", "--json"],
+      ["validate-shape", seedVector, "--path", "M0 0 H1 V1 Z", "--ink-tolerance", "16", "--json"],
       ["validate-shape", seedVector, "--path", "M0 0 H1 V1 Z", "--space", "framebuffer-px", "--json"],
     ] {
       let r = try runCLI(arguments)

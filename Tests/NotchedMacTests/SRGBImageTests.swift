@@ -127,7 +127,7 @@ private func temporary(_ data: Data) throws -> URL {
   }
 }
 
-/// The one committed picture: the seed outline as a PNG, regenerated at test time and compared byte for byte.
+/// The one committed picture: the seed outline as a PNG, regenerated at test time and compared pixel for pixel.
 @Suite struct OutlinePictureVectorTests {
   @Test func theCommittedPictureIsWhatTheFixtureWritesAndTracesToTheOutline() throws {
     let profile = try loadProfile(atPath: root.appendingPathComponent("vectors/profile-synthetic-seed.json").path)

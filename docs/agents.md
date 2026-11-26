@@ -78,6 +78,7 @@ note: the profile's status is seed: this compares against an outline that is not
 - **Region.** `region` (`--region X,Y,W,H`) is whole pixels, with X and Y zero or more, W and H above zero, and no value above 1048576 (2^20); a larger value is a usage error, as is a region that leaves the picture.
 - **Result.** The same document as for path data, with `traced`: `vertices`, `region`, `blobs`, `ink`, `inkTolerance`, `background`, `sourceColorSpace`, `convertedToSRGB`, and `assumedSRGB`.
 - **No ink.** A picture with no pixel within the tolerance of the ink is a usage error (exit 2) that names the region and the nearest colour, such as `no pixel within 16 of 000000 in region 0,0,3024,80; nearest is 202020 at 32`. A check that must fail when nothing was drawn should treat any non-zero exit as failure.
+- **Transparent background.** A picture whose background is transparent (more than half of the traced region fully transparent, or no opaque colour other than the ink) is a usage error (exit 2): `the background is transparent; flatten the picture onto a solid colour first`. Transparency is not read as coverage. Flatten the picture onto a solid colour that differs from the ink, then pass it again.
 
 ## Client configuration
 

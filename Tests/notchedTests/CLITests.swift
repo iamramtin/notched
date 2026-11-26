@@ -528,6 +528,23 @@ private let imageIO: Bool = {
   }
 
   @Test(.enabled(if: imageIO, "writing and reading pictures needs macOS (ImageIO)"))
+  func inkOnATransparentBackgroundExitsTwoAskingForASolidOne() throws {
+    #if canImport(ImageIO)
+      let dir = try scratch()
+      defer { try? FileManager.default.removeItem(at: dir) }
+      let onTransparent = transparent(picture(of: [Self.profile.polygon], width: Self.width, height: Self.height))
+      let file = try write(onTransparent, into: dir)
+      let r = try json(["validate-shape", seedVector, "--image", file, "--ink", "000000"])
+      #expect(r.status == 2)
+      #expect(r.doc["error"] == .string("usage"))
+      #expect(
+        r.doc["message"]
+          == .string("the background is transparent; flatten the picture onto a solid colour first"),
+        "\(r.doc)")
+    #endif
+  }
+
+  @Test(.enabled(if: imageIO, "writing and reading pictures needs macOS (ImageIO)"))
   func aHalfScalePictureIsCheckedInFramebufferPixels() throws {
     #if canImport(ImageIO)
       let dir = try scratch()

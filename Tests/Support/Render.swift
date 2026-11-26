@@ -51,6 +51,17 @@ public func picture(
     background: background)
 }
 
+/// `image` with every pixel of colour `background` made fully transparent: a shape on a transparent background, its
+/// antialiased edges left opaque.
+public func transparent(_ image: SRGBImage, background: RGB = Ink.grey) -> SRGBImage {
+  var rgba = image.rgba
+  for o in stride(from: 0, to: rgba.count, by: 4)
+  where (rgba[o], rgba[o + 1], rgba[o + 2]) == (background.r, background.g, background.b) {
+    rgba[o + 3] = 0
+  }
+  return SRGBImage(width: image.width, height: image.height, rgba: rgba, sourceColorSpace: image.sourceColorSpace)
+}
+
 /// `loops` moved by (dx, dy).
 public func moved(_ loops: [Loop<PanelPixels>], dx: Double, dy: Double) -> [Loop<PanelPixels>] {
   loops.map { $0.map { Point(x: $0.x + dx, y: $0.y + dy) } }

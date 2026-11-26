@@ -141,6 +141,29 @@ import Testing
     }
   }
 
+  static let flattenMessage = "the background is transparent; flatten the picture onto a solid colour first"
+
+  @Test func inkOnATransparentBackgroundIsRefusedWithTheWayOut() {
+    #expect(throws: NotchedError(.usage, Self.flattenMessage)) {
+      try traceInk(transparent(Self.strip), ink: InkColor(hex: "000000"), tolerance: 16)
+    }
+    // a region of the same picture that holds mostly transparent pixels is refused as well
+    let part = PixelRect(x: 1000, y: 0, width: 400, height: 80)
+    #expect(throws: NotchedError(.usage, Self.flattenMessage)) {
+      try traceInk(transparent(Self.strip), ink: InkColor(hex: "000000"), tolerance: 16, region: part)
+    }
+  }
+
+  @Test func aPictureOpaqueEverywhereButItsInkHasNoBackgroundToCompare() throws {
+    // all the ink, a little transparency: the transparent pixels are the only background there could be
+    var rgba = [UInt8](repeating: 0, count: 10 * 10 * 4)
+    for p in 0..<90 { rgba[p * 4 + 3] = 255 }
+    let image = SRGBImage(width: 10, height: 10, rgba: rgba)
+    #expect(throws: NotchedError(.usage, Self.flattenMessage)) {
+      try traceInk(image, ink: InkColor(hex: "000000"), tolerance: 16)
+    }
+  }
+
   /// A sum of two region values must not be taken before the region is known to be small.
   @Test(arguments: [
     PixelRect(x: Int.max, y: 0, width: 1, height: 1), PixelRect(x: 0, y: Int.max, width: 1, height: 1),

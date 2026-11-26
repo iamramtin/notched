@@ -61,8 +61,9 @@ public struct InkTrace: Equatable, Sendable {
 ///
 /// `tolerance` is the largest distance, in 8-bit RGB units, a pixel may lie from the ink colour to count as solid ink,
 /// and from the ink-to-background line to count as a blend. Throws `usage` when the region leaves the image, when no
-/// pixel is within the tolerance of the ink (naming the nearest colour found), or when the ink and the background are
-/// too close to tell apart.
+/// pixel is within the tolerance of the ink (naming the nearest colour found), when the ink and the background are
+/// too close to tell apart, or when most of the region is fully transparent (flatten the picture onto a solid colour
+/// first).
 public func traceInk(
   _ image: SRGBImage, ink: InkColor, tolerance: Double, region: PixelRect? = nil
 ) throws -> InkTrace {
@@ -89,10 +90,14 @@ public func traceInk(
   var core = [Bool](repeating: false, count: w * h)
   var coreCount = 0
   var histogram: [UInt32: Int] = [:]
+  var transparent = 0
   for y in 0..<h {
     for x in 0..<w {
       let o = offset(x, y)
-      guard rgba[o + 3] != 0 else { continue }
+      guard rgba[o + 3] != 0 else {
+        transparent += 1
+        continue
+      }
       let (r, g, b) = (Double(rgba[o]), Double(rgba[o + 1]), Double(rgba[o + 2]))
       let d2 = (r - ir) * (r - ir) + (g - ig) * (g - ig) + (b - ib) * (b - ib)
       let packed = UInt32(rgba[o]) << 16 | UInt32(rgba[o + 1]) << 8 | UInt32(rgba[o + 2])
@@ -108,6 +113,9 @@ public func traceInk(
       }
     }
   }
+  // transparent pixels are skipped, so a shape on a transparent background would have no background colour to compare
+  // with and its antialiased edges would count as ink: refused, with the way out
+  guard transparent * 2 <= w * h else { throw NotchedError(.usage, transparentBackground) }
   guard coreCount > 0 else {
     let found =
       nearest.isFinite
@@ -117,6 +125,8 @@ public func traceInk(
       .usage, "no pixel within \(numberText(tolerance)) of \(ink) in region \(regionText(area))\(found)")
   }
   guard let top = histogram.max(by: { $0.value < $1.value || ($0.value == $1.value && $0.key > $1.key) }) else {
+    // no opaque colour but the ink's: some of the region is transparent, which is then the background
+    if transparent > 0 { throw NotchedError(.usage, transparentBackground) }
     throw NotchedError(
       .usage, "the whole region is within \(numberText(tolerance)) of \(ink): no background to compare")
   }
@@ -224,6 +234,9 @@ public func traceInk(
   }
   return InkTrace(loop: loop, region: area, blobs: blobs, background: background)
 }
+
+/// The message when the region's background is transparent, which tracing does not read.
+private let transparentBackground = "the background is transparent; flatten the picture onto a solid colour first"
 
 /// The text `X,Y,W,H` of a region.
 public func regionText(_ r: PixelRect) -> String { "\(r.x),\(r.y),\(r.width),\(r.height)" }

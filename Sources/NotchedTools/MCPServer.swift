@@ -179,7 +179,7 @@ public struct MCPServer: Sendable {
     Tool(
       name: "validate_shape",
       summary:
-        "How far a drawn shape departs from the profile's outline, both clipped to the panel: the largest distance between the two outlines, the largest per segment, and whether it is within tolerance. Give exactly one of svg_or_path (SVG path data or an SVG document's first path) or image (a picture of the shape, macOS only: the outline of the largest area of the ink colour is traced; the picture is converted to sRGB, an untagged one is read as sRGB, colours outside sRGB are clipped, and the result's traced says so).",
+        "How far a drawn shape departs from the profile's outline, both clipped to the panel: the largest distance between the two outlines, the largest per segment, and whether it is within tolerance. Give exactly one of svg_or_path (SVG path data or an SVG document's first path) or image (a picture of the shape, macOS only: the outline of the largest area of the ink colour is traced; the picture is converted to sRGB, an untagged one is read as sRGB, colours outside sRGB are clipped, and the result's traced says so). A picture with no ink in it, or on a transparent background, is a usage error.",
       input: schema(
         [
           "profile": profileProperty,
@@ -203,7 +203,11 @@ public struct MCPServer: Sendable {
         // first, so that image gives the same answer on Linux whatever else is wrong
         if a["image"] != nil, !Operations.canReadImages { throw NotchedError(.usage, Operations.imageNeedsMacOS) }
         let sp = try space(a["space"], "space", default: .panel)
-        let tolerance = a["tolerance"]?.doubleValue ?? 0.5
+        var tolerance = 0.5
+        if let given = a["tolerance"] {
+          guard let number = given.doubleValue else { throw NotchedError(.usage, "tolerance must be a number") }
+          tolerance = number
+        }
         let profile = try s.profile(a)
         // none given is left to the operation, whose message is the same one the command line gives
         let given = (a["geometry"] ?? .null) != .null || a["display"] != nil

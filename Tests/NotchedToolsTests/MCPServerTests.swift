@@ -229,6 +229,41 @@ func tool(_ server: inout MCPServer, _ name: String, _ arguments: String, id: In
     }
   }
 
+  @Test func aToleranceThatIsNotANumberIsAUsageErrorForPathData() throws {
+    var s = try started()
+    for bad in [#""x""#, "true", "null", "[1]"] {
+      let r = try tool(
+        &s, "validate_shape",
+        #"{"profile":"\#(seedVector)","svg_or_path":"M0 0 H1 V1 Z","tolerance":\#(bad)}"#)["result"]
+      #expect(r?["isError"] == .bool(true), "\(bad)")
+      #expect(r?["structuredContent"]?["error"]?.stringValue == "usage", "\(bad): \(String(describing: r))")
+      #expect(r?["structuredContent"]?["message"]?.stringValue == "tolerance must be a number", "\(bad)")
+    }
+  }
+
+  @Test(.enabled(if: Operations.canReadImages, "the argument checks follow the macOS check, so they show on macOS"))
+  func aToleranceThatIsNotANumberIsAUsageErrorForAPicture() throws {
+    var s = try started()
+    for bad in [#""x""#, "true", "null", "[1]"] {
+      let r = try tool(
+        &s, "validate_shape",
+        #"{"profile":"\#(seedVector)","image":"missing.png","ink":"000000","tolerance":\#(bad)}"#)["result"]
+      #expect(r?["isError"] == .bool(true), "\(bad)")
+      #expect(r?["structuredContent"]?["error"]?.stringValue == "usage", "\(bad): \(String(describing: r))")
+      #expect(r?["structuredContent"]?["message"]?.stringValue == "tolerance must be a number", "\(bad)")
+    }
+  }
+
+  @Test func theValidateShapeDescriptionNamesThePictureUsageErrors() throws {
+    var s = try started()
+    let list = try #require(try call(&s, #"{"jsonrpc":"2.0","id":"a","method":"tools/list"}"#))
+    let validate = try #require(
+      (list["result"]?["tools"]?.arrayValue ?? []).first { $0["name"]?.stringValue == "validate_shape" })
+    let text = try #require(validate["description"]?.stringValue)
+    #expect(text.contains("no ink"))
+    #expect(text.contains("transparent background"))
+  }
+
   @Test(.enabled(if: !Operations.canReadImages, "the no-ImageIO message only appears off macOS"))
   func aPictureNeedsMacOSElsewhere() throws {
     var s = try started()

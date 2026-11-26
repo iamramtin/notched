@@ -83,7 +83,7 @@ notched transform --from panel-px --to global-pt --geometry 3024x1964,3024x1964,
 
 ## Does the shape on screen follow the outline?
 
-`vectors/shape-outline-synthetic.png` is a picture of the synthetic profile's outline in black on grey, 1800 × 80 px with its top-left at the panel's. `--ink` is the shape's colour, `RRGGBB` in sRGB (a `#` starts a shell comment, so it is left off):
+`vectors/shape-outline-synthetic.png` is a picture of the synthetic profile's outline in black on grey, 1800 × 80 px with its top-left at the panel's. `--ink` is the shape's colour, `RRGGBB` in sRGB (a leading `#` is optional and case is ignored; it is left off here because an unquoted `#` starts a shell comment):
 
 ```sh
 notched validate-shape vectors/profile-synthetic-seed.json --image vectors/shape-outline-synthetic.png --ink 000000
@@ -99,6 +99,14 @@ within: largest distance 0.464 px from synthetic-seed (tolerance 0.500)
 traced 864 vertices; 1 ink area, largest traced
 note: the profile's status is seed: this compares against an outline that is not authoritative
 ```
+
+With `--json` the same run prints one document. A client reads `within`, `maxDeviation`, `segments` (the largest distance per segment), and `traced.region`, the traced rectangle as `{x, y, width, height}`; numbers print with three decimals, and `note` appears only for a seed profile:
+
+```json
+{"authoritative":false,"digest":"sha256:a63d90a90cc9ebc738fda7e2eaa775cc054dc1e6bdce3d063dfebfb37947fae7","maxDeviation":0.464,"note":"the profile's status is seed: this compares against an outline that is not authoritative","ok":true,"profile":"synthetic-seed","profileArea":23381.082,"segments":{"bottom":0.000,"corner-left":0.464,"corner-right":0.464,"side-left":0.354,"side-right":0.354},"shapeArea":23381.253,"space":"panel-px","status":"seed","tolerance":0.500,"traced":{"assumedSRGB":true,"background":"808080","blobs":1,"convertedToSRGB":true,"ink":"000000","inkTolerance":16.000,"region":{"height":80,"width":1800,"x":0,"y":0},"sourceColorSpace":"untagged","vertices":864},"within":true}
+```
+
+A shape outside the tolerance is a result: `ok` is `true`, `within` is `false`, the command exits 1, and over MCP `isError` is `false`. Exit 1 also means a `file` or `profile` failure, which has `ok: false`; branch on `ok`, `error`, and `within`.
 
 The outline of the largest area of that colour is traced, to a fraction of a pixel from the antialiased edge, and compared as a drawn shape would be. The synthetic outline is a staircase of whole-pixel rows, so the traced line cuts its corners by up to half a pixel; a smooth outline traces within about 0.15 px. A screenshot works the same: `screencapture -x shot.png`, then `--image shot.png` with the ink's colour. Pictures are converted to sRGB first, a picture that declares no colour space is taken as sRGB (`--json` says so in `traced.assumedSRGB`), and colours outside sRGB are clipped; reading a picture needs macOS. [`agents.md`](agents.md) lists the options, and [`definition.md`](definition.md) the rules.
 

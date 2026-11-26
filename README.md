@@ -53,7 +53,7 @@ import PackageDescription
 let package = Package(
   name: "demo",
   platforms: [.macOS(.v13)],
-  dependencies: [.package(url: "https://github.com/iamramtin/notched", from: "0.2.0")],
+  dependencies: [.package(url: "https://github.com/iamramtin/notched", from: "0.3.0")],
   targets: [
     .executableTarget(name: "demo", dependencies: [.product(name: "NotchedMac", package: "notched")])
   ]
@@ -87,7 +87,7 @@ Rect<PanelPixels>(x: 1303.0, y: 0.0, width: 418.0, height: 78.0)
 
 - **Apps around the notch.** `Notch.builtIn()` gives the outline, rings, offsets, and a window frame over the notch.
 - **Screenshots and recordings.** `coverageRaster(_:mode:)` gives each pixel's covered fraction, so a copy shows what the panel shows.
-- **Design and mock-ups.** `notched export` writes the outline and offsets as SVG, and `notched validate-shape` checks a drawn shape against a profile.
+- **Design and mock-ups.** `notched export` writes the outline and offsets as SVG, and `notched validate-shape` checks a drawn shape, or a picture of one (macOS), against a profile.
 - **Agents.** `notched-mcp` offers the same operations over standard input and output ([`docs/agents.md`](docs/agents.md)).
 
 ## Make a profile

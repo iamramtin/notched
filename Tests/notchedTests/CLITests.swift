@@ -1,5 +1,7 @@
 import Foundation
 import NotchedCore
+import NotchedDesign
+import NotchedTestSupport
 import Testing
 
 /// The built `notched` binary, beside the test bundle (macOS) or test executable (Linux) in the build products
@@ -20,6 +22,9 @@ private final class Marker {}
 private let packageRoot = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
   .deletingLastPathComponent()
 private let seedVector = packageRoot.appendingPathComponent("vectors/profile-synthetic-seed.json").path
+
+/// The committed picture of the seed outline, for the recipes and the command line's own cases.
+private let outlinePicture = packageRoot.appendingPathComponent("vectors/shape-outline-synthetic.png").path
 
 private func runCLI(_ arguments: [String], in directory: URL? = nil) throws -> (
   status: Int32, stdout: String, stderr: String
@@ -276,7 +281,9 @@ private func scratch() throws -> URL {
   }
 
   @Test func toolsMatchTheCommandLine() throws {
-    let calls: [(tool: String, arguments: String, cli: [String])] = [
+    let geometry =
+      #"{"panelWidth":3024,"panelHeight":1964,"framebufferWidth":1512,"framebufferHeight":982,"pointWidth":1512,"pointHeight":982}"#
+    var calls: [(tool: String, arguments: String, cli: [String])] = [
       ("get_profile", #"{"profile":"\#(seedVector)"}"#, ["show", seedVector, "--json"]),
       (
         "export_path", #"{"profile":"\#(seedVector)","format":"svg-path","offset":-2}"#,
@@ -294,7 +301,36 @@ private func scratch() throws -> URL {
         "validate_shape", #"{"profile":"\#(seedVector)","svg_or_path":"M1328 0 H1696 V64 H1328 Z","tolerance":10}"#,
         ["validate-shape", seedVector, "--path", "M1328 0 H1696 V64 H1328 Z", "--tolerance", "10", "--json"]
       ),
+      (
+        "validate_shape",
+        #"{"profile":"\#(seedVector)","svg_or_path":"M664 0 H848 V32 H664 Z","tolerance":10,"space":"framebuffer-px","geometry":\#(geometry)}"#,
+        [
+          "validate-shape", seedVector, "--path", "M664 0 H848 V32 H664 Z", "--tolerance", "10", "--space",
+          "framebuffer-px", "--geometry", "3024x1964,1512x982,1512x982", "--json",
+        ]
+      ),
     ]
+    #if canImport(ImageIO)
+      calls.append(
+        (
+          "validate_shape",
+          #"{"profile":"\#(seedVector)","image":"\#(outlinePicture)","ink":"000000","region":[1200,0,600,80]}"#,
+          [
+            "validate-shape", seedVector, "--image", outlinePicture, "--ink", "000000", "--region", "1200,0,600,80",
+            "--json",
+          ]
+        ))
+      // the tolerance is echoed in the document, so a server that drops it differs from the command line
+      calls.append(
+        (
+          "validate_shape",
+          #"{"profile":"\#(seedVector)","image":"\#(outlinePicture)","ink":"000000","ink_tolerance":8,"region":[1200,0,600,80]}"#,
+          [
+            "validate-shape", seedVector, "--image", outlinePicture, "--ink", "000000", "--ink-tolerance", "8",
+            "--region", "1200,0,600,80", "--json",
+          ]
+        ))
+    #endif
     var lines = [#"{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}"#]
     for (i, c) in calls.enumerated() {
       lines.append(
@@ -309,6 +345,50 @@ private func scratch() throws -> URL {
       let cli = try runCLI(c.cli)
       #expect(cli.status == 0, "\(c.cli): \(cli.stderr)")
       #expect(text + "\n" == cli.stdout, "\(c.tool) differs from \(c.cli.first!)")
+    }
+  }
+
+  /// The same refusal reads the same on both sides: the document's `error` and `message` match, whatever else is wrong.
+  @Test func validateShapeRefusesTheSameInputsWithTheSameMessage() throws {
+    let path = "M1328 0 H1696 V64 H1328 Z"
+    let cases: [(mcp: String, cli: [String])] = [
+      // a picture in a space that needs a geometry, with none given
+      (
+        #""image":"x.png","ink":"000000","space":"framebuffer-px""#,
+        ["--image", "x.png", "--ink", "000000", "--space", "framebuffer-px"]
+      ),
+      (
+        #""image":"x.png","ink":"000000","space":"display-pt""#,
+        ["--image", "x.png", "--ink", "000000", "--space", "display-pt"]
+      ),
+      (
+        #""image":"x.png","ink":"000000","space":"global-pt""#,
+        ["--image", "x.png", "--ink", "000000", "--space", "global-pt"]
+      ),
+      // a path in a space that needs a geometry, with none given
+      (#""svg_or_path":"\#(path)","space":"display-pt""#, ["--path", path, "--space", "display-pt"]),
+      // a bad ink on a picture that does not exist is a usage error, not a file error
+      (#""image":"missing.png","ink":"zz""#, ["--image", "missing.png", "--ink", "zz"]),
+    ]
+    var lines = [#"{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}"#]
+    for (i, c) in cases.enumerated() {
+      lines.append(
+        #"{"jsonrpc":"2.0","id":\#(i + 1),"method":"tools/call","params":{"name":"validate_shape","arguments":{"profile":"\#(seedVector)",\#(c.mcp)}}}"#
+      )
+    }
+    let replies = try runServer(lines)
+    #expect(replies.count == cases.count + 1)
+    for (i, c) in cases.enumerated() {
+      let reply = try JSONValue.parse(replies[i + 1])
+      let structured = try #require(reply["result"]?["structuredContent"], "\(c.mcp): \(reply)")
+      #expect(reply["result"]?["isError"] == .bool(true), "\(c.mcp)")
+      let cli = try runCLI(["validate-shape", seedVector] + c.cli + ["--json"])
+      #expect(cli.status == 2, "\(c.cli): \(cli.stdout)")
+      let doc = try JSONValue.parse(cli.stdout)
+      #expect(structured["error"] == .string("usage") && doc["error"] == .string("usage"), "\(c.cli)")
+      #expect(
+        structured["message"]?.stringValue != nil && structured["message"] == doc["message"],
+        "\(c.cli): \(structured) \(doc)")
     }
   }
 
@@ -350,7 +430,19 @@ private func recipes() throws -> [(command: String, output: String)] {
   @Test func everyRecipePrintsItsDocumentedOutput() throws {
     let all = try recipes()
     #expect(all.count >= 6, "\(all.map(\.command))")
-    for (command, documented) in all where command != "notched identify" {
+    try check(all.filter { $0.command != "notched identify" && !$0.command.contains(" --image ") })
+  }
+
+  /// The recipes that read a picture need ImageIO, so they run on macOS only.
+  @Test(.enabled(if: imageIO, "recipes that read a picture need macOS (ImageIO)"))
+  func everyPictureRecipePrintsItsDocumentedOutput() throws {
+    let pictures = try recipes().filter { $0.command.contains(" --image ") }
+    #expect(!pictures.isEmpty)
+    try check(pictures)
+  }
+
+  private func check(_ recipes: [(command: String, output: String)]) throws {
+    for (command, documented) in recipes {
       let words = command.split(separator: " ").map(String.init)
       try #require(words.first == "notched", "\(command)")
       let run = try runCLI(Array(words.dropFirst()), in: packageRoot)
@@ -361,5 +453,188 @@ private func recipes() throws -> [(command: String, output: String)] {
         #expect(run.stdout == documented, "\(command)")
       }
     }
+  }
+}
+
+private let imageIO: Bool = {
+  #if canImport(ImageIO)
+    return true
+  #else
+    return false
+  #endif
+}()
+
+/// `validate-shape --image` through the built binary: pictures are written at test time.
+@Suite struct ValidateShapeImageCLITests {
+  static let profile = try! loadProfile(atPath: seedVector)
+  static let width = 1800
+  static let height = 80
+
+  @Test(.enabled(if: !imageIO, "off macOS --image is refused, which is all that can be checked"))
+  func aPictureNeedsMacOSElsewhere() throws {
+    let r = try runCLI(["validate-shape", seedVector, "--image", "x.png", "--ink", "000000", "--json"])
+    #expect(r.status == 2)
+    let doc = try JSONValue.parse(r.stdout)
+    #expect(doc["error"] == .string("usage") && doc["message"] == .string("reading a picture needs macOS (ImageIO)"))
+  }
+
+  @Test(.enabled(if: !imageIO, "off macOS --image is refused, which is all that can be checked"))
+  func theMacOSMessageComesBeforeAnythingElseIsChecked() throws {
+    for extra in [
+      ["no-such-profile.json"], [seedVector, "--space", "nowhere"], [seedVector, "--space", "framebuffer-px"],
+    ] {
+      let r = try runCLI(["validate-shape"] + extra + ["--image", "x.png", "--json"])
+      #expect(r.status == 2, "\(extra)")
+      let doc = try JSONValue.parse(r.stdout)
+      #expect(doc["message"] == .string("reading a picture needs macOS (ImageIO)"), "\(extra): \(r.stdout)")
+    }
+  }
+
+  @Test func bothFormsOrNoneIsAUsageError() throws {
+    for arguments in [
+      ["validate-shape", seedVector, "--json"],
+      ["validate-shape", seedVector, "--image", "x.png", "--path", "M0 0 H1 V1 Z", "--ink", "000000", "--json"],
+      ["validate-shape", seedVector, "--path", "M0 0 H1 V1 Z", "--ink", "000000", "--json"],
+      ["validate-shape", seedVector, "--path", "M0 0 H1 V1 Z", "--region", "0,0,1,1", "--json"],
+      ["validate-shape", seedVector, "--path", "M0 0 H1 V1 Z", "--ink-tolerance", "16", "--json"],
+      ["validate-shape", seedVector, "--path", "M0 0 H1 V1 Z", "--space", "framebuffer-px", "--json"],
+    ] {
+      let r = try runCLI(arguments)
+      #expect(r.status == 2, "\(arguments): \(r.stdout)")
+    }
+  }
+
+  #if canImport(ImageIO)
+    /// Writes `image` as a PNG in a fresh directory and returns its path.
+    private func write(_ image: SRGBImage, into dir: URL, name: String = "shape.png") throws -> String {
+      let file = dir.appendingPathComponent(name)
+      try pngData(image).write(to: file)
+      return file.path
+    }
+
+    private func json(_ arguments: [String]) throws -> (status: Int32, doc: JSONValue) {
+      let r = try runCLI(arguments + ["--json"])
+      return (r.status, try JSONValue.parse(r.stdout))
+    }
+  #endif
+
+  @Test(.enabled(if: imageIO, "writing and reading pictures needs macOS (ImageIO)"))
+  func aTracedRingIsOffByItsOuterOffset() throws {
+    #if canImport(ImageIO)
+      let dir = try scratch()
+      defer { try? FileManager.default.removeItem(at: dir) }
+      let ring = try NotchContour(profile: Self.profile).ring(inner: 2, outer: 6)
+      let file = try write(picture(of: ring.loops, width: Self.width, height: Self.height), into: dir)
+      let r = try json(["validate-shape", seedVector, "--image", file, "--ink", "000000"])
+      #expect(r.status == 1)
+      let known = try offsetDeviation(of: Self.profile, by: 6)
+      let gap = r.doc["maxDeviation"]?.doubleValue ?? 0
+      #expect(abs(gap - known) <= 0.15, "\(gap) against \(known)")
+      #expect(r.doc["traced"]?["blobs"] == .integer(1))
+      #expect((r.doc["traced"]?["vertices"]?.intValue ?? 0) > 0)
+      #expect(
+        try json(["validate-shape", seedVector, "--image", file, "--ink", "000000", "--tolerance", "\(known + 0.2)"])
+          .status == 0)
+    #endif
+  }
+
+  @Test(.enabled(if: imageIO, "writing and reading pictures needs macOS (ImageIO)"))
+  func aShapeOffByAKnownDistanceAgreesWithItsPathForm() throws {
+    #if canImport(ImageIO)
+      let dir = try scratch()
+      defer { try? FileManager.default.removeItem(at: dir) }
+      let shifted = moved([Self.profile.polygon], dx: 1.25, dy: 0)
+      let file = try write(picture(of: shifted, width: Self.width, height: Self.height), into: dir)
+      let byImage = try json(["validate-shape", seedVector, "--image", file, "--ink", "000000"])
+      #expect(byImage.status == 1)
+      let gap = byImage.doc["maxDeviation"]?.doubleValue ?? 0
+      #expect(abs(gap - 1.25) <= 0.2, "\(gap)")
+      let byPath = try json(["validate-shape", seedVector, "--path", pathData(shifted)])
+      #expect(abs(gap - (byPath.doc["maxDeviation"]?.doubleValue ?? 0)) <= 0.2)
+    #endif
+  }
+
+  @Test(.enabled(if: imageIO, "writing and reading pictures needs macOS (ImageIO)"))
+  func aPictureWithNoInkExitsTwoNamingTheRegion() throws {
+    #if canImport(ImageIO)
+      let dir = try scratch()
+      defer { try? FileManager.default.removeItem(at: dir) }
+      let blank = picture(
+        coverage: [Double](repeating: 0, count: Self.width * Self.height), width: Self.width, height: Self.height)
+      let file = try write(blank, into: dir)
+      let r = try json(["validate-shape", seedVector, "--image", file, "--ink", "000000"])
+      #expect(r.status == 2)
+      #expect(r.doc["error"] == .string("usage"))
+      let message = r.doc["message"]?.stringValue ?? ""
+      #expect(
+        message.hasPrefix("no pixel within 16 of 000000 in region 0,0,\(Self.width),\(Self.height)"), "\(message)")
+    #endif
+  }
+
+  @Test(.enabled(if: imageIO, "writing and reading pictures needs macOS (ImageIO)"))
+  func inkOnATransparentBackgroundExitsTwoAskingForASolidOne() throws {
+    #if canImport(ImageIO)
+      let dir = try scratch()
+      defer { try? FileManager.default.removeItem(at: dir) }
+      let onTransparent = transparent(picture(of: [Self.profile.polygon], width: Self.width, height: Self.height))
+      let file = try write(onTransparent, into: dir)
+      let r = try json(["validate-shape", seedVector, "--image", file, "--ink", "000000"])
+      #expect(r.status == 2)
+      #expect(r.doc["error"] == .string("usage"))
+      #expect(
+        r.doc["message"]
+          == .string("the background is transparent; flatten the picture onto a solid colour first"),
+        "\(r.doc)")
+    #endif
+  }
+
+  @Test(.enabled(if: imageIO, "writing and reading pictures needs macOS (ImageIO)"))
+  func aHalfScalePictureIsCheckedInFramebufferPixels() throws {
+    #if canImport(ImageIO)
+      let dir = try scratch()
+      defer { try? FileManager.default.removeItem(at: dir) }
+      let half = [Self.profile.polygon].map { $0.map { Point<PanelPixels>(x: $0.x / 2, y: $0.y / 2) } }
+      let file = try write(picture(of: half, width: 900, height: 50), into: dir)
+      let fb = ["--space", "framebuffer-px", "--geometry", "3024x1964,1512x982,1512x982"]
+      let r = try json(["validate-shape", seedVector, "--image", file, "--ink", "000000", "--tolerance", "1"] + fb)
+      #expect(r.status == 0)
+      #expect(r.doc["space"] == .string("framebuffer-px"))
+      #expect((r.doc["maxDeviation"]?.doubleValue ?? 9) <= 1)
+      let panel = try json(["validate-shape", seedVector, "--image", file, "--ink", "000000"])
+      #expect(panel.status == 1 && (panel.doc["maxDeviation"]?.doubleValue ?? 0) > 100)
+      let big = try write(
+        picture(of: [Self.profile.polygon], width: Self.width, height: Self.height), into: dir, name: "big.png")
+      #expect(try json(["validate-shape", seedVector, "--image", big, "--ink", "000000"] + fb).status == 2)
+    #endif
+  }
+
+  @Test(.enabled(if: imageIO, "writing and reading pictures needs macOS (ImageIO)"))
+  func theInkToleranceAndRegionAreOptions() throws {
+    #if canImport(ImageIO)
+      let dir = try scratch()
+      defer { try? FileManager.default.removeItem(at: dir) }
+      let image = painting(
+        picture(of: [Self.profile.polygon], width: Self.width, height: Self.height),
+        PixelRect(x: 100, y: 10, width: 400, height: 60),
+        (0, 0, 0))
+      let file = try write(image, into: dir)
+      #expect(try json(["validate-shape", seedVector, "--image", file, "--ink", "000000"]).status == 1)
+      let r = try json([
+        "validate-shape", seedVector, "--image", file, "--ink", "#000000", "--ink-tolerance", "8", "--region",
+        "1200,0,600,80",
+      ])
+      #expect(r.status == 0)
+      #expect(r.doc["traced"]?["region"]?["width"] == .integer(600))
+      #expect(r.doc["traced"]?["inkTolerance"] == .number(8))
+      for bad in [
+        "1,2,3", "0,0,0,5", "-1,0,5,5", "a,b,c,d", "1700,0,200,80", "9223372036854775807,0,1,1",
+        "0,9223372036854775807,1,1", "0,0,9223372036854775807,1", "0,0,1,9223372036854775807",
+        "1,1,9223372036854775807,9223372036854775807",
+      ] {
+        #expect(
+          try json(["validate-shape", seedVector, "--image", file, "--ink", "000000", "--region", bad]).status == 2,
+          "\(bad)")
+      }
+    #endif
   }
 }

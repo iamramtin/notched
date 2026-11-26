@@ -328,7 +328,133 @@ public enum Operations {
   ) throws -> JSONValue {
     guard tolerance >= 0, tolerance.isFinite else { throw NotchedError(.usage, "tolerance must be zero or more") }
     let flatten = 0.01
-    var loops: [Loop<PanelPixels>] = try parseSVGPath(try svgPathData(in: shape), tolerance: flatten)
+    let loops: [Loop<PanelPixels>] = try parseSVGPath(try svgPathData(in: shape), tolerance: flatten)
+    return try compare(p, loops: loops, tolerance: tolerance, space: space, geometry: g, flatteningTolerance: flatten)
+  }
+
+  /// `validateShape` for a picture of the shape: the outer outline of the largest area of `ink` (hex sRGB, `RRGGBB` or
+  /// `#RRGGBB`) in `region` of `image` is compared with the profile's outline. Image pixel (i, j) is the square
+  /// [i, i+1) × [j, j+1) of `space`, with the image's top-left at that space's origin: a full capture, or a strip
+  /// anchored at the top. `space` is panel-px or framebuffer-px. `traced` in the result says what was found: the
+  /// outline's vertex count, the region, the ink areas seen, the background colour, and the image's source colour
+  /// space, which was converted to sRGB (an untagged image is read as sRGB; colours outside sRGB are clipped).
+  public static func validateShape(
+    _ p: Profile, image: SRGBImage, ink: String, inkTolerance: Double = defaultInkTolerance, region: PixelRect? = nil,
+    tolerance: Double, space: Space = .panel, geometry g: DisplayGeometry? = nil
+  ) throws -> JSONValue {
+    let (inkColor, limit) = try pictureArguments(
+      p, ink: ink, inkTolerance: inkTolerance, tolerance: tolerance, space: space, geometry: g)
+    try requirePictureFits(width: image.width, height: image.height, limit: limit, space: space)
+    let trace = try traceInk(image, ink: inkColor, tolerance: inkTolerance, region: region)
+    let doc = try compare(
+      p, loops: [trace.loop], tolerance: tolerance, space: space, geometry: g, flatteningTolerance: 0)
+    var o = doc.objectValue ?? [:]
+    o.removeValue(forKey: "flatteningTolerance")
+    o["traced"] = .object([
+      "vertices": .integer(trace.loop.count),
+      "region": .object([
+        "x": .integer(trace.region.x), "y": .integer(trace.region.y), "width": .integer(trace.region.width),
+        "height": .integer(trace.region.height),
+      ]),
+      "blobs": .integer(trace.blobs), "ink": .string(inkColor.description),
+      "inkTolerance": .number(inkTolerance), "background": .string(trace.background.description),
+      "sourceColorSpace": .string(image.sourceColorSpace), "convertedToSRGB": .bool(true),
+      "assumedSRGB": .bool(image.sourceColorSpace == SRGBImage.untagged),
+    ])
+    return .object(o)
+  }
+
+  /// `validateShape` for a picture file (see the `image:` form). Needs ImageIO, so macOS only: elsewhere a usage error.
+  public static func validateShape(
+    _ p: Profile, imageFile: String, ink: String, inkTolerance: Double = defaultInkTolerance, region: PixelRect? = nil,
+    tolerance: Double, space: Space = .panel, geometry g: DisplayGeometry? = nil
+  ) throws -> JSONValue {
+    #if canImport(NotchedMac)
+      // everything that can be refused without the picture is refused before the file is opened, and the picture's size
+      // before it is decoded
+      let (_, limit) = try pictureArguments(
+        p, ink: ink, inkTolerance: inkTolerance, tolerance: tolerance, space: space, geometry: g)
+      let image = try loadSRGBImage(
+        URL(fileURLWithPath: imageFile),
+        acceptingSize: { width, height in
+          try requirePictureFits(width: width, height: height, limit: limit, space: space)
+        })
+      return try validateShape(
+        p, image: image, ink: ink, inkTolerance: inkTolerance, region: region, tolerance: tolerance, space: space,
+        geometry: g)
+    #else
+      throw NotchedError(.usage, imageNeedsMacOS)
+    #endif
+  }
+
+  /// The arguments of a picture comparison that need no picture: the ink colour, and the largest width and height the
+  /// picture may have in `space`. Throws `usage` for a bad tolerance, ink, ink tolerance or space, or for framebuffer-px
+  /// without geometry.
+  private static func pictureArguments(
+    _ p: Profile, ink: String, inkTolerance: Double, tolerance: Double, space: Space, geometry g: DisplayGeometry?
+  ) throws -> (ink: InkColor, limit: (width: Int, height: Int)) {
+    guard tolerance >= 0, tolerance.isFinite else { throw NotchedError(.usage, "tolerance must be zero or more") }
+    guard space == .panel || space == .framebuffer else {
+      throw NotchedError(.usage, "a picture is in panel-px or framebuffer-px, not \(space.rawValue)")
+    }
+    let inkColor = try InkColor(hex: ink)
+    try checkInkTolerance(inkTolerance)
+    if space == .framebuffer {
+      guard let g else { throw NotchedError(.usage, "a picture in framebuffer-px needs a display or geometry") }
+      return (inkColor, (g.framebufferWidth, g.framebufferHeight))
+    }
+    return (inkColor, (p.key.panelWidth, p.key.panelHeight))
+  }
+
+  /// Throws `usage` when a `width`×`height` picture is larger than `limit`, the size of `space`.
+  private static func requirePictureFits(
+    width: Int, height: Int, limit: (width: Int, height: Int), space: Space
+  ) throws {
+    guard width <= limit.width, height <= limit.height else {
+      throw NotchedError(
+        .usage,
+        "the \(width)×\(height) picture is larger than the \(limit.width)×\(limit.height) \(space.rawValue) space"
+          + (space == .panel ? "; use space framebuffer-px for a capture in framebuffer pixels" : ""))
+    }
+  }
+
+  /// How far from the ink colour a pixel may be and still count as ink, in 8-bit RGB units.
+  public static let defaultInkTolerance = 16.0
+
+  /// The largest value in a picture region, in pixels: above any picture that is read (32768 a side), and far from
+  /// the integer overflow that a sum of two region values would risk.
+  public static let maxRegionValue = 1 << 20
+
+  /// A region of a picture from `[x, y, width, height]`: whole pixels, the origin zero or more, the size above zero,
+  /// every value at most `maxRegionValue`.
+  public static func pixelRegion(_ v: [Int?], named name: String) throws -> PixelRect {
+    guard v.count == 4, let x = v[0], let y = v[1], let w = v[2], let h = v[3], w > 0, h > 0, x >= 0, y >= 0,
+      max(x, y, w, h) <= maxRegionValue
+    else {
+      throw NotchedError(
+        .usage, "\(name): use X,Y,W,H, whole pixels, W and H above zero, no value above \(maxRegionValue)")
+    }
+    return PixelRect(x: x, y: y, width: w, height: h)
+  }
+
+  /// Whether this platform decodes pictures (ImageIO, macOS).
+  public static var canReadImages: Bool {
+    #if canImport(NotchedMac)
+      return true
+    #else
+      return false
+    #endif
+  }
+
+  /// The message when `--image` is used where ImageIO is missing.
+  public static let imageNeedsMacOS = "reading a picture needs macOS (ImageIO)"
+
+  /// The comparison both forms share: `loops`, given in `space`, against the profile's outline on the panel.
+  private static func compare(
+    _ p: Profile, loops given: [Loop<PanelPixels>], tolerance: Double, space: Space, geometry g: DisplayGeometry?,
+    flatteningTolerance flatten: Double
+  ) throws -> JSONValue {
+    var loops = given
     if space != .panel {
       guard let g else { throw NotchedError(.usage, "a shape in \(space.rawValue) needs a display or geometry") }
       let moved = try transform(loops.flatMap { $0.map { [$0.x, $0.y] } }, from: space, to: .panel, geometry: g)

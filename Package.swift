@@ -22,10 +22,12 @@ var targets: [Target] = [
   // the logic behind apps/NotchFit: parameters, pointer zones, dots, contour, and the hand-fit profile
   .target(name: "NotchFitCore", dependencies: ["NotchedCore", "NotchedDesign"]),
   .testTarget(name: "NotchedCoreTests", dependencies: ["NotchedCore"], resources: [.copy("Resources")]),
-  .testTarget(name: "NotchedDesignTests", dependencies: ["NotchedCore", "NotchedDesign"]),
+  // pictures built in memory (and, on macOS, encoded by ImageIO) for tests; not a product
+  .target(name: "NotchedTestSupport", dependencies: ["NotchedCore", "NotchedDesign"], path: "Tests/Support"),
+  .testTarget(name: "NotchedDesignTests", dependencies: ["NotchedCore", "NotchedDesign", "NotchedTestSupport"]),
   .testTarget(name: "NotchedProfilesTests", dependencies: ["NotchedCore", "NotchedProfiles"]),
   .testTarget(name: "NotchFitCoreTests", dependencies: ["NotchedCore", "NotchedDesign", "NotchFitCore"]),
-  .testTarget(name: "notchedTests", dependencies: ["notched", "notched-mcp"]),
+  .testTarget(name: "notchedTests", dependencies: ["notched", "notched-mcp", "NotchedCore", "NotchedDesign", "NotchedTestSupport"]),
 ]
 
 var cliDependencies: [Target.Dependency] = [
@@ -34,7 +36,7 @@ var cliDependencies: [Target.Dependency] = [
 ]
 // the operations the command line and the MCP server share
 var toolsDependencies: [Target.Dependency] = ["NotchedCore", "NotchedDesign", "NotchedProfiles"]
-var toolsTestDependencies: [Target.Dependency] = ["NotchedCore", "NotchedDesign", "NotchedTools"]
+var toolsTestDependencies: [Target.Dependency] = ["NotchedCore", "NotchedDesign", "NotchedTools", "NotchedTestSupport"]
 
 #if os(macOS)
   products += [
@@ -46,7 +48,8 @@ var toolsTestDependencies: [Target.Dependency] = ["NotchedCore", "NotchedDesign"
     .target(name: "NotchedMac", dependencies: ["NotchedCore", "NotchedDesign", "NotchedProfiles"]),
     .target(name: "NotchedSwiftUI", dependencies: ["NotchedCore", "NotchedDesign"]),
     .target(name: "NotchedAppKit", dependencies: ["NotchedCore", "NotchedDesign"]),
-    .testTarget(name: "NotchedMacTests", dependencies: ["NotchedCore", "NotchedDesign", "NotchedMac"]),
+    .testTarget(
+      name: "NotchedMacTests", dependencies: ["NotchedCore", "NotchedDesign", "NotchedMac", "NotchedTestSupport"]),
     .testTarget(
       name: "NotchedSwiftUITests", dependencies: ["NotchedCore", "NotchedDesign", "NotchedSwiftUI"]),
     .testTarget(

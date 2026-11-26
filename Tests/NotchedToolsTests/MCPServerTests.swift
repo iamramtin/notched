@@ -1,6 +1,7 @@
 import Foundation
 import NotchedCore
 import NotchedDesign
+import NotchedTestSupport
 import NotchedTools
 import Testing
 
@@ -153,6 +154,137 @@ func tool(_ server: inout MCPServer, _ name: String, _ arguments: String, id: In
       &s, "transform", #"{"points":[[1,"x",2]],"from":"panel-px","to":"display-pt","geometry":\#(geometry)}"#)["result"]
     #expect(r?["isError"] == .bool(true))
     #expect(r?["structuredContent"]?["error"]?.stringValue == "usage")
+  }
+
+  @Test func validateShapeTakesAPictureOrPathDataNotBothNorNeither() throws {
+    var s = try started()
+    let list = try #require(try call(&s, #"{"jsonrpc":"2.0","id":"a","method":"tools/list"}"#))
+    let validate = try #require(
+      (list["result"]?["tools"]?.arrayValue ?? []).first { $0["name"]?.stringValue == "validate_shape" })
+    let properties = try #require(validate["inputSchema"]?["properties"]?.objectValue)
+    for name in ["image", "ink", "ink_tolerance", "region", "svg_or_path", "space", "geometry"] {
+      #expect(properties[name] != nil, "\(name)")
+    }
+    for arguments in [
+      #"{"profile":"\#(seedVector)"}"#,
+      #"{"profile":"\#(seedVector)","svg_or_path":"M0 0 H1 V1 Z","image":"x.png","ink":"000000"}"#,
+      #"{"profile":"\#(seedVector)","image":"x.png"}"#,
+      #"{"profile":"\#(seedVector)","image":"x.png","ink":"000000","region":[1,2,3]}"#,
+      // image-only arguments with path data are refused, not ignored
+      #"{"profile":"\#(seedVector)","svg_or_path":"M0 0 H1 V1 Z","ink":"000000"}"#,
+      #"{"profile":"\#(seedVector)","svg_or_path":"M0 0 H1 V1 Z","ink_tolerance":8}"#,
+      #"{"profile":"\#(seedVector)","svg_or_path":"M0 0 H1 V1 Z","region":[0,0,1,1]}"#,
+    ] {
+      let r = try tool(&s, "validate_shape", arguments)["result"]
+      #expect(r?["isError"] == .bool(true), "\(arguments)")
+      #expect(r?["structuredContent"]?["error"]?.stringValue == "usage", "\(arguments)")
+    }
+  }
+
+  /// A region of huge values ends the call with an error, not the server.
+  @Test(.enabled(if: Operations.canReadImages, "the region is read after the macOS check"))
+  func aRegionOfHugeValuesIsAUsageErrorAndTheServerLives() throws {
+    var s = try started()
+    for region in ["[9223372036854775807,0,1,1]", "[0,0,1,9223372036854775807]", "[1,1,9223372036854775807,1]"] {
+      let r = try tool(
+        &s, "validate_shape", #"{"profile":"\#(seedVector)","image":"x.png","ink":"000000","region":\#(region)}"#)[
+          "result"]
+      #expect(r?["isError"] == .bool(true), "\(region)")
+      #expect(r?["structuredContent"]?["error"]?.stringValue == "usage", "\(region)")
+      #expect(r?["structuredContent"]?["message"]?.stringValue?.contains("no value above") == true, "\(region)")
+    }
+    #expect(try call(&s, #"{"jsonrpc":"2.0","id":5,"method":"ping"}"#) != nil)
+  }
+
+  @Test(.enabled(if: Operations.canReadImages, "reading a picture file needs macOS (ImageIO)"))
+  func inkOnATransparentBackgroundIsAUsageErrorAskingForASolidOne() throws {
+    #if canImport(ImageIO)
+      let dir = FileManager.default.temporaryDirectory.appendingPathComponent("notched-mcp-\(UUID().uuidString)")
+      try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+      defer { try? FileManager.default.removeItem(at: dir) }
+      let profile = try Operations.loadProfile(seedVector)
+      let file = dir.appendingPathComponent("shape.png")
+      try pngData(transparent(picture(of: [profile.polygon], width: 1800, height: 80))).write(to: file)
+      var s = try started()
+      let r = try tool(&s, "validate_shape", #"{"profile":"\#(seedVector)","image":"\#(file.path)","ink":"000000"}"#)[
+        "result"]
+      #expect(r?["isError"] == .bool(true))
+      #expect(r?["structuredContent"]?["error"]?.stringValue == "usage")
+      #expect(
+        r?["structuredContent"]?["message"]?.stringValue
+          == "the background is transparent; flatten the picture onto a solid colour first")
+    #endif
+  }
+
+  @Test(.enabled(if: Operations.canReadImages, "the argument checks follow the macOS check, so they show on macOS"))
+  func anInkToleranceThatIsNotANumberIsAUsageError() throws {
+    var s = try started()
+    for bad in [#""8""#, "true", "null", "[8]"] {
+      let r = try tool(
+        &s, "validate_shape",
+        #"{"profile":"\#(seedVector)","image":"missing.png","ink":"000000","ink_tolerance":\#(bad)}"#)["result"]
+      #expect(r?["isError"] == .bool(true), "\(bad)")
+      #expect(r?["structuredContent"]?["error"]?.stringValue == "usage", "\(bad): \(String(describing: r))")
+      #expect(r?["structuredContent"]?["message"]?.stringValue == "ink_tolerance must be a number", "\(bad)")
+    }
+  }
+
+  @Test func aToleranceThatIsNotANumberIsAUsageErrorForPathData() throws {
+    var s = try started()
+    for bad in [#""x""#, "true", "null", "[1]"] {
+      let r = try tool(
+        &s, "validate_shape",
+        #"{"profile":"\#(seedVector)","svg_or_path":"M0 0 H1 V1 Z","tolerance":\#(bad)}"#)["result"]
+      #expect(r?["isError"] == .bool(true), "\(bad)")
+      #expect(r?["structuredContent"]?["error"]?.stringValue == "usage", "\(bad): \(String(describing: r))")
+      #expect(r?["structuredContent"]?["message"]?.stringValue == "tolerance must be a number", "\(bad)")
+    }
+  }
+
+  @Test(.enabled(if: Operations.canReadImages, "the argument checks follow the macOS check, so they show on macOS"))
+  func aToleranceThatIsNotANumberIsAUsageErrorForAPicture() throws {
+    var s = try started()
+    for bad in [#""x""#, "true", "null", "[1]"] {
+      let r = try tool(
+        &s, "validate_shape",
+        #"{"profile":"\#(seedVector)","image":"missing.png","ink":"000000","tolerance":\#(bad)}"#)["result"]
+      #expect(r?["isError"] == .bool(true), "\(bad)")
+      #expect(r?["structuredContent"]?["error"]?.stringValue == "usage", "\(bad): \(String(describing: r))")
+      #expect(r?["structuredContent"]?["message"]?.stringValue == "tolerance must be a number", "\(bad)")
+    }
+  }
+
+  @Test func theValidateShapeDescriptionNamesThePictureUsageErrors() throws {
+    var s = try started()
+    let list = try #require(try call(&s, #"{"jsonrpc":"2.0","id":"a","method":"tools/list"}"#))
+    let validate = try #require(
+      (list["result"]?["tools"]?.arrayValue ?? []).first { $0["name"]?.stringValue == "validate_shape" })
+    let text = try #require(validate["description"]?.stringValue)
+    #expect(text.contains("no ink"))
+    #expect(text.contains("transparent background"))
+  }
+
+  @Test(.enabled(if: !Operations.canReadImages, "the no-ImageIO message only appears off macOS"))
+  func aPictureNeedsMacOSElsewhere() throws {
+    var s = try started()
+    let r = try tool(&s, "validate_shape", #"{"profile":"\#(seedVector)","image":"x.png","ink":"000000"}"#)["result"]
+    #expect(r?["isError"] == .bool(true))
+    #expect(r?["structuredContent"]?["error"]?.stringValue == "usage")
+    #expect(r?["structuredContent"]?["message"]?.stringValue == "reading a picture needs macOS (ImageIO)")
+  }
+
+  @Test(.enabled(if: !Operations.canReadImages, "the no-ImageIO message only appears off macOS"))
+  func theMacOSMessageComesBeforeAnythingElseIsChecked() throws {
+    for arguments in [
+      #"{"profile":"no-such-profile.json","image":"x.png"}"#,
+      #"{"profile":"\#(seedVector)","image":"x.png","space":"nowhere"}"#,
+      #"{"profile":"\#(seedVector)","image":"x.png","space":"framebuffer-px"}"#,
+    ] {
+      var s = try started()
+      let r = try tool(&s, "validate_shape", arguments)["result"]
+      #expect(
+        r?["structuredContent"]?["message"]?.stringValue == "reading a picture needs macOS (ImageIO)", "\(arguments)")
+    }
   }
 
   @Test func coverageForAMode() throws {

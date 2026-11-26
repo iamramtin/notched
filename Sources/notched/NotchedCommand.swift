@@ -384,12 +384,7 @@ struct TransformPoints: ParsableCommand {
     guard let f = Operations.Space(rawValue: from), let t = Operations.Space(rawValue: to) else {
       throw NotchedError(.usage, "spaces are panel-px, framebuffer-px, display-pt, and global-pt")
     }
-    let g: DisplayGeometry
-    if let geometry {
-      g = try parseGeometry(geometry)
-    } else if let display {
-      g = try Operations.displayGeometry(display)
-    } else {
+    guard let g = try displayGeometry(geometry: geometry, display: display) else {
       throw NotchedError(.usage, "give --display or --geometry")
     }
     let xy = try points.map { s -> [Double] in
@@ -407,52 +402,94 @@ struct TransformPoints: ParsableCommand {
     }
   }
 
-  func parseGeometry(_ text: String) throws -> DisplayGeometry {
-    let parts = text.split(separator: ",").map(String.init)
-    func pair(_ s: String) -> (Double, Double)? {
-      let v = s.lowercased().split(separator: "x").compactMap { Double($0) }
-      return v.count == 2 ? (v[0], v[1]) : nil
-    }
-    guard parts.count == 3 || parts.count == 5, let panel = pair(parts[0]), let fb = pair(parts[1]),
-      let pt = pair(parts[2])
-    else { throw NotchedError(.usage, "--geometry: use PANELWxPANELH,FBWxFBH,PTWxPTH[,ORIGINX,ORIGINY]") }
-    let origin = parts.count == 5 ? (Double(parts[3]), Double(parts[4])) : (0, 0)
-    guard let ox = origin.0, let oy = origin.1 else { throw NotchedError(.usage, "--geometry: bad origin") }
-    guard let panelWidth = Int(exactly: panel.0), let panelHeight = Int(exactly: panel.1),
-      let framebufferWidth = Int(exactly: fb.0), let framebufferHeight = Int(exactly: fb.1)
-    else { throw NotchedError(.usage, "--geometry: panel and framebuffer sizes are whole pixels") }
-    return try Operations.geometry(
-      from: .object([
-        "panelWidth": .integer(panelWidth), "panelHeight": .integer(panelHeight),
-        "framebufferWidth": .integer(framebufferWidth), "framebufferHeight": .integer(framebufferHeight),
-        "pointWidth": .number(pt.0), "pointHeight": .number(pt.1), "originX": .number(ox), "originY": .number(oy),
-      ]))
+}
+
+/// The display geometry a command was given, by `--geometry` text or an active `--display`; nil when neither.
+private func displayGeometry(geometry: String?, display: UInt32?) throws -> DisplayGeometry? {
+  if let geometry { return try parseGeometry(geometry) }
+  if let display { return try Operations.displayGeometry(display) }
+  return nil
+}
+
+private func parseGeometry(_ text: String) throws -> DisplayGeometry {
+  let parts = text.split(separator: ",").map(String.init)
+  func pair(_ s: String) -> (Double, Double)? {
+    let v = s.lowercased().split(separator: "x").compactMap { Double($0) }
+    return v.count == 2 ? (v[0], v[1]) : nil
   }
+  guard parts.count == 3 || parts.count == 5, let panel = pair(parts[0]), let fb = pair(parts[1]),
+    let pt = pair(parts[2])
+  else { throw NotchedError(.usage, "--geometry: use PANELWxPANELH,FBWxFBH,PTWxPTH[,ORIGINX,ORIGINY]") }
+  let origin = parts.count == 5 ? (Double(parts[3]), Double(parts[4])) : (0, 0)
+  guard let ox = origin.0, let oy = origin.1 else { throw NotchedError(.usage, "--geometry: bad origin") }
+  guard let panelWidth = Int(exactly: panel.0), let panelHeight = Int(exactly: panel.1),
+    let framebufferWidth = Int(exactly: fb.0), let framebufferHeight = Int(exactly: fb.1)
+  else { throw NotchedError(.usage, "--geometry: panel and framebuffer sizes are whole pixels") }
+  return try Operations.geometry(
+    from: .object([
+      "panelWidth": .integer(panelWidth), "panelHeight": .integer(panelHeight),
+      "framebufferWidth": .integer(framebufferWidth), "framebufferHeight": .integer(framebufferHeight),
+      "pointWidth": .number(pt.0), "pointHeight": .number(pt.1), "originX": .number(ox), "originY": .number(oy),
+    ]))
 }
 
 struct ValidateShape: ParsableCommand {
   static let configuration = CommandConfiguration(
     commandName: "validate-shape",
-    abstract: "Compare a drawn shape (SVG path data or an SVG file) with a profile's outline, within a tolerance.",
-    discussion: "Exit status 1 when the shape departs from the outline by more than the tolerance.")
+    abstract:
+      "Compare a drawn shape (SVG path data, an SVG file, or a picture of it) with a profile's outline, within a tolerance.",
+    discussion: """
+      Exit status 1 when the shape departs from the outline by more than the tolerance. --image traces the outline of \
+      the largest area of the --ink colour (hex, sRGB) in a picture and needs macOS (ImageIO): the picture is \
+      converted to sRGB first, an untagged one is read as sRGB, and colours outside sRGB are clipped. Pixel (i, j) of \
+      a picture is the square [i, i+1) × [j, j+1) of --space, its top-left at that space's origin.
+      """)
 
   @Argument(help: "A profile file.") var profile: String
   @Option(help: "An SVG file whose first path is the shape.") var shape: String?
   @Option(help: "SVG path data.") var path: String?
+  @Option(help: "A picture of the shape (macOS): the outline of its ink is the shape.") var image: String?
+  @Option(help: "The ink's colour in sRGB, RRGGBB, for --image.") var ink: String?
+  @Option(help: "How far from the ink colour a pixel counts as ink, in 8-bit RGB units, for --image (default 16).")
+  var inkTolerance: Double?
+  @Option(help: "Only trace inside X,Y,W,H, in picture pixels, for --image.") var region: String?
+  @Option(help: "The shape's space: panel-px, framebuffer-px, display-pt, or global-pt (a picture: first two).")
+  var space = Operations.Space.panel.rawValue
+  @Option(help: "An active display's id, from identify, for a shape outside panel-px.") var display: UInt32?
+  @Option(help: "PANELWxPANELH,FBWxFBH,PTWxPTH[,ORIGINX,ORIGINY]") var geometry: String?
   @Option(help: "The largest acceptable distance, panel pixels.") var tolerance = 0.5
   @Flag(help: "Print JSON.") var json = false
 
   func run() throws {
+    // first, so that --image gives the same answer on Linux whatever else is wrong
+    if image != nil, !Operations.canReadImages { throw NotchedError(.usage, Operations.imageNeedsMacOS) }
     let p = try loadValidProfile(profile)
-    let text: String
-    if let shape {
-      text = String(decoding: try readFile(shape), as: UTF8.self)
-    } else if let path {
-      text = path
-    } else {
-      throw NotchedError(.usage, "give --shape FILE or --path DATA")
+    guard let sp = Operations.Space(rawValue: space) else {
+      throw NotchedError(.usage, "spaces are panel-px, framebuffer-px, display-pt, and global-pt")
     }
-    let doc = try Operations.validateShape(p, shape: text, tolerance: tolerance)
+    let g = sp == .panel ? nil : try displayGeometry(geometry: geometry, display: display)
+    let doc: JSONValue
+    if let image {
+      guard shape == nil, path == nil else { throw NotchedError(.usage, "give one of --image, --shape, and --path") }
+      guard let ink else { throw NotchedError(.usage, "--image needs --ink RRGGBB") }
+      doc = try Operations.validateShape(
+        p, imageFile: image, ink: ink, inkTolerance: inkTolerance ?? Operations.defaultInkTolerance,
+        region: try region.map(parseRegion),
+        tolerance: tolerance, space: sp, geometry: g)
+    } else {
+      guard ink == nil, inkTolerance == nil, region == nil else {
+        throw NotchedError(.usage, "--ink, --ink-tolerance, and --region go with --image")
+      }
+      let text: String
+      if let shape {
+        text = String(decoding: try readFile(shape), as: UTF8.self)
+      } else if let path {
+        text = path
+      } else {
+        throw NotchedError(.usage, "give --shape FILE, --path DATA, or --image FILE")
+      }
+      doc = try Operations.validateShape(p, shape: text, tolerance: tolerance, space: sp, geometry: g)
+    }
     if json {
       printJSON(doc)
     } else {
@@ -464,10 +501,21 @@ struct ValidateShape: ParsableCommand {
       for (k, v) in (doc["segments"]?.objectValue ?? [:]).sorted(by: { $0.key < $1.key }) {
         print(String(format: "  %@ %.3f px", k, v.doubleValue ?? 0))
       }
+      if let traced = doc["traced"], let blobs = traced["blobs"]?.intValue {
+        print(
+          "traced \(traced["vertices"]?.intValue ?? 0) vertices; \(blobs) ink area\(blobs == 1 ? "" : "s"), largest traced"
+        )
+      }
       if let note = doc["note"]?.stringValue { print("note: \(note)") }
     }
     if doc["within"]?.boolValue != true { throw ExitCode(1) }
   }
+}
+
+/// `X,Y,W,H`: whole pixels.
+private func parseRegion(_ text: String) throws -> PixelRect {
+  try Operations.pixelRegion(
+    text.split(separator: ",", omittingEmptySubsequences: false).map { Int($0) }, named: "--region \(text)")
 }
 
 struct Design: ParsableCommand {

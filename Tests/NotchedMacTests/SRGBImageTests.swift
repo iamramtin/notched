@@ -139,7 +139,7 @@ private func temporary(_ data: Data) throws -> URL {
     let url = try temporary(greyPNG(width: 40000, height: 1, levels: [UInt8](repeating: 7, count: 40000)))
     defer { try? FileManager.default.removeItem(at: url) }
     var offered = false
-    let error = try #require(throws: NotchedError.self) { try loadSRGBImage(url) { _, _ in offered = true } }
+    let error = try #require(thrownError { _ = try loadSRGBImage(url) { _, _ in offered = true } })
     #expect(error.code == .file && error.message.contains("40000×1 px is too large to read"), "\(error.message)")
     #expect(!offered)
   }

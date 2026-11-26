@@ -145,7 +145,7 @@ import Testing
   /// The message reaches MCP callers as well as the command line, so it names no flag.
   @Test func theSizeHintForAPanelPictureNamesNoFlag() throws {
     let wide = picture(of: [Self.profile.polygon], width: 3100, height: 80)
-    let error = try #require(throws: NotchedError.self) { try check(wide) }
+    let error = try #require(thrownError { _ = try check(wide) })
     #expect(error.message.contains("use space framebuffer-px for a capture in framebuffer pixels"), "\(error.message)")
     #expect(!error.message.contains("--"), "\(error.message)")
   }
@@ -163,7 +163,7 @@ import Testing
       [Int.max, 0, 1, 1], [0, Int.max, 1, 1], [0, 0, Int.max, 1], [0, 0, 1, Int.max], [limit + 1, 0, 1, 1],
       [0, 0, 1, limit + 1],
     ] {
-      let error = try #require(throws: NotchedError.self) { try Operations.pixelRegion(v, named: "region") }
+      let error = try #require(thrownError { _ = try Operations.pixelRegion(v, named: "region") })
       #expect(error.code == .usage && error.message.contains("no value above \(limit)"), "\(v): \(error.message)")
     }
   }

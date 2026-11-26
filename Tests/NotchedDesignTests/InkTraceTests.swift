@@ -173,9 +173,8 @@ import Testing
     PixelRect(x: Int.min, y: 0, width: 1, height: 1), PixelRect(x: 0, y: 0, width: Int.min, height: 1),
   ])
   func aRegionOfHugeValuesIsAUsageErrorNotATrap(_ region: PixelRect) throws {
-    let error = try #require(throws: NotchedError.self) {
-      try traceInk(Self.strip, ink: InkColor(hex: "000000"), tolerance: 16, region: region)
-    }
+    let error = try #require(
+      thrownError { try traceInk(Self.strip, ink: InkColor(hex: "000000"), tolerance: 16, region: region) })
     #expect(error.code == .usage && error.message.contains("must lie inside the"), "\(error.message)")
   }
 

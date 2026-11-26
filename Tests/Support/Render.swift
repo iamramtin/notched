@@ -3,6 +3,13 @@
 import NotchedCore
 import NotchedDesign
 
+/// The `NotchedError` that `body` throws, or nil when it throws nothing else. `#require(throws:)` returns the error
+/// only from Swift 6.1, and the Linux check runs 6.0.
+public func thrownError(_ body: () throws -> Void) -> NotchedError? {
+  do { try body() } catch let error as NotchedError { return error } catch { return nil }
+  return nil
+}
+
 /// An 8-bit colour.
 public typealias RGB = (r: UInt8, g: UInt8, b: UInt8)
 

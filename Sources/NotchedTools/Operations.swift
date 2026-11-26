@@ -374,6 +374,7 @@ public enum Operations {
       "blobs": .integer(trace.blobs), "ink": .string(inkColor.description),
       "inkTolerance": .number(inkTolerance), "background": .string(trace.background.description),
       "sourceColorSpace": .string(image.sourceColorSpace), "convertedToSRGB": .bool(true),
+      "assumedSRGB": .bool(image.sourceColorSpace == SRGBImage.untagged),
     ])
     return .object(o)
   }

@@ -130,6 +130,17 @@ import Testing
     }
   }
 
+  /// The messages are shared by the command line (`--ink`) and MCP (`ink`), so they name no flag.
+  @Test func errorsNameNoCommandLineFlag() {
+    let text = "ink red: use six hex digits, RRGGBB, in sRGB"
+    #expect(throws: NotchedError(.usage, text)) { try InkColor(hex: "red") }
+    for bad in [-1.0, 443, .nan] {
+      #expect(throws: NotchedError(.usage, "ink tolerance must be between 0 and 442")) {
+        try traceInk(Self.strip, ink: InkColor(hex: "000000"), tolerance: bad)
+      }
+    }
+  }
+
   @Test(arguments: ["000000", "#000000", "abcdef", "ABCDEF"])
   func hexColoursParse(_ text: String) throws {
     #expect(try InkColor(hex: text).description == text.replacingOccurrences(of: "#", with: "").lowercased())

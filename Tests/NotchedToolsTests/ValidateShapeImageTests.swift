@@ -47,10 +47,14 @@ import Testing
     let doc = try check(picture(of: [Self.profile.polygon], width: Self.width, height: Self.height))
     #expect(doc["traced"]?["sourceColorSpace"] == .string("untagged"))
     #expect(doc["traced"]?["convertedToSRGB"] == .bool(true))
+    #expect(doc["traced"]?["assumedSRGB"] == .bool(true))
     let p3 = picture(
       coverage: coverage(of: [Self.profile.polygon], width: Self.width, height: Self.height), width: Self.width,
       height: Self.height, sourceColorSpace: "kCGColorSpaceDisplayP3")
-    #expect(try check(p3)["traced"]?["sourceColorSpace"] == .string("kCGColorSpaceDisplayP3"))
+    let tagged = try check(p3)["traced"]
+    #expect(tagged?["sourceColorSpace"] == .string("kCGColorSpaceDisplayP3"))
+    #expect(tagged?["convertedToSRGB"] == .bool(true))
+    #expect(tagged?["assumedSRGB"] == .bool(false))
   }
 
   @Test func aRingBetweenTwoOffsetsIsOffByTheOuterOffset() throws {

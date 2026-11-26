@@ -184,18 +184,35 @@ public func loadSRGBImage(_ url: URL) throws -> SRGBImage {
   guard let srgb = CGColorSpace(name: CGColorSpace.sRGB) else { throw NotchedError(.file, "no sRGB colour space") }
   var image = decoded
   let sourceName: String
-  // ImageIO hands an untagged PNG the sRGB space and even the profile name "sRGB IEC61966-2.1", so only the file's own
-  // PNG chunks say whether it declared anything: a PNG with no sRGB, gAMA, or cHRM chunk (and a colour space ImageIO
-  // read as sRGB, so no iCCP of another profile) declares nothing
+  // A file declares a colour space by an embedded profile or, for a few formats, a tag. ImageIO gives a file that
+  // declares nothing the sRGB space, and for a PNG even the profile name "sRGB IEC61966-2.1", so each container is told
+  // apart by what it can carry:
+  //   PNG: no sRGB, gAMA, or cHRM chunk, and ImageIO read sRGB (an iCCP of another profile would read as that profile).
+  //   every other container (TIFF, ...): no profile name, and no EXIF ColorSpace tag.
+  // ImageIO gives a JPEG with no profile the sRGB profile and its name, so it cannot be told from a tagged one: it is
+  // reported as sRGB, not untagged, with the same values.
+  // A PNG whose only declaration is an iCCP of the sRGB profile itself reads as untagged: ImageIO gives no way to tell
+  // it from none, and the numbers mean the same either way.
   let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
   let png = properties?[kCGImagePropertyPNGDictionary] as? [CFString: Any]
-  let declaresInPNG =
-    png?[kCGImagePropertyPNGsRGBIntent] != nil || png?[kCGImagePropertyPNGGamma] != nil
-    || png?[kCGImagePropertyPNGChromaticities] != nil
-  if let declared = decoded.colorSpace, let name = declared.name as String? {
-    sourceName = name == CGColorSpace.sRGB as String && png != nil && !declaresInPNG ? SRGBImage.untagged : name
+  let profileName = properties?[kCGImagePropertyProfileName] as? String
+  let exif = properties?[kCGImagePropertyExifDictionary] as? [CFString: Any]
+  let declaresNothing: Bool
+  if let png {
+    declaresNothing =
+      png[kCGImagePropertyPNGsRGBIntent] == nil && png[kCGImagePropertyPNGGamma] == nil
+      && png[kCGImagePropertyPNGChromaticities] == nil
+      && (decoded.colorSpace?.name as String?) == CGColorSpace.sRGB as String
+  } else {
+    declaresNothing = profileName == nil && exif?[kCGImagePropertyExifColorSpace] == nil
+  }
+  if declaresNothing, let declared = decoded.colorSpace, declared.model == .rgb {
+    sourceName = SRGBImage.untagged
+  } else if let declared = decoded.colorSpace, let name = declared.name as String? {
+    sourceName = name
   } else if let declared = decoded.colorSpace {
-    sourceName = declared.copyICCData() == nil ? "unnamed" : "ICC profile"
+    // a profile ImageIO has no name for: the profile's own description
+    sourceName = profileName ?? (declared.copyICCData() == nil ? "unnamed" : "ICC profile")
   } else {
     // no profile: the numbers are sRGB's, so tag them rather than let a default space convert them
     sourceName = SRGBImage.untagged

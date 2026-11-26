@@ -10,15 +10,52 @@
   /// The colour space a fixture is written in.
   public enum FixtureColorSpace {
     case srgb, displayP3
+    /// Any colour space, such as one made from a custom ICC profile.
+    case custom(CGColorSpace)
+    /// Device RGB: a writer has no profile to embed, so a TIFF or JPEG made from it carries none.
+    case device
 
     var space: CGColorSpace {
-      CGColorSpace(name: self == .srgb ? CGColorSpace.sRGB : CGColorSpace.displayP3)!
+      switch self {
+      case .srgb: CGColorSpace(name: CGColorSpace.sRGB)!
+      case .displayP3: CGColorSpace(name: CGColorSpace.displayP3)!
+      case .custom(let space): space
+      case .device: CGColorSpaceCreateDeviceRGB()
+      }
     }
+  }
+
+  /// sRGB's ICC profile with its description renamed to `name` (which must have as many characters as the original,
+  /// "sRGB IEC61966-2.1", 17, so every offset stays valid) and its red primary moved, so that CoreGraphics no longer
+  /// matches it to sRGB and gives the colour space no name of its own.
+  public func customRGBSpace(named name: String) -> CGColorSpace? {
+    let original = Data("sRGB IEC61966-2.1".utf8)
+    precondition(name.utf8.count == original.count, "the new name must keep the description's length")
+    guard var profile = CGColorSpace(name: CGColorSpace.sRGB)?.copyICCData() as Data? else { return nil }
+    while let found = profile.range(of: original) { profile.replaceSubrange(found, with: Data(name.utf8)) }
+    // the tag table follows the 128-byte header: a count, then (signature, offset, size) entries; rXYZ holds the red
+    // primary as three s15Fixed16 numbers after an 8-byte type header, whose X is nudged by 0.03
+    let count = (0..<4).reduce(0) { $0 << 8 | Int(profile[128 + $1]) }
+    for entry in 0..<count where profile[132 + entry * 12..<136 + entry * 12].elementsEqual("rXYZ".utf8) {
+      let offset = (0..<4).reduce(0) { $0 << 8 | Int(profile[136 + entry * 12 + $1]) }
+      let x = (0..<4).reduce(0) { $0 << 8 | Int(profile[offset + 8 + $1]) } + 0x0800
+      for i in 0..<4 { profile[offset + 8 + i] = UInt8(x >> (24 - 8 * i) & 255) }
+    }
+    return CGColorSpace(iccData: profile as CFData)
   }
 
   /// `image` (read as sRGB) drawn into a bitmap in `colorSpace`, as a PNG carrying that colour space's profile. A colour
   /// drawn as sRGB #ff0000 is stored as the P3 numbers that mean the same red.
   public func pngData(_ image: SRGBImage, colorSpace: FixtureColorSpace = .srgb) -> Data {
+    encoded(image, as: .png, colorSpace: colorSpace)
+  }
+
+  /// `image` as a JPEG or TIFF, written by ImageIO like `pngData`.
+  public func data(_ image: SRGBImage, as type: UTType, colorSpace: FixtureColorSpace = .srgb) -> Data {
+    encoded(image, as: type, colorSpace: colorSpace)
+  }
+
+  private func encoded(_ image: SRGBImage, as type: UTType, colorSpace: FixtureColorSpace) -> Data {
     let srgb = CGColorSpace(name: CGColorSpace.sRGB)!
     // alpha not premultiplied, as `SRGBImage` stores it
     let provider = CGDataProvider(data: Data(image.rgba) as CFData)!
@@ -33,7 +70,7 @@
     ctx.interpolationQuality = .none
     ctx.draw(source, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
     let out = NSMutableData()
-    let destination = CGImageDestinationCreateWithData(out, UTType.png.identifier as CFString, 1, nil)!
+    let destination = CGImageDestinationCreateWithData(out, type.identifier as CFString, 1, nil)!
     CGImageDestinationAddImage(destination, ctx.makeImage()!, nil)
     precondition(CGImageDestinationFinalize(destination), "ImageIO could not write the fixture")
     return out as Data

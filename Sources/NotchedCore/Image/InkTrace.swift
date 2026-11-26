@@ -23,7 +23,7 @@ public struct InkColor: Equatable, Sendable, CustomStringConvertible {
   public init(hex text: String) throws {
     let digits = text.hasPrefix("#") ? String(text.dropFirst()) : text
     guard digits.utf8.count == 6, digits.utf8.allSatisfy({ $0.isHexDigit }), let v = UInt32(digits, radix: 16) else {
-      throw NotchedError(.usage, "--ink \(text): use six hex digits, RRGGBB, in sRGB")
+      throw NotchedError(.usage, "ink \(text): use six hex digits, RRGGBB, in sRGB")
     }
     self.init(red: UInt8(v >> 16 & 255), green: UInt8(v >> 8 & 255), blue: UInt8(v & 255))
   }
@@ -67,7 +67,7 @@ public func traceInk(
   _ image: SRGBImage, ink: InkColor, tolerance: Double, region: PixelRect? = nil
 ) throws -> InkTrace {
   guard tolerance.isFinite, tolerance >= 0, tolerance <= 442 else {
-    throw NotchedError(.usage, "--ink-tolerance must be between 0 and 442")
+    throw NotchedError(.usage, "ink tolerance must be between 0 and 442")
   }
   let whole = PixelRect(x: 0, y: 0, width: image.width, height: image.height)
   let area = region ?? whole

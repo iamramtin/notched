@@ -200,13 +200,14 @@ public struct MCPServer: Sendable {
           "geometry": geometryProperty,
         ], required: []),
       run: { a, s in
+        // first, so that image gives the same answer on Linux whatever else is wrong
+        if a["image"] != nil, !Operations.canReadImages { throw NotchedError(.usage, Operations.imageNeedsMacOS) }
         let sp = try space(a["space"], "space", default: .panel)
         let tolerance = a["tolerance"]?.doubleValue ?? 0.5
         let profile = try s.profile(a)
         let geometry = sp == .panel ? nil : try s.geometry(a)
         if let image = a["image"]?.stringValue {
           guard a["svg_or_path"] == nil else { throw NotchedError(.usage, "give one of svg_or_path and image") }
-          guard Operations.canReadImages else { throw NotchedError(.usage, Operations.imageNeedsMacOS) }
           guard let ink = a["ink"]?.stringValue else { throw NotchedError(.usage, "image needs ink, RRGGBB") }
           return try Operations.validateShape(
             profile, imageFile: image, ink: ink,

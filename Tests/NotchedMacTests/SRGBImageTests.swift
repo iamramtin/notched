@@ -6,6 +6,7 @@ import NotchedDesign
 import NotchedMac
 import NotchedTestSupport
 import Testing
+import UniformTypeIdentifiers
 
 private let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
   .deletingLastPathComponent()
@@ -61,6 +62,54 @@ private func temporary(_ data: Data) throws -> URL {
     #expect(asIs.sourceColorSpace == SRGBImage.untagged)
   }
 
+  /// A flat colour, so that a JPEG's compression leaves it within a few levels.
+  static let flat = SRGBImage(width: 16, height: 16, rgba: (0..<256).flatMap { _ in [200, 100, 50, 255] as [UInt8] })
+
+  private func read(_ data: Data, as type: String) throws -> SRGBImage {
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent("notched-\(UUID().uuidString).\(type)")
+    try data.write(to: url)
+    defer { try? FileManager.default.removeItem(at: url) }
+    return try loadSRGBImage(url)
+  }
+
+  /// What ImageIO says of a file, for failure messages.
+  private func properties(_ data: Data) -> String {
+    let source = CGImageSourceCreateWithData(data as CFData, nil)
+    let all = source.flatMap { CGImageSourceCopyPropertiesAtIndex($0, 0, nil) } as? [String: Any]
+    return "\(all ?? [:])"
+  }
+
+  @Test func aProfileWithNoCoreGraphicsNameRecordsItsOwnName() throws {
+    let space = try #require(customRGBSpace(named: "Notched test sRGB"))
+    #expect(space.name == nil, "CoreGraphics named the custom profile \(String(describing: space.name))")
+    for (type, ext) in [(UTType.png, "png"), (.jpeg, "jpg"), (.tiff, "tiff")] {
+      let file = data(Self.flat, as: type, colorSpace: .custom(space))
+      let image = try read(file, as: ext)
+      #expect(image.sourceColorSpace == "Notched test sRGB", "\(ext): \(image.sourceColorSpace) \(properties(file))")
+    }
+  }
+
+  @Test func aJPEGWithNoProfileIsReportedAsImageIOGivesItSRGBWithTheSameValues() throws {
+    // Written from device RGB, the JPEG carries no profile (it is smaller than one written as sRGB). ImageIO gives it
+    // the sRGB profile anyway, so it cannot be told from a tagged one: it is reported as sRGB.
+    let untagged = data(Self.flat, as: .jpeg, colorSpace: .device)
+    let tagged = data(Self.flat, as: .jpeg)
+    #expect(untagged.count < tagged.count, "the untagged JPEG carries a profile")
+    let image = try read(untagged, as: "jpg")
+    let withProfile = try read(tagged, as: "jpg")
+    #expect(image.sourceColorSpace == "kCGColorSpaceSRGB", "\(image.sourceColorSpace) \(properties(untagged))")
+    #expect(withProfile.sourceColorSpace == "kCGColorSpaceSRGB", "\(withProfile.sourceColorSpace)")
+    #expect(image.rgba == withProfile.rgba)
+    for (a, b) in zip(image.rgba, Self.flat.rgba) { #expect(abs(Int(a) - Int(b)) <= 6) }
+  }
+
+  @Test func aTIFFWithNoProfileIsUntaggedAndATaggedOneIsNot() throws {
+    let image = try read(data(Self.flat, as: .tiff, colorSpace: .device), as: "tiff")
+    #expect(image.sourceColorSpace == SRGBImage.untagged, "\(image.sourceColorSpace)")
+    #expect(image.rgba == Self.flat.rgba)
+    #expect(try read(data(Self.flat, as: .tiff), as: "tiff").sourceColorSpace == "kCGColorSpaceSRGB")
+  }
+
   @Test func alphaIsNotPremultiplied() throws {
     let half = SRGBImage(width: 2, height: 1, rgba: [200, 100, 50, 128, 10, 20, 30, 0])
     let url = try temporary(pngData(half))
@@ -82,15 +131,18 @@ private func temporary(_ data: Data) throws -> URL {
 @Suite struct OutlinePictureVectorTests {
   @Test func theCommittedPictureIsWhatTheFixtureWritesAndTracesToTheOutline() throws {
     let profile = try loadProfile(atPath: root.appendingPathComponent("vectors/profile-synthetic-seed.json").path)
-    let generated = untagged(pngData(picture(of: [profile.polygon], width: 1800, height: 80)))
+    let generated = picture(of: [profile.polygon], width: 1800, height: 80)
     let url = root.appendingPathComponent("vectors/shape-outline-synthetic.png")
     if writing {
-      try generated.write(to: url)
+      try untagged(pngData(generated)).write(to: url)
       return
     }
-    let stored = try #require(FileManager.default.contents(atPath: url.path), "missing shape-outline-synthetic.png")
-    #expect(stored == generated, "shape-outline-synthetic.png differs from what the fixture writes")
+    // decoded pixels, not bytes: the encoder's output may change with the OS, the picture it holds may not
+    #expect(FileManager.default.fileExists(atPath: url.path), "missing shape-outline-synthetic.png")
     let image = try loadSRGBImage(url)
+    #expect(image.width == generated.width && image.height == generated.height)
+    #expect(image.rgba == generated.rgba, "shape-outline-synthetic.png differs from the picture the fixture draws")
+    #expect(image.sourceColorSpace == SRGBImage.untagged)
     let trace = try traceInk(image, ink: InkColor(hex: "000000"), tolerance: 16)
     // the seed's stair-stepped corners are cut by up to half a pixel
     #expect(hausdorff([trace.loop], [profile.polygon]) <= 0.5)

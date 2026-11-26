@@ -100,7 +100,7 @@ traced 864 vertices; 1 ink area, largest traced
 note: the profile's status is seed: this compares against an outline that is not authoritative
 ```
 
-The outline of the largest area of that colour is traced, to a fraction of a pixel from the antialiased edge, and compared as a drawn shape would be. The synthetic outline is a staircase of whole-pixel rows, so the traced line cuts its corners by up to half a pixel; a smooth outline traces within about 0.15 px. A screenshot works the same: `screencapture -x shot.png`, then `--image shot.png` with the ink's colour. Pictures are converted to sRGB first, a picture with no colour profile is read as sRGB, and colours outside sRGB are clipped; reading a picture needs macOS. [`agents.md`](agents.md) lists the options, and [`definition.md`](definition.md) the rules.
+The outline of the largest area of that colour is traced, to a fraction of a pixel from the antialiased edge, and compared as a drawn shape would be. The synthetic outline is a staircase of whole-pixel rows, so the traced line cuts its corners by up to half a pixel; a smooth outline traces within about 0.15 px. A screenshot works the same: `screencapture -x shot.png`, then `--image shot.png` with the ink's colour. Pictures are converted to sRGB first, a picture that declares no colour space is taken as sRGB (`--json` says so in `traced.assumedSRGB`), and colours outside sRGB are clipped; reading a picture needs macOS. [`agents.md`](agents.md) lists the options, and [`definition.md`](definition.md) the rules.
 
 ## The same from Swift
 

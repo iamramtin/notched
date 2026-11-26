@@ -461,6 +461,8 @@ struct ValidateShape: ParsableCommand {
   @Flag(help: "Print JSON.") var json = false
 
   func run() throws {
+    // first, so that --image gives the same answer on Linux whatever else is wrong
+    if image != nil, !Operations.canReadImages { throw NotchedError(.usage, Operations.imageNeedsMacOS) }
     let p = try loadValidProfile(profile)
     guard let sp = Operations.Space(rawValue: space) else {
       throw NotchedError(.usage, "spaces are panel-px, framebuffer-px, display-pt, and global-pt")
@@ -468,7 +470,6 @@ struct ValidateShape: ParsableCommand {
     let g = sp == .panel ? nil : try displayGeometry(geometry: geometry, display: display)
     let doc: JSONValue
     if let image {
-      guard Operations.canReadImages else { throw NotchedError(.usage, Operations.imageNeedsMacOS) }
       guard shape == nil, path == nil else { throw NotchedError(.usage, "give one of --image, --shape, and --path") }
       guard let ink else { throw NotchedError(.usage, "--image needs --ink RRGGBB") }
       doc = try Operations.validateShape(

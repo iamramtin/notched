@@ -185,6 +185,19 @@ func tool(_ server: inout MCPServer, _ name: String, _ arguments: String, id: In
     #expect(r?["structuredContent"]?["message"]?.stringValue == "--image needs macOS (ImageIO)")
   }
 
+  @Test(.enabled(if: !Operations.canReadImages, "the no-ImageIO message only appears off macOS"))
+  func theMacOSMessageComesBeforeAnythingElseIsChecked() throws {
+    for arguments in [
+      #"{"profile":"no-such-profile.json","image":"x.png"}"#,
+      #"{"profile":"\#(seedVector)","image":"x.png","space":"nowhere"}"#,
+      #"{"profile":"\#(seedVector)","image":"x.png","space":"framebuffer-px"}"#,
+    ] {
+      var s = try started()
+      let r = try tool(&s, "validate_shape", arguments)["result"]
+      #expect(r?["structuredContent"]?["message"]?.stringValue == "--image needs macOS (ImageIO)", "\(arguments)")
+    }
+  }
+
   @Test func coverageForAMode() throws {
     var s = try started()
     let r = try tool(&s, "get_coverage", #"{"profile":"\#(seedVector)","display_mode":"1512x982"}"#)["result"]

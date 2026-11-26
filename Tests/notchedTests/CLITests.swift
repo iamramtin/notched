@@ -434,6 +434,18 @@ private let imageIO: Bool = {
     #expect(doc["error"] == .string("usage") && doc["message"] == .string("--image needs macOS (ImageIO)"))
   }
 
+  @Test(.enabled(if: !imageIO, "off macOS --image is refused, which is all that can be checked"))
+  func theMacOSMessageComesBeforeAnythingElseIsChecked() throws {
+    for extra in [
+      ["no-such-profile.json"], [seedVector, "--space", "nowhere"], [seedVector, "--space", "framebuffer-px"],
+    ] {
+      let r = try runCLI(["validate-shape"] + extra + ["--image", "x.png", "--json"])
+      #expect(r.status == 2, "\(extra)")
+      let doc = try JSONValue.parse(r.stdout)
+      #expect(doc["message"] == .string("--image needs macOS (ImageIO)"), "\(extra): \(r.stdout)")
+    }
+  }
+
   @Test func bothFormsOrNoneIsAUsageError() throws {
     for arguments in [
       ["validate-shape", seedVector, "--json"],

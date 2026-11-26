@@ -169,13 +169,31 @@ public func loadEvidenceImage(_ url: URL) throws -> (bytes: [UInt8], image: Line
 /// Reads a picture as 8-bit sRGB through ImageIO, alpha not premultiplied. Every image is converted to sRGB by a bitmap
 /// context in the sRGB colour space, so an ink given as a hex colour always means sRGB; colours outside sRGB's gamut are
 /// clipped. An image with no colour profile is read as sRGB, and the result's `sourceColorSpace` says `untagged`.
-public func loadSRGBImage(_ url: URL) throws -> SRGBImage {
+///
+/// `acceptingSize`, when given, is called with the picture's pixel size from the file's properties before any pixel is
+/// decoded, and may throw to refuse the picture. A picture over 32768 a side or 2^28 pixels is refused at that point too.
+public func loadSRGBImage(_ url: URL, acceptingSize: ((_ width: Int, _ height: Int) throws -> Void)? = nil) throws
+  -> SRGBImage
+{
   guard let data = FileManager.default.contents(atPath: url.path) else {
     throw NotchedError(.file, "cannot read \(url.lastPathComponent)")
   }
-  guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-    let decoded = CGImageSourceCreateImageAtIndex(source, 0, nil)
-  else { throw NotchedError(.file, "\(url.lastPathComponent) is not an image ImageIO can decode") }
+  guard let source = CGImageSourceCreateWithData(data as CFData, nil) else {
+    throw NotchedError(.file, "\(url.lastPathComponent) is not an image ImageIO can decode")
+  }
+  // the size comes from the file's properties, so that an oversize picture is refused before any pixel is decoded
+  let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+  if let pw = (properties?[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue,
+    let ph = (properties?[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue
+  {
+    guard pw > 0, ph > 0, pw <= 32768, ph <= 32768, pw <= (1 << 28) / ph else {
+      throw NotchedError(.file, "\(url.lastPathComponent): \(pw)×\(ph) px is too large to read")
+    }
+    try acceptingSize?(pw, ph)
+  }
+  guard let decoded = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+    throw NotchedError(.file, "\(url.lastPathComponent) is not an image ImageIO can decode")
+  }
   let w = decoded.width
   let h = decoded.height
   guard w > 0, h > 0, w <= 32768, h <= 32768, w * h <= 1 << 28 else {
@@ -193,20 +211,25 @@ public func loadSRGBImage(_ url: URL) throws -> SRGBImage {
   // reported as sRGB, not untagged, with the same values.
   // A PNG whose only declaration is an iCCP of the sRGB profile itself reads as untagged: ImageIO gives no way to tell
   // it from none, and the numbers mean the same either way.
-  let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
   let png = properties?[kCGImagePropertyPNGDictionary] as? [CFString: Any]
   let profileName = properties?[kCGImagePropertyProfileName] as? String
   let exif = properties?[kCGImagePropertyExifDictionary] as? [CFString: Any]
+  // A greyscale file that declares nothing gets ImageIO's generic grey space instead of sRGB, so for grey the space
+  // read must be that one.
+  let readName = decoded.colorSpace?.name as String?
+  let readsAsUndeclared =
+    readName == CGColorSpace.sRGB as String || readName == CGColorSpace.genericGrayGamma2_2 as String
   let declaresNothing: Bool
   if let png {
     declaresNothing =
       png[kCGImagePropertyPNGsRGBIntent] == nil && png[kCGImagePropertyPNGGamma] == nil
-      && png[kCGImagePropertyPNGChromaticities] == nil
-      && (decoded.colorSpace?.name as String?) == CGColorSpace.sRGB as String
+      && png[kCGImagePropertyPNGChromaticities] == nil && readsAsUndeclared
   } else {
     declaresNothing = profileName == nil && exif?[kCGImagePropertyExifColorSpace] == nil
   }
-  if declaresNothing, let declared = decoded.colorSpace, declared.model == .rgb {
+  // an untagged greyscale picture is read as sRGB grey: its levels are taken as they are, not converted from a grey space
+  let greyIsSRGB = declaresNothing && decoded.colorSpace?.model == .monochrome
+  if declaresNothing, let declared = decoded.colorSpace, declared.model == .rgb || greyIsSRGB {
     sourceName = SRGBImage.untagged
   } else if let declared = decoded.colorSpace, let name = declared.name as String? {
     sourceName = name
@@ -221,9 +244,12 @@ public func loadSRGBImage(_ url: URL) throws -> SRGBImage {
     }
     image = tagged
   }
+  // untagged grey is drawn into a grey bitmap of its own space, so the levels pass through unchanged
+  let bitmapSpace = greyIsSRGB ? (decoded.colorSpace ?? srgb) : srgb
+  let bytesPerPixel = greyIsSRGB ? 2 : 4
   guard
     let ctx = CGContext(
-      data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: srgb,
+      data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * bytesPerPixel, space: bitmapSpace,
       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
     ctx.data != nil
   else { throw NotchedError(.file, "cannot convert \(url.lastPathComponent) to sRGB") }
@@ -236,12 +262,12 @@ public func loadSRGBImage(_ url: URL) throws -> SRGBImage {
   var rgba = [UInt8](repeating: 0, count: w * h * 4)
   for y in 0..<h {
     for x in 0..<w {
-      let s = y * rowBytes + x * 4
+      let s = y * rowBytes + x * bytesPerPixel
       let d = (y * w + x) * 4
-      let a = Int(pixels[s + 3])
+      let a = Int(pixels[s + bytesPerPixel - 1])
       for c in 0..<3 {
-        let v = Int(pixels[s + c])
-        rgba[d + c] = a == 0 || a == 255 ? pixels[s + c] : UInt8(min(255, (v * 255 + a / 2) / a))
+        let v = Int(pixels[s + (greyIsSRGB ? 0 : c)])
+        rgba[d + c] = a == 0 || a == 255 ? UInt8(v) : UInt8(min(255, (v * 255 + a / 2) / a))
       }
       rgba[d + 3] = UInt8(a)
     }

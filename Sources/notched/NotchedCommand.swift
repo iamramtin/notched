@@ -488,9 +488,6 @@ struct ValidateShape: ParsableCommand {
       } else {
         throw NotchedError(.usage, "give --shape FILE, --path DATA, or --image FILE")
       }
-      guard sp == .panel || g != nil else {
-        throw NotchedError(.usage, "a shape in \(sp.rawValue) needs --display or --geometry")
-      }
       doc = try Operations.validateShape(p, shape: text, tolerance: tolerance, space: sp, geometry: g)
     }
     if json {

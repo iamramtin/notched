@@ -205,13 +205,20 @@ public struct MCPServer: Sendable {
         let sp = try space(a["space"], "space", default: .panel)
         let tolerance = a["tolerance"]?.doubleValue ?? 0.5
         let profile = try s.profile(a)
-        let geometry = sp == .panel ? nil : try s.geometry(a)
+        // none given is left to the operation, whose message is the same one the command line gives
+        let given = (a["geometry"] ?? .null) != .null || a["display"] != nil
+        let geometry = sp != .panel && given ? try s.geometry(a) : nil
         if let image = a["image"]?.stringValue {
           guard a["svg_or_path"] == nil else { throw NotchedError(.usage, "give one of svg_or_path and image") }
           guard let ink = a["ink"]?.stringValue else { throw NotchedError(.usage, "image needs ink, RRGGBB") }
+          var inkTolerance = Operations.defaultInkTolerance
+          if let given = a["ink_tolerance"] {
+            guard let number = given.doubleValue else { throw NotchedError(.usage, "ink_tolerance must be a number") }
+            inkTolerance = number
+          }
           return try Operations.validateShape(
             profile, imageFile: image, ink: ink,
-            inkTolerance: a["ink_tolerance"]?.doubleValue ?? Operations.defaultInkTolerance,
+            inkTolerance: inkTolerance,
             region: try a["region"].map {
               try Operations.pixelRegion(($0.arrayValue ?? []).map(\.intValue), named: "region")
             },

@@ -216,6 +216,19 @@ func tool(_ server: inout MCPServer, _ name: String, _ arguments: String, id: In
     #endif
   }
 
+  @Test(.enabled(if: Operations.canReadImages, "the argument checks follow the macOS check, so they show on macOS"))
+  func anInkToleranceThatIsNotANumberIsAUsageError() throws {
+    var s = try started()
+    for bad in [#""8""#, "true", "null", "[8]"] {
+      let r = try tool(
+        &s, "validate_shape",
+        #"{"profile":"\#(seedVector)","image":"missing.png","ink":"000000","ink_tolerance":\#(bad)}"#)["result"]
+      #expect(r?["isError"] == .bool(true), "\(bad)")
+      #expect(r?["structuredContent"]?["error"]?.stringValue == "usage", "\(bad): \(String(describing: r))")
+      #expect(r?["structuredContent"]?["message"]?.stringValue == "ink_tolerance must be a number", "\(bad)")
+    }
+  }
+
   @Test(.enabled(if: !Operations.canReadImages, "the no-ImageIO message only appears off macOS"))
   func aPictureNeedsMacOSElsewhere() throws {
     var s = try started()

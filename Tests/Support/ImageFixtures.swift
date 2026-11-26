@@ -76,6 +76,23 @@
     return out as Data
   }
 
+  /// A greyscale PNG of `levels` (one 8-bit value per pixel, row by row), written by ImageIO from device grey. A
+  /// writer has no profile to embed for device grey, but may add colour chunks: run it through `untagged` for a file
+  /// that declares nothing.
+  public func greyPNG(width: Int, height: Int, levels: [UInt8]) -> Data {
+    precondition(levels.count == width * height, "one level per pixel")
+    let provider = CGDataProvider(data: Data(levels) as CFData)!
+    let source = CGImage(
+      width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 8, bytesPerRow: width,
+      space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.none.rawValue),
+      provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)!
+    let out = NSMutableData()
+    let destination = CGImageDestinationCreateWithData(out, UTType.png.identifier as CFString, 1, nil)!
+    CGImageDestinationAddImage(destination, source, nil)
+    precondition(CGImageDestinationFinalize(destination), "ImageIO could not write the fixture")
+    return out as Data
+  }
+
   /// `png` without its colour chunks (iCCP, sRGB, gAMA, cHRM, cICP): the same pixels, untagged. Chunks are kept whole, so the
   /// remaining CRCs stay valid.
   public func untagged(_ png: Data) -> Data {

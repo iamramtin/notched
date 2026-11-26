@@ -342,24 +342,9 @@ public enum Operations {
     _ p: Profile, image: SRGBImage, ink: String, inkTolerance: Double = defaultInkTolerance, region: PixelRect? = nil,
     tolerance: Double, space: Space = .panel, geometry g: DisplayGeometry? = nil
   ) throws -> JSONValue {
-    guard tolerance >= 0, tolerance.isFinite else { throw NotchedError(.usage, "tolerance must be zero or more") }
-    guard space == .panel || space == .framebuffer else {
-      throw NotchedError(.usage, "a picture is in panel-px or framebuffer-px, not \(space.rawValue)")
-    }
-    let inkColor = try InkColor(hex: ink)
-    let limit: (width: Int, height: Int)
-    if space == .framebuffer {
-      guard let g else { throw NotchedError(.usage, "a picture in framebuffer-px needs a display or geometry") }
-      limit = (g.framebufferWidth, g.framebufferHeight)
-    } else {
-      limit = (p.key.panelWidth, p.key.panelHeight)
-    }
-    guard image.width <= limit.width, image.height <= limit.height else {
-      throw NotchedError(
-        .usage,
-        "the \(image.width)×\(image.height) picture is larger than the \(limit.width)×\(limit.height) \(space.rawValue) space"
-          + (space == .panel ? "; use space framebuffer-px for a capture in framebuffer pixels" : ""))
-    }
+    let (inkColor, limit) = try pictureArguments(
+      p, ink: ink, inkTolerance: inkTolerance, tolerance: tolerance, space: space, geometry: g)
+    try requirePictureFits(width: image.width, height: image.height, limit: limit, space: space)
     let trace = try traceInk(image, ink: inkColor, tolerance: inkTolerance, region: region)
     let doc = try compare(
       p, loops: [trace.loop], tolerance: tolerance, space: space, geometry: g, flatteningTolerance: 0)
@@ -385,13 +370,52 @@ public enum Operations {
     tolerance: Double, space: Space = .panel, geometry g: DisplayGeometry? = nil
   ) throws -> JSONValue {
     #if canImport(NotchedMac)
-      let image = try loadSRGBImage(URL(fileURLWithPath: imageFile))
+      // everything that can be refused without the picture is refused before the file is opened, and the picture's size
+      // before it is decoded
+      let (_, limit) = try pictureArguments(
+        p, ink: ink, inkTolerance: inkTolerance, tolerance: tolerance, space: space, geometry: g)
+      let image = try loadSRGBImage(
+        URL(fileURLWithPath: imageFile),
+        acceptingSize: { width, height in
+          try requirePictureFits(width: width, height: height, limit: limit, space: space)
+        })
       return try validateShape(
         p, image: image, ink: ink, inkTolerance: inkTolerance, region: region, tolerance: tolerance, space: space,
         geometry: g)
     #else
       throw NotchedError(.usage, imageNeedsMacOS)
     #endif
+  }
+
+  /// The arguments of a picture comparison that need no picture: the ink colour, and the largest width and height the
+  /// picture may have in `space`. Throws `usage` for a bad tolerance, ink, ink tolerance or space, or for framebuffer-px
+  /// without geometry.
+  private static func pictureArguments(
+    _ p: Profile, ink: String, inkTolerance: Double, tolerance: Double, space: Space, geometry g: DisplayGeometry?
+  ) throws -> (ink: InkColor, limit: (width: Int, height: Int)) {
+    guard tolerance >= 0, tolerance.isFinite else { throw NotchedError(.usage, "tolerance must be zero or more") }
+    guard space == .panel || space == .framebuffer else {
+      throw NotchedError(.usage, "a picture is in panel-px or framebuffer-px, not \(space.rawValue)")
+    }
+    let inkColor = try InkColor(hex: ink)
+    try checkInkTolerance(inkTolerance)
+    if space == .framebuffer {
+      guard let g else { throw NotchedError(.usage, "a picture in framebuffer-px needs a display or geometry") }
+      return (inkColor, (g.framebufferWidth, g.framebufferHeight))
+    }
+    return (inkColor, (p.key.panelWidth, p.key.panelHeight))
+  }
+
+  /// Throws `usage` when a `width`×`height` picture is larger than `limit`, the size of `space`.
+  private static func requirePictureFits(
+    width: Int, height: Int, limit: (width: Int, height: Int), space: Space
+  ) throws {
+    guard width <= limit.width, height <= limit.height else {
+      throw NotchedError(
+        .usage,
+        "the \(width)×\(height) picture is larger than the \(limit.width)×\(limit.height) \(space.rawValue) space"
+          + (space == .panel ? "; use space framebuffer-px for a capture in framebuffer pixels" : ""))
+    }
   }
 
   /// How far from the ink colour a pixel may be and still count as ink, in 8-bit RGB units.

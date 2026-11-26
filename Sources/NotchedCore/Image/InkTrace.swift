@@ -57,6 +57,14 @@ public struct InkTrace: Equatable, Sendable {
   public let background: InkColor
 }
 
+/// Throws `usage` unless `tolerance` is a finite number from 0 to 442 (the longest distance between two 8-bit RGB
+/// colours, rounded down). Tracing checks it first; a caller that loads a picture checks it before the load.
+public func checkInkTolerance(_ tolerance: Double) throws {
+  guard tolerance.isFinite, tolerance >= 0, tolerance <= 442 else {
+    throw NotchedError(.usage, "ink tolerance must be between 0 and 442")
+  }
+}
+
 /// Traces the outer outline of the largest area of `ink` in `region` of `image` (the whole image when nil).
 ///
 /// `tolerance` is the largest distance, in 8-bit RGB units, a pixel may lie from the ink colour to count as solid ink,
@@ -67,9 +75,7 @@ public struct InkTrace: Equatable, Sendable {
 public func traceInk(
   _ image: SRGBImage, ink: InkColor, tolerance: Double, region: PixelRect? = nil
 ) throws -> InkTrace {
-  guard tolerance.isFinite, tolerance >= 0, tolerance <= 442 else {
-    throw NotchedError(.usage, "ink tolerance must be between 0 and 442")
-  }
+  try checkInkTolerance(tolerance)
   let area = region ?? PixelRect(x: 0, y: 0, width: image.width, height: image.height)
   // by subtraction, so that a region of huge values is refused instead of overflowing a sum
   guard area.width > 0, area.height > 0, area.x >= 0, area.y >= 0, area.x <= image.width, area.y <= image.height,

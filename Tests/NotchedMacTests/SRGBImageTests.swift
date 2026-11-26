@@ -110,6 +110,40 @@ private func temporary(_ data: Data) throws -> URL {
     #expect(try read(data(Self.flat, as: .tiff), as: "tiff").sourceColorSpace == "kCGColorSpaceSRGB")
   }
 
+  /// A greyscale picture whose levels are left as they are by a reader that takes grey as sRGB's.
+  static let greyLevels: [UInt8] = [0, 40, 128, 200, 255, 90, 10, 170]
+
+  @Test func aGreyscalePNGWithNoColourChunksIsUntaggedAndReadAsSRGBGrey() throws {
+    let file = untagged(greyPNG(width: 4, height: 2, levels: Self.greyLevels))
+    let image = try read(file, as: "png")
+    #expect(image.sourceColorSpace == SRGBImage.untagged, "\(image.sourceColorSpace) \(properties(file))")
+    let expected = Self.greyLevels.flatMap { [$0, $0, $0, 255] as [UInt8] }
+    #expect(image.rgba == expected, "\(image.rgba)")
+  }
+
+  /// Thrown by a size check in a test, to tell that it was the check that stopped the load.
+  private struct TooBig: Error {}
+
+  @Test func theSizeIsOfferedForRefusalBeforeAnyPixelIsDecoded() throws {
+    let url = try temporary(pngData(Self.swatches))
+    defer { try? FileManager.default.removeItem(at: url) }
+    var offered: [[Int]] = []
+    let image = try loadSRGBImage(url) { w, h in offered.append([w, h]) }
+    #expect(offered == [[4, 2]])
+    #expect(image.width == 4)
+    #expect(throws: TooBig.self) { try loadSRGBImage(url) { _, _ in throw TooBig() } }
+  }
+
+  @Test func aPictureOverTheSizeLimitIsAFileErrorAndNotOfferedToTheSizeCheck() throws {
+    // 40000 grey pixels in a row is a few hundred bytes as a PNG, and over the 32768 a side that is read
+    let url = try temporary(greyPNG(width: 40000, height: 1, levels: [UInt8](repeating: 7, count: 40000)))
+    defer { try? FileManager.default.removeItem(at: url) }
+    var offered = false
+    let error = try #require(throws: NotchedError.self) { try loadSRGBImage(url) { _, _ in offered = true } }
+    #expect(error.code == .file && error.message.contains("40000×1 px is too large to read"), "\(error.message)")
+    #expect(!offered)
+  }
+
   @Test func alphaIsNotPremultiplied() throws {
     let half = SRGBImage(width: 2, height: 1, rgba: [200, 100, 50, 128, 10, 20, 30, 0])
     let url = try temporary(pngData(half))

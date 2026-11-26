@@ -348,6 +348,50 @@ private func scratch() throws -> URL {
     }
   }
 
+  /// The same refusal reads the same on both sides: the document's `error` and `message` match, whatever else is wrong.
+  @Test func validateShapeRefusesTheSameInputsWithTheSameMessage() throws {
+    let path = "M1328 0 H1696 V64 H1328 Z"
+    let cases: [(mcp: String, cli: [String])] = [
+      // a picture in a space that needs a geometry, with none given
+      (
+        #""image":"x.png","ink":"000000","space":"framebuffer-px""#,
+        ["--image", "x.png", "--ink", "000000", "--space", "framebuffer-px"]
+      ),
+      (
+        #""image":"x.png","ink":"000000","space":"display-pt""#,
+        ["--image", "x.png", "--ink", "000000", "--space", "display-pt"]
+      ),
+      (
+        #""image":"x.png","ink":"000000","space":"global-pt""#,
+        ["--image", "x.png", "--ink", "000000", "--space", "global-pt"]
+      ),
+      // a path in a space that needs a geometry, with none given
+      (#""svg_or_path":"\#(path)","space":"display-pt""#, ["--path", path, "--space", "display-pt"]),
+      // a bad ink on a picture that does not exist is a usage error, not a file error
+      (#""image":"missing.png","ink":"zz""#, ["--image", "missing.png", "--ink", "zz"]),
+    ]
+    var lines = [#"{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}"#]
+    for (i, c) in cases.enumerated() {
+      lines.append(
+        #"{"jsonrpc":"2.0","id":\#(i + 1),"method":"tools/call","params":{"name":"validate_shape","arguments":{"profile":"\#(seedVector)",\#(c.mcp)}}}"#
+      )
+    }
+    let replies = try runServer(lines)
+    #expect(replies.count == cases.count + 1)
+    for (i, c) in cases.enumerated() {
+      let reply = try JSONValue.parse(replies[i + 1])
+      let structured = try #require(reply["result"]?["structuredContent"], "\(c.mcp): \(reply)")
+      #expect(reply["result"]?["isError"] == .bool(true), "\(c.mcp)")
+      let cli = try runCLI(["validate-shape", seedVector] + c.cli + ["--json"])
+      #expect(cli.status == 2, "\(c.cli): \(cli.stdout)")
+      let doc = try JSONValue.parse(cli.stdout)
+      #expect(structured["error"] == .string("usage") && doc["error"] == .string("usage"), "\(c.cli)")
+      #expect(
+        structured["message"]?.stringValue != nil && structured["message"] == doc["message"],
+        "\(c.cli): \(structured) \(doc)")
+    }
+  }
+
   @Test func validateShapeExitsOneOutsideTheTolerance() throws {
     let r = try runCLI(["validate-shape", seedVector, "--path", "M1328 0 H1696 V70 H1328 Z", "--tolerance", "0.5"])
     #expect(r.status == 1)

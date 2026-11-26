@@ -175,6 +175,27 @@ import Testing
     #expect(throws: NotchedError.self) { try check(image, ink: "red") }
   }
 
+  /// Whatever is wrong with the arguments is a usage error whether or not the file exists: nothing is opened first.
+  @Test func badArgumentsForAMissingFileAreUsageErrors() {
+    let missing = "/nonexistent-notched-dir/missing.png"
+    let bad: [(ink: String, inkTolerance: Double, tolerance: Double, space: Operations.Space)] = [
+      ("red", 16, 0.5, .panel), ("000000", 500, 0.5, .panel), ("000000", .nan, 0.5, .panel),
+      ("000000", 16, -1, .panel), ("000000", 16, 0.5, .points), ("000000", 16, 0.5, .framebuffer),
+    ]
+    for b in bad {
+      do {
+        _ = try Operations.validateShape(
+          Self.profile, imageFile: missing, ink: b.ink, inkTolerance: b.inkTolerance, tolerance: b.tolerance,
+          space: b.space)
+        Issue.record("expected a usage error for \(b)")
+      } catch let e as NotchedError {
+        #expect(e.code == .usage, "\(b): \(e)")
+      } catch {
+        Issue.record("\(b): \(error)")
+      }
+    }
+  }
+
   #if !canImport(ImageIO)
     @Test func aPictureFileNeedsMacOS() {
       #expect(throws: NotchedError(.usage, "reading a picture needs macOS (ImageIO)")) {

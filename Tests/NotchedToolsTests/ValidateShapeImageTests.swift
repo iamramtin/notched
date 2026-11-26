@@ -156,6 +156,18 @@ import Testing
     #expect(throws: NotchedError.self) { try check(image, space: space, geometry: Self.geometry) }
   }
 
+  @Test func aRegionIsBoundedBeforeAnySumOfItsValuesIsTaken() throws {
+    let limit = Operations.maxRegionValue
+    #expect(try Operations.pixelRegion([limit, 0, limit, 1], named: "region").width == limit)
+    for v in [
+      [Int.max, 0, 1, 1], [0, Int.max, 1, 1], [0, 0, Int.max, 1], [0, 0, 1, Int.max], [limit + 1, 0, 1, 1],
+      [0, 0, 1, limit + 1],
+    ] {
+      let error = try #require(throws: NotchedError.self) { try Operations.pixelRegion(v, named: "region") }
+      #expect(error.code == .usage && error.message.contains("no value above \(limit)"), "\(v): \(error.message)")
+    }
+  }
+
   @Test func theInkIsAnSRGBHexColour() throws {
     let image = picture(of: [Self.profile.polygon], width: Self.width, height: Self.height, ink: (255, 0, 0))
     #expect(try check(image, ink: "ff0000")["within"] == .bool(true))

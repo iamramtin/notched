@@ -397,10 +397,18 @@ public enum Operations {
   /// How far from the ink colour a pixel may be and still count as ink, in 8-bit RGB units.
   public static let defaultInkTolerance = 16.0
 
-  /// A region of a picture from `[x, y, width, height]`: whole pixels, the origin zero or more, the size above zero.
+  /// The largest value in a picture region, in pixels: above any picture that is read (32768 a side), and far from
+  /// the integer overflow that a sum of two region values would risk.
+  public static let maxRegionValue = 1 << 20
+
+  /// A region of a picture from `[x, y, width, height]`: whole pixels, the origin zero or more, the size above zero,
+  /// every value at most `maxRegionValue`.
   public static func pixelRegion(_ v: [Int?], named name: String) throws -> PixelRect {
-    guard v.count == 4, let x = v[0], let y = v[1], let w = v[2], let h = v[3], w > 0, h > 0, x >= 0, y >= 0 else {
-      throw NotchedError(.usage, "\(name): use X,Y,W,H, whole pixels, W and H above zero")
+    guard v.count == 4, let x = v[0], let y = v[1], let w = v[2], let h = v[3], w > 0, h > 0, x >= 0, y >= 0,
+      max(x, y, w, h) <= maxRegionValue
+    else {
+      throw NotchedError(
+        .usage, "\(name): use X,Y,W,H, whole pixels, W and H above zero, no value above \(maxRegionValue)")
     }
     return PixelRect(x: x, y: y, width: w, height: h)
   }

@@ -565,7 +565,11 @@ private let imageIO: Bool = {
       #expect(r.status == 0)
       #expect(r.doc["traced"]?["region"]?["width"] == .integer(600))
       #expect(r.doc["traced"]?["inkTolerance"] == .number(8))
-      for bad in ["1,2,3", "0,0,0,5", "-1,0,5,5", "a,b,c,d", "1700,0,200,80"] {
+      for bad in [
+        "1,2,3", "0,0,0,5", "-1,0,5,5", "a,b,c,d", "1700,0,200,80", "9223372036854775807,0,1,1",
+        "0,9223372036854775807,1,1", "0,0,9223372036854775807,1", "0,0,1,9223372036854775807",
+        "1,1,9223372036854775807,9223372036854775807",
+      ] {
         #expect(
           try json(["validate-shape", seedVector, "--image", file, "--ink", "000000", "--region", bad]).status == 2,
           "\(bad)")

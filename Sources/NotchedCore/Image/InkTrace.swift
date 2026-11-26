@@ -69,9 +69,11 @@ public func traceInk(
   guard tolerance.isFinite, tolerance >= 0, tolerance <= 442 else {
     throw NotchedError(.usage, "ink tolerance must be between 0 and 442")
   }
-  let whole = PixelRect(x: 0, y: 0, width: image.width, height: image.height)
-  let area = region ?? whole
-  guard !area.isEmpty, area.intersection(whole) == area else {
+  let area = region ?? PixelRect(x: 0, y: 0, width: image.width, height: image.height)
+  // by subtraction, so that a region of huge values is refused instead of overflowing a sum
+  guard area.width > 0, area.height > 0, area.x >= 0, area.y >= 0, area.x <= image.width, area.y <= image.height,
+    area.width <= image.width - area.x, area.height <= image.height - area.y
+  else {
     throw NotchedError(.usage, "region \(regionText(area)) must lie inside the \(image.width)×\(image.height) image")
   }
   let w = area.width

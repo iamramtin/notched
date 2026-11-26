@@ -180,6 +180,21 @@ func tool(_ server: inout MCPServer, _ name: String, _ arguments: String, id: In
     }
   }
 
+  /// A region of huge values ends the call with an error, not the server.
+  @Test(.enabled(if: Operations.canReadImages, "the region is read after the macOS check"))
+  func aRegionOfHugeValuesIsAUsageErrorAndTheServerLives() throws {
+    var s = try started()
+    for region in ["[9223372036854775807,0,1,1]", "[0,0,1,9223372036854775807]", "[1,1,9223372036854775807,1]"] {
+      let r = try tool(
+        &s, "validate_shape", #"{"profile":"\#(seedVector)","image":"x.png","ink":"000000","region":\#(region)}"#)[
+          "result"]
+      #expect(r?["isError"] == .bool(true), "\(region)")
+      #expect(r?["structuredContent"]?["error"]?.stringValue == "usage", "\(region)")
+      #expect(r?["structuredContent"]?["message"]?.stringValue?.contains("no value above") == true, "\(region)")
+    }
+    #expect(try call(&s, #"{"jsonrpc":"2.0","id":5,"method":"ping"}"#) != nil)
+  }
+
   @Test(.enabled(if: !Operations.canReadImages, "the no-ImageIO message only appears off macOS"))
   func aPictureNeedsMacOSElsewhere() throws {
     var s = try started()

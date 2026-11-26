@@ -141,6 +141,21 @@ import Testing
     }
   }
 
+  /// A sum of two region values must not be taken before the region is known to be small.
+  @Test(arguments: [
+    PixelRect(x: Int.max, y: 0, width: 1, height: 1), PixelRect(x: 0, y: Int.max, width: 1, height: 1),
+    PixelRect(x: 0, y: 0, width: Int.max, height: 1), PixelRect(x: 0, y: 0, width: 1, height: Int.max),
+    PixelRect(x: 1, y: 0, width: Int.max, height: 1), PixelRect(x: 0, y: 1, width: 1, height: Int.max),
+    PixelRect(x: Int.max - 1, y: Int.max - 1, width: Int.max, height: Int.max),
+    PixelRect(x: Int.min, y: 0, width: 1, height: 1), PixelRect(x: 0, y: 0, width: Int.min, height: 1),
+  ])
+  func aRegionOfHugeValuesIsAUsageErrorNotATrap(_ region: PixelRect) throws {
+    let error = try #require(throws: NotchedError.self) {
+      try traceInk(Self.strip, ink: InkColor(hex: "000000"), tolerance: 16, region: region)
+    }
+    #expect(error.code == .usage && error.message.contains("must lie inside the"), "\(error.message)")
+  }
+
   @Test(arguments: ["000000", "#000000", "abcdef", "ABCDEF"])
   func hexColoursParse(_ text: String) throws {
     #expect(try InkColor(hex: text).description == text.replacingOccurrences(of: "#", with: "").lowercased())

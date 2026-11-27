@@ -16,7 +16,7 @@ Other spaces derive from the panel by the display mode:
 | Display points | top-left, y down | framebuffer pixels / scale |
 | AppKit global points | bottom-left of the main display, y up | display points flipped and offset by the screen's frame |
 
-In a mode whose framebuffer is not the panel's size, macOS resamples the framebuffer onto the panel. A framebuffer pixel's coverage is then the share of its area, mapped onto the panel, that the contour covers.
+In a mode whose framebuffer is not the panel's size, macOS resamples the framebuffer onto the panel. A framebuffer pixel's coverage is then the share of its area, mapped onto the panel, that the contour covers. Where the profile lists measured coverage, the listed panel pixel's difference from the contour's exact area is spread evenly over that pixel.
 
 ## Parallax
 
@@ -163,8 +163,8 @@ Derived geometry is a pure function of a profile and never changes it. Each resu
 
 | Operation | Result |
 | --- | --- |
-| `coverage-raster/1` | Exact area coverage of every framebuffer pixel the contour touches, for one display mode |
-| `row-spans/1` | Per panel row, the covered span's mean left and right edges and the fraction of the row's height covered |
+| `coverage-raster/1` | Exact area coverage of every framebuffer pixel the contour touches, for one display mode, with listed measured coverage in place of the contour's at those pixels; the derivation's `measuredPixels` counts them |
+| `row-spans/1` | Per panel row, the covered span's mean left and right edges and the fraction of the row's height covered, from the contour alone |
 | `svg-path/1` | The contour as SVG path data in panel pixels at 0.001 px |
 
 The 8-bit alpha form of a raster rounds each value to the nearest 1/255, an error of at most 0.5/255, which the API reports with it.

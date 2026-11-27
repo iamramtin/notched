@@ -163,6 +163,57 @@ import Testing
   }
 }
 
+/// A profile's listed measured coverage in its derived rasters.
+@Suite struct MeasuredCoverageTests {
+  private func withCoverage() throws -> (plain: Profile, measured: Profile) {
+    let plain = try syntheticProfile()
+    var measured = plain
+    measured.coverage = [
+      CoveragePixel(x: 1500, y: 63, value: 0.25, sigma: 0.05), CoveragePixel(x: 1500, y: 64, value: 0.5, sigma: 0.05),
+    ]
+    return (plain, try measured.sealed())
+  }
+
+  @Test func listedValuesReplaceTheContoursAtTheNativeMode() throws {
+    let (plain, measured) = try withCoverage()
+    let mode = DisplayMode(width: 3024, height: 1964)
+    let base = try coverageRaster(plain, mode: mode)
+    #expect(base.value(x: 1500, y: 63) == 1 && base.value(x: 1500, y: 64) == 0)
+    let r = try coverageRaster(measured, mode: mode)
+    #expect(r.value(x: 1500, y: 63) == 0.25)
+    #expect(r.value(x: 1500, y: 64) == 0.5)
+    #expect(r.bounds.maxY == base.bounds.maxY + 1)
+    for y in r.bounds.y..<r.bounds.maxY {
+      for x in r.bounds.x..<r.bounds.maxX where !(x == 1500 && (y == 63 || y == 64)) {
+        #expect(r.value(x: x, y: y) == base.value(x: x, y: y), "(\(x), \(y))")
+      }
+    }
+    #expect(r.derivation.parameters["measuredPixels"] == .integer(2))
+  }
+
+  @Test func theCorrectionIsSpreadOverTheListedPixelInAResampledMode() throws {
+    let (plain, measured) = try withCoverage()
+    let mode = DisplayMode(width: 1512, height: 982)
+    let base = try coverageRaster(plain, mode: mode)
+    #expect(base.value(x: 750, y: 31) == 1 && base.value(x: 750, y: 32) == 0)
+    let r = try coverageRaster(measured, mode: mode)
+    #expect(abs(r.value(x: 750, y: 31) - 0.8125) < 1e-9)
+    #expect(abs(r.value(x: 750, y: 32) - 0.125) < 1e-9)
+    #expect(r.value(x: 749, y: 31) == base.value(x: 749, y: 31))
+  }
+
+  @Test func aProfileWithoutCoverageKeepsItsDerivationRecord() throws {
+    let (plain, _) = try withCoverage()
+    let r = try coverageRaster(plain, mode: DisplayMode(width: 3024, height: 1964))
+    #expect(r.derivation.parameters["measuredPixels"] == nil)
+  }
+
+  @Test func rowSpansDescribeTheContourAlone() throws {
+    let (plain, measured) = try withCoverage()
+    #expect(try rowSpans(measured).rows == rowSpans(plain).rows)
+  }
+}
+
 @Suite struct AuthorityTests {
   @Test(arguments: [ProfileStatus.reported, .seed])
   func reportedAndSeedAreNeverAuthoritative(_ status: ProfileStatus) throws {

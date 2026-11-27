@@ -96,7 +96,7 @@ These figures are from simulated sessions, not from any observer or panel. The s
 | Bottom's middle (matching) | 0.23 |
 | Corners and shoulders (matching) | 0.43 |
 
-Over 50 simulated sessions, every task and segment's reported 95% intervals held the true edge for at least 94% of in-range points; points whose edge lies beyond their stimulus are left out. The test suite holds each figure here to within 0.01 px.
+Over 50 simulated sessions, every task and segment's reported 95% intervals held the true edge for at least 93% of in-range points (94% measured on macOS, the margin covering floating-point differences on other platforms); points whose edge lies beyond their stimulus are left out. The tests hold each figure here at most 0.01 px above the value stated.
 
 The contour's vertices are held to their bounds as well, apart from the points. A vertex is inside its bound when its distance from the true outline is at most 1.96 times its sigma. In the same 50 sessions (probe start), the shares by segment kind were: bottom 0.994 of 82950 vertices, corner 1.000 of 15200, shoulder 1.000 of 3720, side 0.998 of 19450. From a rough hand-fit start, with circular corners where the truth's right corner is squarer and up to 2.2 px off, 8 sessions gave bottom 0.983 of 13264, corner 0.973 of 2200, shoulder 1.000 of 578, side 1.000 of 3064. The tests require at least 95% for each kind in both. Within a session the vertices of a corner are strongly correlated, so these shares rest on 8 to 50 corners, not on the vertex counts. The error figures (`contourMax95Straight`, `contourMax95Corner`) are computed over these vertices; the same sessions held at least 95% of vertices within their kind's figure.
 

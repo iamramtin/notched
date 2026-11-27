@@ -6,18 +6,20 @@ public let profileSchemaText = #"""
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://github.com/iamramtin/notched/schema/profile.schema.json",
     "title": "Notched display cut-out profile",
-    "description": "Schema 0.3. The cut-out as orthographic occlusion in panel pixels, origin at the panel's top-left, y down. See docs/definition.md.",
+    "description": "Schema 0.4. The cut-out as orthographic occlusion in panel pixels, origin at the panel's top-left, y down. See docs/definition.md.",
     "type": "object",
     "additionalProperties": false,
-    "required": ["schema", "id", "key", "fingerprint", "definition", "contour", "status", "scope", "error", "parallax", "units", "measurements", "evidenceDigest", "observer", "alignment", "instrumentVerification", "digest"],
+    "required": ["schema", "id", "key", "fingerprint", "definition", "status", "scope", "error", "parallax", "units", "measurements", "evidenceDigest", "observer", "alignment", "instrumentVerification", "digest"],
     "properties": {
-      "schema": { "enum": ["0.2", "0.3"] },
+      "schema": { "enum": ["0.2", "0.3", "0.4"] },
       "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9,._-]{0,127}$" },
       "key": { "$ref": "#/$defs/key" },
       "fingerprint": { "$ref": "#/$defs/fingerprint" },
       "definition": { "const": "orthographic-occlusion/1" },
+      "cutout": { "$ref": "#/$defs/cutout" },
+      "panel": { "$ref": "#/$defs/panel" },
       "contour": {
-        "description": "Closed polyline, the last vertex joined to the first, clockwise as seen on the panel. Arc spacing at most 0.25 px.",
+        "description": "Closed polyline, the last vertex joined to the first, clockwise as seen on the panel. Arc spacing at most 0.25 px. Required unless the cut-out kind is none, which has no contour.",
         "type": "array",
         "minItems": 3,
         "items": { "$ref": "#/$defs/vertex" }
@@ -61,6 +63,64 @@ public let profileSchemaText = #"""
       "digest": { "$ref": "#/$defs/digest" }
     },
     "$defs": {
+      "cutout": {
+        "description": "What kind of cut-out the contour outlines, and how it meets the panel. Absent means a notch attached to the top edge. Schema 0.4.",
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind", "attachment"],
+            "properties": {
+              "kind": { "enum": ["notch", "hole"] },
+              "attachment": { "enum": ["top-edge", "interior"] }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind"],
+            "properties": {
+              "kind": { "const": "none" },
+              "attachment": false
+            }
+          }
+        ]
+      },
+      "panel": {
+        "description": "How the panel is built. Schema 0.4.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["technology"],
+        "properties": {
+          "technology": { "enum": ["lcd", "mini-led-lcd", "oled"] },
+          "subpixelLayout": { "$ref": "#/$defs/subpixelLayout" }
+        }
+      },
+      "subpixelLayout": {
+        "description": "The subpixel layout the profile states, by name, and how it was checked: against a photo of the panel (only the photo's digest is kept) or not at all.",
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "verification", "photoDigest"],
+            "properties": {
+              "name": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$" },
+              "verification": { "const": "photo" },
+              "photoDigest": { "$ref": "#/$defs/digest" }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "verification"],
+            "properties": {
+              "name": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$" },
+              "verification": { "const": "none" },
+              "photoDigest": false
+            }
+          }
+        ]
+      },
       "interval": {
         "type": "object",
         "additionalProperties": false,

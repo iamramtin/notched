@@ -14,8 +14,15 @@ public let maximumContourSpacing = 0.25
 
 /// Validates a profile document against `schema/profile.schema.json` and the semantic rules:
 /// - the digest matches the canonical serialisation;
-/// - the contour is closed by its last edge, spaced at most 0.25 px, clockwise as seen on the panel (positive area in
-///   y-down coordinates), simple (no edge crosses another), and inside the panel;
+/// - the contour, when there is one, is closed by its last edge, spaced at most 0.25 px, clockwise as seen on the
+///   panel (positive area in y-down coordinates), simple (no edge crosses another), and inside the panel;
+/// - `cutout` and `panel` need schema 0.4 (`cutout-needs-schema-0.4`, `panel-needs-schema-0.4`);
+/// - a cut-out of kind `none` has no contour and no coverage (`cutout-none-has-contour`), is `reported`
+///   (`cutout-none-not-reported`), and rests on one `reported` measurement alone, with no observer record or parallax
+///   (`cutout-none-evidence`);
+/// - a notch or hole has a contour (`contour-missing`) that meets the panel as its attachment says: a vertex on the
+///   top edge for `top-edge`, every vertex inside the border for `interior` (`cutout-attachment-mismatch`, checked
+///   only when the profile states a cutout);
 /// - coverage pixels lie inside the panel, each listed once;
 /// - schema 0.2 has no `hand-fit` method and no vertex without a sigma;
 /// - a status above `seed` needs a measurement by a camera or observer method, so a hand fit stays a seed;
@@ -49,6 +56,7 @@ public func semanticProblems(_ p: Profile) -> [String] {
   let pts = p.polygon
   let w = Double(p.key.panelWidth)
   let h = Double(p.key.panelHeight)
+  out += cutoutProblems(p)
   for (i, a) in pts.enumerated() {
     let b = pts[(i + 1) % pts.count]
     let gap = a.distance(to: b)
@@ -66,7 +74,7 @@ public func semanticProblems(_ p: Profile) -> [String] {
   // crossing grid's integer cells or allocate a grid the size of its coordinates.
   if let outside = pts.firstIndex(where: { !($0.x >= 0 && $0.y >= 0 && $0.x <= w && $0.y <= h) }) {
     out.append("contour vertex \(outside) lies outside the \(p.key.panelWidth)×\(p.key.panelHeight) panel")
-  } else {
+  } else if !pts.isEmpty {
     if signedArea(pts) <= 0 { out.append("contour is not clockwise as seen on the panel (its area is not positive)") }
     if let (i, j) = firstCrossing(pts) { out.append("contour edges \(i) and \(j) cross") }
   }
@@ -83,7 +91,7 @@ public func semanticProblems(_ p: Profile) -> [String] {
       }
     }
   }
-  if p.schema != Profile.handFitSchemaVersion {
+  if schemaPrecedes(p.schema, Profile.handFitSchemaVersion) {
     if p.measurements.contains(where: { $0.method == .handFit }) {
       out.append("schema \(p.schema) has no hand-fit method; it needs schema \(Profile.handFitSchemaVersion)")
     }
@@ -121,6 +129,61 @@ public func semanticProblems(_ p: Profile) -> [String] {
     }
     if p.observer?.canCorroborate == false {
       out.append("status \(p.status.rawValue): the observer's calibration does not allow corroboration")
+    }
+  }
+  return out
+}
+
+/// Whether schema version `a` is older than `b`, by the order of `Profile.supportedSchemaVersions`.
+private func schemaPrecedes(_ a: String, _ b: String) -> Bool {
+  let order = Profile.supportedSchemaVersions
+  guard let i = order.firstIndex(of: a), let j = order.firstIndex(of: b) else { return false }
+  return i < j
+}
+
+/// The rules on `cutout`, `panel`, and how the contour agrees with them. Each problem is `"<name>: <sentence>"`.
+private func cutoutProblems(_ p: Profile) -> [String] {
+  var out: [String] = []
+  if p.cutout != nil && schemaPrecedes(p.schema, Profile.cutoutSchemaVersion) {
+    out.append(
+      "cutout-needs-schema-0.4: schema \(p.schema) has no cutout; it needs schema \(Profile.cutoutSchemaVersion)")
+  }
+  if p.panel != nil && schemaPrecedes(p.schema, Profile.cutoutSchemaVersion) {
+    out.append(
+      "panel-needs-schema-0.4: schema \(p.schema) has no panel; it needs schema \(Profile.cutoutSchemaVersion)")
+  }
+  let cutout = p.resolvedCutout
+  if cutout.kind == .none {
+    if !p.contour.isEmpty || !(p.coverage ?? []).isEmpty {
+      out.append("cutout-none-has-contour: a cut-out of kind none has no contour and no coverage")
+    }
+    if p.status != .reported {
+      out.append("cutout-none-not-reported: a cut-out of kind none has status reported, not \(p.status.rawValue)")
+    }
+    if p.measurements.isEmpty || p.measurements.contains(where: { $0.method != .reported })
+      || p.observer != nil || p.parallax != nil
+    {
+      out.append(
+        "cutout-none-evidence: a cut-out of kind none rests on a reported measurement alone, with no observer record or parallax"
+      )
+    }
+    return out
+  }
+  if p.contour.isEmpty {
+    out.append("contour-missing: a cut-out of kind \(cutout.kind.rawValue) needs a contour")
+  } else if let attachment = p.cutout?.attachment {
+    let w = Double(p.key.panelWidth)
+    let h = Double(p.key.panelHeight)
+    switch attachment {
+    case .topEdge:
+      if !p.contour.contains(where: { $0.y == 0 }) {
+        out.append("cutout-attachment-mismatch: attachment top-edge needs a contour vertex on the panel's top edge")
+      }
+    case .interior:
+      if p.contour.contains(where: { $0.x <= 0 || $0.y <= 0 || $0.x >= w || $0.y >= h }) {
+        out.append(
+          "cutout-attachment-mismatch: attachment interior needs every contour vertex inside the panel's border")
+      }
     }
   }
   return out

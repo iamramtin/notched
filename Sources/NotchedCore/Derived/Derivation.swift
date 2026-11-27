@@ -35,3 +35,11 @@ func requireSealed(_ profile: Profile) throws {
     throw NotchedError(.profile, "profile \(profile.id): digest does not match its content; seal it before deriving")
   }
 }
+
+/// The derivation needs a contour: a cut-out of kind none has none. Throws a `profile` error naming the cause.
+public func requireContour(_ profile: Profile) throws {
+  if profile.resolvedCutout.kind == .none {
+    throw NotchedError(.profile, "profile \(profile.id) has cutout kind none: it has no contour")
+  }
+  if profile.contour.isEmpty { throw NotchedError(.profile, "profile \(profile.id) has no contour") }
+}

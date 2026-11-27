@@ -49,6 +49,7 @@ public struct NotchContour: Sendable {
     profile: Profile, smoothing: Double = defaultSmoothing, curvatureThreshold: Double = defaultCurvatureThreshold,
     extensionHeight: Double = defaultExtension
   ) throws {
+    try requireContour(profile)
     guard try profile.computedDigest() == profile.digest else {
       throw NotchedError(.profile, "profile \(profile.id): digest does not match its content; seal it before deriving")
     }

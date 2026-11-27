@@ -47,6 +47,8 @@ The server speaks MCP protocol versions 2025-11-25, 2025-06-18, 2025-03-26, and 
 
 A `validate_shape` result with the shape outside the tolerance is not a failure: `isError` is `false`, `ok` is `true`, and `within` is `false`. An argument of the wrong JSON type, null included, is a usage error naming it and the type expected (`offset must be a number`), checked before anything else, so it comes before the macOS message for `image` elsewhere. An integer is a number, and a whole decimal such as `2.0` is an integer. An absent argument takes its default; unknown arguments are ignored.
 
+A profile whose cut-out kind is `none` has no contour. `get_profile` describes it with `vertices` 0, `area` 0, and `bounds` null; `get_coverage`, `export_path`, and `validate_shape` fail with error `profile` and a message naming the kind.
+
 | Tool | Arguments |
 | --- | --- |
 | `list_displays` | none |

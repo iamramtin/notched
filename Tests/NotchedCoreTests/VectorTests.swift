@@ -222,11 +222,47 @@ private let polygons: [(name: String, points: [(Double, Double)], bounds: PixelR
       ]))
   }
 
-  @Test func everyVectorProfileValidates() throws {
-    let names = try FileManager.default.contentsOfDirectory(atPath: vectorDir.path).filter {
-      $0.hasPrefix("profile-") && !$0.contains(".expected.")
+  /// A profile vector: its file holds the fixture's canonical form, validates, and decodes back to the fixture.
+  private func checkProfileVector(_ p: Profile, folder: String, name: String) throws {
+    let dir = vectorDir.appendingPathComponent(folder)
+    let url = dir.appendingPathComponent(name)
+    let bytes = try p.fileBytes()
+    if writing {
+      try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+      try Data(bytes).write(to: url)
     }
-    #expect(!names.isEmpty)
+    let stored = [UInt8](try #require(FileManager.default.contents(atPath: url.path), "missing \(name)"))
+    #expect(stored == bytes, "\(name) differs from this implementation")
+    let report = try validateProfile(bytes: stored)
+    #expect(report.problems == [], "\(name)")
+    #expect(report.profile == p)
+    #expect(try report.profile?.fileBytes() == stored)
+    #expect(try p.sealed() == p)
+  }
+
+  /// A synthetic hole in schema 0.4: a cutout and a panel, a contour inside the panel.
+  @Test func holeProfile() throws {
+    let p = try syntheticHoleProfile()
+    try checkProfileVector(p, folder: "schema-0.4", name: "profile-synthetic-hole.json")
+    #expect(p.schema == "0.4" && p.cutout == .hole(.interior) && p.panel?.technology == .oled)
+  }
+
+  /// A synthetic display with no cut-out in schema 0.4: no `contour` key at all.
+  @Test func noneProfile() throws {
+    let p = try syntheticNoneProfile()
+    try checkProfileVector(p, folder: "schema-0.4", name: "profile-synthetic-none.json")
+    let text = String(decoding: try p.fileBytes(), as: UTF8.self)
+    #expect(!text.contains("\"contour\""))
+    #expect(p.status == .reported && p.cutout == Cutout.none && p.contour.isEmpty)
+  }
+
+  /// Every profile vector, in every folder, validates and none claims measured or better.
+  @Test func everyVectorProfileValidates() throws {
+    let names = try #require(FileManager.default.enumerator(atPath: vectorDir.path)).compactMap { $0 as? String }
+      .filter { ($0 as NSString).lastPathComponent.hasPrefix("profile-") && !$0.contains(".expected.") }
+    #expect(names.contains("schema-0.2/profile-synthetic-seed.json"))
+    #expect(names.contains("schema-0.4/profile-synthetic-hole.json"))
+    #expect(names.contains("schema-0.4/profile-synthetic-none.json"))
     for name in names {
       let report = try validateProfile(bytes: [UInt8](try Data(contentsOf: vectorDir.appendingPathComponent(name))))
       #expect(report.problems == [], "\(name)")

@@ -143,10 +143,14 @@ public enum Operations {
   public static func describe(_ p: Profile) -> JSONValue {
     let xs = p.contour.map(\.x)
     let ys = p.contour.map(\.y)
-    let bounds: JSONValue = .object([
-      "x": .number(xs.min()!), "y": .number(ys.min()!), "width": .number(xs.max()! - xs.min()!),
-      "height": .number(ys.max()! - ys.min()!),
-    ])
+    // a cut-out of kind none has no contour, so no bounds
+    let bounds: JSONValue =
+      p.contour.isEmpty
+      ? .null
+      : .object([
+        "x": .number(xs.min()!), "y": .number(ys.min()!), "width": .number(xs.max()! - xs.min()!),
+        "height": .number(ys.max()! - ys.min()!),
+      ])
     var o: [String: JSONValue] = [
       "ok": .bool(true), "id": .string(p.id), "digest": .string(p.digest), "scope": .string(p.scope.rawValue),
       "key": p.json["key"]!, "vertices": .integer(p.contour.count), "area": .number(signedArea(p.polygon)),
@@ -457,6 +461,7 @@ public enum Operations {
     _ p: Profile, loops given: [Loop<PanelPixels>], tolerance: Double, space: Space, geometry g: DisplayGeometry?,
     flatteningTolerance flatten: Double
   ) throws -> JSONValue {
+    try requireContour(p)
     var loops = given
     if space != .panel {
       guard let g else { throw NotchedError(.usage, "a shape in \(space.rawValue) needs a display or geometry") }

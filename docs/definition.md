@@ -1,6 +1,6 @@
 # Definition
 
-A Notched profile describes a display cut-out as **orthographic occlusion in panel pixels**: the set of points on the panel's pixel plane that the cut-out hides when viewed straight on, perpendicular to the panel. Schema 0.3 names this definition `orthographic-occlusion/1`. Schema 0.2 profiles stay valid; 0.3 adds the `hand-fit` method and a vertex `sigma` that may be null.
+A Notched profile describes a display cut-out as **orthographic occlusion in panel pixels**: the set of points on the panel's pixel plane that the cut-out hides when viewed straight on, perpendicular to the panel. Schema 0.3 names this definition `orthographic-occlusion/1`. Schema 0.2 profiles stay valid; 0.3 adds the `hand-fit` method and a vertex `sigma` that may be null; 0.4 adds `cutout` and `panel`. Profiles that need neither stay in schema 0.3, which is the schema the tools write by default, and still validate. A profile that uses `cutout` or `panel` is written in schema 0.4.
 
 ## Coordinates
 
@@ -55,6 +55,49 @@ Schema 0.3's `hand-fit` method records a shape set by eye against the housing, w
 
 A schema 0.2 profile has no `hand-fit` method and no null `sigma`.
 
+## Cut-out kind
+
+Schema 0.4's optional `cutout` says what the contour outlines and how it meets the panel:
+
+| `kind` | `attachment` | Meaning |
+| --- | --- | --- |
+| `notch` | `top-edge` or `interior` | An opening in the panel's edge |
+| `hole` | `top-edge` or `interior` | An opening surrounded by panel |
+| `none` | absent | The display has no cut-out |
+
+A profile without `cutout` is a notch attached to the top edge, as every profile before schema 0.4 is. The absence is never filled in when writing: such a profile stays byte for byte as it was, and its digest does not change.
+
+A `none` profile has no `contour` key and no `coverage`. Its status is `reported`, its one measurement has method `reported`, and `observer` and `parallax` are null. Nothing can be derived from it: coverage, row spans, SVG paths, designs, and shape validation refuse it with a `profile` error. Describing it (`notched show`, `get_profile`) reports 0 vertices, area 0, and null bounds.
+
+A notch or hole has a contour, and the contour agrees with `attachment` when `cutout` is present: `top-edge` has a vertex on the panel's top edge (y = 0), and `interior` has every vertex strictly inside the panel's border.
+
+The kind describes physical geometry. It is separate from the rectangle macOS reports for a display, which stays in `fingerprint.reportedNotch`.
+
+## Panel
+
+Schema 0.4's optional `panel` states how the panel is built:
+
+- `technology`: `lcd`, `mini-led-lcd`, or `oled`.
+- `subpixelLayout`, optional: `name`, a lowercase name such as `rgb-stripe`, and `verification`.
+  - `none`: the layout is stated and not checked, and there is no `photoDigest`.
+  - `photo`: the layout was checked against a photo of the panel, and `photoDigest` is the photo's SHA-256 (`sha256:` and 64 hex digits). The photo stays outside the repository.
+
+`subpixelLayout` here is a statement in the profile. It is separate from the stripe model the observer method uses to plan its measurements.
+
+## Problems the schema cannot express
+
+Besides the schema, `notched validate` reports these named problems, each as `name: sentence`:
+
+| Name | When |
+| --- | --- |
+| `cutout-needs-schema-0.4` | `cutout` in a profile of schema 0.2 or 0.3 |
+| `panel-needs-schema-0.4` | `panel` in a profile of schema 0.2 or 0.3 |
+| `cutout-none-has-contour` | kind `none` with a contour or coverage |
+| `cutout-none-not-reported` | kind `none` with a status other than `reported` |
+| `cutout-none-evidence` | kind `none` without measurements, with a method other than `reported`, or with `observer` or `parallax` set |
+| `contour-missing` | kind `notch` or `hole`, or no `cutout`, and no contour |
+| `cutout-attachment-mismatch` | the contour does not meet the panel as `attachment` says |
+
 ## Instrument verification
 
 `instrumentVerification` records what checked the measuring instrument itself:
@@ -105,6 +148,7 @@ Profiles are stored in a canonical JSON form, so the same profile always has the
 - Three-decimal output is the IEEE 754 binary64 product `x × 1000`, computed in binary64 and rounded half away from zero to an integer m, then written as m / 1000 with three decimal places. Negative zero is written as `0.000`. Rounding the product, not the decimal value of x, matters at ties: 1.0005 is stored as 1.000499999999999989…, but its product rounds to exactly 1000.5, so it is written `1.001`; 2.675 is stored as 2.674999999999999822…, its product rounds to exactly 2675, and it is written `2.675`.
 - Outside a profile, in JSON with no schema, the text decides: a number without a fraction or exponent is an integer.
 - Strings escape only `"`, `\`, and control characters (as `\b`, `\f`, `\n`, `\r`, `\t`, or `\u00XX`).
+- `cutout` and `panel` are written only when the profile has them, and `photoDigest` only when `verification` is `photo`. `contour` is written for every profile except a `none` cut-out with no contour.
 - Files are pretty-printed: two-space indentation, one key per line, and any array or object holding only scalars on one line.
 
 `digest` is `sha256:` followed by the SHA-256 of the compact form (no whitespace) of the profile without its `digest` field. `vectors/` holds cases for checking another implementation.

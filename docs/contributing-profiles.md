@@ -7,6 +7,8 @@ A profile is published when it reaches status `measured` or better and passes `n
 - The display's model identifier, panel size, and display vendor and product numbers, as `notched identify` reports them.
 - The contour, coverage, errors, and parallax that reduction produced.
 - Measurements: method, tool version, date, and a contributor handle.
+- Schema 0.4's `cutout`: the kind (`notch`, `hole`, or `none`) and how it attaches to the panel. A display with no cut-out is a `none` profile with no contour.
+- Schema 0.4's `panel`: the technology (`lcd`, `mini-led-lcd`, or `oled`) and, if known, the subpixel layout's name and whether a photo checked it. A photo is recorded by digest only; keep it outside the repository.
 - An evidence digest: a SHA-256 over the evidence files' own digests and the session's parameters.
 
 A profile never contains a serial number, a host name, a file path, a real name, or an email address. `notched reduce` records evidence by digest only. Keep the evidence itself outside the repository.

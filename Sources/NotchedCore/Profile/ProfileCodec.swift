@@ -27,7 +27,6 @@ extension Profile {
         "scale": n(fingerprint.scale),
       ]),
       "definition": .string(Profile.definition),
-      "contour": .array(contour.map { .object(["x": n($0.x), "y": n($0.y), "sigma": opt($0.sigma)]) }),
       "status": .string(status.rawValue),
       "scope": .string(scope.rawValue),
       "error": .object([
@@ -48,6 +47,12 @@ extension Profile {
       "alignment": .string(alignment.rawValue),
       "instrumentVerification": .string(instrumentVerification.rawValue),
     ]
+    // a cut-out of kind none has no contour to write; any other profile always writes one
+    if !(cutout?.kind == CutoutKind.none && contour.isEmpty) {
+      o["contour"] = .array(contour.map { .object(["x": n($0.x), "y": n($0.y), "sigma": opt($0.sigma)]) })
+    }
+    if let cutout { o["cutout"] = cutout.json }
+    if let panel { o["panel"] = panel.json }
     if let coverage {
       o["coverage"] = .array(
         coverage.map {
@@ -115,7 +120,11 @@ extension Profile {
         height: try num(r["height"], "height"))
     }
     let fingerprint = Fingerprint(reportedNotch: notch, scale: try num(f?["scale"], "fingerprint.scale"))
-    guard let contourItems = v["contour"]?.arrayValue else { throw fail("contour is not a list") }
+    var contourItems: [JSONValue] = []
+    if let c = v["contour"] {
+      guard let items = c.arrayValue else { throw fail("contour is not a list") }
+      contourItems = items
+    }
     let contour = try contourItems.map {
       ContourVertex(
         x: try num($0["x"], "contour x"), y: try num($0["y"], "contour y"), sigma: try optNum($0["sigma"], "sigma"))
@@ -158,12 +167,82 @@ extension Profile {
       let verification = InstrumentVerification(
         rawValue: try str(v["instrumentVerification"], "instrumentVerification"))
     else { throw fail("unknown instrumentVerification") }
+    var cutout: Cutout?
+    if let c = v["cutout"] { cutout = try Cutout.decode(c) }
+    var panel: PanelConstruction?
+    if let p = v["panel"] { panel = try PanelConstruction.decode(p) }
     return Profile(
       schema: schema, id: try str(v["id"], "id"), key: key, fingerprint: fingerprint, contour: contour,
       coverage: coverage,
       status: status, scope: scope, error: error, parallax: parallax, measurements: measurements,
       evidenceDigest: evidence, observer: observer, alignment: alignment, instrumentVerification: verification,
-      digest: digest)
+      cutout: cutout, panel: panel, digest: digest)
+  }
+}
+
+extension Cutout {
+  var json: JSONValue {
+    var o: [String: JSONValue] = ["kind": .string(kind.rawValue)]
+    if let attachment { o["attachment"] = .string(attachment.rawValue) }
+    return .object(o)
+  }
+
+  static func decode(_ v: JSONValue) throws -> Cutout {
+    func fail(_ what: String) -> NotchedError { NotchedError(.profile, "profile: cutout \(what)") }
+    guard let kind = v["kind"]?.stringValue.flatMap(CutoutKind.init(rawValue:)) else {
+      throw fail("has an unknown kind")
+    }
+    let attachmentText = v["attachment"]?.stringValue
+    switch kind {
+    case .none:
+      guard v["attachment"] == nil else { throw fail("of kind none has an attachment") }
+      return .none
+    case .notch, .hole:
+      guard let attachment = attachmentText.flatMap(CutoutAttachment.init(rawValue:)) else {
+        throw fail("of kind \(kind.rawValue) has no known attachment")
+      }
+      return kind == .notch ? .notch(attachment) : .hole(attachment)
+    }
+  }
+}
+
+extension PanelConstruction {
+  var json: JSONValue {
+    var o: [String: JSONValue] = ["technology": .string(technology.rawValue)]
+    if let subpixelLayout {
+      var l: [String: JSONValue] = ["name": .string(subpixelLayout.name)]
+      switch subpixelLayout.verification {
+      case .none: l["verification"] = .string("none")
+      case .photo(let digest):
+        l["verification"] = .string("photo")
+        l["photoDigest"] = .string(digest)
+      }
+      o["subpixelLayout"] = .object(l)
+    }
+    return .object(o)
+  }
+
+  static func decode(_ v: JSONValue) throws -> PanelConstruction {
+    func fail(_ what: String) -> NotchedError { NotchedError(.profile, "profile: panel \(what)") }
+    guard let technology = v["technology"]?.stringValue.flatMap(PanelTechnology.init(rawValue:)) else {
+      throw fail("has an unknown technology")
+    }
+    guard let l = v["subpixelLayout"] else { return PanelConstruction(technology: technology) }
+    guard let name = l["name"]?.stringValue else { throw fail("subpixel layout has no name") }
+    let verification: SubpixelVerification
+    switch l["verification"]?.stringValue {
+    case "none":
+      guard l["photoDigest"] == nil else { throw fail("subpixel layout without a photo has a photo digest") }
+      verification = .none
+    case "photo":
+      guard let digest = l["photoDigest"]?.stringValue else {
+        throw fail("subpixel layout checked by photo has no digest")
+      }
+      verification = .photo(digest: digest)
+    default: throw fail("subpixel layout has an unknown verification")
+    }
+    return PanelConstruction(
+      technology: technology, subpixelLayout: PanelSubpixelLayout(name: name, verification: verification))
   }
 }
 

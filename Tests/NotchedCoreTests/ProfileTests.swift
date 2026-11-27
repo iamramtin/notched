@@ -315,3 +315,258 @@ extension RowMask {
     #expect(try p.fileBytes() == bytes)
   }
 }
+
+@Suite struct CutoutPanelSchemaTests {
+  private func problems(_ p: Profile) throws -> [String] { semanticProblems(try p.sealed()) }
+
+  /// The document of `p` with `edit` applied, for schema checks (the digest is not recomputed).
+  private func report(_ p: Profile, _ edit: (inout [String: JSONValue]) -> Void) throws -> ProfileReport {
+    var doc = try #require(p.json.objectValue)
+    edit(&doc)
+    return try validateProfile(.object(doc))
+  }
+
+  private func named(_ problems: [String], _ name: String) -> Bool { problems.contains { $0.hasPrefix(name + ":") } }
+
+  /// Profiles written before schema 0.4 keep their bytes and digests, and read as a notch on the top edge.
+  @Test(arguments: [
+    ("vectors/profile-synthetic-seed.json", "sha256:a63d90a90cc9ebc738fda7e2eaa775cc054dc1e6bdce3d063dfebfb37947fae7"),
+    (
+      "vectors/schema-0.2/profile-synthetic-seed.json",
+      "sha256:887d6da1d358827f514823ee900e946fdddfd168569eeb1468e2d7fd98dba966"
+    ),
+    (
+      "Sources/NotchedProfiles/Profiles/Mac17,2-3024x1964-hand-fit-2026-11-07.json",
+      "sha256:918ee227f52b712b134eaf2068759fe2e27347c20a4c086152ee7c104ec67813"
+    ),
+  ])
+  func oldProfilesKeepBytesAndDigests(path: String, digest: String) throws {
+    let stored = [UInt8](try Data(contentsOf: packageRoot.appendingPathComponent(path)))
+    let report = try validateProfile(bytes: stored)
+    #expect(report.ok, "\(report.problems)")
+    let p = try #require(report.profile)
+    #expect(try p.fileBytes() == stored)
+    #expect(p.digest == digest)
+    #expect(try p.computedDigest() == digest)
+    #expect(p.cutout == nil && p.panel == nil)
+    #expect(p.resolvedCutout == .notch(.topEdge))
+  }
+
+  @Test func absentCutoutResolvesToATopEdgeNotchAndIsNeverFilledIn() throws {
+    let p = try syntheticProfile()
+    #expect(p.cutout == nil && p.resolvedCutout.kind == .notch && p.resolvedCutout.attachment == .topEdge)
+    let back = try Profile.decode(try JSONValue.parse(try p.fileBytes()))
+    #expect(back.cutout == nil && back.panel == nil)
+  }
+
+  @Test func noneWithContourIsRefusedByName() throws {
+    var p = try syntheticNoneProfile()
+    p.contour = try syntheticHoleProfile().contour
+    let found = try problems(p)
+    #expect(named(found, "cutout-none-has-contour"), "\(found)")
+    // refused by the report too, once written and read back
+    let r = try validateProfile(bytes: try p.sealed().fileBytes())
+    #expect(r.profile != nil && named(r.problems, "cutout-none-has-contour"), "\(r.problems)")
+  }
+
+  @Test func noneWithCoverageIsRefusedByName() throws {
+    var p = try syntheticNoneProfile()
+    p.coverage = [CoveragePixel(x: 1, y: 1, value: 0.5, sigma: 0.1)]
+    #expect(named(try problems(p), "cutout-none-has-contour"))
+  }
+
+  @Test func noneMustBeReported() throws {
+    var p = try syntheticNoneProfile()
+    #expect(try problems(p) == [])
+    p.status = .seed
+    #expect(named(try problems(p), "cutout-none-not-reported"))
+  }
+
+  @Test func noneEvidenceIsReportedOnly() throws {
+    let base = try syntheticNoneProfile()
+    var probe = base
+    probe.measurements = [Measurement(method: .probe, version: "0.0.0", date: "2026-11-03", contributor: "test")]
+    #expect(named(try problems(probe), "cutout-none-evidence"))
+    var mixed = base
+    mixed.measurements.append(Measurement(method: .probe, version: "0.0.0", date: "2026-11-03", contributor: "test"))
+    #expect(named(try problems(mixed), "cutout-none-evidence"))
+    var empty = base
+    empty.measurements = []
+    #expect(named(try problems(empty), "cutout-none-evidence"))
+    var parallax = base
+    parallax.parallax = Parallax(d: 1, sigma: 0.1)
+    #expect(named(try problems(parallax), "cutout-none-evidence"))
+    var observer = base
+    observer.observer = ObserverSummary(
+      handle: "test", vernier: [], matching: MatchingCalibration(offset: 0, gain: 1, maxBias: 0), width: nil,
+      centre: nil, canCorroborate: false)
+    #expect(named(try problems(observer), "cutout-none-evidence"))
+  }
+
+  /// A document of a notch or hole with no `contour` key is read, and the missing contour is named: nothing traps and
+  /// the schema has no complaint.
+  @Test func missingContourIsNamed() throws {
+    let bytes = try Data(contentsOf: packageRoot.appendingPathComponent("vectors/profile-synthetic-seed.json"))
+    var doc = try #require(JSONValue.parse([UInt8](bytes)).objectValue)
+    doc["contour"] = nil
+    doc["digest"] = nil
+    // the digest a writer that left the key out would compute
+    doc["digest"] = .string(SHA256.hash(try JSONValue.object(doc).canonicalCompact()).prefixed)
+    let r = try validateProfile(.object(doc))
+    #expect(r.profile != nil, "a missing contour is not a schema fault: \(r.problems)")
+    #expect(!r.problems.contains { $0.hasPrefix("/") }, "\(r.problems)")
+    #expect(named(r.problems, "contour-missing"), "\(r.problems)")
+    #expect(r.profile?.contour.isEmpty == true)
+    var hole = try syntheticHoleProfile()
+    hole.contour = []
+    let found = try problems(hole)
+    #expect(named(found, "contour-missing") && !named(found, "cutout-attachment-mismatch"), "\(found)")
+  }
+
+  @Test(arguments: ["0.2", "0.3"])
+  func newBlocksNeedSchema04(_ schema: String) throws {
+    var p = try syntheticHoleProfile()
+    p.schema = schema
+    let found = try problems(p)
+    #expect(named(found, "cutout-needs-schema-0.4") && named(found, "panel-needs-schema-0.4"), "\(found)")
+    p.panel = nil
+    #expect(!named(try problems(p), "panel-needs-schema-0.4"))
+    var plain = try syntheticProfile()
+    plain.schema = schema
+    #expect(try problems(plain).isEmpty)
+    #expect(try problems(try syntheticHoleProfile()) == [])
+  }
+
+  @Test func handFitValidatesAtSchema04() throws {
+    var p = try syntheticProfile()
+    p.schema = "0.4"
+    p.contour = p.contour.map { ContourVertex(x: $0.x, y: $0.y, sigma: nil) }
+    p.measurements = [Measurement(method: .handFit, version: "0.1.0", date: "2026-11-07", contributor: "test")]
+    let r = try validateProfile(bytes: try p.sealed().fileBytes())
+    #expect(r.ok, "\(r.problems)")
+  }
+
+  @Test func attachmentAgreesWithContour() throws {
+    var hole = try syntheticHoleProfile()
+    #expect(try problems(hole) == [])
+    hole.cutout = .hole(.topEdge)
+    #expect(named(try problems(hole), "cutout-attachment-mismatch"))
+    // without a cutout block, nothing is checked against the default
+    hole.cutout = nil
+    hole.panel = nil
+    hole.schema = "0.3"
+    #expect(!named(try problems(hole), "cutout-attachment-mismatch"))
+    var notch = try syntheticProfile()
+    notch.schema = "0.4"
+    notch.cutout = .notch(.topEdge)
+    #expect(try problems(notch) == [])
+    notch.cutout = .notch(.interior)
+    #expect(named(try problems(notch), "cutout-attachment-mismatch"))
+    var onBorder = try syntheticHoleProfile()
+    onBorder.contour = try syntheticProfile().contour
+    #expect(named(try problems(onBorder), "cutout-attachment-mismatch"))
+  }
+
+  @Test func schemaRefusesMalformedBlocks() throws {
+    let hole = try syntheticHoleProfile()
+    let none = try syntheticNoneProfile()
+    let digest = SHA256.hash(Array("photo".utf8)).prefixed
+    func layout(_ fields: [String: JSONValue]) -> JSONValue {
+      .object(["technology": .string("lcd"), "subpixelLayout": .object(fields)])
+    }
+    let cases: [(String, Profile, String, JSONValue)] = [
+      ("none with attachment", none, "cutout", .object(["kind": .string("none"), "attachment": .string("top-edge")])),
+      ("notch without attachment", hole, "cutout", .object(["kind": .string("notch")])),
+      ("hole with unknown attachment", hole, "cutout", .object(["kind": .string("hole"), "attachment": .string("x")])),
+      (
+        "photo without digest", hole, "panel",
+        layout(["name": .string("rgb-stripe"), "verification": .string("photo")])
+      ),
+      (
+        "none with digest", hole, "panel",
+        layout(["name": .string("rgb-stripe"), "verification": .string("none"), "photoDigest": .string(digest)])
+      ),
+      ("technology qled", hole, "panel", .object(["technology": .string("qled")])),
+      ("bad name", hole, "panel", layout(["name": .string("RGB Stripe"), "verification": .string("none")])),
+      ("panel without technology", hole, "panel", .object([:])),
+    ]
+    for (label, p, key, value) in cases {
+      let r = try report(p) { $0[key] = value }
+      #expect(r.profile == nil && r.problems.contains { $0.hasPrefix("/" + key) }, "\(label): \(r.problems)")
+    }
+    // without a schema pass, decoding names the same faults as a profile error
+    // (the name's pattern is the schema's rule alone)
+    for (label, p, key, value) in cases where label != "bad name" {
+      var doc = try #require(p.json.objectValue)
+      doc[key] = value
+      #expect(throws: NotchedError.self, "\(label)") { try Profile.decode(.object(doc)) }
+    }
+    // a well-formed block passes
+    let ok = try report(hole) {
+      $0["panel"] = layout(["name": .string("rgb-stripe"), "verification": .string("none")])
+    }
+    #expect(ok.profile != nil && !ok.problems.contains { $0.hasPrefix("/panel") })
+    #expect(try validateProfile(none.json).problems.filter { $0.hasPrefix("/") } == [])
+  }
+
+  @Test func schemaAcceptsEverySupportedVersionAndRefusesOthers() throws {
+    let plain = try syntheticProfile()
+    for v in ["0.2", "0.3", "0.4"] {
+      let r = try report(plain) { $0["schema"] = .string(v) }
+      #expect(!r.problems.contains { $0.hasPrefix("/schema") }, "\(v): \(r.problems)")
+    }
+    let bad = try report(plain) { $0["schema"] = .string("0.5") }
+    #expect(bad.problems.contains { $0.hasPrefix("/schema") })
+  }
+
+  @Test func encoderOmitsAbsentBlocks() throws {
+    let plain = try #require(try syntheticProfile().json.objectValue)
+    #expect(plain["cutout"] == nil && plain["panel"] == nil && plain["contour"] != nil)
+    let none = try #require(try syntheticNoneProfile().json.objectValue)
+    #expect(none["contour"] == nil, "a none cut-out writes no contour")
+    #expect(none["cutout"] == .object(["kind": .string("none")]))
+    let photo = try #require(none["panel"]?["subpixelLayout"]?.objectValue)
+    #expect(photo["photoDigest"] != nil && photo["verification"] == .string("photo"))
+    let hole = try #require(try syntheticHoleProfile().json.objectValue)
+    #expect(hole["contour"] != nil)
+    let bare = try #require(hole["panel"]?["subpixelLayout"]?.objectValue)
+    #expect(bare["photoDigest"] == nil && bare["verification"] == .string("none"))
+    var noLayout = try syntheticHoleProfile()
+    noLayout.panel = PanelConstruction(technology: .miniLEDLCD)
+    #expect(noLayout.json["panel"] == .object(["technology": .string("mini-led-lcd")]))
+    // an empty contour on a notch is still written, so the reader reports it by name
+    var empty = try syntheticProfile()
+    empty.contour = []
+    #expect(empty.json["contour"] == .array([]))
+  }
+
+  @Test func blocksRoundTripThroughTheCodec() throws {
+    for p in [try syntheticHoleProfile(), try syntheticNoneProfile()] {
+      let back = try Profile.decode(try JSONValue.parse(try p.fileBytes()))
+      #expect(back == p)
+      #expect(try back.fileBytes() == p.fileBytes())
+    }
+  }
+
+  /// No derivation or description of a profile with no contour traps; each says why.
+  @Test func noneProfileNeverTraps() throws {
+    let p = try syntheticNoneProfile()
+    func refused(_ what: String, _ body: () throws -> Void) {
+      do {
+        try body()
+        Issue.record("\(what) did not throw")
+      } catch let e as NotchedError {
+        #expect(e.code == .profile && e.message.contains("cutout kind none"), "\(what): \(e)")
+      } catch {
+        Issue.record("\(what): \(error)")
+      }
+    }
+    refused("coverageRaster") { _ = try coverageRaster(p, mode: DisplayMode(width: 3024, height: 1964)) }
+    refused("svgPath") { _ = try svgPath(p) }
+    refused("rowSpans") { _ = try rowSpans(p) }
+    refused("requireContour") { try requireContour(p) }
+    var empty = try syntheticProfile()
+    empty.contour = []
+    #expect(throws: NotchedError.self) { try requireContour(try empty.sealed()) }
+  }
+}

@@ -45,6 +45,7 @@ public struct CoverageRaster: Equatable, Sendable {
 /// mapped onto the panel, that the cut-out covers.
 public func coverageRaster(_ profile: Profile, mode: DisplayMode) throws -> CoverageRaster {
   try requireSealed(profile)
+  try requireContour(profile)
   let sx = Double(mode.width) / Double(profile.key.panelWidth)
   let sy = Double(mode.height) / Double(profile.key.panelHeight)
   let toFramebuffer = Transform<PanelPixels, FramebufferPixels>.scale(sx, sy)
@@ -117,6 +118,7 @@ public struct SVGPath: Equatable, Sendable {
 /// The contour as an SVG path in panel pixels, coordinates at 0.001 px.
 public func svgPath(_ profile: Profile) throws -> SVGPath {
   try requireSealed(profile)
+  try requireContour(profile)
   var d = ""
   for (i, v) in profile.contour.enumerated() {
     d += (i == 0 ? "M" : " L") + " " + (try fixedDecimal(v.x)) + " " + (try fixedDecimal(v.y))

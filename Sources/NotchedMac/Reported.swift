@@ -6,51 +6,108 @@ import CoreGraphics
 import Foundation
 import NotchedCore
 
-/// The inputs of display `id` in its active mode; nil when it is not active. The one reader behind `DisplayFacts` and
-/// `ReportedGeometry`, so the notch and the record cannot disagree.
+/// What macOS reported about one display in its active mode, before any stand-in for a value it did not report.
+struct DisplayReading {
+  /// What NSScreen reported; nil when no screen shows the display.
+  struct Screen {
+    var backingScale: Double
+    var frame: Rect<GlobalPoints>
+    var visibleFrame: Rect<GlobalPoints>
+    var safeAreaInsets: ReportedGeometry.Insets
+    var auxiliaryTopLeftArea: Rect<GlobalPoints>?
+    var auxiliaryTopRightArea: Rect<GlobalPoints>?
+  }
+
+  var isBuiltIn: Bool
+  var modelIdentifier: String
+  var displayVendor: Int
+  var displayProduct: Int
+  var osVersion: String
+  var osBuild: String
+  var pixelWidth: Int
+  var pixelHeight: Int
+  var pointWidth: Double
+  var pointHeight: Double
+  var originX: Double
+  var refreshRate: Double
+  /// The panel's size in the mode IOKit flags as native; nil when it flags none.
+  var nativePanel: (width: Int, height: Int)?
+  var screen: Screen?
+
+  /// The inputs of a record: only what macOS reported.
+  /// - Throws: `display` when macOS reports no native mode or no screen for the display, as nothing is invented in its
+  ///   place.
+  func recordInputs() throws -> ReportedInputs {
+    guard let nativePanel else { throw NotchedError(.display, "macOS reports no native mode for the display") }
+    guard let screen else { throw NotchedError(.display, "macOS reports no screen for the display") }
+    return inputs(panel: nativePanel, screen: screen)
+  }
+
+  /// The inputs of a `DisplayFacts`, which every active display has: the current framebuffer stands in for an
+  /// unflagged native mode, and the display's bounds for a missing screen, which then reports no notch.
+  func factsInputs() -> ReportedInputs {
+    let frame = Rect<GlobalPoints>(x: originX, y: 0, width: pointWidth, height: pointHeight)
+    let standIn = Screen(
+      backingScale: Double(pixelWidth) / pointWidth, frame: frame, visibleFrame: frame,
+      safeAreaInsets: ReportedGeometry.Insets(top: 0, left: 0, bottom: 0, right: 0), auxiliaryTopLeftArea: nil,
+      auxiliaryTopRightArea: nil)
+    return inputs(panel: nativePanel ?? (pixelWidth, pixelHeight), screen: screen ?? standIn)
+  }
+
+  private func inputs(panel: (width: Int, height: Int), screen: Screen) -> ReportedInputs {
+    ReportedInputs(
+      key: ProfileKey(
+        modelIdentifier: isBuiltIn ? modelIdentifier : "external", panelWidth: panel.width, panelHeight: panel.height,
+        displayVendor: displayVendor, displayProduct: displayProduct),
+      osVersion: osVersion, osBuild: osBuild, pixelWidth: pixelWidth, pixelHeight: pixelHeight, pointWidth: pointWidth,
+      pointHeight: pointHeight, backingScale: screen.backingScale, refreshRate: refreshRate, screenFrame: screen.frame,
+      visibleFrame: screen.visibleFrame, safeAreaInsets: screen.safeAreaInsets,
+      auxiliaryTopLeftArea: screen.auxiliaryTopLeftArea, auxiliaryTopRightArea: screen.auxiliaryTopRightArea)
+  }
+}
+
+/// What macOS reports about display `id` in its active mode; nil when it is not active.
 @MainActor
-public func captureReportedInputs(_ id: CGDirectDisplayID) -> ReportedInputs? {
+func readDisplay(_ id: CGDirectDisplayID) -> DisplayReading? {
   guard let mode = CGDisplayCopyDisplayMode(id) else { return nil }
   let bounds = CGDisplayBounds(id)
-  let native = nativePixels(id) ?? (mode.pixelWidth, mode.pixelHeight)
-  let builtIn = CGDisplayIsBuiltin(id) != 0
-  let key = ProfileKey(
-    modelIdentifier: builtIn ? hardwareModel() : "external", panelWidth: native.0, panelHeight: native.1,
-    displayVendor: Int(CGDisplayVendorNumber(id)), displayProduct: Int(CGDisplayModelNumber(id)))
-  guard let screen = screen(for: id) else {
-    // no screen: the display's bounds stand in for its frame, and nothing is reported about a notch
-    let frame = Rect<GlobalPoints>(x: bounds.minX, y: 0, width: bounds.width, height: bounds.height)
-    return ReportedInputs(
-      key: key, osVersion: operatingSystemVersion(), osBuild: operatingSystemBuild(), pixelWidth: mode.pixelWidth,
-      pixelHeight: mode.pixelHeight, pointWidth: bounds.width, pointHeight: bounds.height,
-      backingScale: Double(mode.pixelWidth) / bounds.width, refreshRate: mode.refreshRate, screenFrame: frame,
-      visibleFrame: frame, safeAreaInsets: ReportedGeometry.Insets(top: 0, left: 0, bottom: 0, right: 0),
-      auxiliaryTopLeftArea: nil, auxiliaryTopRightArea: nil)
+  let screen = screen(for: id).map { screen -> DisplayReading.Screen in
+    let insets = screen.safeAreaInsets
+    return DisplayReading.Screen(
+      backingScale: screen.backingScaleFactor, frame: globalRect(screen.frame),
+      visibleFrame: globalRect(screen.visibleFrame),
+      safeAreaInsets: ReportedGeometry.Insets(
+        top: insets.top, left: insets.left, bottom: insets.bottom, right: insets.right),
+      auxiliaryTopLeftArea: screen.auxiliaryTopLeftArea.map(globalRect),
+      auxiliaryTopRightArea: screen.auxiliaryTopRightArea.map(globalRect))
   }
-  let insets = screen.safeAreaInsets
-  return ReportedInputs(
-    key: key, osVersion: operatingSystemVersion(), osBuild: operatingSystemBuild(), pixelWidth: mode.pixelWidth,
-    pixelHeight: mode.pixelHeight, pointWidth: bounds.width, pointHeight: bounds.height,
-    backingScale: screen.backingScaleFactor, refreshRate: mode.refreshRate, screenFrame: globalRect(screen.frame),
-    visibleFrame: globalRect(screen.visibleFrame),
-    safeAreaInsets: ReportedGeometry.Insets(
-      top: insets.top, left: insets.left, bottom: insets.bottom, right: insets.right),
-    auxiliaryTopLeftArea: screen.auxiliaryTopLeftArea.map(globalRect),
-    auxiliaryTopRightArea: screen.auxiliaryTopRightArea.map(globalRect))
+  return DisplayReading(
+    isBuiltIn: CGDisplayIsBuiltin(id) != 0, modelIdentifier: hardwareModel(),
+    displayVendor: Int(CGDisplayVendorNumber(id)), displayProduct: Int(CGDisplayModelNumber(id)),
+    osVersion: operatingSystemVersion(), osBuild: operatingSystemBuild(), pixelWidth: mode.pixelWidth,
+    pixelHeight: mode.pixelHeight, pointWidth: bounds.width, pointHeight: bounds.height, originX: bounds.minX,
+    refreshRate: mode.refreshRate, nativePanel: nativePixels(id), screen: screen)
+}
+
+/// The inputs of display `id` in its active mode, for its `DisplayFacts`; nil when it is not active. A value macOS
+/// does not report is stood in for here; a record never takes one (`ReportedGeometry.builtIn`).
+@MainActor
+public func captureReportedInputs(_ id: CGDirectDisplayID) -> ReportedInputs? {
+  readDisplay(id)?.factsInputs()
 }
 
 extension ReportedGeometry {
-  /// The built-in display's record, in its active mode. Throws `display` when no built-in display is active, or the
-  /// reported values make no record.
+  /// The built-in display's record, in its active mode. Throws `display` when no built-in display is active, macOS
+  /// reports no native mode or screen for it, or the reported values make no record.
   @MainActor
   public static func builtIn() throws -> ReportedGeometry {
     var ids = [CGDirectDisplayID](repeating: 0, count: 32)
     var count: UInt32 = 0
     guard CGGetActiveDisplayList(32, &ids, &count) == .success,
       let id = ids.prefix(Int(count)).first(where: { CGDisplayIsBuiltin($0) != 0 }),
-      let inputs = captureReportedInputs(id)
+      let reading = readDisplay(id)
     else { throw NotchedError(.display, "no built-in display is active") }
-    return try ReportedGeometry(inputs)
+    return try ReportedGeometry(try reading.recordInputs())
   }
 }
 

@@ -36,8 +36,10 @@ public struct DisplayFacts: Equatable, Sendable {
     self.geometry = geometry
   }
 
-  /// The facts of a display captured as `inputs`: its key, its geometry in that mode, and the notch it reports.
+  /// The facts of a display captured as `inputs`: its key, its geometry in that mode, and the notch it reports, all
+  /// from `inputs` at the resolution of a record (0.001), so the notch and the record cannot disagree.
   public init(_ inputs: ReportedInputs, displayID: UInt32, isMain: Bool, isBuiltIn: Bool, name: String) {
+    let inputs = inputs.rounded
     let geometry = inputs.geometry
     self.init(
       displayID: displayID, isMain: isMain, isBuiltIn: isBuiltIn, name: name, key: inputs.key,

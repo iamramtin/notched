@@ -163,7 +163,7 @@ public struct ReportedGeometry: Equatable, Sendable {
 
 extension ReportedInputs {
   /// These inputs with every length at 0.001, as a record holds them.
-  var rounded: ReportedInputs {
+  public var rounded: ReportedInputs {
     func r(_ v: Double) -> Double { JSONValue.fixed(v) }
     func rect(_ x: Rect<GlobalPoints>) -> Rect<GlobalPoints> {
       Rect(x: r(x.x), y: r(x.y), width: r(x.width), height: r(x.height))

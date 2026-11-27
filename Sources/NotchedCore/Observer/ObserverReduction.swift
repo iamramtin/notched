@@ -500,17 +500,17 @@ func measuredContour(start: [Point<PanelPixels>], estimates: [PointEstimate], pa
     if k > 0 { s += stations[i].distance(to: stations[order[k - 1]]) }
     arc[i] = s
   }
-  var obs: [(s: Double, offset: Double, sigma: Double, boundSigma: Double, segment: ContourSegment)] = []
+  var obs: [(s: Double, offset: Double, sigma: Double, boundSigma: Double)] = []
   for e in estimates {
     let q = e.point.point + e.point.normal * e.offset
     let i = order.min { stations[$0].distance(to: q) < stations[$1].distance(to: q) }!
-    obs.append((arc[i]!, (q - stations[i]).dot(normals[i]), e.sigma, e.boundSigma, e.point.segment))
+    obs.append((arc[i]!, (q - stations[i]).dot(normals[i]), e.sigma, e.boundSigma))
   }
   obs.sort { $0.s < $1.s }
   guard obs.count >= 3 else { throw NotchedError(.profile, "too few sample points for a contour") }
   let fitted = smoothingSpline(
     obs.map(\.s), obs.map(\.offset), weights: obs.map { 1 / max($0.sigma * $0.sigma, 1e-6) }, knotSpacing: 1)
-  let widths = vertexHalfWidths(arcs: obs.map(\.s), boundSigmas: obs.map(\.boundSigma), segments: obs.map(\.segment))
+  let widths = vertexHalfWidths(arcs: obs.map(\.s), boundSigmas: obs.map(\.boundSigma))
   let sFirst = obs.first!.s
   let sLast = obs.last!.s
   var moved: [EdgeStation] = []
@@ -524,36 +524,35 @@ func measuredContour(start: [Point<PanelPixels>], estimates: [PointEstimate], pa
     moved.append(EdgeStation(point: clamped, normal: normals[i], spread: 0, fixed: false))
   }
   let rebuilt = rebuildBorderRuns(moved, panelWidth: Double(panelWidth), panelHeight: Double(panelHeight))
+  // a vertex is widened by its own segment kind: on a corner or shoulder of the rebuilt contour
+  let curved = curvedVertices(rebuilt.map(\.point))
   let vertices = rebuilt.indices.map { i in
     ContourVertex(
       x: rebuilt[i].point.x, y: rebuilt[i].point.y,
-      sigma: border[i] ? 0 : widths(arc[i]!) / 1.96)
+      sigma: border[i] ? 0 : widths(arc[i]!) / 1.96 * (curved[i] ? curvedVertexInflation : 1))
   }
   return subdivide(vertices, corners: vertices.map { _ in false }, measured: vertices.map { ($0.sigma ?? 0) > 0 }).0
 }
 
-/// How much a vertex on a corner or shoulder widens its bound over its points': the smallest factor, on a half-step grid, at
-/// which, over the seeded simulated sessions in the tests, 95% of corner vertices lie within 1.96 sigma of the truth
-/// when the start is a rough hand-fit (circular corners where the truth is squarer, up to 2.2 px off). The smoothing
-/// spline cannot follow such a corner past the stimulus range, so its error is a bias the points' intervals do not
-/// carry; a factor is the conservative stand-in for modelling it.
+/// How much a vertex on a corner or shoulder (by the rebuilt contour's own curvature) widens its bound over its
+/// points': the smallest factor, on a half-step grid, at which, over the seeded simulated sessions in the tests,
+/// 95% of corner vertices lie within 1.96 sigma of the truth when the start is a rough hand-fit (circular corners
+/// where the truth is squarer, up to 2.2 px off). The smoothing spline cannot follow such a
+/// corner past the stimulus range, so its error is a bias the points' intervals do not carry; a factor is the
+/// conservative stand-in for modelling it.
 let curvedVertexInflation = 5.0
 
 /// The 95% half-width of the contour at arc position `s`, from the sample points along the arc (`arcs`, ascending):
-/// the larger `boundSigma` of the two points either side, 1.96 times it, times `curvedVertexInflation` where either
-/// point is on a corner or shoulder. Beyond the end points, the end point's. Taking the larger neighbour, not an
-/// interpolation, keeps a bound from narrowing between a wide point and a narrow one.
-func vertexHalfWidths(arcs: [Double], boundSigmas: [Double], segments: [ContourSegment]) -> (Double) -> Double {
+/// 1.96 times the larger `boundSigma` of the two points either side, or the end point's beyond the end points. Taking
+/// the larger neighbour, not an interpolation, keeps a bound from narrowing between a wide point and a narrow one.
+/// `measuredContour` widens it by `curvedVertexInflation` on vertices of the contour that lie on a corner or shoulder.
+func vertexHalfWidths(arcs: [Double], boundSigmas: [Double]) -> (Double) -> Double {
   let n = arcs.count
-  func width(_ j: Int, _ k: Int) -> Double {
-    let inflate = segments[j].isStraight && segments[k].isStraight ? 1.0 : curvedVertexInflation
-    return 1.96 * max(boundSigmas[j], boundSigmas[k]) * inflate
-  }
   return { s in
-    if s <= arcs[0] { return width(0, 0) }
-    if s >= arcs[n - 1] { return width(n - 1, n - 1) }
+    if s <= arcs[0] { return 1.96 * boundSigmas[0] }
+    if s >= arcs[n - 1] { return 1.96 * boundSigmas[n - 1] }
     let j = arcs.firstIndex { $0 >= s }!
-    return width(j - 1, j)
+    return 1.96 * max(boundSigmas[j - 1], boundSigmas[j])
   }
 }
 

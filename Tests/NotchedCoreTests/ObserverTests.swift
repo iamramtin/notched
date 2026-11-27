@@ -390,6 +390,23 @@ func p95(_ v: [Double]) -> Double { percentile95(v.map(abs)) ?? .nan }
     }
   }
 
+  /// Only vertices on a corner or shoulder are widened: a straight vertex's sigma is a point's bound, never the
+  /// corner factor times one, even beside the last straight point before a corner.
+  @Test func straightVerticesAreNotWidenedByANeighbouringCorner() throws {
+    let r = try reduceObserverLogs([try ObserverRig.log(seed: 3)])
+    let profile = try #require(r.profile)
+    let curved = curvedVertices(profile.polygon)
+    let largest = try #require(r.estimates.filter(\.inRange).map(\.boundSigma).max())
+    var straight = 0
+    var widened = 0
+    for (i, v) in profile.contour.enumerated() where (v.sigma ?? 0) > 0 && !curved[i] {
+      straight += 1
+      if (v.sigma ?? 0) > largest + 1e-9 { widened += 1 }
+    }
+    #expect(straight > 20, "\(straight)")
+    #expect(widened == 0, "\(widened) of \(straight) straight vertices exceed the largest point bound \(largest)")
+  }
+
   /// Pooling sessions keeps the larger half of each session's interval: a layout-made asymmetric interval is not
   /// narrowed to its mean. A pooled point's bound is the standard error of the sigma-weighted mean, taking each
   /// session's larger half as its standard error: sqrt(sum w²b²) / sum w. Where the sessions' bound-to-sigma ratios

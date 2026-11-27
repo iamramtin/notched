@@ -1,5 +1,6 @@
 // NotchedMac: display identification and evidence images on macOS. Reads display facts from Core Graphics, IOKit
 // flags, and NSScreen; never requests Screen Recording or microphone access.
+import Accelerate
 import AppKit
 import CoreGraphics
 import ImageIO
@@ -166,9 +167,10 @@ public func loadEvidenceImage(_ url: URL) throws -> (bytes: [UInt8], image: Line
   return (bytes, LinearImage(channels: channels))
 }
 
-/// Reads a picture as 8-bit sRGB through ImageIO, alpha not premultiplied. Every image is converted to sRGB by a bitmap
-/// context in the sRGB colour space, so an ink given as a hex colour always means sRGB; colours outside sRGB's gamut are
-/// clipped. An image with no colour profile is read as sRGB, and the result's `sourceColorSpace` says `untagged`.
+/// Reads a picture as 8-bit sRGB through ImageIO, alpha not premultiplied. Every image is converted to sRGB by vImage,
+/// which converts straight colour, so no premultiply and divide round trip touches the values, and an ink given as a hex
+/// colour always means sRGB; colours outside sRGB's gamut are clipped. An image with no colour profile is read as sRGB,
+/// and the result's `sourceColorSpace` says `untagged`.
 ///
 /// `acceptingSize`, when given, is called with the picture's pixel size from the file's properties before any pixel is
 /// decoded, and may throw to refuse the picture. A picture over 32768 a side or 2^28 pixels is refused at that point too.
@@ -247,32 +249,31 @@ public func loadSRGBImage(_ url: URL, acceptingSize: ((_ width: Int, _ height: I
     }
     image = tagged
   }
-  // untagged grey is drawn into a grey bitmap of its own space, so the levels pass through unchanged
-  let bitmapSpace = greyIsSRGB ? (decoded.colorSpace ?? srgb) : srgb
+  // vImage converts to straight-alpha 8-bit RGBA in sRGB (CoreGraphics has no such bitmap, only a premultiplied one,
+  // whose divide-back loses colour at low alpha). Untagged grey keeps its own space, so its levels pass through
+  // unchanged, and is expanded to RGB below.
   let bytesPerPixel = greyIsSRGB ? 2 : 4
   guard
-    let ctx = CGContext(
-      data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * bytesPerPixel, space: bitmapSpace,
-      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
-    ctx.data != nil
+    var format = vImage_CGImageFormat(
+      bitsPerComponent: 8, bitsPerPixel: bytesPerPixel * 8,
+      colorSpace: greyIsSRGB ? (decoded.colorSpace ?? srgb) : srgb,
+      bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue))
   else { throw NotchedError(.file, "cannot convert \(url.lastPathComponent) to sRGB") }
-  ctx.setBlendMode(.copy)
-  ctx.interpolationQuality = .none
-  ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
-  guard let raw = ctx.data else { throw NotchedError(.file, "cannot convert \(url.lastPathComponent) to sRGB") }
-  let rowBytes = ctx.bytesPerRow
-  let pixels = raw.bindMemory(to: UInt8.self, capacity: rowBytes * h)
+  var buffer = vImage_Buffer()
+  guard vImageBuffer_InitWithCGImage(&buffer, &format, nil, image, vImage_Flags(kvImageNoFlags)) == kvImageNoError
+  else { throw NotchedError(.file, "cannot convert \(url.lastPathComponent) to sRGB") }
+  defer { free(buffer.data) }
+  guard Int(buffer.width) == w, Int(buffer.height) == h else {
+    throw NotchedError(.file, "cannot convert \(url.lastPathComponent) to sRGB")
+  }
+  let pixels = buffer.data.bindMemory(to: UInt8.self, capacity: buffer.rowBytes * h)
   var rgba = [UInt8](repeating: 0, count: w * h * 4)
   for y in 0..<h {
     for x in 0..<w {
-      let s = y * rowBytes + x * bytesPerPixel
+      let s = y * buffer.rowBytes + x * bytesPerPixel
       let d = (y * w + x) * 4
-      let a = Int(pixels[s + bytesPerPixel - 1])
-      for c in 0..<3 {
-        let v = Int(pixels[s + (greyIsSRGB ? 0 : c)])
-        rgba[d + c] = a == 0 || a == 255 ? UInt8(v) : UInt8(min(255, (v * 255 + a / 2) / a))
-      }
-      rgba[d + 3] = UInt8(a)
+      for c in 0..<3 { rgba[d + c] = pixels[s + (greyIsSRGB ? 0 : c)] }
+      rgba[d + 3] = pixels[s + bytesPerPixel - 1]
     }
   }
   return SRGBImage(width: w, height: h, rgba: rgba, sourceColorSpace: sourceName)

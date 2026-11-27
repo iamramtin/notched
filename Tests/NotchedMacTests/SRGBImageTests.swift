@@ -172,6 +172,16 @@ private func temporary(_ data: Data) throws -> URL {
     for c in 0..<3 { #expect(abs(Int(image.rgba[c]) - Int(half.rgba[c])) <= 2, "channel \(c): \(image.rgba[c])") }
   }
 
+  @Test func lowAlphaColoursReadBackExactly() throws {
+    let pixels = SRGBImage(
+      width: 4, height: 1,
+      rgba: [200, 100, 50, 1, 10, 20, 30, 0, 37, 201, 99, 3, 90, 180, 250, 255])
+    for file in [straightPNG(pixels), untagged(straightPNG(pixels))] {
+      let image = try read(file, as: "png")
+      #expect(image.rgba == pixels.rgba, "\(image.rgba)")
+    }
+  }
+
   @Test func notAPictureIsAFileError() throws {
     let url = try temporary(Data("not a picture".utf8))
     defer { try? FileManager.default.removeItem(at: url) }

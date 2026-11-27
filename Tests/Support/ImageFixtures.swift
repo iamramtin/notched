@@ -76,6 +76,22 @@
     return out as Data
   }
 
+  /// `image` as a PNG written directly from its straight-alpha bytes, with no premultiplying context in between, so
+  /// colour under a low alpha survives into the file (`pngData` draws through a premultiplied bitmap and cannot carry it).
+  public func straightPNG(_ image: SRGBImage) -> Data {
+    let srgb = CGColorSpace(name: CGColorSpace.sRGB)!
+    let provider = CGDataProvider(data: Data(image.rgba) as CFData)!
+    let source = CGImage(
+      width: image.width, height: image.height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: image.width * 4,
+      space: srgb, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue), provider: provider,
+      decode: nil, shouldInterpolate: false, intent: .defaultIntent)!
+    let out = NSMutableData()
+    let destination = CGImageDestinationCreateWithData(out, UTType.png.identifier as CFString, 1, nil)!
+    CGImageDestinationAddImage(destination, source, nil)
+    precondition(CGImageDestinationFinalize(destination), "ImageIO could not write the fixture")
+    return out as Data
+  }
+
   /// A greyscale PNG of `levels` (one 8-bit value per pixel, row by row), written by ImageIO from device grey. A
   /// writer has no profile to embed for device grey, but may add colour chunks: run it through `untagged` for a file
   /// that declares nothing.

@@ -256,7 +256,7 @@ public func loadSRGBImage(_ url: URL, acceptingSize: ((_ width: Int, _ height: I
   guard
     var format = vImage_CGImageFormat(
       bitsPerComponent: 8, bitsPerPixel: bytesPerPixel * 8,
-      colorSpace: greyIsSRGB ? (decoded.colorSpace ?? srgb) : srgb,
+      colorSpace: greyIsSRGB ? (space ?? srgb) : srgb,
       bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue))
   else { throw NotchedError(.file, "cannot convert \(url.lastPathComponent) to sRGB") }
   var buffer = vImage_Buffer()

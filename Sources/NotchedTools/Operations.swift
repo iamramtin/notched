@@ -455,10 +455,10 @@ public enum Operations {
     #endif
   }
 
-  /// The message when `--image` is used where ImageIO is missing.
   /// The refusal of a display or geometry given with panel-px, which needs neither; one message for both sides.
   public static let geometryNotForPanel =
     "display and geometry are for a space other than panel-px; leave them out for panel-px"
+  /// The message when `--image` is used where ImageIO is missing.
   public static let imageNeedsMacOS = "reading a picture needs macOS (ImageIO)"
 
   /// The comparison both forms share: `loops`, given in `space`, against the profile's outline on the panel.

@@ -140,6 +140,80 @@ private func temporary(_ data: Data) throws -> URL {
     #expect(image.rgba == Self.paletteRGBA, "\(image.rgba)")
   }
 
+  /// A straight-alpha PNG whose pixels are `rgba` numbers in `space`, written from the bytes with no premultiplying.
+  private func straightPNGBytes(_ rgba: [UInt8], width: Int, in space: CGColorSpace) -> Data {
+    let provider = CGDataProvider(data: Data(rgba) as CFData)!
+    let source = CGImage(
+      width: width, height: rgba.count / 4 / width, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
+      space: space, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue), provider: provider,
+      decode: nil, shouldInterpolate: false, intent: .defaultIntent)!
+    let out = NSMutableData()
+    let destination = CGImageDestinationCreateWithData(out, UTType.png.identifier as CFString, 1, nil)!
+    CGImageDestinationAddImage(destination, source, nil)
+    precondition(CGImageDestinationFinalize(destination), "ImageIO could not write the fixture")
+    return out as Data
+  }
+
+  /// The sRGB bytes of an opaque colour given as Display P3 bytes, by CoreGraphics' own conversion.
+  private func sRGBBytes(ofP3 p3: [UInt8]) -> [UInt8] {
+    let from = CGColorSpace(name: CGColorSpace.displayP3)!
+    let to = CGColorSpace(name: CGColorSpace.sRGB)!
+    let color = CGColor(colorSpace: from, components: p3.map { CGFloat($0) / 255 } + [1])!
+    let converted = color.converted(to: to, intent: .defaultIntent, options: nil)!
+    return (0..<3).map { UInt8(max(0, min(255, (converted.components![$0] * 255).rounded()))) }
+  }
+
+  @Test func aDisplayP3PictureAtLowAlphaConvertsItsStraightColour() throws {
+    let colours: [[UInt8]] = [[200, 100, 50], [0, 255, 0], [37, 201, 99], [250, 20, 180]]
+    let alphas: [UInt8] = [1, 3, 20, 255]
+    let rgba = zip(colours, alphas).flatMap { $0 + [$1] }
+    let file = straightPNGBytes(rgba, width: 4, in: CGColorSpace(name: CGColorSpace.displayP3)!)
+    let image = try read(file, as: "png")
+    #expect(image.sourceColorSpace.contains("P3"), "\(image.sourceColorSpace)")
+    for (i, colour) in colours.enumerated() {
+      let expected = sRGBBytes(ofP3: colour)
+      #expect(image.rgba[i * 4 + 3] == alphas[i])
+      for c in 0..<3 {
+        #expect(
+          abs(Int(image.rgba[i * 4 + c]) - Int(expected[c])) <= 1,
+          "pixel \(i) channel \(c): \(image.rgba[i * 4 + c]) expected \(expected[c])")
+      }
+    }
+  }
+
+  /// `png` (a palette PNG) with a tRNS chunk of `alphas` after its PLTE chunk.
+  private func withTransparency(_ png: Data, alphas: [UInt8]) -> Data {
+    var crc: UInt32 = 0xFFFF_FFFF
+    for byte in Array("tRNS".utf8) + alphas {
+      crc ^= UInt32(byte)
+      for _ in 0..<8 { crc = crc & 1 == 1 ? crc >> 1 ^ 0xEDB8_8320 : crc >> 1 }
+    }
+    crc = ~crc
+    let length = UInt32(alphas.count)
+    let chunk: [UInt8] =
+      (0..<4).map { UInt8(length >> (24 - 8 * UInt32($0)) & 255) } + Array("tRNS".utf8) + alphas
+      + (0..<4).map { UInt8(crc >> (24 - 8 * UInt32($0)) & 255) }
+    let bytes = [UInt8](png)
+    var i = 8
+    while i + 12 <= bytes.count {
+      let size = bytes[i..<i + 4].reduce(0) { $0 << 8 | Int($1) }
+      i += 12 + size
+      if String(decoding: bytes[i - 8 - size..<i - 4 - size], as: UTF8.self) == "PLTE" { break }
+    }
+    return Data(bytes.prefix(i) + chunk + bytes.dropFirst(i))
+  }
+
+  @Test func aPalettePNGWithLowAlphaTransparencyKeepsItsStraightColour() throws {
+    let alphas: [UInt8] = [1, 3, 20, 255]
+    let base = palettePNG(width: 4, height: 2, palette: Self.palette, indices: Self.paletteIndices)
+    for file in [withTransparency(base, alphas: alphas), untagged(withTransparency(base, alphas: alphas))] {
+      #expect(file.range(of: Data("tRNS".utf8)) != nil)
+      let image = try read(file, as: "png")
+      let expected = Self.paletteIndices.flatMap { (i: UInt8) -> [UInt8] in Self.palette[Int(i)] + [alphas[Int(i)]] }
+      #expect(image.rgba == expected, "\(image.rgba) \(properties(file))")
+    }
+  }
+
   /// Thrown by a size check in a test, to tell that it was the check that stopped the load.
   private struct TooBig: Error {}
 

@@ -29,8 +29,13 @@ public struct PointEstimate: Sendable {
   /// Whether the point's match lies within the stimulus range: a matching bar the edge does not cross, or a vernier
   /// offset at the end of its range, gives no position.
   public let inRange: Bool
-  /// Standard error of `offset`, calibration uncertainty included.
+  /// Standard error of `offset`, calibration uncertainty included: the interval's mean half-width over 1.96. Weights
+  /// the spline and the checks, which treat an asymmetric interval by its mean.
   public var sigma: Double { (upper - lower) / 3.92 }
+  /// The larger half of the 95% interval over 1.96, taken as a standard error, so an asymmetric interval is never
+  /// narrowed. Bounds the contour's vertices and the error figures. A pooled interval of several sessions is
+  /// symmetric, so there it equals `sigma`.
+  public var boundSigma: Double { max(upper - offset, offset - lower) / 1.96 }
 }
 
 public struct ObserverCheck: Equatable, Sendable {
@@ -465,8 +470,8 @@ func gapSpread(_ v: [(gap: Double, sigma: Double)]) -> (Double, Double) {
 /// keeps its shape but removes row-to-row steps a probe leaves. Each measured edge point gives an offset from that
 /// smoothed shape along its normal; a smoothing spline of the offsets along the arc, weighted by their intervals,
 /// moves the shape onto the measurements. Between sample points the shape comes from the start, corrected by the
-/// interpolated offsets. The top border run is rebuilt along the border. Vertices carry sigma interpolated between
-/// the points.
+/// interpolated offsets. The top border run is rebuilt along the border. Vertices carry the points' `boundSigma`
+/// interpolated between them.
 func measuredContour(start: [Point<PanelPixels>], estimates: [PointEstimate], panelWidth: Int, panelHeight: Int) throws
   -> [ContourVertex]
 {
@@ -493,11 +498,11 @@ func measuredContour(start: [Point<PanelPixels>], estimates: [PointEstimate], pa
     if k > 0 { s += stations[i].distance(to: stations[order[k - 1]]) }
     arc[i] = s
   }
-  var obs: [(s: Double, offset: Double, sigma: Double)] = []
+  var obs: [(s: Double, offset: Double, sigma: Double, boundSigma: Double)] = []
   for e in estimates {
     let q = e.point.point + e.point.normal * e.offset
     let i = order.min { stations[$0].distance(to: q) < stations[$1].distance(to: q) }!
-    obs.append((arc[i]!, (q - stations[i]).dot(normals[i]), e.sigma))
+    obs.append((arc[i]!, (q - stations[i]).dot(normals[i]), e.sigma, e.boundSigma))
   }
   obs.sort { $0.s < $1.s }
   guard obs.count >= 3 else { throw NotchedError(.profile, "too few sample points for a contour") }
@@ -526,7 +531,7 @@ func measuredContour(start: [Point<PanelPixels>], estimates: [PointEstimate], pa
   let vertices = rebuilt.indices.map { i in
     ContourVertex(
       x: rebuilt[i].point.x, y: rebuilt[i].point.y,
-      sigma: border[i] ? 0 : interpolate(obs.map(\.s), obs.map(\.sigma), arc[i]!))
+      sigma: border[i] ? 0 : interpolate(obs.map(\.s), obs.map(\.boundSigma), arc[i]!))
   }
   return subdivide(vertices, corners: vertices.map { _ in false }, measured: vertices.map { ($0.sigma ?? 0) > 0 }).0
 }
@@ -837,8 +842,8 @@ public func reduceObserverLogs(_ logs: [TrialLog], options o: ObserverReductionO
   if logs.count >= 2 && dates.count >= 2 && agreeEverywhere && canCorroborate { eligible = .corroborated }
   let status: ProfileStatus = simulated ? .seed : eligible
   let blocked = checks.contains { $0.blocking && !$0.passed }
-  let straight = contourEstimates(pooled).filter { $0.point.segment.isStraight }.map { 1.96 * $0.sigma }
-  let curved = contourEstimates(pooled).filter { !$0.point.segment.isStraight }.map { 1.96 * $0.sigma }
+  let straight = contourEstimates(pooled).filter { $0.point.segment.isStraight }.map { 1.96 * $0.boundSigma }
+  let curved = contourEstimates(pooled).filter { !$0.point.segment.isStraight }.map { 1.96 * $0.boundSigma }
   var summary = sessions[0].summary
   summary.canCorroborate = canCorroborate
   if sessions.count > 1 {
@@ -910,7 +915,7 @@ extension ObserverReport {
         guard !e.isEmpty else { continue }
         out.append(
           SegmentBound(
-            segment: segment, task: task, bound: percentile95(e.map { 1.96 * $0.sigma }) ?? 0, points: e.count))
+            segment: segment, task: task, bound: percentile95(e.map { 1.96 * $0.boundSigma }) ?? 0, points: e.count))
       }
     }
     return out

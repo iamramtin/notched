@@ -129,7 +129,7 @@ A point's 95% interval combines, in quadrature:
 - for matching on a curve, the straight-edge model's error, |κ| × 1.5² / 4, from the start contour's curvature κ over the bar's half-length;
 - the parallax the alignment leaves: with reflection alignment, the assumed edge depth (0.5 mm) times the point's distance from its block's ring plus 5 mm, over the viewing distance (50 cm); with a fixed head position, the depth times the distance from the cut-out's centre over the viewing distance.
 
-The light terms are converted to position through the stripe layout, so an interval can be asymmetric.
+The light terms are converted to position through the stripe layout, so an interval can be asymmetric. A vertex's sigma is the larger half of the interval over 1.96, so an asymmetric interval is never narrowed.
 
 ## Segments
 

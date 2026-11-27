@@ -359,6 +359,42 @@ func p95(_ v: [Double]) -> Double { percentile95(v.map(abs)) ?? .nan }
     #expect(log.header.subpixels == .uniform)
   }
 
+  /// A point's vertex sigma and the error figures take the larger half of its interval, so an asymmetric interval is
+  /// not narrowed to its mean.
+  @Test func boundsUseTheLargerHalfOfAnAsymmetricInterval() throws {
+    let r = try reduceObserverLogs([try ObserverRig.log(seed: 3)])
+    let profile = try #require(r.profile)
+    // the points the contour is fitted to: in range, every vernier point and the matching points with no vernier twin
+    let paired = Set(r.estimates.filter { $0.point.task == .vernier }.map { "M-" + $0.point.id.dropFirst(2) })
+    let contour = r.estimates.filter {
+      $0.inRange && ($0.point.task == .vernier || ($0.point.task == .matching && !paired.contains($0.point.id)))
+    }
+    let asymmetric = contour.filter { abs(($0.upper - $0.offset) - ($0.offset - $0.lower)) > 0.01 }
+    #expect(!asymmetric.isEmpty, "the session has no point with an asymmetric interval")
+    for e in r.estimates {
+      #expect(e.boundSigma >= e.sigma - 1e-12)
+      #expect(abs(e.boundSigma - max(e.upper - e.offset, e.offset - e.lower) / 1.96) < 1e-12)
+    }
+    // a vertex at an asymmetric point's measured position carries that point's boundSigma
+    for e in asymmetric where e.point.segment.isStraight {
+      let qx = e.point.point.x + e.point.normal.dx * e.offset
+      let qy = e.point.point.y + e.point.normal.dy * e.offset
+      let nearest = try #require(profile.contour.min { hypot($0.x - qx, $0.y - qy) < hypot($1.x - qx, $1.y - qy) })
+      #expect(
+        abs(try #require(nearest.sigma) - e.boundSigma) < 0.001,
+        "\(e.point.id): vertex \(nearest.sigma ?? -1), bound \(e.boundSigma), mean \(e.sigma)")
+    }
+    // the error figures are the 95th percentile of 1.96 boundSigma over the contour's points
+    let straight = contour.filter { $0.point.segment.isStraight }.map { 1.96 * $0.boundSigma }
+    let curved = contour.filter { !$0.point.segment.isStraight }.map { 1.96 * $0.boundSigma }
+    #expect(abs(try #require(profile.error.contourMax95Straight) - percentile95(straight)!) < 0.0006)
+    #expect(abs(try #require(profile.error.contourMax95Corner) - percentile95(curved)!) < 0.0006)
+    for b in r.segmentBounds {
+      let e = r.estimates.filter { $0.point.segment == b.segment && $0.point.task == b.task && $0.inRange }
+      #expect(b.bound == percentile95(e.map { 1.96 * $0.boundSigma }))
+    }
+  }
+
   /// A clean observer over several sessions: the 95th percentile of each quantity's error within the expected bound.
   @Test func cleanObserverWithinExpectedBounds() throws {
     var all = SessionErrors(width: 0, centre: 0, sides: [], bottom: [], bottomMiddle: [], corners: [])

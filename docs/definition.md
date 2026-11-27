@@ -144,7 +144,9 @@ A point's 95% interval combines, in quadrature:
 - for matching on a curve, the straight-edge model's error, |κ| × 1.5² / 4, from the start contour's curvature κ over the bar's half-length;
 - the parallax the alignment leaves: with reflection alignment, the assumed edge depth (0.5 mm) times the point's distance from its block's ring plus 5 mm, over the viewing distance (50 cm); with a fixed head position, the depth times the distance from the cut-out's centre over the viewing distance.
 
-The light terms are converted to position through the stripe layout, so an interval can be asymmetric. A vertex's sigma is the larger half of the interval over 1.96, so an asymmetric interval is never narrowed.
+The light terms are converted to position through the stripe layout, so an interval can be asymmetric. A point's bound is the larger half of the interval over 1.96, so an asymmetric interval is never narrowed.
+
+A vertex's sigma is its 95% half-width over 1.96. Between two sample points the half-width is that of the point with the larger bound, not an interpolation, so it does not narrow between a wide point and a narrow one. On corners and shoulders, where either point is curved, it is 5 times wider. The contour is a smoothing spline of the points' offsets from the start, and where the start's corner differs from the housing's by more than the stimulus range reaches, the spline cannot follow: its error there is a bias the points' intervals do not carry. The factor is a conservative stand-in for modelling that bias: the smallest half-step factor at which at least 95% of corner vertices held the true outline in the seeded sessions from a rough hand-fit start (4.5 gave 94.7%). It is not derived from the physics and does not transfer to other housings by calculation; the measured coverage is in `docs/measuring.md`.
 
 ## Segments
 
@@ -154,7 +156,7 @@ One definition of the contour's segments serves the sample plan, the error figur
 
 - `contourMax95Straight` and `contourMax95Corner`: the 95th percentile, over contour vertices on straight segments and on curved segments (corners and shoulders) respectively, of 1.96 times the vertex's sigma, by the segments above.
 - `coverageRMS`: the RMS standard error of the measured coverage values.
-- A vertex's `sigma` combines the spread of its position across photos (standard error), the spread across the parallel lines measured at it, and the homography's reprojection RMS.
+- A vertex's `sigma` is its 95% half-width over 1.96, so 1.96 times it is the 95% bound in every profile. A camera vertex is the median of its photos' points. Its half-width is Student's t for the degrees of freedom times the combined uncertainty: the larger of the photos' spread (standard deviation across photos over the square root of their number, times the square root of π/2 for three or more photos, the limit of a median's spread over a mean's) and the spread across the parallel lines measured at it, combined in quadrature with the homography's reprojection RMS. The photos' spread has one fewer degrees of freedom than photos; the lines' spread and the homography's are taken as exact. Welch-Satterthwaite (JCGM 100:2008, G.4.1) gives the combined degrees of freedom, rounded down, and a lone photo or lines wider than the photos give 1.96. An even number of photos takes the upper middle value as the median, so two photos give their larger point; the factor for two is 1, and t for one degree of freedom (12.706) already covers that. Observer vertices are described above.
 
 These figures describe the session's own repeatability. They include no error found against an artefact of known shape: `instrumentVerification: none` says no such check was made, and only `validated`, which requires `artefact`, claims one.
 

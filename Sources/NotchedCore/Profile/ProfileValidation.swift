@@ -27,7 +27,10 @@ public let maximumContourSpacing = 0.25
 /// - schema 0.2 has no `hand-fit` method and no vertex without a sigma;
 /// - a status above `seed` needs a measurement by a camera or observer method, so a hand fit stays a seed;
 /// - `measured` and above carry a measurement by a reduction method, a sigma at every vertex, and every error figure
-///   for it.
+///   for it;
+/// - `corroborated` and above by camera methods needs sessions on two or more dates, or both camera methods
+///   (`corroborated-camera-independence`); by observer methods, both tasks on two or more dates;
+/// - `validated` needs `instrumentVerification` `artefact` (`validated-needs-artefact`).
 public func validateProfile(_ document: JSONValue) throws -> ProfileReport {
   let schema = try JSONSchema(try JSONValue.parse(profileSchemaText))
   let violations = try schema.validate(document)
@@ -135,6 +138,21 @@ public func semanticProblems(_ p: Profile) -> [String] {
     if p.observer?.canCorroborate == false {
       out.append("status \(p.status.rawValue): the observer's calibration does not allow corroboration")
     }
+  }
+  let cameraMeasurements = p.measurements.filter { $0.method == .edgeIntegration || $0.method == .photometry }
+  if p.status >= .corroborated && observerMethods.isEmpty {
+    let methods = Set(cameraMeasurements.map(\.method))
+    let dates = Set(cameraMeasurements.map(\.date))
+    if methods.count < 2 && dates.count < 2 {
+      out.append(
+        "corroborated-camera-independence: status \(p.status.rawValue) by camera methods needs two camera sessions on different dates, or both camera methods"
+      )
+    }
+  }
+  if p.status == .validated && p.instrumentVerification != .artefact {
+    out.append(
+      "validated-needs-artefact: status validated needs instrumentVerification artefact, the method's error confirmed against an artefact of known shape"
+    )
   }
   return out
 }

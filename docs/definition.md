@@ -37,8 +37,10 @@ Even a straight-on photograph sees each side of the cut-out at a different angle
 | `reported` | Only what macOS reports: a rectangle, never the real outline | no |
 | `seed` | A starting point: a probe on the panel, an imported mask, a hand fit, or a shape not measured by a reduction method | no |
 | `measured` | One session reduced by a reduction method (observer vernier and matching, edge integration, or photometry), with its error figures and evidence digest | yes |
-| `corroborated` | Two independent sessions or methods that agree within their errors. By the observer method: both tasks, on two or more days, agreeing on the straight edges, by an observer whose calibration allows it | yes |
-| `validated` | Corroborated, with the method's error confirmed against an artefact of known shape | yes |
+| `corroborated` | Two independent sessions or methods that agree within their errors. By camera methods: sessions on two or more dates, or both camera methods. By the observer method: both tasks, on two or more days, agreeing on the straight edges, by an observer whose calibration allows it | yes |
+| `validated` | Corroborated, with the method's error confirmed against an artefact of known shape: `instrumentVerification` is `artefact` | yes |
+
+`notched validate` checks these markers: dates, methods, and the observer's calibration. Agreement between sessions is checked by the reduction that sets the status, not by `validate`.
 
 A status above `seed` needs a measurement by a camera method (`edge-integration`, `photometry`) or an observer method (`observer-vernier`, `observer-matching`), and a sigma at every contour vertex. A `hand-fit` measurement, a shape set by eye against the housing, never reaches `measured`.
 
@@ -139,7 +141,7 @@ One definition of the contour's segments serves the sample plan, the error figur
 - `coverageRMS`: the RMS standard error of the measured coverage values.
 - A vertex's `sigma` combines the spread of its position across photos (standard error), the spread across the parallel lines measured at it, and the homography's reprojection RMS.
 
-These figures describe the session's own repeatability. A profile never claims better than the error its method achieved on an artefact of known shape.
+These figures describe the session's own repeatability. They include no error found against an artefact of known shape: `instrumentVerification: none` says no such check was made, and only `validated`, which requires `artefact`, claims one.
 
 ## Canonical form and digest
 

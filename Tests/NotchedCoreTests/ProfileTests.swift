@@ -20,6 +20,7 @@ import Testing
     if status >= .corroborated {
       p.measurements.append(
         Measurement(method: .photometry, version: "0.0.0", date: "2026-11-04", contributor: "test"))
+      if status == .validated { p.instrumentVerification = .artefact }
       p = try p.sealed()
     }
     let report = try validateProfile(bytes: try p.fileBytes())
@@ -122,6 +123,43 @@ import Testing
     #expect(problems.contains { $0.contains("needs a measurement by a camera or observer method") })
     #expect(problems.contains { $0.contains("contourMax95") })
     #expect(problems.contains { $0.contains("evidenceDigest") })
+  }
+}
+
+/// The markers `validate` checks for `corroborated` and `validated`.
+@Suite struct StatusEvidenceTests {
+  private func corroborated(_ entries: [(MeasurementMethod, String)], status: ProfileStatus = .corroborated) throws
+    -> [String]
+  {
+    var p = try syntheticProfile(status: status)
+    p.measurements = entries.map { Measurement(method: $0.0, version: "0.0.0", date: $0.1, contributor: "test") }
+    if status == .validated { p.instrumentVerification = .artefact }
+    return try validateProfile(bytes: try p.sealed().fileBytes()).problems
+  }
+
+  @Test func validatedNeedsAnArtefactCheck() throws {
+    var p = try syntheticProfile(status: .validated)
+    p.measurements.append(
+      Measurement(method: .photometry, version: "0.0.0", date: "2026-11-04", contributor: "test"))
+    p.instrumentVerification = .none
+    let refused = try validateProfile(bytes: try p.sealed().fileBytes()).problems
+    #expect(refused.contains { $0.hasPrefix("validated-needs-artefact:") }, "\(refused)")
+    p.instrumentVerification = .artefact
+    let accepted = try validateProfile(bytes: try p.sealed().fileBytes())
+    #expect(accepted.ok, "\(accepted.problems)")
+  }
+
+  @Test(arguments: [
+    ([(MeasurementMethod.edgeIntegration, "2026-11-03"), (.edgeIntegration, "2026-11-03")], false),
+    ([(.edgeIntegration, "2026-11-03"), (.edgeIntegration, "2026-11-04")], true),
+    ([(.edgeIntegration, "2026-11-03"), (.photometry, "2026-11-03")], true),
+    ([(.edgeIntegration, "2026-11-03"), (.rowMask, "2026-11-04")], false),
+  ])
+  func cameraCorroborationNeedsIndependentSessions(entries: [(MeasurementMethod, String)], accepted: Bool) throws {
+    let problems = try corroborated(entries)
+    #expect(
+      problems.contains { $0.hasPrefix("corroborated-camera-independence:") } == !accepted, "\(problems)")
+    #expect(problems.isEmpty == accepted, "\(problems)")
   }
 }
 

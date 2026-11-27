@@ -94,6 +94,23 @@ private func scratch() throws -> URL {
     #expect(show.status == 1 && showDoc["error"] == .string("profile"))
   }
 
+  @Test func validateRefusesAFabricatedValidatedProfile() throws {
+    var p = try Profile.decode(try JSONValue.parse(try String(contentsOfFile: seedVector, encoding: .utf8)))
+    p.status = .validated
+    p.error = ProfileError(contourMax95Straight: 0.1, contourMax95Corner: 0.3)
+    p.evidenceDigest = SHA256.hash(Array("evidence".utf8)).prefixed
+    p.measurements = [
+      Measurement(method: .edgeIntegration, version: "0.0.0", date: "2026-11-03", contributor: "test"),
+      Measurement(method: .edgeIntegration, version: "0.0.0", date: "2026-11-03", contributor: "test"),
+    ]
+    let path = try scratch().appendingPathComponent("validated.json").path
+    try Data(try p.sealed().fileBytes()).write(to: URL(fileURLWithPath: path))
+    let r = try runCLI(["validate", path])
+    #expect(r.status == 1, "\(r.stdout) \(r.stderr)")
+    let text = r.stdout + r.stderr
+    #expect(text.contains("validated-needs-artefact") && text.contains("corroborated-camera-independence"), "\(text)")
+  }
+
   @Test func exportsCarryTheirDerivation() throws {
     let profile = try Profile.decode(try JSONValue.parse(try String(contentsOfFile: seedVector, encoding: .utf8)))
     for (format, extra) in [("coverage", ["--mode", "1800x1169"]), ("rows", []), ("svg", [])] {

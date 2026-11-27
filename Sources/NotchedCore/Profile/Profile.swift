@@ -9,9 +9,11 @@ public enum ProfileStatus: String, Sendable, CaseIterable, Comparable {
   case seed
   /// One session of a measurement method, with its error.
   case measured
-  /// Two independent sessions or methods that agree within their errors.
+  /// Two independent sessions or methods that agree within their errors. By camera methods: sessions on two or more
+  /// dates, or both camera methods; `validate` checks the dates and methods, not the agreement.
   case corroborated
-  /// Corroborated, and the method's error confirmed against an artefact of known shape.
+  /// Corroborated, and the method's error confirmed against an artefact of known shape: `instrumentVerification` is
+  /// `artefact`.
   case validated
 
   private var rank: Int { ProfileStatus.allCases.firstIndex(of: self)! }

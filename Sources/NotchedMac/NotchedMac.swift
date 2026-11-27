@@ -36,6 +36,14 @@ public struct DisplayFacts: Equatable, Sendable {
     self.geometry = geometry
   }
 
+  /// The facts of a display captured as `inputs`: its key, its geometry in that mode, and the notch it reports.
+  public init(_ inputs: ReportedInputs, displayID: UInt32, isMain: Bool, isBuiltIn: Bool, name: String) {
+    let geometry = inputs.geometry
+    self.init(
+      displayID: displayID, isMain: isMain, isBuiltIn: isBuiltIn, name: name, key: inputs.key,
+      fingerprint: Fingerprint(reportedNotch: inputs.reportedNotch, scale: geometry.scale), geometry: geometry)
+  }
+
   /// The profile key and geometry in the profile's JSON form, plus the display's id and flags.
   public var json: JSONValue {
     let g = geometry
@@ -60,13 +68,7 @@ public struct DisplayFacts: Equatable, Sendable {
 }
 
 /// The Mac's model identifier (sysctl hw.model), such as Mac17,2.
-public func hardwareModel() -> String {
-  var size = 0
-  guard sysctlbyname("hw.model", nil, &size, nil, 0) == 0, size > 0 else { return "unknown" }
-  var buffer = [CChar](repeating: 0, count: size)
-  guard sysctlbyname("hw.model", &buffer, &size, nil, 0) == 0 else { return "unknown" }
-  return String(decoding: buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
-}
+public func hardwareModel() -> String { sysctlString("hw.model") ?? "unknown" }
 
 /// The panel's native pixel size: the mode IOKit flags as native (kDisplayModeNativeFlag).
 public func nativePixels(_ id: CGDirectDisplayID) -> (width: Int, height: Int)? {
@@ -83,42 +85,13 @@ public func activeDisplayFacts() -> [DisplayFacts] {
   var ids = [CGDirectDisplayID](repeating: 0, count: 32)
   var count: UInt32 = 0
   guard CGGetActiveDisplayList(32, &ids, &count) == .success else { return [] }
-  let model = hardwareModel()
   return ids.prefix(Int(count)).compactMap { id in
-    guard let mode = CGDisplayCopyDisplayMode(id) else { return nil }
-    let bounds = CGDisplayBounds(id)
-    let native = nativePixels(id) ?? (mode.pixelWidth, mode.pixelHeight)
-    let screen = NSScreen.screens.first {
-      ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == id
-    }
-    let frame = screen.map {
-      Rect<GlobalPoints>(x: $0.frame.minX, y: $0.frame.minY, width: $0.frame.width, height: $0.frame.height)
-    }
-    var notch: Rect<DisplayPoints>?
-    if let screen, let frame,
-      let global = reportedNotchRect(
-        screenFrame: frame, safeTop: Double(screen.safeAreaInsets.top), leftArea: screen.auxiliaryTopLeftArea.map(rect),
-        rightArea: screen.auxiliaryTopRightArea.map(rect))
-    {
-      notch = Rect(x: global.minX - frame.minX, y: frame.maxY - global.maxY, width: global.width, height: global.height)
-    }
-    let geometry = DisplayGeometry(
-      panelWidth: native.0, panelHeight: native.1, framebufferWidth: mode.pixelWidth,
-      framebufferHeight: mode.pixelHeight,
-      pointWidth: bounds.width, pointHeight: bounds.height,
-      globalOrigin: Point(x: frame?.minX ?? bounds.minX, y: frame?.minY ?? 0))
-    let builtIn = CGDisplayIsBuiltin(id) != 0
+    guard let inputs = captureReportedInputs(id) else { return nil }
     return DisplayFacts(
-      displayID: id, isMain: id == CGMainDisplayID(), isBuiltIn: builtIn,
-      name: screen?.localizedName ?? "display \(id)",
-      key: ProfileKey(
-        modelIdentifier: builtIn ? model : "external", panelWidth: native.0, panelHeight: native.1,
-        displayVendor: Int(CGDisplayVendorNumber(id)), displayProduct: Int(CGDisplayModelNumber(id))),
-      fingerprint: Fingerprint(reportedNotch: notch, scale: geometry.scale), geometry: geometry)
+      inputs, displayID: id, isMain: id == CGMainDisplayID(), isBuiltIn: CGDisplayIsBuiltin(id) != 0,
+      name: screen(for: id)?.localizedName ?? "display \(id)")
   }
 }
-
-private func rect(_ r: NSRect) -> Rect<GlobalPoints> { Rect(x: r.minX, y: r.minY, width: r.width, height: r.height) }
 
 /// Reads an evidence image as linear channels: 16-bit or float TIFF, PNG, or PFM. JPEG and HEIC are refused: their
 /// tone curves and compression move edges. Colour images are converted to linear sRGB primaries and returned as

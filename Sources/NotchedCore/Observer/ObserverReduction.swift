@@ -34,7 +34,7 @@ public struct PointEstimate: Sendable {
   public var sigma: Double { (upper - lower) / 3.92 }
   /// The larger half of the 95% interval over 1.96, taken as a standard error, so an asymmetric interval is never
   /// narrowed. Bounds the contour's vertices and the error figures. A pooled interval of several sessions is
-  /// symmetric, so there it equals `sigma`.
+  /// symmetric and built from the sessions' larger halves, so there it equals `sigma`.
   public var boundSigma: Double { max(upper - offset, offset - lower) / 1.96 }
 }
 
@@ -750,27 +750,8 @@ public func reduceObserverLogs(_ logs: [TrialLog], options o: ObserverReductionO
   }
   let sessions = logs.map { estimateSession($0, options: o) }
   // pool each point across sessions, inverse-variance weighted
-  var pooled: [PointEstimate] = []
-  for p in first.header.plan {
-    let all = sessions.compactMap { s in s.estimates.first { $0.point.id == p.id } }
-    let usable = all.filter(\.inRange)
-    let use = usable.isEmpty ? all : usable
-    // one estimate keeps its own interval, which the subpixel layout can make asymmetric
-    if use.count == 1 {
-      let e = use[0]
-      pooled.append(
-        PointEstimate(
-          point: p, fit: e.fit, cantTell: all.reduce(0) { $0 + $1.cantTell }, offset: e.offset, lower: e.lower,
-          upper: e.upper, inRange: !usable.isEmpty))
-      continue
-    }
-    let w = use.map { 1 / max($0.sigma * $0.sigma, 1e-12) }
-    let mean = zip(use, w).reduce(0) { $0 + $1.0.offset * $1.1 } / w.reduce(0, +)
-    let se = 1 / w.reduce(0, +).squareRoot()
-    pooled.append(
-      PointEstimate(
-        point: p, fit: use[0].fit, cantTell: all.reduce(0) { $0 + $1.cantTell }, offset: mean, lower: mean - 1.96 * se,
-        upper: mean + 1.96 * se, inRange: !usable.isEmpty))
+  let pooled = first.header.plan.map { p in
+    pooledEstimate(point: p, sessions: sessions.compactMap { s in s.estimates.first { $0.point.id == p.id } })
   }
   var checks =
     sessions.count == 1
@@ -907,6 +888,28 @@ public func reduceObserverLogs(_ logs: [TrialLog], options o: ObserverReductionO
   return ObserverReport(
     estimates: pooled, summary: summary, checks: checks, lapseByBlock: sessions.flatMap(\.lapses), symmetry: symmetry,
     centred: centred, trials: logs.reduce(0) { $0 + $1.trials.count }, eligibleStatus: eligible, profile: profile)
+}
+
+/// One point's estimates from several sessions as one. In-range estimates are pooled, or all of them when none is.
+/// A single estimate keeps its own interval, which the subpixel layout can make asymmetric. Several give the
+/// inverse-variance weighted mean (weights from the mean half-widths) and a symmetric interval whose half-width
+/// combines the sessions' larger halves, so a session's layout-made asymmetry is not narrowed away by pooling.
+func pooledEstimate(point p: SamplePoint, sessions all: [PointEstimate]) -> PointEstimate {
+  let usable = all.filter(\.inRange)
+  let use = usable.isEmpty ? all : usable
+  let cantTell = all.reduce(0) { $0 + $1.cantTell }
+  if use.count == 1 {
+    let e = use[0]
+    return PointEstimate(
+      point: p, fit: e.fit, cantTell: cantTell, offset: e.offset, lower: e.lower, upper: e.upper,
+      inRange: !usable.isEmpty)
+  }
+  let w = use.map { 1 / max($0.sigma * $0.sigma, 1e-12) }
+  let mean = zip(use, w).reduce(0) { $0 + $1.0.offset * $1.1 } / w.reduce(0, +)
+  let se = 1 / use.map { 1 / max(pow($0.boundSigma, 2), 1e-12) }.reduce(0, +).squareRoot()
+  return PointEstimate(
+    point: p, fit: use[0].fit, cantTell: cantTell, offset: mean, lower: mean - 1.96 * se, upper: mean + 1.96 * se,
+    inRange: !usable.isEmpty)
 }
 
 /// Unsigned distance from `p` to the closed polygon.

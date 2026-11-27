@@ -390,6 +390,27 @@ func p95(_ v: [Double]) -> Double { percentile95(v.map(abs)) ?? .nan }
     }
   }
 
+  /// Pooling sessions keeps the larger half of each session's interval: a layout-made asymmetric interval is not
+  /// narrowed to its mean. A pooled point's bound is the inverse-variance combination of the sessions' bounds.
+  @Test func pooledBoundKeepsTheLargerHalf() throws {
+    let a = try reduceObserverLogs([try ObserverRig.log(seed: 3)])
+    let b = try reduceObserverLogs([try ObserverRig.log(seed: 4)])
+    let both = try reduceObserverLogs([try ObserverRig.log(seed: 3), try ObserverRig.log(seed: 4)])
+    var checked = 0
+    var asymmetric = 0
+    for p in both.estimates where p.inRange {
+      guard let x = a.estimates.first(where: { $0.point.id == p.point.id && $0.inRange }),
+        let y = b.estimates.first(where: { $0.point.id == p.point.id && $0.inRange })
+      else { continue }
+      let expected = 1 / (1 / (x.boundSigma * x.boundSigma) + 1 / (y.boundSigma * y.boundSigma)).squareRoot()
+      #expect(abs(p.boundSigma - expected) < 1e-9, "\(p.point.id): \(p.boundSigma), expected \(expected)")
+      checked += 1
+      if x.boundSigma > x.sigma + 0.005 || y.boundSigma > y.sigma + 0.005 { asymmetric += 1 }
+    }
+    #expect(checked > 50, "\(checked)")
+    #expect(asymmetric > 0, "no pooled point had an asymmetric session interval")
+  }
+
   /// A clean observer over several sessions: the 95th percentile of each quantity's error within the expected bound.
   @Test func cleanObserverWithinExpectedBounds() throws {
     var all = SessionErrors(width: 0, centre: 0, sides: [], bottom: [], bottomMiddle: [], corners: [])

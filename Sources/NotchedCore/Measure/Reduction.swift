@@ -83,7 +83,8 @@ public func reduceStations(
 }
 
 /// The standard deviation of a median of three or more normal samples over that of their mean, in the limit (π/2)^½;
-/// finite sample sizes lie below it, so it is conservative.
+/// finite sample sizes lie below it for odd counts. For even counts the reduction's median is the upper middle value,
+/// which is biased, so the factor is not conservative there (four photos: an RMS ratio near 1.34 against 1.25).
 let medianSpreadFactor = (Double.pi / 2).squareRoot()
 
 /// The effective degrees of freedom of a combined uncertainty whose one part, `spread`, has `dof` degrees of freedom

@@ -18,9 +18,27 @@ Every result that comes from a profile carries its `status` and `authoritative` 
 | `get_reported_geometry` | `notched report --json` | What macOS reports about the built-in display in its current mode, as a sealed record: reported geometry, never the real outline (macOS only) |
 | `validate_shape` | `notched validate-shape PROFILE (--path D \| --shape FILE \| --image FILE --ink HEX) [--ink-tolerance N] [--region X,Y,W,H] [--tolerance PX] [--space SPACE (--geometry G \| --display ID)] --json` | How far a drawn shape, or a picture of one, departs from the outline |
 
-Two commands have no tool. `notched report [--json] [--out FILE]` prints the record of the built-in display; `--out` writes the record's file and standard output never names it. `notched compare PROFILE [--record FILE] [--profiles DIR] [--json]` prints the profile's bounding box against the record's cut-out rectangle per edge, as figures: it has no tolerance and no verdict, and exits 0 whatever the difference. `notched validate` also accepts record files. `report` exits 1 with `display` when no built-in display is active or off macOS, and 1 with `file` when `--out` cannot be written. `compare` exits 1 with `file` for an unreadable or invalid record, 1 with `profile` for a profile with no contour, 1 with `display` for a record that reports no cut-out, and 2 with `usage` for a record and a profile of different panels, naming both keys.
+One command has no tool: `notched compare PROFILE [--record FILE] [--profiles DIR] [--json]` prints the profile's bounding box against the record's cut-out rectangle per edge, as figures: it has no tolerance and no verdict, and exits 0 whatever the difference. Without `--record` it reads the built-in display.
 
-Failures print `{"ok": false, "error": CODE, "message": TEXT}`, with CODE one of `permission`, `display`, `profile`, `file`, `timeout`, or `usage`. Exit status: 0 ok, 1 failed, 2 usage. `validate-shape` also exits 1 when the shape is outside the tolerance, but that is a result, not a failure: the JSON has `ok: true` and `within: false`. Exit 1 with `ok: false` is a `file` or `profile` failure. A client branches on `ok`, then `error`, then `within`. `--image` needs macOS: elsewhere it exits 2 with `reading a picture needs macOS (ImageIO)`.
+`notched report [--json] [--out FILE]` prints the record of the built-in display, the one `get_reported_geometry` returns. `--out` writes the record's file; standard output then holds the usual summary, and never names the file or holds a path. It reports only what macOS reports: `report` exits 1 with `display` off macOS, when no built-in display is active, and when macOS flags no native mode or shows no screen for it, instead of filling in a panel size, insets, or scale. `get_reported_geometry` gives the same `display` tool error. `report` exits 1 with `file` when `--out` cannot be written. `notched validate` also accepts record files. `compare` exits 1 with `file` for an unreadable or invalid record, 1 with `profile` for a profile with no contour, 1 with `display` for a record that reports no cut-out, and 2 with `usage` for a record and a profile of different panels, naming both keys.
+
+### Result shapes
+
+`report --json` and `get_reported_geometry` return `{"ok": true, "record": {...}}`. The record is under `record`, not at the root, and validates against [`schema/reported-geometry.schema.json`](../schema/reported-geometry.schema.json); the envelope does not. The file `report --out` writes is the record alone.
+
+`compare --json` returns:
+
+```json
+{"difference":{"bottom":0.000,"height":0.000,"left":0.000,"right":0.000,"top":0.000,"width":0.000},"note":"...","ok":true,"profile":{"authoritative":false,"bounds":{"height":64.000,"width":368.000,"x":1328.000,"y":0.000},"digest":"sha256:...","id":"synthetic-seed","status":"seed"},"record":{"cutoutRectangle":{"height":64.000,"width":368.000,"x":1328.000,"y":0.000},"digest":"sha256:...","id":"reported-Test1,1-3024x1964-0A0-3024x1964-1512x982-60hz","mode":{"backingScale":2.000,"native":true,"pixelHeight":1964,"pixelWidth":3024,"pointHeight":982.000,"pointWidth":1512.000,"refreshRate":60.000},"os":{"build":"0A0","version":"0.0"}}}
+```
+
+`difference` is the profile's edge minus the record's, in panel pixels; `refreshRate` is null when macOS reports none.
+
+`validate --json` returns `{"files": [...], "ok": BOOL}` with one entry per file, in the order given, and exits 1 when any file is invalid. Every entry has `file` (the path as given), `ok`, and `problems` (strings such as `/: is missing "schema"`, empty when valid). A file whose `schema` is `reported-geometry/1` is a record: its entry also has `schema` and, when the record could be read, `id`. Any other file is a profile: its entry also has `status` and `authoritative`, when the profile could be read. A run over both kinds gives both kinds of entry. A file that cannot be read is not an entry: the command stops with `{"ok": false, "error": "file", "message": "cannot read PATH"}` and exit 1.
+
+An error message that names a file gives the path as the caller wrote it, as the process received it, never expanded or resolved. A result that succeeds holds no path.
+
+Failures print `{"ok": false, "error": CODE, "message": TEXT}`, with CODE one of `permission`, `display`, `profile`, `file`, `timeout`, or `usage`. Exit status: 0 ok, 1 failed, 2 usage. A command line the parser refuses, such as an unknown subcommand, exits 2 and prints the parser's text on standard error; with `--json` on a subcommand that has that option, the same text is the `usage` failure's `message`. `validate-shape` also exits 1 when the shape is outside the tolerance, but that is a result, not a failure: the JSON has `ok: true` and `within: false`. Exit 1 with `ok: false` is a `file` or `profile` failure. A client branches on `ok`, then `error`, then `within`. `--image` needs macOS: elsewhere it exits 2 with `reading a picture needs macOS (ImageIO)`.
 
 ```sh
 notched transform --from panel-px --to global-pt --geometry 3024x1964,3024x1964,1512x982 --json 1328,0 1696,64
@@ -32,7 +50,7 @@ notched transform --from panel-px --to global-pt --geometry 3024x1964,3024x1964,
 
 ## MCP server
 
-Build it with the package (`swift build -c release`); the binary is `.build/release/notched-mcp`.
+Build it with the package (`swift build -c release`); the binary is `.build/release/notched-mcp`, a separate program from `notched`: `notched mcp` is not a subcommand.
 
 ```sh
 notched-mcp [--profiles DIR]...
@@ -46,9 +64,9 @@ To check the server answers:
 printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | notched-mcp
 ```
 
-The server speaks MCP protocol versions 2025-11-25, 2025-06-18, 2025-03-26, and 2024-11-05, agreeing on the client's version when it is one of these and the newest otherwise. It answers `initialize`, `ping`, `tools/list`, and `tools/call`. A tool's result is its JSON document as text content, and also as structured content from 2025-06-18 on. A failure is a tool error (`isError: true`) whose content is the failure JSON above. Messages are one per line; diagnostics go to standard error. Before 0.3.0 the server reported version 0.0.0.
+The server speaks MCP protocol versions 2025-11-25, 2025-06-18, 2025-03-26, and 2024-11-05, agreeing on the client's version when it is one of these and the newest otherwise. It answers `initialize`, `ping`, `tools/list`, and `tools/call`. A tool's result is its JSON document as text content, and also as structured content from 2025-06-18 on. A failure of a tool is a tool error (`isError: true`) whose content is the failure JSON above. A request that is not a valid call is a JSON-RPC error instead, with no `isError` result: `-32601` for an unknown method (`Method not found: NAME`), `-32602` for an unknown tool (`Unknown tool: NAME`) or parameters that are not a call (`Invalid params: no tool name`, `Invalid params: arguments must be an object`), and `-32700` for a line that is not JSON. Messages are one per line; diagnostics go to standard error. Before 0.3.0 the server reported version 0.0.0.
 
-A `validate_shape` result with the shape outside the tolerance is not a failure: `isError` is `false`, `ok` is `true`, and `within` is `false`. An argument of the wrong JSON type, null included, is a usage error naming it and the type expected (`offset must be a number`), checked before anything else, so on Linux it comes before the macOS message for `image`. An integer is a number, and a whole decimal such as `2.0` is an integer. An absent argument takes its default; unknown arguments are ignored.
+A `validate_shape` result with the shape outside the tolerance is not a failure: `isError` is `false`, `ok` is `true`, and `within` is `false`. An argument of the wrong JSON type, null included, is a usage error naming it and the type expected (`offset must be a number`; the types are `string`, `number`, `integer`, `boolean`, `array`, and `object`), checked before anything else, so on Linux it comes before the macOS message for `image`. An integer is a number, and a whole decimal such as `2.0` is an integer. An absent argument takes its default; unknown arguments are ignored.
 
 A profile whose cut-out kind is `none` has no contour. `get_profile` describes it with `vertices` 0, `area` 0, and `bounds` null; `get_coverage`, `export_path`, and `validate_shape` fail with error `profile` and a message naming the kind.
 

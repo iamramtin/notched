@@ -121,6 +121,25 @@ private func temporary(_ data: Data) throws -> URL {
     #expect(image.rgba == expected, "\(image.rgba)")
   }
 
+  static let palette: [[UInt8]] = [[255, 0, 0], [0, 255, 0], [0, 0, 255], [200, 100, 50]]
+  static let paletteIndices: [UInt8] = [0, 1, 2, 3, 3, 2, 1, 0]
+  static let paletteRGBA: [UInt8] = paletteIndices.flatMap { (i: UInt8) -> [UInt8] in palette[Int(i)] + [255] }
+
+  @Test func anUntaggedPalettePNGIsUntaggedAndReadAsItsPalette() throws {
+    let file = untagged(palettePNG(width: 4, height: 2, palette: Self.palette, indices: Self.paletteIndices))
+    let image = try read(file, as: "png")
+    #expect(image.sourceColorSpace == SRGBImage.untagged, "\(image.sourceColorSpace) \(properties(file))")
+    #expect(image.rgba == Self.paletteRGBA, "\(image.rgba)")
+  }
+
+  @Test func aPalettePNGWithAnSRGBChunkIsNotUntagged() throws {
+    let file = withSRGBChunk(
+      untagged(palettePNG(width: 4, height: 2, palette: Self.palette, indices: Self.paletteIndices)))
+    let image = try read(file, as: "png")
+    #expect(image.sourceColorSpace == "kCGColorSpaceSRGB", "\(image.sourceColorSpace) \(properties(file))")
+    #expect(image.rgba == Self.paletteRGBA, "\(image.rgba)")
+  }
+
   /// Thrown by a size check in a test, to tell that it was the check that stopped the load.
   private struct TooBig: Error {}
 

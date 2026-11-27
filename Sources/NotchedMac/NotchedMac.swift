@@ -216,7 +216,10 @@ public func loadSRGBImage(_ url: URL, acceptingSize: ((_ width: Int, _ height: I
   let exif = properties?[kCGImagePropertyExifDictionary] as? [CFString: Any]
   // A greyscale file that declares nothing gets ImageIO's generic grey space instead of sRGB, so for grey the space
   // read must be that one.
-  let readName = decoded.colorSpace?.name as String?
+  // A palette (indexed) PNG reads as an indexed space over the space its palette is declared in, so that base space is
+  // the one judged and named.
+  let space = decoded.colorSpace.map { $0.model == .indexed ? ($0.baseColorSpace ?? $0) : $0 }
+  let readName = space?.name as String?
   let readsAsUndeclared =
     readName == CGColorSpace.sRGB as String || readName == CGColorSpace.genericGrayGamma2_2 as String
   let declaresNothing: Bool
@@ -228,12 +231,12 @@ public func loadSRGBImage(_ url: URL, acceptingSize: ((_ width: Int, _ height: I
     declaresNothing = profileName == nil && exif?[kCGImagePropertyExifColorSpace] == nil
   }
   // an untagged greyscale picture is read as sRGB grey: its levels are taken as they are, not converted from a grey space
-  let greyIsSRGB = declaresNothing && decoded.colorSpace?.model == .monochrome
-  if declaresNothing, let declared = decoded.colorSpace, declared.model == .rgb || greyIsSRGB {
+  let greyIsSRGB = declaresNothing && space?.model == .monochrome
+  if declaresNothing, let declared = space, declared.model == .rgb || greyIsSRGB {
     sourceName = SRGBImage.untagged
-  } else if let declared = decoded.colorSpace, let name = declared.name as String? {
+  } else if let declared = space, let name = declared.name as String? {
     sourceName = name
-  } else if let declared = decoded.colorSpace {
+  } else if let declared = space {
     // a profile ImageIO has no name for: the profile's own description
     sourceName = profileName ?? (declared.copyICCData() == nil ? "unnamed" : "ICC profile")
   } else {

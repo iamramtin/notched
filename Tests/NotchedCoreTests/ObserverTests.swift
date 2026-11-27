@@ -408,7 +408,8 @@ func p95(_ v: [Double]) -> Double { percentile95(v.map(abs)) ?? .nan }
       else { continue }
       let wx = 1 / (x.sigma * x.sigma)
       let wy = 1 / (y.sigma * y.sigma)
-      let expected = ((wx * x.boundSigma) * (wx * x.boundSigma) + (wy * y.boundSigma) * (wy * y.boundSigma))
+      let expected =
+        ((wx * x.boundSigma) * (wx * x.boundSigma) + (wy * y.boundSigma) * (wy * y.boundSigma))
         .squareRoot() / (wx + wy)
       let narrower = 1 / (1 / (x.boundSigma * x.boundSigma) + 1 / (y.boundSigma * y.boundSigma)).squareRoot()
       if expected - narrower > 1e-3 { wider += 1 }

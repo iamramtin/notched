@@ -455,8 +455,9 @@ struct ValidateShape: ParsableCommand {
   @Option(help: "Only trace inside X,Y,W,H, in picture pixels, for --image.") var region: String?
   @Option(help: "The shape's space: panel-px, framebuffer-px, display-pt, or global-pt (a picture: first two).")
   var space = Operations.Space.panel.rawValue
-  @Option(help: "An active display's id, from identify, for a shape outside panel-px.") var display: UInt32?
-  @Option(help: "PANELWxPANELH,FBWxFBH,PTWxPTH[,ORIGINX,ORIGINY]") var geometry: String?
+  @Option(help: "An active display's id, from identify, only with a space other than panel-px.") var display: UInt32?
+  @Option(help: "PANELWxPANELH,FBWxFBH,PTWxPTH[,ORIGINX,ORIGINY]; only with a space other than panel-px.") var geometry:
+    String?
   @Option(help: "The largest acceptable distance, panel pixels.") var tolerance = 0.5
   @Flag(help: "Print JSON.") var json = false
 
@@ -466,6 +467,9 @@ struct ValidateShape: ParsableCommand {
     let p = try loadValidProfile(profile)
     guard let sp = Operations.Space(rawValue: space) else {
       throw NotchedError(.usage, "spaces are panel-px, framebuffer-px, display-pt, and global-pt")
+    }
+    if sp == .panel, display != nil || geometry != nil {
+      throw NotchedError(.usage, Operations.geometryNotForPanel)
     }
     let g = sp == .panel ? nil : try displayGeometry(geometry: geometry, display: display)
     let doc: JSONValue

@@ -198,7 +198,7 @@ public struct MCPServer: Sendable {
           "space": prop(
             "string", "The shape's coordinate space; panel-px when omitted. A picture: panel-px or framebuffer-px.",
             ["enum": spaces]),
-          "display": prop("integer", "For a shape outside panel pixels: an active display's id."),
+          "display": prop("integer", "An active display's id; only with a space other than panel-px."),
           "geometry": geometryProperty,
         ], required: []),
       run: { a, s in
@@ -209,6 +209,7 @@ public struct MCPServer: Sendable {
         let profile = try s.profile(a)
         // none given is left to the operation, whose message is the same one the command line gives
         let given = a.has("geometry") || a.has("display")
+        if sp == .panel, given { throw NotchedError(.usage, Operations.geometryNotForPanel) }
         let geometry = sp != .panel && given ? try s.geometry(a) : nil
         if let image = try a.string("image") {
           guard !a.has("svg_or_path") else { throw NotchedError(.usage, "give one of svg_or_path and image") }

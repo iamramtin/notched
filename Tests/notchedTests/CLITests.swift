@@ -367,6 +367,23 @@ private func scratch() throws -> URL {
       ),
       // a path in a space that needs a geometry, with none given
       (#""svg_or_path":"\#(path)","space":"display-pt""#, ["--path", path, "--space", "display-pt"]),
+      // a display or geometry with panel-px, given or by default, is refused rather than ignored
+      (#""svg_or_path":"\#(path)","display":1"#, ["--path", path, "--display", "1"]),
+      (
+        #""svg_or_path":"\#(path)","space":"panel-px","display":1"#,
+        ["--path", path, "--space", "panel-px", "--display", "1"]
+      ),
+      (
+        #""svg_or_path":"\#(path)","geometry":{"panelWidth":3024,"panelHeight":1964,"framebufferWidth":3024,"framebufferHeight":1964,"pointWidth":1512,"pointHeight":982}"#,
+        ["--path", path, "--geometry", "3024x1964,3024x1964,1512x982"]
+      ),
+      (
+        #""svg_or_path":"\#(path)","space":"panel-px","geometry":{"panelWidth":3024,"panelHeight":1964,"framebufferWidth":3024,"framebufferHeight":1964,"pointWidth":1512,"pointHeight":982}"#,
+        ["--path", path, "--space", "panel-px", "--geometry", "3024x1964,3024x1964,1512x982"]
+      ),
+      (
+        #""image":"x.png","ink":"000000","display":1"#, ["--image", "x.png", "--ink", "000000", "--display", "1"]
+      ),
       // a bad ink on a picture that does not exist is a usage error, not a file error
       (#""image":"missing.png","ink":"zz""#, ["--image", "missing.png", "--ink", "zz"]),
     ]

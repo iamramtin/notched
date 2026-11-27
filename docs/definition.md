@@ -61,9 +61,9 @@ Schema 0.4's optional `cutout` says what the contour outlines and how it meets t
 
 | `kind` | `attachment` | Meaning |
 | --- | --- | --- |
-| `notch` | `top-edge` or `interior` | An opening in the panel's edge |
-| `hole` | `top-edge` or `interior` | An opening surrounded by panel |
-| `none` | absent | The display has no cut-out |
+| `notch` | `top-edge` or `interior` | An opening with a flat lower edge and shoulders |
+| `hole` | `top-edge` or `interior` | A closed rounded opening, such as a circle or a stadium |
+| `none` | absent | No opening: the display has no cut-out |
 
 A profile without `cutout` is a notch attached to the top edge, as every profile before schema 0.4 is. The absence is never filled in when writing: such a profile stays byte for byte as it was, and its digest does not change.
 
@@ -71,7 +71,7 @@ A `none` profile has no `contour` key and no `coverage`. Its status is `reported
 
 A notch or hole has a contour, and the contour agrees with `attachment` when `cutout` is present: `top-edge` has a vertex on the panel's top edge (y = 0), and `interior` has every vertex strictly inside the panel's border.
 
-The kind describes physical geometry. It is separate from the rectangle macOS reports for a display, which stays in `fingerprint.reportedNotch`.
+The kind names the shape of the opening and the attachment says where it lies; the two are independent. The kind describes physical geometry. It is separate from the rectangle macOS reports for a display, which stays in `fingerprint.reportedNotch`.
 
 ## Panel
 

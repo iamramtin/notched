@@ -253,7 +253,7 @@ private let polygons: [(name: String, points: [(Double, Double)], bounds: PixelR
     try checkProfileVector(p, folder: "schema-0.4", name: "profile-synthetic-none.json")
     let text = String(decoding: try p.fileBytes(), as: UTF8.self)
     #expect(!text.contains("\"contour\""))
-    #expect(p.status == .reported && p.cutout == Cutout.none && p.contour.isEmpty)
+    #expect(p.status == .reported && p.cutout == Cutout.noOpening && p.contour.isEmpty)
   }
 
   /// Every profile vector, in every folder, validates and none claims measured or better.

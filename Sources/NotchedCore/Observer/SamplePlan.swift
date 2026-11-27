@@ -50,6 +50,9 @@ func planSegment(_ s: CurveSegment) -> ContourSegment? {
 public func samplePlan(
   contour: [Point<PanelPixels>], panelWidth: Int, panelHeight: Int, counts: PlanCounts = PlanCounts()
 ) throws -> [SamplePoint] {
+  guard contour.count >= 3 else {
+    throw NotchedError(.profile, "the contour has \(contour.count) vertices: a sample plan needs a closed outline")
+  }
   let spacing = 0.2
   let stations = resampleClosed(contour, spacing: spacing)
   let normals = outwardNormals(stations, span: 5)

@@ -48,7 +48,7 @@ extension Profile {
       "instrumentVerification": .string(instrumentVerification.rawValue),
     ]
     // a cut-out of kind none has no contour to write; any other profile always writes one
-    if !(cutout?.kind == CutoutKind.none && contour.isEmpty) {
+    if !(cutout?.kind == .noCutout && contour.isEmpty) {
       o["contour"] = .array(contour.map { .object(["x": n($0.x), "y": n($0.y), "sigma": opt($0.sigma)]) })
     }
     if let cutout { o["cutout"] = cutout.json }
@@ -194,9 +194,9 @@ extension Cutout {
     }
     let attachmentText = v["attachment"]?.stringValue
     switch kind {
-    case .none:
+    case .noCutout:
       guard v["attachment"] == nil else { throw fail("of kind none has an attachment") }
-      return .none
+      return .noOpening
     case .notch, .hole:
       guard let attachment = attachmentText.flatMap(CutoutAttachment.init(rawValue:)) else {
         throw fail("of kind \(kind.rawValue) has no known attachment")

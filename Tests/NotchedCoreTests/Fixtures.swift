@@ -54,7 +54,7 @@ func syntheticNoneProfile(id: String = "synthetic-none") throws -> Profile {
     fingerprint: Fingerprint(reportedNotch: nil, scale: 2),
     contour: [], status: .reported, scope: .model,
     measurements: [Measurement(method: .reported, version: "0.0.0", date: "2026-11-03", contributor: "test")],
-    cutout: Cutout.none,
+    cutout: Cutout.noOpening,
     panel: PanelConstruction(
       technology: .lcd,
       subpixelLayout: PanelSubpixelLayout(

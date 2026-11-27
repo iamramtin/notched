@@ -36,9 +36,19 @@ func requireSealed(_ profile: Profile) throws {
   }
 }
 
+/// A measurement session starts from a notch: a hole or a display with no cut-out cannot seed one yet. Throws a
+/// `profile` error naming the kind.
+public func requireNotchSeed(_ profile: Profile) throws {
+  let kind = profile.resolvedCutout.kind
+  guard kind == .notch else {
+    throw NotchedError(
+      .profile, "profile \(profile.id) has cutout kind \(kind.rawValue): only a notch can seed a measurement session")
+  }
+}
+
 /// The derivation needs a contour: a cut-out of kind none has none. Throws a `profile` error naming the cause.
 public func requireContour(_ profile: Profile) throws {
-  if profile.resolvedCutout.kind == .none {
+  if profile.resolvedCutout.kind == .noCutout {
     throw NotchedError(.profile, "profile \(profile.id) has cutout kind none: it has no contour")
   }
   if profile.contour.isEmpty { throw NotchedError(.profile, "profile \(profile.id) has no contour") }

@@ -83,7 +83,7 @@ public let profileSchemaText = #"""
     },
     "$defs": {
       "cutout": {
-        "description": "What kind of cut-out the contour outlines, and how it meets the panel. Absent means a notch attached to the top edge. Schema 0.4.",
+        "description": "What the contour outlines, by shape, and where it lies. kind notch: an opening with a flat lower edge and shoulders. kind hole: a closed rounded opening, such as a circle or a stadium. kind none: no opening. attachment says where the opening lies, independent of kind. Absent means a notch attached to the top edge. Schema 0.4.",
         "oneOf": [
           {
             "type": "object",

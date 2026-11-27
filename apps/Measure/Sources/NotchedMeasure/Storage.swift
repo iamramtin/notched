@@ -39,8 +39,18 @@ enum Storage {
     return url
   }
 
+  /// The saved seed, when it is valid and a notch; `seedRefusal` says why a valid one is not returned.
   static func loadSeed(_ key: ProfileKey) -> Profile? {
-    try? loadProfile(atPath: seedURL(key).path)
+    guard let p = try? loadProfile(atPath: seedURL(key).path), (try? requireNotchSeed(p)) != nil else { return nil }
+    return p
+  }
+
+  /// Why a valid saved seed is refused (a hole or a none profile), or nil when there is none, it is invalid, or it is
+  /// accepted.
+  static func seedRefusal(_ key: ProfileKey) -> String? {
+    guard let p = try? loadProfile(atPath: seedURL(key).path) else { return nil }
+    do { try requireNotchSeed(p) } catch { return (error as? NotchedError)?.message ?? "\(error)" }
+    return nil
   }
 
   /// Session logs, newest first.

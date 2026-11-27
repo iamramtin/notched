@@ -97,6 +97,7 @@ final class AppModel {
       problem = "The display's colour profile cannot be made linear, so stimuli cannot be drawn in linear light."
     }
     seed = Storage.loadSeed(built.key)
+    if seed == nil, let refusal = Storage.seedRefusal(built.key) { message = "The saved seed is not used: \(refusal)." }
   }
 
   var ready: Bool { problem == nil && facts != nil && screen != nil && space != nil }

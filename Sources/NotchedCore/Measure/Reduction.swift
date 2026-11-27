@@ -24,7 +24,7 @@ public struct Reduction: Sendable {
 /// profile. Each vertex is the median of the photos' points; its sigma is the larger of the photos' spread
 /// (standard deviation across photos, over √n) and the parallel lines' spread, combined with the homography RMS.
 /// The error figures are 1.96 sigma at the 95th percentile on straight and corner vertices. `cutout` and `panel` are
-/// carried into the profile, which is then written in schema 0.4.
+/// carried into the profile, which is written in schema 0.4 when either is set.
 public func reduceStations(
   _ perPhoto: [[EdgeStation]], homographyRMS: [Double], method: MeasurementMethod, key: ProfileKey,
   fingerprint: Fingerprint, id: String?, scope: ProfileScope, contributor: String, date: String,

@@ -77,4 +77,28 @@ import Testing
       #expect(try loadProfile(atPath: previousURL(of: Storage.seedURL(key)).path) == handFit)
     }
   }
+
+  /// A none or hole seed is valid but cannot start a session: it is not loaded, and the reason names its kind.
+  @Test func onlyANotchSeedIsLoaded() throws {
+    try withRoot {
+      let notch = try seed(id: "notch")
+      var none = notch
+      none.contour = []
+      none.status = .reported
+      none.measurements = [Measurement(method: .reported, version: "0.1.0", date: "2026-11-07", contributor: "t")]
+      none.cutout = .noOpening
+      none.schema = Profile.cutoutSchemaVersion
+      var hole = notch
+      hole.cutout = .hole(.topEdge)
+      hole.schema = Profile.cutoutSchemaVersion
+      #expect(Storage.seedRefusal(key) == nil)
+      for (p, kind) in [(none, "none"), (hole, "hole")] {
+        try Storage.saveSeed(try p.sealed())
+        #expect(Storage.loadSeed(key) == nil, "\(kind)")
+        #expect(Storage.seedRefusal(key)?.contains("cutout kind \(kind)") == true, "\(kind)")
+      }
+      try Storage.saveSeed(notch)
+      #expect(Storage.loadSeed(key)?.id == "notch" && Storage.seedRefusal(key) == nil)
+    }
+  }
 }

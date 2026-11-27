@@ -609,4 +609,59 @@ extension RowMask {
     empty.contour = []
     #expect(throws: NotchedError.self) { try requireContour(try empty.sealed()) }
   }
+
+  /// A sample plan of an empty or too short contour throws a named error instead of trapping.
+  @Test func samplePlanRefusesAnEmptyContour() {
+    for contour in [[], [Point<PanelPixels>(x: 1, y: 1)]] {
+      do {
+        _ = try samplePlan(contour: contour, panelWidth: 3024, panelHeight: 1964)
+        Issue.record("\(contour.count) vertices did not throw")
+      } catch let e as NotchedError {
+        #expect(e.code == .profile && e.message.contains("closed outline"), "\(e)")
+      } catch {
+        Issue.record("\(error)")
+      }
+    }
+    #expect(resampleClosed([Point<PanelPixels>](), spacing: 0.2).isEmpty)
+  }
+
+  /// Only a notch seeds a session; a hole and a none profile are refused with the kind named.
+  @Test func onlyANotchSeedsASession() throws {
+    try requireNotchSeed(try syntheticProfile())
+    for (p, kind) in [(try syntheticNoneProfile(), "none"), (try syntheticHoleProfile(), "hole")] {
+      do {
+        try requireNotchSeed(p)
+        Issue.record("\(kind) seed was accepted")
+      } catch let e as NotchedError {
+        #expect(e.code == .profile && e.message.contains("cutout kind \(kind)"), "\(e)")
+      } catch {
+        Issue.record("\(error)")
+      }
+    }
+  }
+
+  /// `p.cutout == .none` must not compile as a nil check: the members are `noCutout` and `noOpening`, and the raw value stays `none`.
+  @Test func noCutoutIsNotSpelledNone() throws {
+    let p = try syntheticNoneProfile()
+    #expect(p.cutout == Cutout.noOpening && p.cutout != nil)
+    #expect(p.cutout?.kind == CutoutKind.noCutout)
+    #expect(CutoutKind.noCutout.rawValue == "none")
+    #expect(CutoutKind(rawValue: "none") == .noCutout)
+    let text = String(decoding: try p.fileBytes(), as: UTF8.self).filter { !$0.isWhitespace }
+    #expect(text.contains("\"kind\":\"none\""), "bytes keep the raw value none")
+    // with the old name gone, `.none` on an optional is Optional.none alone
+    let absent: Cutout? = nil
+    #expect(absent == .none && p.cutout != .none)
+  }
+
+  /// A schema-invalid document with a negative coverage index gets a report, not a trap.
+  @Test func negativeCoverageInASchemaInvalidDocumentIsReported() throws {
+    var p = try syntheticProfile()
+    p.coverage = [CoveragePixel(x: 0, y: -4_611_686_018_427_387_904, value: 0.5, sigma: 0.1)]
+    let r = try validateProfile(bytes: try p.sealed().fileBytes())
+    #expect(r.profile == nil && !r.problems.isEmpty, "\(r.problems)")
+    // the semantic rules refuse the index by themselves
+    let found = semanticProblems(try p.sealed())
+    #expect(found.contains { $0.contains("lies outside the panel") }, "\(found)")
+  }
 }

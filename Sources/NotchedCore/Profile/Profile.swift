@@ -229,12 +229,13 @@ public struct Measurement: Equatable, Sendable {
 
 /// What kind of cut-out a profile outlines. Physical geometry only: never the reported geometry of a display.
 public enum CutoutKind: String, Sendable, CaseIterable {
-  /// An opening in the panel's edge.
+  /// An opening with a flat lower edge and shoulders where it meets the panel. Its attachment says where it lies.
   case notch
-  /// An opening surrounded by panel.
+  /// A closed rounded opening, such as a circle or a stadium. Its attachment says where it lies.
   case hole
-  /// No cut-out: the profile states that the display has none, and has no contour.
-  case none
+  /// No opening: the profile states that the display has none, and has no contour. Written `none`; the Swift name
+  /// avoids `none`, which on an optional `Cutout` or `CutoutKind` would read as nil.
+  case noCutout = "none"
 }
 
 /// How a cut-out meets the panel.
@@ -245,7 +246,7 @@ public enum CutoutAttachment: String, Sendable, CaseIterable {
   case interior
 }
 
-/// The cut-out a profile outlines. `attachment` is nil exactly when `kind` is `none`. Schema 0.4.
+/// The cut-out a profile outlines. `attachment` is nil exactly when `kind` is `noCutout`. Schema 0.4.
 public struct Cutout: Equatable, Sendable {
   public let kind: CutoutKind
   public let attachment: CutoutAttachment?
@@ -263,8 +264,8 @@ public struct Cutout: Equatable, Sendable {
     Cutout(kind: .hole, attachment: attachment)
   }
 
-  /// A display with no cut-out.
-  public static let none = Cutout(kind: .none, attachment: nil)
+  /// A display with no cut-out. Not named `none`: `profile.cutout == .none` would compile as a nil check.
+  public static let noOpening = Cutout(kind: .noCutout, attachment: nil)
 }
 
 public enum PanelTechnology: String, Sendable, CaseIterable {

@@ -28,7 +28,7 @@ import Testing
   }
 
   @Test func theVectorIsANoneProfile() {
-    #expect(profile.cutout == Cutout.none && profile.contour.isEmpty)
+    #expect(profile.cutout == Cutout.noOpening && profile.contour.isEmpty)
   }
 
   @Test func describeStatesNoContour() {

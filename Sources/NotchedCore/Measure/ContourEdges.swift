@@ -44,6 +44,7 @@ public struct EdgeStation: Equatable, Sendable {
 
 /// Points along a closed polyline at equal arc length, at most `spacing` apart.
 public func resampleClosed<Space>(_ polygon: [Point<Space>], spacing: Double) -> [Point<Space>] {
+  guard !polygon.isEmpty else { return [] }
   var lengths: [Double] = [0]
   for i in polygon.indices { lengths.append(lengths.last! + polygon[i].distance(to: polygon[(i + 1) % polygon.count])) }
   let total = lengths.last!

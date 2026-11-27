@@ -18,7 +18,7 @@ public let maximumContourSpacing = 0.25
 ///   panel (positive area in y-down coordinates), simple (no edge crosses another), and inside the panel;
 /// - `cutout` and `panel` need schema 0.4 (`cutout-needs-schema-0.4`, `panel-needs-schema-0.4`);
 /// - a cut-out of kind `none` has no contour and no coverage (`cutout-none-has-contour`), is `reported`
-///   (`cutout-none-not-reported`), and rests on one `reported` measurement alone, with no observer record or parallax
+///   (`cutout-none-not-reported`), and rests on `reported` measurements alone, with no observer record or parallax
 ///   (`cutout-none-evidence`);
 /// - a notch or hole has a contour (`contour-missing`) that meets the panel as its attachment says: a vertex on the
 ///   top edge for `top-edge`, every vertex inside the border for `interior` (`cutout-attachment-mismatch`, checked
@@ -32,8 +32,9 @@ public func validateProfile(_ document: JSONValue) throws -> ProfileReport {
   let schema = try JSONSchema(try JSONValue.parse(profileSchemaText))
   let violations = try schema.validate(document)
   guard violations.isEmpty else {
-    // the named rules first, when the document still decodes, so a fault the schema also states keeps its name
-    let named = (try? Profile.decode(document)).map(semanticProblems) ?? []
+    // the named cut-out rules first, when the document still decodes, so a fault the schema also states keeps its
+    // name; the other semantic rules assume a schema-valid document (coverage indices, contour bounds)
+    let named = (try? Profile.decode(document)).map(cutoutProblems) ?? []
     return ProfileReport(problems: named + violations.map(\.description), profile: nil)
   }
   let profile = try Profile.decode(document)
@@ -83,13 +84,13 @@ public func semanticProblems(_ p: Profile) -> [String] {
     if let (i, j) = firstCrossing(pts) { out.append("contour edges \(i) and \(j) cross") }
   }
   if let coverage = p.coverage {
-    var seen = Set<Int>()
+    var seen = Set<[Int]>()
     for c in coverage {
-      if c.x >= p.key.panelWidth || c.y >= p.key.panelHeight {
+      if c.x < 0 || c.y < 0 || c.x >= p.key.panelWidth || c.y >= p.key.panelHeight {
         out.append("coverage pixel (\(c.x), \(c.y)) lies outside the panel")
         break
       }
-      if !seen.insert(c.y * p.key.panelWidth + c.x).inserted {
+      if !seen.insert([c.x, c.y]).inserted {
         out.append("coverage pixel (\(c.x), \(c.y)) is listed twice")
         break
       }
@@ -157,7 +158,7 @@ private func cutoutProblems(_ p: Profile) -> [String] {
       "panel-needs-schema-0.4: schema \(p.schema) has no panel; it needs schema \(Profile.cutoutSchemaVersion)")
   }
   let cutout = p.resolvedCutout
-  if cutout.kind == .none {
+  if cutout.kind == .noCutout {
     if !p.contour.isEmpty || !(p.coverage ?? []).isEmpty {
       out.append("cutout-none-has-contour: a cut-out of kind none has no contour and no coverage")
     }

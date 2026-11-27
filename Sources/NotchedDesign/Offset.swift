@@ -47,6 +47,25 @@ public struct FieldShape: Sendable {
   public var path: DesignPath<PanelPixels> { DesignPath(loops: loops) }
 }
 
+/// Throws `usage` for a distance that is not finite or whose inner offset would leave the region's `extensionHeight`
+/// extension above the panel.
+func requireOffsets(_ distances: [Double], within extensionHeight: Double) throws {
+  for d in distances where !(d.isFinite && d > -(extensionHeight - 1)) {
+    throw NotchedError(
+      .usage, "offset \(d) px: inner offsets must stay within the region's \(extensionHeight) px extension")
+  }
+}
+
+/// The polygon offset of `region` by `distance` px, each loop clipped to `panel`, empty loops dropped. The one
+/// implementation behind every polygon offset: a contour's and a top-edge rectangle's.
+func polygonOffsetLoops(
+  region: Loop<PanelPixels>, panel: Rect<PanelPixels>, distance: Double, tolerance: Double
+) throws -> [Loop<PanelPixels>] {
+  try polygonOffset([region], by: distance, arcTolerance: tolerance).map { clip($0, to: panel) }.filter {
+    !$0.isEmpty
+  }
+}
+
 extension NotchContour {
   /// The cut-out's region (continued above the panel) as an exact signed distance field.
   public var field: any ShapeField { PolygonShape(loops: [region], name: "cut-out") }
@@ -66,15 +85,11 @@ extension NotchContour {
     _ distances: [Double], method: OffsetMethod = .polygon, tolerance: Double = 0.001, spacing: Double = 0.25
   ) throws -> [OffsetShape] {
     guard tolerance > 0, spacing > 0 else { throw NotchedError(.usage, "tolerance and spacing must be positive") }
-    for d in distances where !(d.isFinite && d > -(extensionHeight - 1)) {
-      throw NotchedError(
-        .usage, "offset \(d) px: inner offsets must stay within the region's \(extensionHeight) px extension")
-    }
+    try requireOffsets(distances, within: extensionHeight)
     switch method {
     case .polygon:
       return try distances.map { d in
-        let raw = try polygonOffset([region], by: d, arcTolerance: tolerance)
-        let loops = raw.map { clip($0, to: panel) }.filter { !$0.isEmpty }
+        let loops = try polygonOffsetLoops(region: region, panel: panel, distance: d, tolerance: tolerance)
         return OffsetShape(
           distance: d, method: .polygon, loops: loops, maxDeviation: offsetDeviation(loops, d), status: status,
           derivation: derivation("offset-polygon/1", ["distance": .number(d), "tolerance": .number(tolerance)]))

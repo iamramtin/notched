@@ -91,8 +91,17 @@ import Testing
   @Test func everyDeclaredPropertyRefusesAWrongTypeAndNull() throws {
     var s = started()
     let list = try #require(try call(&s, #"{"jsonrpc":"2.0","id":"l","method":"tools/list"}"#))
+    let tools = list["result"]?["tools"]?.arrayValue ?? []
+    #expect(!tools.isEmpty, "tools/list names tools")
+    var declared = 0
+    for t in tools {
+      let name = try #require(t["name"]?.stringValue)
+      let count = t["inputSchema"]?["properties"]?.objectValue?.count ?? 0
+      if name != "list_displays" { #expect(count >= 1, "\(name) declares properties") }
+      declared += count
+    }
     var checked = 0
-    for t in list["result"]?["tools"]?.arrayValue ?? [] {
+    for t in tools {
       let name = try #require(t["name"]?.stringValue)
       for (property, spec) in t["inputSchema"]?["properties"]?.objectValue ?? [:] {
         let type = try #require(spec["type"]?.stringValue, "\(name).\(property) has a type")
@@ -104,7 +113,13 @@ import Testing
         }
       }
     }
-    #expect(checked >= 2 * 14)
+    #expect(checked == 2 * declared, "each declared property was checked with a wrong type and with null")
+  }
+
+  @Test func anUnknownArgumentIsIgnored() throws {
+    let plain = try result("get_profile", #"{"profile":"\#(seedVector)"}"#)
+    let extra = try result("get_profile", #"{"profile":"\#(seedVector)","x":null}"#)
+    #expect(try plain?.canonicalCompact() == extra?.canonicalCompact())
   }
 
   @Test func nullIsAWrongTypeNotAnAbsentArgument() throws {

@@ -216,8 +216,7 @@ func tool(_ server: inout MCPServer, _ name: String, _ arguments: String, id: In
     #endif
   }
 
-  @Test(.enabled(if: Operations.canReadImages, "the argument checks follow the macOS check, so they show on macOS"))
-  func anInkToleranceThatIsNotANumberIsAUsageError() throws {
+  @Test func anInkToleranceThatIsNotANumberIsAUsageError() throws {
     var s = try started()
     for bad in [#""8""#, "true", "null", "[8]"] {
       let r = try tool(
@@ -241,8 +240,7 @@ func tool(_ server: inout MCPServer, _ name: String, _ arguments: String, id: In
     }
   }
 
-  @Test(.enabled(if: Operations.canReadImages, "the argument checks follow the macOS check, so they show on macOS"))
-  func aToleranceThatIsNotANumberIsAUsageErrorForAPicture() throws {
+  @Test func aToleranceThatIsNotANumberIsAUsageErrorForAPicture() throws {
     var s = try started()
     for bad in [#""x""#, "true", "null", "[1]"] {
       let r = try tool(

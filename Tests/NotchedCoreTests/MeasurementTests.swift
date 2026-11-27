@@ -98,6 +98,15 @@ struct Rig {
   }
 }
 
+/// The limit of a median's standard deviation over its mean's for normal samples.
+/// The reduction's median: the upper middle value of an even count.
+func medianOf(_ v: [Double]) -> Double {
+  let s = v.sorted()
+  return s[s.count / 2]
+}
+
+let medianSpreadFactorForTests = (Double.pi / 2).squareRoot()
+
 @Suite(.serialized) struct EdgeMeasurementTests {
   func measure(_ photo: Luma, camera: SyntheticCamera, lens: RadialDistortion? = nil) throws -> (
     stations: [EdgeStation], rms: Double
@@ -250,6 +259,169 @@ struct Rig {
       return try r.profile.fileBytes()
     }
     #expect(try once() == once())
+  }
+
+  // MARK: vertex bounds
+
+  static let boundKey = ProfileKey(
+    modelIdentifier: "Test1,1", panelWidth: 600, panelHeight: 300, displayVendor: 0, displayProduct: 0)
+
+  func reduced(_ per: [[EdgeStation]], hRMS: Double = 0) throws -> Profile {
+    try reduceStations(
+      per, homographyRMS: per.map { _ in hRMS }, method: .edgeIntegration, key: Self.boundKey,
+      fingerprint: Fingerprint(reportedNotch: nil, scale: 2), id: "bound", scope: .device, contributor: "test",
+      date: "2026-11-03", evidenceDigest: SHA256.hash([1]).prefixed
+    ).profile
+  }
+
+  /// `base` stations seen in `offsets.count` photos, each photo's point moved along the normal by its offset at the
+  /// station `index`, every station carrying line spread `spread`.
+  func photos(_ base: [EdgeStation], offsets: (Int, Int) -> Double, count: Int, spread: Double) -> [[EdgeStation]] {
+    (0..<count).map { j in
+      base.indices.map { i in
+        let s = base[i]
+        let o = s.fixed ? 0 : offsets(i, j)
+        return EdgeStation(point: s.point + s.normal * o, normal: s.normal, spread: spread, fixed: s.fixed)
+      }
+    }
+  }
+
+  /// The contour's vertex of each station: the vertex at the median of the station's photos (the reduction keeps its
+  /// measured vertices where they are and writes others between them).
+  func vertexIndices(_ p: Profile, _ per: [[EdgeStation]]) throws -> [Int] {
+    func cell(_ x: Double, _ y: Double) -> [Int] { [Int((x * 100).rounded(.down)), Int((y * 100).rounded(.down))] }
+    var grid: [[Int]: [Int]] = [:]
+    for (k, v) in p.contour.enumerated() { grid[cell(v.x, v.y), default: []].append(k) }
+    return try per[0].indices.map { i in
+      let mx = medianOf(per.map { $0[i].point.x })
+      let my = medianOf(per.map { $0[i].point.y })
+      let c = cell(mx, my)
+      var found: Int?
+      for dx in -1...1 {
+        for dy in -1...1 {
+          for k in grid[[c[0] + dx, c[1] + dy]] ?? [] where hypot(p.contour[k].x - mx, p.contour[k].y - my) < 0.002 {
+            found = k
+          }
+        }
+      }
+      return try #require(found, "station \(i) at \(mx), \(my) has no vertex")
+    }
+  }
+
+  func axisAligned(_ s: EdgeStation) -> Bool { !s.fixed && max(abs(s.normal.dx), abs(s.normal.dy)) > 1 - 1e-9 }
+
+  func baseStations() throws -> [EdgeStation] {
+    let cam = Rig.camera(roll: 0.02)
+    return try measure(renderPhoto(Rig.targetScene(), camera: cam, seed: 31), camera: cam).stations
+  }
+
+  /// One station's sigma, from `count` photos whose offsets there are `offsets`, as the reduction states it.
+  func sigma(_ base: [EdgeStation], at index: Int, offsets: [Double], spread: Double = 0.01, hRMS: Double = 0) throws
+    -> Double
+  {
+    let per = photos(base, offsets: { i, j in i == index ? offsets[j] : 0 }, count: offsets.count, spread: spread)
+    let p = try reduced(per, hRMS: hRMS)
+    return try #require(p.contour[try vertexIndices(p, per)[index]].sigma)
+  }
+
+  func sampleSD(_ v: [Double]) -> Double {
+    let m = meanOf(v)
+    return (v.reduce(0) { $0 + ($1 - m) * ($1 - m) } / Double(v.count - 1)).squareRoot()
+  }
+
+  /// The half-width is Student's t for the photos' n - 1 degrees of freedom times the photos' spread over the square
+  /// root of n, widened for a median of three or more: sigma is that over 1.96. Table values from the NIST/SEMATECH
+  /// e-Handbook; above 30 degrees of freedom the expansion agrees with it to 0.002.
+  @Test func halfWidthIsStudentsTForTheDegreesOfFreedom() throws {
+    let base = try baseStations()
+    let index = try #require(base.indices.first { axisAligned(base[$0]) })
+    let published: [Int: Double] = [
+      2: 12.706, 3: 4.303, 6: 2.571, 11: 2.228, 31: 2.042, 41: 2.021, 61: 2.000, 121: 1.980,
+    ]
+    for (n, t) in published.sorted(by: { $0.key < $1.key }) {
+      let offsets = (0..<n).map { Double($0 % 5) - 2 + 0.1 * Double($0) }
+      let spread = (n > 2 ? medianSpreadFactorForTests : 1) * sampleSD(offsets) / Double(n).squareRoot()
+      let s = try sigma(base, at: index, offsets: offsets)
+      #expect(abs(s * 1.96 / spread - t) < 0.003 * t, "\(n) photos: k \(s * 1.96 / spread), t \(t)")
+    }
+  }
+
+  /// A photo-led uncertainty combined with the homography's: the degrees of freedom shrink by the Welch-Satterthwaite
+  /// ratio. A lone photo, and a line spread above the photos', keep 1.96 since the lines' spread is exact.
+  @Test func combinedUncertaintyUsesEffectiveDegreesOfFreedom() throws {
+    let base = try baseStations()
+    let index = try #require(base.indices.first { axisAligned(base[$0]) })
+    let offsets = [-1.0, 0.2, 0.9]
+    let u = medianSpreadFactorForTests * sampleSD(offsets) / 3.0.squareRoot()
+    // homography RMS equal to the photos' spread: combined √2 u with floor(2 x 4) = 8 degrees of freedom
+    let withH = try sigma(base, at: index, offsets: offsets, hRMS: u)
+    #expect(abs(withH - 2.306 * 2.0.squareRoot() * u / 1.96) < 0.002, "\(withH)")
+    // one photo: the lines and the homography alone
+    let one = try sigma(base, at: index, offsets: [0.5], spread: 0.3, hRMS: 0.4)
+    #expect(abs(one - 0.5) < 0.001, "\(one)")
+    // lines wider than the photos
+    let lines = try sigma(base, at: index, offsets: offsets, spread: 2 * u, hRMS: 0)
+    #expect(abs(lines - 2 * u) < 0.001, "\(lines)")
+  }
+
+  /// A station's 95% half-width, 1.96 sigma, holds the truth 95% of the time for three photos whose offsets dominate
+  /// the line spread: 20 000 seeded stations, none of them a corner (whose median is not along the normal).
+  @Test func boundCoversWithThreePhotos() throws {
+    let base = try baseStations()
+    let aligned = base.indices.filter { axisAligned(base[$0]) }
+    #expect(aligned.count > 200, "\(aligned.count)")
+    var rng = SplitMix64(seed: 2026)
+    var inside = 0
+    var total = 0
+    while total < 20_000 {
+      let draws: [[Double]] = (0..<3).map { _ in base.indices.map { _ in 0.1 * rng.gaussian() } }
+      let per = photos(base, offsets: { i, j in draws[j][i] }, count: 3, spread: 0.01)
+      let p = try reduced(per)
+      let at = try vertexIndices(p, per)
+      for i in aligned {
+        let v = p.contour[at[i]]
+        let error = (v.point - base[i].point).dot(base[i].normal)
+        total += 1
+        if abs(error) <= 1.96 * (v.sigma ?? 0) { inside += 1 }
+      }
+    }
+    let share = Double(inside) / Double(total)
+    print("camera bound coverage, three photos: \(share) of \(total)")
+    #expect(share >= 0.945 && share <= 0.975, "\(share)")
+  }
+
+  /// Rendered sessions of three photos, each from another pose: the contour's vertices lie within 1.96 sigma of the
+  /// truth at least 90% of the time, straight and corner vertices separately.
+  @Test func renderedSessionsKeepTheirVerticesWithinTheirBounds() throws {
+    var inside = [false: 0, true: 0]
+    var total = [false: 0, true: 0]
+    for session in 0..<4 {
+      var per: [[EdgeStation]] = []
+      var rmsH: [Double] = []
+      for photo in 0..<3 {
+        let cam = Rig.camera(dx: Double(100 * photo), roll: 0.01 * Double(1 + photo))
+        let seed = UInt64(100 + 10 * session + photo)
+        let m = try measure(renderPhoto(Rig.targetScene(), camera: cam, seed: seed), camera: cam)
+        per.append(m.stations)
+        rmsH.append(m.rms)
+      }
+      let p = try reduceStations(
+        per, homographyRMS: rmsH, method: .edgeIntegration, key: Self.boundKey,
+        fingerprint: Fingerprint(reportedNotch: nil, scale: 2), id: "session\(session)", scope: .device,
+        contributor: "test", date: "2026-11-03", evidenceDigest: SHA256.hash([UInt8(session)]).prefixed
+      ).profile
+      let corners = curvedVertices(p.polygon)
+      for (i, v) in p.contour.enumerated() where (v.sigma ?? 0) > 0 && v.y >= 1.5 {
+        total[corners[i], default: 0] += 1
+        if abs(signedDistance(v.point, Rig.truth)) <= 1.96 * (v.sigma ?? 0) { inside[corners[i], default: 0] += 1 }
+      }
+    }
+    for corner in [false, true] {
+      let share = Double(inside[corner] ?? 0) / Double(max(1, total[corner] ?? 0))
+      print("camera vertex coverage, \(corner ? "corner" : "straight"): \(share) of \(total[corner] ?? 0)")
+      #expect((total[corner] ?? 0) > 100, "\(total)")
+      #expect(share >= 0.90, "\(corner ? "corner" : "straight") vertices: \(share)")
+    }
   }
 }
 

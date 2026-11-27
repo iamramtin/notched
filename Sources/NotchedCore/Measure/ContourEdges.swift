@@ -40,6 +40,13 @@ public struct EdgeStation: Equatable, Sendable {
   public let spread: Double
   /// The station lies on the panel's border and was not measured.
   public let fixed: Bool
+
+  public init(point: Point<PanelPixels>, normal: Vector<PanelPixels>, spread: Double, fixed: Bool) {
+    self.point = point
+    self.normal = normal
+    self.spread = spread
+    self.fixed = fixed
+  }
 }
 
 /// Points along a closed polyline at equal arc length, at most `spacing` apart.

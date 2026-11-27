@@ -21,9 +21,11 @@ public struct Reduction: Sendable {
 }
 
 /// Combines stations measured in one or more photos of the same session (same start, same stations) into a
-/// profile. Each vertex is the median of the photos' points; its sigma is the larger of the photos' spread
-/// (standard deviation across photos, over √n) and the parallel lines' spread, combined with the homography RMS.
-/// The error figures are 1.96 sigma at the 95th percentile on straight and corner vertices. `cutout` and `panel` are
+/// profile. Each vertex is the median of the photos' points. Its 95% half-width is Student's t for the degrees of
+/// freedom times the combined uncertainty: the larger of the photos' spread (standard deviation across photos over √n,
+/// widened by √(π/2) for the median of three or more) and the parallel lines' spread, combined with the homography
+/// RMS. Its sigma is that half-width over 1.96, so 1.96 sigma is always the 95% bound. The error figures are 1.96
+/// sigma at the 95th percentile on straight and corner vertices. `cutout` and `panel` are
 /// carried into the profile, which is written in schema 0.4 when either is set.
 public func reduceStations(
   _ perPhoto: [[EdgeStation]], homographyRMS: [Double], method: MeasurementMethod, key: ProfileKey,
@@ -50,10 +52,15 @@ public func reduceStations(
     let mean = along.reduce(0, +) / Double(along.count)
     let sd =
       along.count > 1 ? (along.reduce(0) { $0 + ($1 - mean) * ($1 - mean) } / Double(along.count - 1)).squareRoot() : 0
-    let photoSpread = sd / Double(along.count).squareRoot()
+    let photos = along.count
+    let photoSpread = (photos > 2 ? medianSpreadFactor : 1) * sd / Double(photos).squareRoot()
     let lineSpread = median(perPhoto.map { $0[s].spread })
-    vertices.append(
-      ContourVertex(x: mx, y: my, sigma: (pow(max(photoSpread, lineSpread), 2) + hRMS * hRMS).squareRoot()))
+    // the photos' spread has n - 1 degrees of freedom, the lines' spread and the homography's are taken as exact
+    let photosLead = photos > 1 && photoSpread > lineSpread
+    let leading = photosLead ? photoSpread : lineSpread
+    let combined = (leading * leading + hRMS * hRMS).squareRoot()
+    let dof = photosLead ? welchSatterthwaite(spread: leading, combined: combined, dof: photos - 1) : nil
+    vertices.append(ContourVertex(x: mx, y: my, sigma: studentT975(dof: dof) * combined / 1.96))
   }
   var corners = curvedVertices(vertices.map(\.point))
   var measuredFlags = first.map { !$0.fixed }
@@ -73,6 +80,33 @@ public func reduceStations(
     evidenceDigest: evidenceDigest, cutout: cutout, panel: panel
   ).sealed()
   return Reduction(profile: profile, corners: corners, fixedStations: first.filter(\.fixed).count)
+}
+
+/// The standard deviation of a median of three or more normal samples over that of their mean, in the limit (π/2)^½;
+/// finite sample sizes lie below it, so it is conservative.
+let medianSpreadFactor = (Double.pi / 2).squareRoot()
+
+/// The effective degrees of freedom of a combined uncertainty whose one part, `spread`, has `dof` degrees of freedom
+/// and whose others are exact (Welch-Satterthwaite, JCGM 100:2008 G.4.1), rounded down; nil is infinite.
+func welchSatterthwaite(spread: Double, combined: Double, dof: Int) -> Int? {
+  guard spread > 0 else { return nil }
+  let ratio = combined / spread
+  let effective = Double(dof) * ratio * ratio * ratio * ratio
+  return effective >= 1e6 ? nil : max(1, Int(effective.rounded(.down)))
+}
+
+/// The two-sided 95% point of Student's t for `dof` degrees of freedom: tabulated to 30 (NIST/SEMATECH e-Handbook
+/// 1.3.6.7.2), a Cornish-Fisher expansion above it, 1.96 for nil (infinite).
+func studentT975(dof: Int?) -> Double {
+  let table: [Double] = [
+    12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228, 2.201, 2.179, 2.160, 2.145, 2.131, 2.120,
+    2.110, 2.101, 2.093, 2.086, 2.080, 2.074, 2.069, 2.064, 2.060, 2.056, 2.052, 2.048, 2.045, 2.042,
+  ]
+  guard let dof else { return 1.96 }
+  if dof <= table.count { return table[max(1, dof) - 1] }
+  let z = 1.959964
+  let v = Double(dof)
+  return z + (pow(z, 3) + z) / (4 * v) + (5 * pow(z, 5) + 16 * pow(z, 3) + 3 * z) / (96 * v * v)
 }
 
 /// `vertices` with a point inserted at equal steps wherever consecutive vertices are more than the contour spacing

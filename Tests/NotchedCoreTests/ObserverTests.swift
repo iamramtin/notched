@@ -391,24 +391,34 @@ func p95(_ v: [Double]) -> Double { percentile95(v.map(abs)) ?? .nan }
   }
 
   /// Pooling sessions keeps the larger half of each session's interval: a layout-made asymmetric interval is not
-  /// narrowed to its mean. A pooled point's bound is the inverse-variance combination of the sessions' bounds.
+  /// narrowed to its mean. A pooled point's bound is the standard error of the sigma-weighted mean, taking each
+  /// session's larger half as its standard error: sqrt(sum w²b²) / sum w. Where the sessions' bound-to-sigma ratios
+  /// differ this is wider than the inverse-variance combination of the bounds alone (sigma 1, 1 and bound 2, 1:
+  /// 1.118 against 0.894).
   @Test func pooledBoundKeepsTheLargerHalf() throws {
     let a = try reduceObserverLogs([try ObserverRig.log(seed: 3)])
     let b = try reduceObserverLogs([try ObserverRig.log(seed: 4)])
     let both = try reduceObserverLogs([try ObserverRig.log(seed: 3), try ObserverRig.log(seed: 4)])
     var checked = 0
     var asymmetric = 0
+    var wider = 0
     for p in both.estimates where p.inRange {
       guard let x = a.estimates.first(where: { $0.point.id == p.point.id && $0.inRange }),
         let y = b.estimates.first(where: { $0.point.id == p.point.id && $0.inRange })
       else { continue }
-      let expected = 1 / (1 / (x.boundSigma * x.boundSigma) + 1 / (y.boundSigma * y.boundSigma)).squareRoot()
+      let wx = 1 / (x.sigma * x.sigma)
+      let wy = 1 / (y.sigma * y.sigma)
+      let expected = ((wx * x.boundSigma) * (wx * x.boundSigma) + (wy * y.boundSigma) * (wy * y.boundSigma))
+        .squareRoot() / (wx + wy)
+      let narrower = 1 / (1 / (x.boundSigma * x.boundSigma) + 1 / (y.boundSigma * y.boundSigma)).squareRoot()
+      if expected - narrower > 1e-3 { wider += 1 }
       #expect(abs(p.boundSigma - expected) < 1e-9, "\(p.point.id): \(p.boundSigma), expected \(expected)")
       checked += 1
       if x.boundSigma > x.sigma + 0.005 || y.boundSigma > y.sigma + 0.005 { asymmetric += 1 }
     }
     #expect(checked > 50, "\(checked)")
     #expect(asymmetric > 0, "no pooled point had an asymmetric session interval")
+    #expect(wider > 0, "no pooled point where the standard error of the mean exceeds the combined bounds")
   }
 
   /// A clean observer over several sessions: the 95th percentile of each quantity's error within the expected bound.

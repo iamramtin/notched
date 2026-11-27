@@ -138,7 +138,7 @@ Besides the schema, `notched validate` reports these named problems, each as `na
 | `cutout-none-evidence` | kind `none` without measurements, with a method other than `reported`, or with `observer` or `parallax` set |
 | `contour-missing` | kind `notch` or `hole`, or no `cutout`, and no contour |
 | `cutout-attachment-mismatch` | the contour does not meet the panel as `attachment` says |
-| `corroborated-camera-independence` | status `corroborated` or above by camera methods, with one camera method and one date |
+| `corroborated-camera-independence` | status `corroborated` or above without observer methods, with fewer than two camera methods and fewer than two dates |
 | `validated-needs-artefact` | status `validated` without `instrumentVerification` `artefact` |
 
 ## Shapes each tool handles

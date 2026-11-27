@@ -30,7 +30,9 @@ public struct PointEstimate: Sendable {
   /// offset at the end of its range, gives no position.
   public let inRange: Bool
   /// Standard error of `offset`, calibration uncertainty included: the interval's mean half-width over 1.96. Weights
-  /// the spline and the checks, which treat an asymmetric interval by its mean.
+  /// the spline and the checks, which treat an asymmetric interval by its mean. For a point pooled from several
+  /// sessions the interval is built from the sessions' larger halves, so `sigma` there is the larger-half figure:
+  /// multi-session spline weights are lower, and the symmetry check more lenient, than with a mean half-width.
   public var sigma: Double { (upper - lower) / 3.92 }
   /// The larger half of the 95% interval over 1.96, taken as a standard error, so an asymmetric interval is never
   /// narrowed. Bounds the contour's vertices and the error figures. A pooled interval of several sessions is
@@ -892,8 +894,10 @@ public func reduceObserverLogs(_ logs: [TrialLog], options o: ObserverReductionO
 
 /// One point's estimates from several sessions as one. In-range estimates are pooled, or all of them when none is.
 /// A single estimate keeps its own interval, which the subpixel layout can make asymmetric. Several give the
-/// inverse-variance weighted mean (weights from the mean half-widths) and a symmetric interval whose half-width
-/// combines the sessions' larger halves, so a session's layout-made asymmetry is not narrowed away by pooling.
+/// inverse-variance weighted mean (weights from the mean half-widths) and a symmetric interval whose half-width is
+/// 1.96 times the standard error of that mean, taking each session's larger half as its standard error:
+/// sqrt(sum w²b²) / sum w, for weights w and larger-half standard errors b. A session's layout-made asymmetry is
+/// not narrowed away by pooling.
 func pooledEstimate(point p: SamplePoint, sessions all: [PointEstimate]) -> PointEstimate {
   let usable = all.filter(\.inRange)
   let use = usable.isEmpty ? all : usable
@@ -906,7 +910,7 @@ func pooledEstimate(point p: SamplePoint, sessions all: [PointEstimate]) -> Poin
   }
   let w = use.map { 1 / max($0.sigma * $0.sigma, 1e-12) }
   let mean = zip(use, w).reduce(0) { $0 + $1.0.offset * $1.1 } / w.reduce(0, +)
-  let se = 1 / use.map { 1 / max(pow($0.boundSigma, 2), 1e-12) }.reduce(0, +).squareRoot()
+  let se = zip(use, w).reduce(0) { $0 + pow($1.1 * $1.0.boundSigma, 2) }.squareRoot() / w.reduce(0, +)
   return PointEstimate(
     point: p, fit: use[0].fit, cantTell: cantTell, offset: mean, lower: mean - 1.96 * se, upper: mean + 1.96 * se,
     inRange: !usable.isEmpty)

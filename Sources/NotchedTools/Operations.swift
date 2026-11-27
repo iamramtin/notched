@@ -220,6 +220,17 @@ public enum Operations {
 
   // MARK: show
 
+  /// The methods of `measurements` in order, each observer method once: an observer profile records one measurement
+  /// per tool version that wrote or reduced its log, which can repeat a method. Other methods keep one entry per
+  /// measurement.
+  public static func methodNames(_ measurements: [NotchedCore.Measurement]) -> [String] {
+    var seen = Set<MeasurementMethod>()
+    return measurements.compactMap { m in
+      if m.method == .observerVernier || m.method == .observerMatching, !seen.insert(m.method).inserted { return nil }
+      return m.method.rawValue
+    }
+  }
+
   /// A profile's summary: key, status, error figures, shape, and how it was measured.
   public static func describe(_ p: Profile) -> JSONValue {
     let xs = p.contour.map(\.x)
@@ -238,7 +249,7 @@ public enum Operations {
       "bounds": bounds, "coveragePixels": .integer(p.coverage?.count ?? 0),
       "error": p.json["error"]!, "parallax": p.json["parallax"]!, "observer": p.json["observer"]!,
       "alignment": .string(p.alignment.rawValue), "instrumentVerification": .string(p.instrumentVerification.rawValue),
-      "methods": .array(p.measurements.map { .string($0.method.rawValue) }),
+      "methods": .array(methodNames(p.measurements).map { .string($0) }),
     ]
     // only when stated, so the description of an older profile is unchanged
     for key in ["cutout", "panel"] { if let v = p.json[key] { o[key] = v } }

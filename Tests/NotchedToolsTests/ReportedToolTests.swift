@@ -4,9 +4,17 @@ import NotchedTestSupport
 import NotchedTools
 import Testing
 
-private let isMac: Bool = {
+#if canImport(CoreGraphics)
+  import CoreGraphics
+#endif
+
+/// Whether a built-in display is active. A CI virtual machine has none: the tool is then a `display` error.
+private let hasBuiltIn: Bool = {
   #if os(macOS)
-    return true
+    var ids = [CGDirectDisplayID](repeating: 0, count: 32)
+    var count: UInt32 = 0
+    guard CGGetActiveDisplayList(32, &ids, &count) == .success else { return false }
+    return ids.prefix(Int(count)).contains { CGDisplayIsBuiltin($0) != 0 }
   #else
     return false
   #endif
@@ -33,7 +41,7 @@ private let isMac: Bool = {
 
   /// On the main actor: the reader asserts that it runs there, as the command line and the server's loop do.
   @MainActor
-  @Test(.enabled(if: isMac, "reads the built-in display"))
+  @Test(.enabled(if: hasBuiltIn, "needs an active built-in display"))
   func theResultIsTheOperationsDocumentAndHoldsNothingPrivate() throws {
     var s = try started()
     let r = try tool(&s, "get_reported_geometry", "{}")["result"]
@@ -49,8 +57,10 @@ private let isMac: Bool = {
     #expect(extra?["content"]?[0]?["text"]?.stringValue == text)
   }
 
-  @Test(.enabled(if: !isMac, "off macOS the tool is a display error"))
-  func offMacOSTheToolIsADisplayError() throws {
+  /// On the main actor, as the reader requires: off it the reader traps, display or not.
+  @MainActor
+  @Test(.enabled(if: !hasBuiltIn, "without a built-in display the tool is a display error"))
+  func withoutABuiltInDisplayTheToolIsADisplayError() throws {
     var s = try started()
     let r = try tool(&s, "get_reported_geometry", "{}")["result"]
     #expect(r?["isError"] == .bool(true) && r?["structuredContent"]?["error"] == .string("display"))

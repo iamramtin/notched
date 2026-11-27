@@ -3,6 +3,10 @@ import NotchedCore
 import NotchedTestSupport
 import Testing
 
+#if canImport(CoreGraphics)
+  import CoreGraphics
+#endif
+
 private final class Marker {}
 
 private func binary() throws -> URL {
@@ -50,9 +54,13 @@ private func scratch() throws -> URL {
   return dir
 }
 
-private let isMac: Bool = {
+/// Whether a built-in display is active. A CI virtual machine has none: `report` is then a `display` error.
+private let hasBuiltIn: Bool = {
   #if os(macOS)
-    return true
+    var ids = [CGDirectDisplayID](repeating: 0, count: 32)
+    var count: UInt32 = 0
+    guard CGGetActiveDisplayList(32, &ids, &count) == .success else { return false }
+    return ids.prefix(Int(count)).contains { CGDisplayIsBuiltin($0) != 0 }
   #else
     return false
   #endif
@@ -156,14 +164,14 @@ private let isMac: Bool = {
 
   // MARK: report
 
-  @Test(.enabled(if: !isMac, "off macOS the command is a display error"))
-  func reportOffMacOSIsADisplayError() throws {
+  @Test(.enabled(if: !hasBuiltIn, "without a built-in display the command is a display error"))
+  func reportWithoutABuiltInDisplayIsADisplayError() throws {
     let r = try run(["report", "--json"])
     #expect(r.status == 1)
     #expect(try JSONValue.parse(r.stdout)["error"] == .string("display"))
   }
 
-  @Test(.enabled(if: isMac, "reads the built-in display"))
+  @Test(.enabled(if: hasBuiltIn, "needs an active built-in display"))
   func reportIsDeterministicAndPrivate() throws {
     let text = try run(["report"])
     #expect(text.status == 0, "\(text.stderr)")
@@ -198,7 +206,7 @@ private let isMac: Bool = {
     for output in [compared.stdout, compared.stderr] { #expect(privateFieldsFound(in: output) == []) }
   }
 
-  @Test(.enabled(if: isMac, "reads the built-in display"))
+  @Test(.enabled(if: hasBuiltIn, "needs an active built-in display"))
   func compareOutputsAreFreeOfPrivateFields() throws {
     let dir = try scratch()
     defer { try? FileManager.default.removeItem(at: dir) }

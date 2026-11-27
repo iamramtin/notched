@@ -95,6 +95,65 @@ private func synthetic(scaled: Bool) -> ReportedInputs {
     #expect(notch.bounds == Rect(x: 1328, y: 0, width: 368, height: 64))
   }
 
+  /// Inputs whose lengths carry digits below 0.001: the notch and the record still agree to the last digit.
+  @Test func fallbackMatchesTheRecordForUnroundedInputs() throws {
+    var inputs = synthetic(scaled: false)
+    inputs.pointWidth = 1512.0004
+    inputs.screenFrame = Rect(x: 0, y: 0, width: 1512.0004, height: 982.0003)
+    inputs.safeAreaInsets = ReportedGeometry.Insets(top: 32.0004, left: 0, bottom: 0, right: 0)
+    inputs.auxiliaryTopLeftArea = Rect(x: 0, y: 949.9996, width: 663.9996, height: 32.0004)
+    inputs.auxiliaryTopRightArea = Rect(x: 848.0004, y: 949.9996, width: 663.9996, height: 32.0004)
+    let record = try ReportedGeometry(inputs)
+    let facts = DisplayFacts(inputs, displayID: 1, isMain: true, isBuiltIn: true, name: "Test display")
+    let notch = try #require(Notch(display: facts, profiles: []))
+    #expect(notch.bounds == record.cutoutRectangle)
+    #expect(
+      facts.geometry == inputs.rounded.geometry && facts.fingerprint.reportedNotch == inputs.rounded.reportedNotch)
+  }
+
+  /// A reading as macOS would give it for a notched built-in panel at its native mode.
+  private func reading(native: Bool = true, screen: Bool = true) -> DisplayReading {
+    let w = 1512.0
+    let h = 982.0
+    return DisplayReading(
+      isBuiltIn: true, modelIdentifier: "Test1,1", displayVendor: 1552, displayProduct: 41227, osVersion: "0.0",
+      osBuild: "0A0", pixelWidth: 2268, pixelHeight: 1473, pointWidth: 1134, pointHeight: 736.5, originX: 0,
+      refreshRate: 60, nativePanel: native ? (3024, 1964) : nil,
+      screen: screen
+        ? DisplayReading.Screen(
+          backingScale: 2, frame: Rect(x: 0, y: 0, width: w, height: h),
+          visibleFrame: Rect(x: 0, y: 0, width: w, height: h - 32),
+          safeAreaInsets: ReportedGeometry.Insets(top: 32, left: 0, bottom: 0, right: 0),
+          auxiliaryTopLeftArea: Rect(x: 0, y: h - 32, width: 664, height: 32),
+          auxiliaryTopRightArea: Rect(x: w - 664, y: h - 32, width: 664, height: 32)) : nil)
+  }
+
+  /// Nothing is invented for a record: no native mode, or no screen, is a `display` error, not a stand-in.
+  @Test func aRecordTakesOnlyWhatMacOSReported() throws {
+    let full = try reading().recordInputs()
+    #expect(full.key.panelWidth == 3024 && full.key.panelHeight == 1964)
+    #expect(full.backingScale == 2 && full.safeAreaInsets.top == 32)
+    #expect(try ReportedGeometry(full).cutoutRectangle != nil)
+    for (name, partial) in [("no native mode", reading(native: false)), ("no screen", reading(screen: false))] {
+      do {
+        _ = try partial.recordInputs()
+        Issue.record("\(name): a record was made")
+      } catch let e as NotchedError {
+        #expect(e.code == .display, "\(name)")
+      }
+    }
+  }
+
+  /// A display's facts keep their stand-ins, so every active display still has facts: the framebuffer for the native
+  /// mode, and the bounds, scale and no notch for a missing screen.
+  @Test func factsStandInForWhatMacOSDidNotReport() {
+    let noNative = reading(native: false).factsInputs()
+    #expect(noNative.key.panelWidth == 2268 && noNative.key.panelHeight == 1473)
+    let noScreen = reading(screen: false).factsInputs()
+    #expect(noScreen.backingScale == 2268.0 / 1134 && noScreen.safeAreaInsets.top == 0)
+    #expect(noScreen.reportedNotch == nil)
+  }
+
   @MainActor
   @Test(.enabled(if: hasBuiltIn, "needs an active built-in display"))
   func theLiveNotchMatchesTheLiveRecord() throws {

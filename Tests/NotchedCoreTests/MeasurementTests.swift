@@ -98,13 +98,13 @@ struct Rig {
   }
 }
 
-/// The limit of a median's standard deviation over its mean's for normal samples.
 /// The reduction's median: the upper middle value of an even count.
 func medianOf(_ v: [Double]) -> Double {
   let s = v.sorted()
   return s[s.count / 2]
 }
 
+/// The limit of a median's standard deviation over its mean's for normal samples.
 let medianSpreadFactorForTests = (Double.pi / 2).squareRoot()
 
 @Suite(.serialized) struct EdgeMeasurementTests {
@@ -420,7 +420,7 @@ let medianSpreadFactorForTests = (Double.pi / 2).squareRoot()
       let share = Double(inside[corner] ?? 0) / Double(max(1, total[corner] ?? 0))
       print("camera vertex coverage, \(corner ? "corner" : "straight"): \(share) of \(total[corner] ?? 0)")
       #expect((total[corner] ?? 0) > 100, "\(total)")
-      #expect(share >= 0.90, "\(corner ? "corner" : "straight") vertices: \(share)")
+      #expect(share >= 0.94, "\(corner ? "corner" : "straight") vertices: \(share)")
     }
   }
 }

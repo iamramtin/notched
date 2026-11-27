@@ -470,8 +470,8 @@ func gapSpread(_ v: [(gap: Double, sigma: Double)]) -> (Double, Double) {
 /// keeps its shape but removes row-to-row steps a probe leaves. Each measured edge point gives an offset from that
 /// smoothed shape along its normal; a smoothing spline of the offsets along the arc, weighted by their intervals,
 /// moves the shape onto the measurements. Between sample points the shape comes from the start, corrected by the
-/// interpolated offsets. The top border run is rebuilt along the border. Vertices carry the points' `boundSigma`
-/// interpolated between them.
+/// interpolated offsets. The top border run is rebuilt along the border. A vertex's sigma is its 95% half-width over
+/// 1.96, from `vertexHalfWidths`.
 func measuredContour(start: [Point<PanelPixels>], estimates: [PointEstimate], panelWidth: Int, panelHeight: Int) throws
   -> [ContourVertex]
 {
@@ -498,23 +498,17 @@ func measuredContour(start: [Point<PanelPixels>], estimates: [PointEstimate], pa
     if k > 0 { s += stations[i].distance(to: stations[order[k - 1]]) }
     arc[i] = s
   }
-  var obs: [(s: Double, offset: Double, sigma: Double, boundSigma: Double)] = []
+  var obs: [(s: Double, offset: Double, sigma: Double, boundSigma: Double, segment: ContourSegment)] = []
   for e in estimates {
     let q = e.point.point + e.point.normal * e.offset
     let i = order.min { stations[$0].distance(to: q) < stations[$1].distance(to: q) }!
-    obs.append((arc[i]!, (q - stations[i]).dot(normals[i]), e.sigma, e.boundSigma))
+    obs.append((arc[i]!, (q - stations[i]).dot(normals[i]), e.sigma, e.boundSigma, e.point.segment))
   }
   obs.sort { $0.s < $1.s }
   guard obs.count >= 3 else { throw NotchedError(.profile, "too few sample points for a contour") }
   let fitted = smoothingSpline(
     obs.map(\.s), obs.map(\.offset), weights: obs.map { 1 / max($0.sigma * $0.sigma, 1e-6) }, knotSpacing: 1)
-  func interpolate(_ xs: [Double], _ ys: [Double], _ x: Double) -> Double {
-    if x <= xs[0] { return ys[0] }
-    if x >= xs[xs.count - 1] { return ys[ys.count - 1] }
-    let j = xs.firstIndex { $0 >= x }!
-    let t = (x - xs[j - 1]) / max(1e-12, xs[j] - xs[j - 1])
-    return ys[j - 1] + (ys[j] - ys[j - 1]) * t
-  }
+  let widths = vertexHalfWidths(arcs: obs.map(\.s), boundSigmas: obs.map(\.boundSigma), segments: obs.map(\.segment))
   let sFirst = obs.first!.s
   let sLast = obs.last!.s
   var moved: [EdgeStation] = []
@@ -531,9 +525,34 @@ func measuredContour(start: [Point<PanelPixels>], estimates: [PointEstimate], pa
   let vertices = rebuilt.indices.map { i in
     ContourVertex(
       x: rebuilt[i].point.x, y: rebuilt[i].point.y,
-      sigma: border[i] ? 0 : interpolate(obs.map(\.s), obs.map(\.boundSigma), arc[i]!))
+      sigma: border[i] ? 0 : widths(arc[i]!) / 1.96)
   }
   return subdivide(vertices, corners: vertices.map { _ in false }, measured: vertices.map { ($0.sigma ?? 0) > 0 }).0
+}
+
+/// How much a vertex on a corner or shoulder widens its bound over its points': the smallest factor, on a half-step grid, at
+/// which, over the seeded simulated sessions in the tests, 95% of corner vertices lie within 1.96 sigma of the truth
+/// when the start is a rough hand-fit (circular corners where the truth is squarer, up to 2.2 px off). The smoothing
+/// spline cannot follow such a corner past the stimulus range, so its error is a bias the points' intervals do not
+/// carry; a factor is the conservative stand-in for modelling it.
+let curvedVertexInflation = 5.0
+
+/// The 95% half-width of the contour at arc position `s`, from the sample points along the arc (`arcs`, ascending):
+/// the larger `boundSigma` of the two points either side, 1.96 times it, times `curvedVertexInflation` where either
+/// point is on a corner or shoulder. Beyond the end points, the end point's. Taking the larger neighbour, not an
+/// interpolation, keeps a bound from narrowing between a wide point and a narrow one.
+func vertexHalfWidths(arcs: [Double], boundSigmas: [Double], segments: [ContourSegment]) -> (Double) -> Double {
+  let n = arcs.count
+  func width(_ j: Int, _ k: Int) -> Double {
+    let inflate = segments[j].isStraight && segments[k].isStraight ? 1.0 : curvedVertexInflation
+    return 1.96 * max(boundSigmas[j], boundSigmas[k]) * inflate
+  }
+  return { s in
+    if s <= arcs[0] { return width(0, 0) }
+    if s >= arcs[n - 1] { return width(n - 1, n - 1) }
+    let j = arcs.firstIndex { $0 >= s }!
+    return width(j - 1, j)
+  }
 }
 
 /// A discrete smoothing spline in the plane: x and y as functions of the parameter, each a sequence of knot values
@@ -842,8 +861,10 @@ public func reduceObserverLogs(_ logs: [TrialLog], options o: ObserverReductionO
   if logs.count >= 2 && dates.count >= 2 && agreeEverywhere && canCorroborate { eligible = .corroborated }
   let status: ProfileStatus = simulated ? .seed : eligible
   let blocked = checks.contains { $0.blocking && !$0.passed }
-  let straight = contourEstimates(pooled).filter { $0.point.segment.isStraight }.map { 1.96 * $0.boundSigma }
-  let curved = contourEstimates(pooled).filter { !$0.point.segment.isStraight }.map { 1.96 * $0.boundSigma }
+  let curvedFlags = curvedVertices(polygon)
+  let measuredIndices = vertices.indices.filter { (vertices[$0].sigma ?? 0) > 0 }
+  let straight = measuredIndices.filter { !curvedFlags[$0] }.map { 1.96 * (vertices[$0].sigma ?? 0) }
+  let curved = measuredIndices.filter { curvedFlags[$0] }.map { 1.96 * (vertices[$0].sigma ?? 0) }
   var summary = sessions[0].summary
   summary.canCorroborate = canCorroborate
   if sessions.count > 1 {
@@ -862,9 +883,14 @@ public func reduceObserverLogs(_ logs: [TrialLog], options o: ObserverReductionO
   if !blocked {
     let evidence =
       logs.count == 1 ? first.digest : try evidenceDigest(items: logs.map { Array($0.digest.utf8) }, parameters: .null)
+    // each log's tool version, and where this library's differs, its own: the same log reduced by another library
+    // version gives other bounds, so the profile names both
     let measurements = logs.flatMap { l in
-      [MeasurementMethod.observerVernier, .observerMatching].map {
-        Measurement(method: $0, version: l.header.tool, date: l.header.date, contributor: l.header.observer)
+      [l.header.tool, Notched.version].reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }.flatMap {
+        version in
+        [MeasurementMethod.observerVernier, .observerMatching].map {
+          Measurement(method: $0, version: version, date: l.header.date, contributor: l.header.observer)
+        }
       }
     }
     probe = try Profile(

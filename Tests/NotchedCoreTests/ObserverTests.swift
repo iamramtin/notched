@@ -359,8 +359,8 @@ func p95(_ v: [Double]) -> Double { percentile95(v.map(abs)) ?? .nan }
     #expect(log.header.subpixels == .uniform)
   }
 
-  /// A point's vertex sigma and the error figures take the larger half of its interval, so an asymmetric interval is
-  /// not narrowed to its mean.
+  /// A point's vertex sigma takes the larger half of its interval, so an asymmetric interval is not narrowed to its
+  /// mean.
   @Test func boundsUseTheLargerHalfOfAnAsymmetricInterval() throws {
     let r = try reduceObserverLogs([try ObserverRig.log(seed: 3)])
     let profile = try #require(r.profile)
@@ -375,20 +375,15 @@ func p95(_ v: [Double]) -> Double { percentile95(v.map(abs)) ?? .nan }
       #expect(e.boundSigma >= e.sigma - 1e-12)
       #expect(abs(e.boundSigma - max(e.upper - e.offset, e.offset - e.lower) / 1.96) < 1e-12)
     }
-    // a vertex at an asymmetric point's measured position carries that point's boundSigma
+    // a vertex at an asymmetric point's measured position is at least that point's boundSigma
     for e in asymmetric where e.point.segment.isStraight {
       let qx = e.point.point.x + e.point.normal.dx * e.offset
       let qy = e.point.point.y + e.point.normal.dy * e.offset
       let nearest = try #require(profile.contour.min { hypot($0.x - qx, $0.y - qy) < hypot($1.x - qx, $1.y - qy) })
       #expect(
-        abs(try #require(nearest.sigma) - e.boundSigma) < 0.001,
+        try #require(nearest.sigma) >= e.boundSigma - 0.001,
         "\(e.point.id): vertex \(nearest.sigma ?? -1), bound \(e.boundSigma), mean \(e.sigma)")
     }
-    // the error figures are the 95th percentile of 1.96 boundSigma over the contour's points
-    let straight = contour.filter { $0.point.segment.isStraight }.map { 1.96 * $0.boundSigma }
-    let curved = contour.filter { !$0.point.segment.isStraight }.map { 1.96 * $0.boundSigma }
-    #expect(abs(try #require(profile.error.contourMax95Straight) - percentile95(straight)!) < 0.0006)
-    #expect(abs(try #require(profile.error.contourMax95Corner) - percentile95(curved)!) < 0.0006)
     for b in r.segmentBounds {
       let e = r.estimates.filter { $0.point.segment == b.segment && $0.point.task == b.task && $0.inRange }
       #expect(b.bound == percentile95(e.map { 1.96 * $0.boundSigma }))
@@ -562,8 +557,25 @@ func p95(_ v: [Double]) -> Double { percentile95(v.map(abs)) ?? .nan }
   }
 }
 
+/// The share of a profile's measured vertices (sigma above 0, 1.5 px or more below the panel's top) within 1.96 sigma
+/// of the truth, by the truth's segment kind at the nearest truth vertex.
+func vertexTally(_ p: Profile) -> [String: (inside: Int, total: Int)] {
+  var tally: [String: (inside: Int, total: Int)] = [:]
+  let truth = ObserverRig.truth
+  for v in p.contour where (v.sigma ?? 0) > 0 && v.y >= 1.5 {
+    let i = truth.indices.min { truth[$0].distance(to: v.point) < truth[$1].distance(to: v.point) }!
+    guard let kind = truthShape.vertexSegments[i]?.kind else { continue }
+    tally[kind.rawValue, default: (0, 0)].total += 1
+    if abs(signedDistance(v.point, truth)) <= 1.96 * (v.sigma ?? 0) {
+      tally[kind.rawValue, default: (0, 0)].inside += 1
+    }
+  }
+  return tally
+}
+
 /// Interval coverage over 50 simulated sessions: for each task and segment, the share of in-range points whose true
-/// orthographic offset lies inside the reported 95% interval. Intervals carry the fit's scaled bootstrap interval, the
+/// orthographic offset lies inside the reported 95% interval, and for each segment kind the share of the contour's
+/// measured vertices within 1.96 sigma of the truth. Intervals carry the fit's scaled bootstrap interval, the
 /// observer's calibration, the stripe layout's stretch, the straight-edge model's error on curves, and the parallax
 /// alignment leaves.
 @Suite struct IntervalCoverageTests {
@@ -577,12 +589,17 @@ func p95(_ v: [Double]) -> Double { percentile95(v.map(abs)) ?? .nan }
     }
     #expect(reports.count == 50)
     var tally: [String: (inside: Int, total: Int)] = [:]
+    var vertices: [String: (inside: Int, total: Int)] = [:]
     for r in reports {
       for e in r.estimates where !e.point.task.isCalibration && e.inRange {
         let truth = ObserverRig.orthographicOffset(e.point)
         let key = "\(e.point.task.rawValue) \(e.point.segment.rawValue)"
         tally[key, default: (0, 0)].total += 1
         if truth >= e.lower && truth <= e.upper { tally[key, default: (0, 0)].inside += 1 }
+      }
+      for (kind, c) in vertexTally(try #require(r.profile)) {
+        vertices[kind, default: (0, 0)].total += c.total
+        vertices[kind, default: (0, 0)].inside += c.inside
       }
     }
     #expect(tally.count == 10, "\(tally.keys.sorted())")
@@ -595,5 +612,89 @@ func p95(_ v: [Double]) -> Double { percentile95(v.map(abs)) ?? .nan }
       #expect(inside * 100 >= 94 * total, "\(key): \(inside) of \(total)")
     }
     print("interval coverage: " + lines.joined(separator: "; "))
+    #expect(vertices.keys.sorted() == ["bottom", "corner", "shoulder", "side"], "\(vertices.keys.sorted())")
+    var vertexLines: [String] = []
+    for kind in vertices.keys.sorted() {
+      let (inside, total) = vertices[kind]!
+      vertexLines.append(String(format: "%@ %.3f of %d", kind, Double(inside) / Double(total), total))
+      // docs/measuring.md states at least 95% of vertices within their bound, per segment kind
+      #expect(inside * 100 >= 95 * total, "vertices on \(kind): \(inside) of \(total)")
+    }
+    print("vertex coverage, probe start: " + vertexLines.joined(separator: "; "))
+    // the error figures are the 95th percentile of the vertices' bounds, so a class's vertices lie within its
+    // figure at least 95% of the time (nearest rank)
+    var within = 0
+    var count = 0
+    for r in reports {
+      let p = try #require(r.profile)
+      let curved = curvedVertices(p.polygon)
+      for (i, v) in p.contour.enumerated() where (v.sigma ?? 0) > 0 && v.y >= 1.5 {
+        let figure = (curved[i] ? p.error.contourMax95Corner : p.error.contourMax95Straight) ?? 0
+        count += 1
+        if abs(signedDistance(v.point, ObserverRig.truth)) <= figure { within += 1 }
+      }
+    }
+    #expect(within * 100 >= 95 * count, "within the error figures: \(within) of \(count)")
+  }
+
+  /// A rough hand-fit start, whose right corner is up to 2.2 px off the truth, gives vertex bounds that hold per
+  /// segment kind: the smoothing cannot follow such a corner past the stimulus range, so the bound is inflated.
+  @Test func handFitStartVerticesCover() async throws {
+    let seeds = Array(1...8) as [UInt64]
+    let profiles = try await withThrowingTaskGroup(of: Profile.self) { g in
+      for s in seeds {
+        g.addTask {
+          let r = try reduceObserverLogs([try ObserverRig.log(seed: s, start: ObserverRig.roughStart)])
+          return try #require(r.profile)
+        }
+      }
+      var out: [Profile] = []
+      for try await p in g { out.append(p) }
+      return out
+    }
+    var vertices: [String: (inside: Int, total: Int)] = [:]
+    for p in profiles {
+      for (kind, c) in vertexTally(p) {
+        vertices[kind, default: (0, 0)].total += c.total
+        vertices[kind, default: (0, 0)].inside += c.inside
+      }
+    }
+    #expect(vertices.keys.sorted() == ["bottom", "corner", "shoulder", "side"], "\(vertices.keys.sorted())")
+    var lines: [String] = []
+    for kind in vertices.keys.sorted() {
+      let (inside, total) = vertices[kind]!
+      lines.append(String(format: "%@ %.3f of %d", kind, Double(inside) / Double(total), total))
+      #expect(inside * 100 >= 95 * total, "vertices on \(kind): \(inside) of \(total)")
+    }
+    print("vertex coverage, rough start: " + lines.joined(separator: "; "))
+  }
+
+  /// The error figures of an observer profile are computed over its measured vertices, split by the same corner
+  /// rule the camera's are.
+  @Test func observerFiguresComeFromVertices() throws {
+    let p = try #require(try reduceObserverLogs([try ObserverRig.log(seed: 1001)]).profile)
+    let curved = curvedVertices(p.polygon)
+    let measured = p.contour.indices.filter { (p.contour[$0].sigma ?? 0) > 0 }
+    // a profile stores each figure to 0.001 px
+    let straight = try #require(percentile95(measured.filter { !curved[$0] }.map { 1.96 * (p.contour[$0].sigma ?? 0) }))
+    let corner = try #require(percentile95(measured.filter { curved[$0] }.map { 1.96 * (p.contour[$0].sigma ?? 0) }))
+    #expect(abs((p.error.contourMax95Straight ?? .nan) - straight) < 0.001)
+    #expect(abs((p.error.contourMax95Corner ?? .nan) - corner) < 0.001)
+  }
+
+  /// A profile names the tool version of its log and, where it differs, the library version that reduced it.
+  @Test func observerProfileNamesTheReducerVersion() throws {
+    let current = try ObserverRig.log(seed: 1001)
+    #expect(current.header.tool == Notched.version)
+    let same = try #require(try reduceObserverLogs([current]).profile)
+    #expect(Set(same.measurements.map(\.version)) == [Notched.version])
+    #expect(same.measurements.count == 2)
+    let old = try ObserverRig.log(seed: 1001, tool: "0.0.0")
+    let reduced = try #require(try reduceObserverLogs([old]).profile)
+    #expect(Set(reduced.measurements.map(\.version)) == ["0.0.0", Notched.version])
+    #expect(reduced.measurements.count == 4)
+    #expect(
+      reduced.measurements.filter { $0.version == Notched.version }.map(\.method).sorted { $0.rawValue < $1.rawValue }
+        == [.observerMatching, .observerVernier])
   }
 }

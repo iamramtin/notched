@@ -327,6 +327,10 @@ private func scratch() throws -> URL {
         ]
       ),
     ]
+    #if os(macOS)
+      // the live record: the same document from both sides
+      calls.append(("get_reported_geometry", "{}", ["report", "--json"]))
+    #endif
     #if canImport(ImageIO)
       calls.append(
         (

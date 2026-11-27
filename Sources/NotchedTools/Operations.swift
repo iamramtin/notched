@@ -61,6 +61,87 @@ public enum Operations {
     ["profile": .string(p.id), "digest": .string(p.digest)].merging(status(p)) { a, _ in a }
   }
 
+  // MARK: reported geometry
+
+  /// The built-in display's record of what macOS reports. macOS only: elsewhere a `display` error.
+  public static func reportedGeometryRecord() throws -> ReportedGeometry {
+    #if canImport(NotchedMac)
+      return try MainActor.assumeIsolated { try ReportedGeometry.builtIn() }
+    #else
+      throw NotchedError(.display, "reported geometry is read through macOS; it is not available on this platform")
+    #endif
+  }
+
+  /// `{"ok": true, "record": ...}`: the built-in display's record, as `notched report --json` and the
+  /// `get_reported_geometry` tool give it.
+  public static func reportedGeometry() throws -> JSONValue { reportedGeometryJSON(try reportedGeometryRecord()) }
+
+  public static func reportedGeometryJSON(_ record: ReportedGeometry) -> JSONValue {
+    .object(["ok": .bool(true), "record": record.json])
+  }
+
+  /// A record file, validated; a `file` error lists its problems when it is not valid.
+  public static func loadRecord(_ path: String) throws -> ReportedGeometry {
+    guard let data = FileManager.default.contents(atPath: path) else {
+      throw NotchedError(.file, "cannot read \(path)")
+    }
+    let report = validateReportedGeometry(bytes: [UInt8](data))
+    guard report.ok, let record = report.record else {
+      throw NotchedError(
+        .file,
+        "\(path) is not a valid \(ReportedGeometry.schemaName) record:\n"
+          + report.problems.map { "  \($0)" }.joined(separator: "\n"))
+    }
+    return record
+  }
+
+  /// A record as text: `notched report`.
+  public static func reportText(_ r: ReportedGeometry) -> String {
+    func n(_ v: Double) -> String { reportedNumber(v) }
+    func area<S>(_ name: String, _ x: Rect<S>?, _ unit: String) -> String {
+      guard let x else { return "\(name): none reported" }
+      return "\(name): \(n(x.width))×\(n(x.height)) \(unit) at (\(n(x.x)), \(n(x.y)))"
+    }
+    let k = r.key
+    let m = r.mode
+    let i = r.safeAreaInsets
+    return [
+      "\(r.id)  \(r.digest)",
+      "key: \(k.modelIdentifier), panel \(k.panelWidth)×\(k.panelHeight), vendor \(k.displayVendor), product \(k.displayProduct)",
+      "os \(r.os.version) (\(r.os.build))",
+      "mode: \(m.pixelWidth)×\(m.pixelHeight) px, \(n(m.pointWidth))×\(n(m.pointHeight)) pt, backing scale \(n(m.backingScale)), \(m.native ? "native" : "not native"), \(m.refreshRate.map { "\(n($0)) Hz" } ?? "refresh rate not reported")",
+      "frame: \(n(r.frame.width))×\(n(r.frame.height)) pt",
+      area("visible frame", r.visibleFrame, "pt"),
+      "safe area insets: top \(n(i.top)), left \(n(i.left)), bottom \(n(i.bottom)), right \(n(i.right)) pt",
+      area("top left area", r.auxiliaryTopLeftArea, "pt"),
+      area("top right area", r.auxiliaryTopRightArea, "pt"),
+      r.cutoutRectangle == nil
+        ? "cut-out rectangle: none reported" : area("cut-out rectangle", r.cutoutRectangle, "panel px"),
+      "reported geometry: what macOS says, never the real outline",
+    ].joined(separator: "\n")
+  }
+
+  /// `profile` against `record`: `notched compare --json`.
+  public static func compare(_ profile: Profile, record: ReportedGeometry) throws -> JSONValue {
+    try ReportedComparison(profile: profile, record: record).json
+  }
+
+  /// The comparison as text: `notched compare`.
+  public static func compareText(_ c: ReportedComparison) -> String {
+    func box(_ r: Rect<PanelPixels>) -> String {
+      "\(reportedNumber(r.width))×\(reportedNumber(r.height)) px at (\(reportedNumber(r.x)), \(reportedNumber(r.y)))"
+    }
+    func d(_ v: Double) -> String { String(format: "%+.3f", JSONValue.fixed(v) + 0) }
+    let p = c.profile
+    return [
+      "profile \(p.id) (\(p.status.rawValue)\(p.status.isAuthoritative ? "" : ", not authoritative")) against record \(c.record.id)",
+      "profile bounds: \(box(c.profileBounds))",
+      "reported rectangle: \(box(c.reportedRectangle))",
+      "difference (profile minus record, panel px): left \(d(c.left)), top \(d(c.top)), right \(d(c.right)), bottom \(d(c.bottom)), width \(d(c.width)), height \(d(c.height))",
+      ReportedComparison.note,
+    ].joined(separator: "\n")
+  }
+
   // MARK: identify
 
   /// The active displays: model, panel, vendor, product, mode, the notch macOS reports, and the matching profiles

@@ -1,4 +1,5 @@
-// notched: reads, validates, reduces, and exports display cut-out profiles. Needs no Screen Recording permission.
+// notched: reads, validates, reduces, and exports display cut-out profiles, reports what macOS says about the built-in
+// display (`report`), and compares a profile with it (`compare`). Needs no Screen Recording permission.
 //
 // Exit status: 0 ok, 1 failed, 2 usage. With --json, every command prints one JSON object, and failures print
 // {"ok": false, "error": CODE, "message": TEXT} with CODE one of permission, display, profile, capture, encoder, file,
@@ -17,11 +18,11 @@ import NotchedTools
 struct NotchedCommand: ParsableCommand {
   static let configuration = CommandConfiguration(
     commandName: "notched",
-    abstract: "Measured display cut-out geometry: profiles, validation, reduction, and export.",
+    abstract: "Measured display cut-out geometry: profiles, validation, reduction, and export; and what macOS reports.",
     version: Notched.version,
     subcommands: [
       Identify.self, Show.self, Validate.self, Reduce.self, Export.self, Design.self, TransformPoints.self,
-      ValidateShape.self,
+      ValidateShape.self, Report.self, Compare.self,
     ])
 
   /// Runs the command; parse errors exit 2, failures 1.
@@ -167,16 +168,33 @@ struct Show: ParsableCommand {
 
 struct Validate: ParsableCommand {
   static let configuration = CommandConfiguration(
-    abstract: "Check profiles against the schema and the semantic rules, the digest included.")
+    abstract:
+      "Check profiles and reported-geometry records against their schemas and the semantic rules, the digest included.")
 
-  @Argument(help: "Profile files.") var profiles: [String]
+  @Argument(help: "Profile or record files.") var profiles: [String]
   @Flag(help: "Print JSON.") var json = false
 
   func run() throws {
     var items: [JSONValue] = []
     var allOK = true
     for path in profiles {
-      let report = try validateProfile(bytes: try readFile(path))
+      let bytes = try readFile(path)
+      if let document = try? JSONValue.parse(bytes), document["schema"]?.stringValue == ReportedGeometry.schemaName {
+        let report = validateReportedGeometry(document)
+        allOK = allOK && report.ok
+        var o: [String: JSONValue] = [
+          "file": .string(path), "ok": .bool(report.ok), "problems": .array(report.problems.map(JSONValue.string)),
+          "schema": .string(ReportedGeometry.schemaName),
+        ]
+        if let r = report.record { o["id"] = .string(r.id) }
+        items.append(.object(o))
+        if !json {
+          print("\(path): " + (report.ok ? "valid record, \(report.record!.id)" : "invalid record"))
+          for problem in report.problems { print("  \(problem)") }
+        }
+        continue
+      }
+      let report = try validateProfile(bytes: bytes)
       allOK = allOK && report.ok
       var o: [String: JSONValue] = [
         "file": .string(path), "ok": .bool(report.ok), "problems": .array(report.problems.map(JSONValue.string)),
@@ -190,6 +208,55 @@ struct Validate: ParsableCommand {
     }
     if json { printJSON(.object(["ok": .bool(allOK), "files": .array(items)])) }
     if !allOK { throw ExitCode(1) }
+  }
+}
+
+struct Report: ParsableCommand {
+  static let configuration = CommandConfiguration(
+    abstract: "Print what macOS reports about the built-in display in its current mode, as a reported-geometry record.",
+    discussion: """
+      Reported geometry is what macOS says, never the real outline, and it never raises a profile's status. Changes no \
+      display mode. A record holds no serial number, host name, user name, path, or date. --out writes the record's \
+      file; standard output still gets the text or the JSON.
+      """)
+
+  @Flag(help: "Print JSON: {\"ok\": true, \"record\": ...}.") var json = false
+  @Option(name: .shortAndLong, help: "Where to write the record file.") var out: String?
+
+  func run() throws {
+    let record = try Operations.reportedGeometryRecord()
+    if let out { try writeOutput(try record.fileBytes(), to: out) }
+    if json {
+      printJSON(Operations.reportedGeometryJSON(record))
+    } else {
+      print(Operations.reportText(record))
+    }
+  }
+}
+
+struct Compare: ParsableCommand {
+  static let configuration = CommandConfiguration(
+    abstract: "Print a profile's bounding box against the cut-out rectangle macOS reports, per edge.",
+    discussion: """
+      A reported figure, never a pass mark: there is no tolerance and no verdict, and the exit status is 0 whatever the \
+      difference. The record is --record FILE, or the built-in display's own when omitted (macOS). The profile and the \
+      record must be for the same panel key.
+      """)
+
+  @Argument(help: "A profile file, or the id of a published profile or one in --profiles.") var profile: String
+  @Option(help: "A reported-geometry record file; the built-in display's record when omitted.") var record: String?
+  @Option(help: "A directory of profiles to find PROFILE's id in, besides the published ones.") var profiles: String?
+  @Flag(help: "Print JSON.") var json = false
+
+  func run() throws {
+    let p = try Operations.resolveProfile(profile, directories: profiles.map { [$0] } ?? [])
+    let r = try record.map(Operations.loadRecord) ?? Operations.reportedGeometryRecord()
+    let comparison = try ReportedComparison(profile: p, record: r)
+    if json {
+      printJSON(comparison.json)
+    } else {
+      print(Operations.compareText(comparison))
+    }
   }
 }
 

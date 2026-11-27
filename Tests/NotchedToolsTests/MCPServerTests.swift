@@ -43,11 +43,15 @@ func tool(_ server: inout MCPServer, _ name: String, _ arguments: String, id: In
     }
   }
 
-  @Test func listsTheSixTools() throws {
+  @Test func listsTheSevenTools() throws {
     var s = try started()
     let r = try #require(try call(&s, #"{"jsonrpc":"2.0","id":"a","method":"tools/list"}"#))
     let names = (r["result"]?["tools"]?.arrayValue ?? []).compactMap { $0["name"]?.stringValue }
-    #expect(names == ["list_displays", "get_profile", "get_coverage", "export_path", "transform", "validate_shape"])
+    #expect(
+      names == [
+        "list_displays", "get_profile", "get_coverage", "export_path", "transform", "validate_shape",
+        "get_reported_geometry",
+      ])
     #expect(r["id"]?.stringValue == "a")
     for t in r["result"]?["tools"]?.arrayValue ?? [] {
       #expect(t["inputSchema"]?["type"]?.stringValue == "object")

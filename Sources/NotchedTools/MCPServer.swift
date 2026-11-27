@@ -231,5 +231,11 @@ public struct MCPServer: Sendable {
         }
         return try Operations.validateShape(profile, shape: shape, tolerance: tolerance, space: sp, geometry: geometry)
       }),
+    Tool(
+      name: "get_reported_geometry",
+      summary:
+        "What macOS reports about the built-in display in its current mode: its OS build, mode, frame, safe-area insets, the notch areas, and the cut-out rectangle they imply in panel pixels, as a sealed record. Reported geometry, never the real outline: it carries no profile status and never raises one. macOS only; changes no display mode and needs no permission.",
+      input: schema([:]),
+      run: { _, _ in try Operations.reportedGeometry() }),
   ]
 }

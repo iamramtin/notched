@@ -87,23 +87,49 @@ import Testing
       "validate_shape", #"{\#(base),"svg_or_path":"M0 0 H1 V1 Z","tolerance":null}"#, "tolerance must be a number")
   }
 
-  /// Every declared property of every tool, alone and wrong, is named; null is wrong for each.
-  @Test func everyDeclaredPropertyRefusesAWrongTypeAndNull() throws {
+  /// The property names each tool declares, pinned: a property dropped or renamed in a tool's schema fails
+  /// `everyToolDeclaresItsPinnedProperties`, and the sweep below walks only what is pinned here.
+  static let pinnedProperties: [String: Set<String>] = [
+    "list_displays": [],
+    "get_reported_geometry": [],
+    "get_profile": ["profile"],
+    "get_coverage": ["profile", "display_mode"],
+    "export_path": ["profile", "format", "offset"],
+    "transform": ["points", "from", "to", "display", "geometry"],
+    "validate_shape": [
+      "profile", "svg_or_path", "image", "ink", "ink_tolerance", "region", "tolerance", "space", "display", "geometry",
+    ],
+  ]
+
+  func listedTools() throws -> [JSONValue] {
     var s = started()
     let list = try #require(try call(&s, #"{"jsonrpc":"2.0","id":"l","method":"tools/list"}"#))
-    let tools = list["result"]?["tools"]?.arrayValue ?? []
-    #expect(!tools.isEmpty, "tools/list names tools")
-    var declared = 0
+    return list["result"]?["tools"]?.arrayValue ?? []
+  }
+
+  /// Each tool lists exactly the properties pinned for it, and no tool is unpinned.
+  @Test func everyToolDeclaresItsPinnedProperties() throws {
+    let tools = try listedTools()
+    #expect(Set(tools.compactMap { $0["name"]?.stringValue }) == Set(Self.pinnedProperties.keys))
+    #expect(tools.count == Self.pinnedProperties.count)
     for t in tools {
       let name = try #require(t["name"]?.stringValue)
-      let count = t["inputSchema"]?["properties"]?.objectValue?.count ?? 0
-      if name != "list_displays" { #expect(count >= 1, "\(name) declares properties") }
-      declared += count
+      let declared = Set(t["inputSchema"]?["properties"]?.objectValue?.keys.map { $0 } ?? [])
+      #expect(declared == Self.pinnedProperties[name], "\(name) declares \(declared.sorted())")
+      #expect(t["inputSchema"]?["additionalProperties"] == .bool(false), "\(name) is closed")
     }
+  }
+
+  /// Every pinned property of every tool, alone and wrong, is named; null is wrong for each.
+  @Test func everyDeclaredPropertyRefusesAWrongTypeAndNull() throws {
+    let tools = try listedTools()
+    let pinned = Self.pinnedProperties.values.reduce(0) { $0 + $1.count }
+    #expect(pinned == 21, "the pinned list has the properties the sweep expects")
     var checked = 0
     for t in tools {
       let name = try #require(t["name"]?.stringValue)
-      for (property, spec) in t["inputSchema"]?["properties"]?.objectValue ?? [:] {
+      for property in Self.pinnedProperties[name] ?? [] {
+        let spec = try #require(t["inputSchema"]?["properties"]?[property], "\(name).\(property) is declared")
         let type = try #require(spec["type"]?.stringValue, "\(name).\(property) has a type")
         let article = ["array": "an array", "object": "an object", "integer": "an integer"][type] ?? "a \(type)"
         let wrong = type == "string" ? "42" : #""x""#
@@ -113,7 +139,7 @@ import Testing
         }
       }
     }
-    #expect(checked == 2 * declared, "each declared property was checked with a wrong type and with null")
+    #expect(checked == 2 * pinned, "each pinned property was checked with a wrong type and with null")
   }
 
   @Test func anUnknownArgumentIsIgnored() throws {

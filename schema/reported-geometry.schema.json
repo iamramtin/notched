@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/iamramtin/notched/schema/reported-geometry.schema.json",
+  "title": "Notched reported geometry record",
+  "description": "What macOS reported about one display, in one mode, on one OS build. Reported geometry, never the real outline: a record never raises a profile's status. Display points have their origin at the display's top-left, y down; panel pixels at the panel's top-left, y down. No field holds a name, a serial number, a date, or a path. See docs/definition.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "id", "key", "os", "mode", "frame", "visibleFrame", "safeAreaInsets", "auxiliaryTopLeftArea", "auxiliaryTopRightArea", "cutoutRectangle", "libraryVersion", "digest"],
+  "properties": {
+    "schema": { "const": "reported-geometry/1" },
+    "id": {
+      "description": "reported-MODEL-PANELWxPANELH-BUILD-PIXELWxPIXELH-POINTWxPOINTH[-HZhz], derived from the other fields.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9,._-]{0,127}$"
+    },
+    "key": { "$ref": "#/$defs/key" },
+    "os": { "$ref": "#/$defs/os" },
+    "mode": { "$ref": "#/$defs/mode" },
+    "frame": {
+      "description": "NSScreen.frame's size, points.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["width", "height"],
+      "properties": {
+        "width": { "type": "number", "exclusiveMinimum": 0 },
+        "height": { "type": "number", "exclusiveMinimum": 0 }
+      }
+    },
+    "visibleFrame": {
+      "description": "NSScreen.visibleFrame, points from the display's top-left. It follows the Dock and menu bar settings.",
+      "$ref": "#/$defs/rect"
+    },
+    "safeAreaInsets": {
+      "description": "NSScreen.safeAreaInsets, points.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["top", "left", "bottom", "right"],
+      "properties": {
+        "top": { "type": "number", "minimum": 0 },
+        "left": { "type": "number", "minimum": 0 },
+        "bottom": { "type": "number", "minimum": 0 },
+        "right": { "type": "number", "minimum": 0 }
+      }
+    },
+    "auxiliaryTopLeftArea": {
+      "description": "NSScreen.auxiliaryTopLeftArea, points from the display's top-left; null when macOS reports none. Present with auxiliaryTopRightArea or not at all.",
+      "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/rect" }]
+    },
+    "auxiliaryTopRightArea": {
+      "description": "NSScreen.auxiliaryTopRightArea, points from the display's top-left; null when macOS reports none.",
+      "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/rect" }]
+    },
+    "cutoutRectangle": {
+      "description": "The notch rectangle the areas and the top inset imply, in panel pixels, cut to the panel; null when macOS reports no notch. Equals that derivation to 0.001 px.",
+      "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/rect" }]
+    },
+    "libraryVersion": { "description": "Notched.version when the record was made.", "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
+    "digest": { "$ref": "#/$defs/digest" }
+  },
+  "$defs": {
+    "digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+    "key": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["modelIdentifier", "panelWidth", "panelHeight", "displayVendor", "displayProduct"],
+      "properties": {
+        "modelIdentifier": { "type": "string", "pattern": "^[A-Za-z]+[0-9]+,[0-9]+$" },
+        "panelWidth": { "type": "integer", "minimum": 1 },
+        "panelHeight": { "type": "integer", "minimum": 1 },
+        "displayVendor": { "type": "integer", "minimum": 0 },
+        "displayProduct": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "os": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "build"],
+      "properties": {
+        "version": {
+          "description": "The OS version, major.minor or major.minor.patch; the patch is left out when it is 0.",
+          "type": "string",
+          "anyOf": [
+            { "pattern": "^[0-9]+\\.[0-9]+$" },
+            { "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" }
+          ]
+        },
+        "build": { "description": "kern.osversion.", "type": "string", "pattern": "^[0-9]+[A-Z][0-9]+[a-z]?$" }
+      }
+    },
+    "mode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pixelWidth", "pixelHeight", "pointWidth", "pointHeight", "backingScale", "native", "refreshRate"],
+      "properties": {
+        "pixelWidth": { "description": "The framebuffer, pixels.", "type": "integer", "minimum": 1 },
+        "pixelHeight": { "type": "integer", "minimum": 1 },
+        "pointWidth": { "description": "The mode's size, points.", "type": "number", "exclusiveMinimum": 0 },
+        "pointHeight": { "type": "number", "exclusiveMinimum": 0 },
+        "backingScale": { "description": "NSScreen.backingScaleFactor.", "type": "number", "exclusiveMinimum": 0 },
+        "native": { "description": "Whether the framebuffer is the panel's own size.", "type": "boolean" },
+        "refreshRate": { "description": "Hz; null when macOS reports 0.", "type": ["number", "null"], "exclusiveMinimum": 0 }
+      }
+    },
+    "rect": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["x", "y", "width", "height"],
+      "properties": {
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "width": { "type": "number", "minimum": 0 },
+        "height": { "type": "number", "minimum": 0 }
+      }
+    }
+  }
+}

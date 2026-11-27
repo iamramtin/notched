@@ -345,14 +345,14 @@ public struct Profile: Equatable, Sendable {
   public var digest: String
 
   public init(
-    schema: String = Profile.schemaVersion, id: String, key: ProfileKey, fingerprint: Fingerprint,
+    schema: String? = nil, id: String, key: ProfileKey, fingerprint: Fingerprint,
     contour: [ContourVertex], coverage: [CoveragePixel]? = nil, status: ProfileStatus, scope: ProfileScope,
     error: ProfileError = ProfileError(), parallax: Parallax? = nil, measurements: [Measurement] = [],
     evidenceDigest: String? = nil, observer: ObserverSummary? = nil, alignment: Alignment = .none,
     instrumentVerification: InstrumentVerification = .none, cutout: Cutout? = nil, panel: PanelConstruction? = nil,
     digest: String = ""
   ) {
-    self.schema = schema
+    self.schema = schema ?? (cutout != nil || panel != nil ? Profile.cutoutSchemaVersion : Profile.schemaVersion)
     self.id = id
     self.key = key
     self.fingerprint = fingerprint

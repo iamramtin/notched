@@ -67,7 +67,7 @@ Schema 0.4's optional `cutout` says what the contour outlines and how it meets t
 
 A profile without `cutout` is a notch attached to the top edge, as every profile before schema 0.4 is. The absence is never filled in when writing: such a profile stays byte for byte as it was, and its digest does not change.
 
-A `none` profile has no `contour` key and no `coverage`. Its status is `reported`, its one measurement has method `reported`, and `observer` and `parallax` are null. Nothing can be derived from it: coverage, row spans, SVG paths, designs, and shape validation refuse it with a `profile` error. Describing it (`notched show`, `get_profile`) reports 0 vertices, area 0, and null bounds.
+A `none` profile has no `contour` key and no `coverage`. Its status is `reported`, its measurements all have method `reported`, and `observer` and `parallax` are null. Nothing can be derived from it: coverage, row spans, SVG paths, designs, and shape validation refuse it with a `profile` error. Describing it (`notched show`, `get_profile`) reports 0 vertices, area 0, and null bounds.
 
 A notch or hole has a contour, and the contour agrees with `attachment` when `cutout` is present: `top-edge` has a vertex on the panel's top edge (y = 0), and `interior` has every vertex strictly inside the panel's border.
 
@@ -85,6 +85,8 @@ Schema 0.4's optional `panel` states how the panel is built:
 `subpixelLayout` here is a statement in the profile. It is separate from the stripe model the observer method uses to plan its measurements.
 
 ## Problems the schema cannot express
+
+The schema also requires a `contour` unless the cutout kind is `none`, and allows `cutout` and `panel` only in schema 0.4. A document that breaks one of these fails the schema, and `notched validate` then lists the named problem below, when the document still decodes, ahead of the schema violation.
 
 Besides the schema, `notched validate` reports these named problems, each as `name: sentence`:
 

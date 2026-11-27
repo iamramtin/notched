@@ -171,6 +171,28 @@ struct Rig {
     #expect(straight > 0 && corner > 0, "error figures \(straight), \(corner)")
   }
 
+  /// The start's cut-out and panel construction reach the reduced profile, which is then written in schema 0.4; a start
+  /// with neither stays in 0.3.
+  @Test func reductionCarriesCutoutAndPanel() throws {
+    let cam = Rig.camera(roll: 0.02)
+    let m = try measure(renderPhoto(Rig.targetScene(), camera: cam, seed: 21), camera: cam)
+    let hole = try syntheticHoleProfile()
+    func reduce(cutout: Cutout?, panel: PanelConstruction?) throws -> Profile {
+      try reduceStations(
+        [m.stations], homographyRMS: [m.rms], method: .edgeIntegration,
+        key: ProfileKey(
+          modelIdentifier: "Test1,1", panelWidth: 600, panelHeight: 300, displayVendor: 0, displayProduct: 0),
+        fingerprint: Fingerprint(reportedNotch: nil, scale: 2), id: "carry", scope: .device, contributor: "test",
+        date: "2026-11-03", evidenceDigest: SHA256.hash([1]).prefixed, cutout: cutout, panel: panel
+      ).profile
+    }
+    let carried = try reduce(cutout: hole.cutout, panel: hole.panel)
+    #expect(carried.cutout == .hole(.interior) && carried.panel == hole.panel)
+    #expect(carried.schema == Profile.cutoutSchemaVersion && carried.resolvedCutout.kind == .hole)
+    let plain = try reduce(cutout: nil, panel: nil)
+    #expect(plain.cutout == nil && plain.panel == nil && plain.schema == Profile.schemaVersion)
+  }
+
   @Test func knownLensDistortionIsCorrected() throws {
     let cam = Rig.camera()
     let lens = RadialDistortion(
@@ -362,6 +384,24 @@ struct Rig {
     #expect(abs(meanOf(err)) <= 0.05 && rms(err) <= 0.1, "mean \(meanOf(err)), RMS \(rms(err))")
     // the same evidence again: the same bytes
     #expect(try reduceSession(session, startProfile: start, load: load).profile.fileBytes() == r.profile.fileBytes())
+  }
+
+  /// A start profile of cut-out kind none has no contour: the session is refused with a `profile` error, not a trap.
+  @Test func sessionRefusesANoneStart() throws {
+    let none = try syntheticNoneProfile()
+    let session = try Session.decode(
+      .object([
+        "method": .string("edge-integration"), "scope": .string("device"), "contributor": .string("test"),
+        "date": .string("2026-11-03"), "key": none.json["key"]!, "fingerprint": none.json["fingerprint"]!,
+        "start": .string("start"), "photos": .array([.string("target")]),
+      ]))
+    let load: EvidenceLoader = { _ in throw NotchedError(.file, "not reached") }
+    do {
+      _ = try reduceSession(session, startProfile: none, load: load)
+      Issue.record("reduceSession did not throw")
+    } catch let e as NotchedError {
+      #expect(e.code == .profile && e.message.contains("cutout kind none"), "\(e)")
+    }
   }
 
   @Test func sessionErrorsAreUsageErrors() {

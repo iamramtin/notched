@@ -31,7 +31,11 @@ public let maximumContourSpacing = 0.25
 public func validateProfile(_ document: JSONValue) throws -> ProfileReport {
   let schema = try JSONSchema(try JSONValue.parse(profileSchemaText))
   let violations = try schema.validate(document)
-  guard violations.isEmpty else { return ProfileReport(problems: violations.map(\.description), profile: nil) }
+  guard violations.isEmpty else {
+    // the named rules first, when the document still decodes, so a fault the schema also states keeps its name
+    let named = (try? Profile.decode(document)).map(semanticProblems) ?? []
+    return ProfileReport(problems: named + violations.map(\.description), profile: nil)
+  }
   let profile = try Profile.decode(document)
   return ProfileReport(problems: semanticProblems(profile), profile: profile)
 }

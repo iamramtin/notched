@@ -101,6 +101,7 @@ public typealias EvidenceLoader = (String) throws -> (bytes: [UInt8], image: Lin
 /// every photo and takes the median per station; photometry measures each phase per colour channel, averages the
 /// channels, and integrates the coverage map along the contour normal.
 public func reduceSession(_ s: Session, startProfile: Profile, load: EvidenceLoader) throws -> Reduction {
+  try requireContour(startProfile)
   let start = startProfile.polygon
   let xs = start.map(\.x)
   let ys = start.map(\.y)
@@ -158,7 +159,7 @@ public func reduceSession(_ s: Session, startProfile: Profile, load: EvidenceLoa
       [stations], homographyRMS: [hRMS], method: .photometry, key: s.key, fingerprint: s.fingerprint, id: s.id,
       scope: s.scope, contributor: s.contributor, date: s.date,
       evidenceDigest: try evidenceDigest(items: evidence, parameters: s.parameters), coverage: coverage,
-      coverageRMS: sigma)
+      coverageRMS: sigma, cutout: startProfile.cutout, panel: startProfile.panel)
   default:
     var perPhoto: [[EdgeStation]] = []
     var rms: [Double] = []
@@ -176,7 +177,8 @@ public func reduceSession(_ s: Session, startProfile: Profile, load: EvidenceLoa
     return try reduceStations(
       perPhoto, homographyRMS: rms, method: .edgeIntegration, key: s.key, fingerprint: s.fingerprint, id: s.id,
       scope: s.scope, contributor: s.contributor, date: s.date,
-      evidenceDigest: try evidenceDigest(items: evidence, parameters: s.parameters))
+      evidenceDigest: try evidenceDigest(items: evidence, parameters: s.parameters), cutout: startProfile.cutout,
+      panel: startProfile.panel)
   }
 }
 

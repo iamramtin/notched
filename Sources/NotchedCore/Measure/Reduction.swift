@@ -23,11 +23,13 @@ public struct Reduction: Sendable {
 /// Combines stations measured in one or more photos of the same session (same start, same stations) into a
 /// profile. Each vertex is the median of the photos' points; its sigma is the larger of the photos' spread
 /// (standard deviation across photos, over √n) and the parallel lines' spread, combined with the homography RMS.
-/// The error figures are 1.96 sigma at the 95th percentile on straight and corner vertices.
+/// The error figures are 1.96 sigma at the 95th percentile on straight and corner vertices. `cutout` and `panel` are
+/// carried into the profile, which is then written in schema 0.4.
 public func reduceStations(
   _ perPhoto: [[EdgeStation]], homographyRMS: [Double], method: MeasurementMethod, key: ProfileKey,
   fingerprint: Fingerprint, id: String?, scope: ProfileScope, contributor: String, date: String,
-  evidenceDigest: String, coverage: [CoveragePixel]? = nil, coverageRMS: Double? = nil, parallax: Parallax? = nil
+  evidenceDigest: String, coverage: [CoveragePixel]? = nil, coverageRMS: Double? = nil, parallax: Parallax? = nil,
+  cutout: Cutout? = nil, panel: PanelConstruction? = nil
 ) throws -> Reduction {
   guard let first = perPhoto.first, perPhoto.allSatisfy({ $0.count == first.count }) else {
     throw MeasureError.input("every photo must have the same stations")
@@ -68,7 +70,7 @@ public func reduceStations(
     id: resolvedID, key: key, fingerprint: fingerprint, contour: vertices, coverage: coverage, status: .measured,
     scope: scope, error: error, parallax: parallax,
     measurements: [Measurement(method: method, version: Notched.version, date: date, contributor: contributor)],
-    evidenceDigest: evidenceDigest
+    evidenceDigest: evidenceDigest, cutout: cutout, panel: panel
   ).sealed()
   return Reduction(profile: profile, corners: corners, fixedStations: first.filter(\.fixed).count)
 }

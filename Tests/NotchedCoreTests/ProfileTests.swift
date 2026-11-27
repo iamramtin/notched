@@ -403,8 +403,8 @@ extension RowMask {
     #expect(named(try problems(observer), "cutout-none-evidence"))
   }
 
-  /// A document of a notch or hole with no `contour` key is read, and the missing contour is named: nothing traps and
-  /// the schema has no complaint.
+  /// A document of a notch or hole with no `contour` key is refused by the schema and the missing contour is named
+  /// first: nothing traps.
   @Test func missingContourIsNamed() throws {
     let bytes = try Data(contentsOf: packageRoot.appendingPathComponent("vectors/profile-synthetic-seed.json"))
     var doc = try #require(JSONValue.parse([UInt8](bytes)).objectValue)
@@ -413,10 +413,11 @@ extension RowMask {
     // the digest a writer that left the key out would compute
     doc["digest"] = .string(SHA256.hash(try JSONValue.object(doc).canonicalCompact()).prefixed)
     let r = try validateProfile(.object(doc))
-    #expect(r.profile != nil, "a missing contour is not a schema fault: \(r.problems)")
-    #expect(!r.problems.contains { $0.hasPrefix("/") }, "\(r.problems)")
-    #expect(named(r.problems, "contour-missing"), "\(r.problems)")
-    #expect(r.profile?.contour.isEmpty == true)
+    // the schema states it too, and the named problem comes before the schema's
+    #expect(r.profile == nil && !r.ok)
+    let namedAt = r.problems.firstIndex { $0.hasPrefix("contour-missing:") }
+    let schemaAt = r.problems.firstIndex { $0.hasPrefix("/") }
+    #expect(namedAt != nil && schemaAt != nil && namedAt! < schemaAt!, "\(r.problems)")
     var hole = try syntheticHoleProfile()
     hole.contour = []
     let found = try problems(hole)
@@ -435,6 +436,45 @@ extension RowMask {
     plain.schema = schema
     #expect(try problems(plain).isEmpty)
     #expect(try problems(try syntheticHoleProfile()) == [])
+  }
+
+  /// The schema itself refuses `cutout` or `panel` in a 0.2 or 0.3 document, and a missing contour unless the kind is
+  /// none; the named problems still come first.
+  @Test(arguments: ["0.2", "0.3"])
+  func schemaStatesTheSchema04Rules(_ schema: String) throws {
+    let hole = try syntheticHoleProfile()
+    let r = try report(hole) { $0["schema"] = .string(schema) }
+    #expect(r.profile == nil && r.problems.contains { $0.hasPrefix("/:") }, "\(r.problems)")
+    #expect(
+      named(r.problems, "cutout-needs-schema-0.4") && named(r.problems, "panel-needs-schema-0.4"), "\(r.problems)")
+    let onlyPanel = try report(hole) {
+      $0["schema"] = .string(schema)
+      $0["cutout"] = nil
+    }
+    #expect(onlyPanel.problems.contains { $0.hasPrefix("/:") } && named(onlyPanel.problems, "panel-needs-schema-0.4"))
+    let noContour = try report(hole) { $0["contour"] = nil }
+    #expect(noContour.profile == nil && !noContour.ok, "\(noContour.problems)")
+    // a none profile needs no contour; a document without cutout does
+    #expect(try report(try syntheticNoneProfile()) { _ in }.problems == [])
+    #expect(try report(try syntheticProfile()) { $0["contour"] = nil }.profile == nil)
+  }
+
+  @Test func initDefaultsTheSchemaToTheNewestItNeeds() throws {
+    let hole = try syntheticHoleProfile()
+    func make(cutout: Cutout?, panel: PanelConstruction?, schema: String? = nil) -> Profile {
+      if let schema {
+        return Profile(
+          schema: schema, id: "x", key: hole.key, fingerprint: hole.fingerprint, contour: hole.contour, status: .seed,
+          scope: .model, cutout: cutout, panel: panel)
+      }
+      return Profile(
+        id: "x", key: hole.key, fingerprint: hole.fingerprint, contour: hole.contour, status: .seed, scope: .model,
+        cutout: cutout, panel: panel)
+    }
+    #expect(make(cutout: nil, panel: nil).schema == Profile.schemaVersion)
+    #expect(make(cutout: .hole(.interior), panel: nil).schema == Profile.cutoutSchemaVersion)
+    #expect(make(cutout: nil, panel: hole.panel).schema == Profile.cutoutSchemaVersion)
+    #expect(make(cutout: .hole(.interior), panel: nil, schema: "0.3").schema == "0.3")
   }
 
   @Test func handFitValidatesAtSchema04() throws {

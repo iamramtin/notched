@@ -11,7 +11,7 @@ Every result that comes from a profile carries its `status` and `authoritative` 
 | MCP tool | Command | Result |
 | --- | --- | --- |
 | `list_displays` | `notched identify --json [--profiles DIR]` | The active displays and their matching profiles, published or in the directories, most trusted first (macOS only) |
-| `get_profile` | `notched show PROFILE --json` | A profile's key, status, error figures, shape, and methods |
+| `get_profile` | `notched show PROFILE --json` | A profile's key, status, error figures, shape, methods, and the `cutout` and `panel` it states |
 | `get_coverage` | `notched export PROFILE --format coverage [--mode WxH]` | Each framebuffer pixel's covered fraction for a display mode |
 | `export_path` | `notched export PROFILE --format svg\|svg-path\|points [--offset=PX] --json` | The outline, optionally offset, with its derivation record |
 | `transform` | `notched transform --from SPACE --to SPACE (--display ID \| --geometry G) --json X,Y...` | Points moved between panel-px, framebuffer-px, display-pt, and global-pt |

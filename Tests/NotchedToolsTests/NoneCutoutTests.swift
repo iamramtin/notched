@@ -39,6 +39,15 @@ import Testing
     #expect(d["ok"] == .bool(true) && d["id"] == .string("synthetic-none"))
   }
 
+  @Test func describeStatesCutoutAndPanelOnlyWhenPresent() throws {
+    let d = Operations.describe(profile)
+    #expect(d["cutout"] == profile.json["cutout"] && d["panel"] == profile.json["panel"] && d["panel"] != nil)
+    #expect(d["cutout"]?["kind"] == .string("none"))
+    let old = try loadProfile(atPath: packageRoot.appendingPathComponent("vectors/profile-synthetic-seed.json").path)
+    let o = Operations.describe(old)
+    #expect(o["cutout"] == nil && o["panel"] == nil)
+  }
+
   @Test func getProfileDescribesIt() throws {
     var s = started()
     let r = try tool(&s, "get_profile", #"{"profile":"synthetic-none"}"#)["result"]

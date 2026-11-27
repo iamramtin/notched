@@ -159,6 +159,8 @@ public enum Operations {
       "alignment": .string(p.alignment.rawValue), "instrumentVerification": .string(p.instrumentVerification.rawValue),
       "methods": .array(p.measurements.map { .string($0.method.rawValue) }),
     ]
+    // only when stated, so the description of an older profile is unchanged
+    for key in ["cutout", "panel"] { if let v = p.json[key] { o[key] = v } }
     o.merge(status(p)) { a, _ in a }
     return .object(o)
   }

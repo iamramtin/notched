@@ -10,6 +10,25 @@ public let profileSchemaText = #"""
     "type": "object",
     "additionalProperties": false,
     "required": ["schema", "id", "key", "fingerprint", "definition", "status", "scope", "error", "parallax", "units", "measurements", "evidenceDigest", "observer", "alignment", "instrumentVerification", "digest"],
+    "allOf": [
+      {
+        "description": "The contour is required unless the cut-out kind is none.",
+        "anyOf": [
+          { "required": ["contour"] },
+          {
+            "required": ["cutout"],
+            "properties": { "cutout": { "required": ["kind"], "properties": { "kind": { "const": "none" } } } }
+          }
+        ]
+      },
+      {
+        "description": "cutout and panel need schema 0.4.",
+        "anyOf": [
+          { "properties": { "schema": { "const": "0.4" } } },
+          { "properties": { "cutout": false, "panel": false } }
+        ]
+      }
+    ],
     "properties": {
       "schema": { "enum": ["0.2", "0.3", "0.4"] },
       "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9,._-]{0,127}$" },

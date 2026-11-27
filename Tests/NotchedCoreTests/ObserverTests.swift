@@ -326,6 +326,39 @@ func p95(_ v: [Double]) -> Double { percentile95(v.map(abs)) ?? .nan }
     }
   }
 
+  /// The log's bytes with the header's `subpixels` key removed and its format named `format`.
+  private func logWithoutLayout(seed: UInt64, format: String) throws -> [UInt8] {
+    var o = ObserverRig.observer(seed: seed ^ 0xabcdef)
+    let run = try simulateSession(header: try ObserverRig.header(seed: seed), observer: &o)
+    let text = String(decoding: try run.logBytes(), as: UTF8.self)
+    var lines = text.split(separator: "\n", omittingEmptySubsequences: true).map(String.init)
+    var header = try #require(try JSONValue.parse(Array(lines[0].utf8)).objectValue)
+    #expect(header["subpixels"] != nil)
+    header["subpixels"] = nil
+    header["format"] = .string(format)
+    lines[0] = String(decoding: try JSONValue.object(header).canonicalCompact(), as: UTF8.self)
+    return Array(lines.joined(separator: "\n").utf8)
+  }
+
+  /// A format 2 log without a layout is refused by name; a format 1 log, which records none, reduces as an evenly lit
+  /// pixel.
+  @Test(arguments: ["notched-observer-log/2", "notchatlas-observer-log/2"])
+  func aLaterLogWithoutALayoutIsRefused(format: String) throws {
+    let bytes = try logWithoutLayout(seed: 1, format: format)
+    do {
+      _ = try TrialLog.parse(bytes)
+      Issue.record("a \(format) log without subpixels was read")
+    } catch let e as NotchedError {
+      #expect(e.code == .file)
+      #expect(e.message.contains("format \(format) needs a subpixel layout"), "\(e.message)")
+    }
+  }
+
+  @Test func aFormatOneLogWithoutALayoutIsEvenlyLit() throws {
+    let log = try TrialLog.parse(try logWithoutLayout(seed: 1, format: "notchatlas-observer-log/1"))
+    #expect(log.header.subpixels == .uniform)
+  }
+
   /// A clean observer over several sessions: the 95th percentile of each quantity's error within the expected bound.
   @Test func cleanObserverWithinExpectedBounds() throws {
     var all = SessionErrors(width: 0, centre: 0, sides: [], bottom: [], bottomMiddle: [], corners: [])

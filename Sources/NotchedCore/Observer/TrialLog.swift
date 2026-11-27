@@ -166,9 +166,19 @@ extension SessionHeader {
     guard v["type"]?.stringValue == "session",
       let format, ["notched-observer-log/2", "notchatlas-observer-log/2", "notchatlas-observer-log/1"].contains(format)
     else { throw fail("the first line is not a session header") }
-    // format 1: lengths in sixteenths, and no subpixel layout, which reduces as an evenly lit pixel
-    let unit = format == "notchatlas-observer-log/1" ? 16.0 : lengthUnit
-    let subpixels = try v["subpixels"].map(SubpixelLayout.decode) ?? .uniform
+    // format 1: lengths in sixteenths, and no subpixel layout; its stimuli were drawn as an evenly lit pixel, so it
+    // reduces as one. Later formats record the layout the stimuli were drawn with, and a log without it is refused
+    // rather than reduced under a layout that may differ.
+    let isFormat1 = format == "notchatlas-observer-log/1"
+    let unit = isFormat1 ? 16.0 : lengthUnit
+    let subpixels: SubpixelLayout
+    if let layout = v["subpixels"] {
+      subpixels = try SubpixelLayout.decode(layout)
+    } else if isFormat1 {
+      subpixels = .uniform
+    } else {
+      throw fail("format \(format) needs a subpixel layout in its header")
+    }
     guard let date = v["date"]?.stringValue, let observer = v["observer"]?.stringValue,
       let simulated = v["simulated"]?.boolValue,
       let glass = v["glass"]?.stringValue.flatMap(CoverGlass.init(rawValue:)),

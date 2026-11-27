@@ -53,7 +53,7 @@ Some trials are calibration: the same tasks against a virtual housing drawn away
 
 Where the edges are compared differs by place. On the sides, the second edge is drawn below the notch. On the bottom, it is drawn beside the notch, so vernier points stay within 40 px of a corner, and the bottom's middle is measured by the brightness task alone.
 
-The stripe layout the app assumes, RGB stripes with a black matrix around each, is UNVERIFIED for every panel; the session's log records it, so a log can be reduced again under a corrected layout.
+The stripe layout the app assumes, RGB stripes with a black matrix around each, is UNVERIFIED for every panel; the session's log records it, so a log can be reduced again under a corrected layout. A format 1 log, which records no layout, reduces as an evenly lit pixel; a later log without a layout is refused.
 
 ## The report
 

@@ -96,7 +96,7 @@ These figures are from simulated sessions, not from any observer or panel. The s
 | Bottom's middle (matching) | 0.23 |
 | Corners and shoulders (matching) | 0.43 |
 
-Over 50 simulated sessions, every task and segment's reported 95% intervals held the true edge for at least 94% of points.
+Over 50 simulated sessions, every task and segment's reported 95% intervals held the true edge for at least 94% of in-range points; points whose edge lies beyond their stimulus are left out. The test suite holds each figure here to within 0.01 px.
 
 ## Claims
 

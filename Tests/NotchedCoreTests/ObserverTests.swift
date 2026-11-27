@@ -416,14 +416,16 @@ func p95(_ v: [Double]) -> Double { percentile95(v.map(abs)) ?? .nan }
     print(
       "observer bounds: width \(p95(widths)), centre \(p95(centres)), sides \(p95(all.sides)), bottom near corners \(p95(all.bottom)), bottom middle \(p95(all.bottomMiddle)), corners and shoulders \(p95(all.corners))"
     )
-    // with vernier spread growing with the windows' gap, and the light cut by RGB stripes: 12 sessions gave width
+    // with vernier spread growing with the windows' gap, and the light cut by RGB stripes: 12 sessions give width
     // 0.33, centre 0.21, sides 0.43, bottom near the corners 0.31, bottom middle 0.23, corners and shoulders 0.43
-    #expect(p95(widths) <= 0.40, "width \(p95(widths))")
-    #expect(p95(centres) <= 0.30, "centre \(p95(centres))")
-    #expect(p95(all.sides) <= 0.50, "sides \(p95(all.sides))")
-    #expect(p95(all.bottom) <= 0.40, "bottom near the corners \(p95(all.bottom))")
-    #expect(p95(all.bottomMiddle) <= 0.35, "bottom middle \(p95(all.bottomMiddle))")
-    #expect(p95(all.corners) <= 0.55, "corners and shoulders \(p95(all.corners))")
+    // (docs/measuring.md). The seeded sessions repeat exactly, so each bound is the documented figure plus the 0.01
+    // its rounding and float drift across platforms allow.
+    #expect(p95(widths) <= 0.34, "width \(p95(widths))")
+    #expect(p95(centres) <= 0.22, "centre \(p95(centres))")
+    #expect(p95(all.sides) <= 0.44, "sides \(p95(all.sides))")
+    #expect(p95(all.bottom) <= 0.32, "bottom near the corners \(p95(all.bottom))")
+    #expect(p95(all.bottomMiddle) <= 0.24, "bottom middle \(p95(all.bottomMiddle))")
+    #expect(p95(all.corners) <= 0.44, "corners and shoulders \(p95(all.corners))")
   }
 
   @Test func calibrationRemovesAKnownObserverBias() throws {
@@ -565,7 +567,7 @@ func p95(_ v: [Double]) -> Double { percentile95(v.map(abs)) ?? .nan }
 /// observer's calibration, the stripe layout's stretch, the straight-edge model's error on curves, and the parallax
 /// alignment leaves.
 @Suite struct IntervalCoverageTests {
-  @Test func ninetyFivePercentIntervalsCoverAtLeastNinetyThree() async throws {
+  @Test func ninetyFivePercentIntervalsCoverAtLeastNinetyFour() async throws {
     let seeds = Array(1001...1050) as [UInt64]
     let reports = try await withThrowingTaskGroup(of: ObserverReport.self) { g in
       for s in seeds { g.addTask { try reduceObserverLogs([try ObserverRig.log(seed: s)]) } }
@@ -589,7 +591,8 @@ func p95(_ v: [Double]) -> Double { percentile95(v.map(abs)) ?? .nan }
       let (inside, total) = tally[key]!
       let share = Double(inside) / Double(total)
       lines.append(String(format: "%@ %.3f of %d", key, share, total))
-      #expect(share >= 0.93, "\(key): \(inside) of \(total)")
+      // docs/measuring.md states 94%, compared in integers
+      #expect(inside * 100 >= 94 * total, "\(key): \(inside) of \(total)")
     }
     print("interval coverage: " + lines.joined(separator: "; "))
   }

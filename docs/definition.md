@@ -102,6 +102,21 @@ Besides the schema, `notched validate` reports these named problems, each as `na
 | `contour-missing` | kind `notch` or `hole`, or no `cutout`, and no contour |
 | `cutout-attachment-mismatch` | the contour does not meet the panel as `attachment` says |
 
+## Shapes each tool handles
+
+A notch is the cut-out of kind `notch`, attached to the top edge. A hole is a closed contour inside the panel, `cutout` kind `hole` with attachment `interior`. A cut-out of kind `none` has no contour, so no tool below derives from it.
+
+| Tool | Notch on the top edge | Hole |
+| --- | --- | --- |
+| `validate`, `show`, `export` (coverage, svg-path), `coverageRaster`, `svgPath` | yes | yes |
+| `export --format rows`, `rowSpans` | yes | when each row is one run |
+| `design` offsets and rings | yes | yes |
+| `design` free rectangles | yes | no: the left and right bands run from the top edge down, and the lower one starts below the cut-out |
+| `design --fit` | yes, one corner radius and one shoulder radius for both sides | no: refused, the model needs a contour that meets the top edge |
+| NotchFit | yes, mirrored about the panel's centre, one value for both sides | no |
+| Notched Measure probe, sample plan, `reduce` | yes; not assumed mirrored, symmetry is only reported | no: refused, a measurement session starts from a notch |
+| `transform` | points only | points only |
+
 ## Instrument verification
 
 `instrumentVerification` records what checked the measuring instrument itself:

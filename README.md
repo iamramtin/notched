@@ -92,7 +92,7 @@ Rect<PanelPixels>(x: 1303.0, y: 0.0, width: 418.0, height: 78.0)
 
 ## Make a profile
 
-- **NotchFit** is a hand fit. It draws a dotted outline over the notch, and you set it against the housing pixel by pixel. It saves a `seed`.
+- **NotchFit** is a hand fit. It draws a dotted outline over the notch, and you set it against the housing pixel by pixel. It saves a `seed`. It fits a notch hanging from the top edge, mirrored about the panel's centre.
 
   ![NotchFit's dotted outline, too wide on the left and snug on the right, at 6 times its size](docs/images/notchfit-dots.png)
 

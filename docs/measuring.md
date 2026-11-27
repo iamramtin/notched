@@ -81,7 +81,7 @@ notched reduce ~/Library/Application\ Support/Notched\ Measure/sessions/2026-11-
 | `fatigue` | A block's lapse rate above 0.1; blocks above 0.15 are left out | The profile cannot help corroborate |
 | `task-agreement` | Vernier and matching disagree on the straight edges (χ², p < 0.05) | No corroboration |
 | `range` | A point's edge lies beyond its stimulus | The point is left out |
-| `monotonic`, `reported-rectangle` | The insets shrink going down by more than the rows' own uncertainty; the sides or bottom are more than 1 pt from the reported rectangle (shoulders left out) | Reported for review |
+| `monotonic`, `reported-rectangle` | The insets shrink going down by more than the rows' own uncertainty, which on a corner or shoulder is its vertex sigma, 5 times wider there; the sides or bottom are more than 1 pt from the reported rectangle (shoulders left out) | Reported for review |
 
 ## Expected precision
 

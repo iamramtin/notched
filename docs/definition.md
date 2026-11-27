@@ -34,7 +34,7 @@ Even a straight-on photograph sees each side of the cut-out at a different angle
 
 | Status | Meaning | Authoritative |
 | --- | --- | --- |
-| `reported` | Only what macOS reports: a rectangle, never the real outline | no |
+| `reported` | Only what macOS reports: a rectangle, never the real outline. Found in a 0.2 or 0.3 profile; new reported data is written as a record | no |
 | `seed` | A starting point: a probe on the panel, an imported mask, a hand fit, or a shape not measured by a reduction method | no |
 | `measured` | One session reduced by a reduction method (observer vernier and matching, edge integration, or photometry), with its error figures and evidence digest | yes |
 | `corroborated` | Two independent sessions or methods that agree within their errors. By camera methods: sessions on two or more dates, or both camera methods. By the observer method: both tasks, on two or more days, agreeing on the straight edges, by an observer whose calibration allows it | yes |
@@ -44,7 +44,44 @@ Even a straight-on photograph sees each side of the cut-out at a different angle
 
 A status above `seed` needs a measurement by a camera method (`edge-integration`, `photometry`) or an observer method (`observer-vernier`, `observer-matching`), and a sigma at every contour vertex. A `hand-fit` measurement, a shape set by eye against the housing, never reaches `measured`.
 
-Code that presents geometry as the real outline requires an `AuthoritativeProfile`, which only `authoritative(_:)` produces, and only for `measured` or better. Every command and export reports the status beside the geometry. No code path falls back to the rectangle macOS reports.
+Code that presents geometry as the real outline requires an `AuthoritativeProfile`, which only `authoritative(_:)` produces, and only for `measured` or better. Every command and export reports the status beside the geometry. No profile is made from the rectangle macOS reports. Without a profile measured or better (or an allowed seed), `Notch` falls back to that rectangle as reported geometry: its `source` is `reportedGeometry`, its `status` is `reported`, and `contour()` refuses it.
+
+## Reported geometry
+
+Reported geometry is what macOS says about a display, in one mode, on one OS build. It is a second data product beside the profile, and the two never share a type: a record is `ReportedGeometry`, a profile is `Profile`, and neither converts to the other. A record never raises a profile's status, and a profile never needs one. The two meet only through the panel key: a record and a profile with equal keys are for the same panel.
+
+`notched report` writes a record of the built-in display; `notched compare` sets a profile's bounding box against a record's rectangle per edge, as figures and never as a verdict. A record is a JSON document, schema [`schema/reported-geometry.schema.json`](../schema/reported-geometry.schema.json), `reported-geometry/1`. Every object is closed, every key is required, and no field holds free text: every string has a fixed pattern or value.
+
+| Field | Meaning, unit | Source |
+| --- | --- | --- |
+| `schema` | `reported-geometry/1` | |
+| `id` | `reported-MODEL-PANELWxPANELH-BUILD-PIXELWxPIXELH-POINTWxPOINTH` and `-HZhz` when the refresh rate is known; numbers in their shortest form, such as `736.5` | derived from the fields below |
+| `key` | model identifier, panel size in pixels, display vendor and product: the profile key | the same reader as a profile's |
+| `os` | `version`, patch left out when 0, and `build` | `ProcessInfo`, `kern.osversion` |
+| `mode` | framebuffer `pixelWidth`, `pixelHeight`; `pointWidth`, `pointHeight` in points; `backingScale`; `native` (framebuffer equals the panel); `refreshRate` in Hz, null when macOS reports 0 | `CGDisplayMode`, `NSScreen.backingScaleFactor` |
+| `frame` | the screen's size, points | `NSScreen.frame` |
+| `visibleFrame` | rectangle, points | `NSScreen.visibleFrame`; it follows the Dock and menu bar settings, so two setups of one Mac can differ |
+| `safeAreaInsets` | `top`, `left`, `bottom`, `right`, points | `NSScreen.safeAreaInsets` |
+| `auxiliaryTopLeftArea`, `auxiliaryTopRightArea` | rectangles, points; null on a display that reports no notch | `NSScreen.auxiliaryTopLeftArea`, `auxiliaryTopRightArea` |
+| `cutoutRectangle` | the notch rectangle the frame, the top inset, and the areas imply, in panel pixels, cut to the panel; null when macOS reports none | derived |
+| `libraryVersion` | `Notched.version` when the record was made | |
+| `digest` | `sha256:` and 64 hex digits | below |
+
+Points have their origin at the display's top-left and y down, whatever the display's place among others, so two identical setups give identical records. Panel pixels have their origin at the panel's top-left, y down. Every length is kept at 0.001.
+
+The digest is the SHA-256 of the compact canonical JSON of the record without `digest`, as for a profile; `id` is part of the content. A file is the canonical pretty form with a final newline, and re-encoding a valid record gives its bytes exactly. A record holds no capture date: the same Mac, mode, OS build, and library version give the same bytes.
+
+`notched validate` accepts a record and checks the schema, then these rules, each named in its output:
+
+| Problem | Meaning |
+| --- | --- |
+| `areas-unpaired` | one auxiliary area is null and the other is not |
+| `native-mismatch` | `mode.native` disagrees with the framebuffer and the key's panel size |
+| `id-mismatch` | `id` is not the id the fields give |
+| `rectangle-mismatch` | `cutoutRectangle` is not the rectangle the frame, insets, and areas give, to 0.001 px |
+| `digest-mismatch` | the digest does not match the content |
+
+A record holds no serial number, host name, user name, home or other path, machine identifier, or date. A command that makes one reads the display's mode and properties and never changes the mode. A record of this Mac is made by running `notched report`.
 
 ## Hand fit
 

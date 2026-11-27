@@ -67,6 +67,7 @@ import NotchedMac
 // nil when no built-in display with a notch is active
 if let notch = Notch.builtIn(allowSeed: true) {
   print(notch.status)  // measured or better when one exists, else a seed, else reported
+  print(notch.source)  // profile, or reportedGeometry when only macOS's rectangle is there
   let band = try notch.ring(6, 14)  // the band 6 to 14 px outside the outline
   print(band.bounds!)
   print(notch.screenRect(padding: 64))  // a window frame over the notch, in AppKit points
@@ -77,11 +78,12 @@ if let notch = Notch.builtIn(allowSeed: true) {
 
 ```
 seed
+profile
 Rect<PanelPixels>(x: 1303.0, y: 0.0, width: 418.0, height: 78.0)
 (626.5, 918.0, 259.0, 64.0)
 ```
 
-`Notch` reads the published profiles and, optionally, a folder of others. Without `allowSeed`, a seed never gives the outline, so `status` is `reported` and the outline is macOS's rectangle until a measured profile exists. With it, a seed such as a NotchFit hand fit gives the outline, and `status` stays `seed` so nothing presents it as measured. [`Examples/`](Examples) has NotchHalo, a ring of light around the notch, and `mask-png`, which draws the notch into a screenshot.
+`Notch` reads the published profiles and, optionally, a folder of others. Without `allowSeed`, a seed never gives the outline, so `status` is `reported`, `source` is `reportedGeometry`, and the outline is macOS's rectangle, reported geometry that no profile stands behind, until a measured profile exists. With it, a seed such as a NotchFit hand fit gives the outline, and `status` stays `seed` so nothing presents it as measured. [`Examples/`](Examples) has NotchHalo, a ring of light around the notch, and `mask-png`, which draws the notch into a screenshot.
 
 ## Who it's for
 
@@ -106,7 +108,7 @@ Both are signed locally, as [`CONTRIBUTING.md`](CONTRIBUTING.md#signing-notchfit
 
 | Status | Means | Presented as the real outline |
 | --- | --- | --- |
-| `reported` | Only the rectangle macOS reports | No |
+| `reported` | Only the rectangle macOS reports, as the `Notch` fallback or in an older profile | No |
 | `seed` | A starting point, such as a probe or a hand fit | No |
 | `measured` | One session of a measurement method, with its error | Yes |
 | `corroborated` | Two independent sessions or methods that agree | Yes |
@@ -122,9 +124,9 @@ Every result from a profile carries its status, and a `seed` stays a seed throug
 | `NotchedDesign` | macOS, Linux | Offsets, rings, smooth unions, clearance, morphs, and fits |
 | `NotchedProfiles` | macOS, Linux | The published profiles, as `BundledProfiles` |
 | `NotchFitCore` | macOS, Linux | The logic of a hand fit: parameters, pointer zones, dots, contour, and the seed profile |
-| `NotchedMac` | macOS | Display identification, and `Notch` |
+| `NotchedMac` | macOS | Display identification, what macOS reports (`ReportedGeometry.builtIn()`), and `Notch` |
 | `NotchedSwiftUI`, `NotchedAppKit` | macOS | `Shape`, `CGPath`, and `CAShapeLayer` adapters |
-| `notched` | macOS, Linux | The command line: `identify` (macOS only), `show`, `validate`, `reduce`, `export`, `design`, `transform`, and `validate-shape` |
+| `notched` | macOS, Linux | The command line: `identify` (macOS only), `show`, `validate`, `reduce`, `export`, `design`, `transform`, `validate-shape`, `report` (macOS only), and `compare` |
 | `notched-mcp` | macOS, Linux | The same operations as an MCP server |
 | Notched Measure | macOS 15 | The measuring app, in `apps/Measure` |
 | NotchFit | macOS 13 | The hand-fit app, in `apps/NotchFit` |
@@ -133,7 +135,7 @@ Every command takes `--json`, and none needs Screen Recording permission.
 
 ## What it doesn't do
 
-It doesn't capture the screen or ask for Screen Recording permission. It doesn't present a seed as the outline, and it doesn't fall back to the reported rectangle silently: the status always says which you have. It doesn't draw the target the camera methods need, so edge integration and photometry take a target drawn by other means ([`docs/contributing-profiles.md`](docs/contributing-profiles.md#camera-methods)).
+It doesn't capture the screen or ask for Screen Recording permission. It doesn't present a seed as the outline, and it doesn't fall back to the reported rectangle silently: `source` and `status` always say which one applies. It doesn't draw the target the camera methods need, so edge integration and photometry take a target drawn by other means ([`docs/contributing-profiles.md`](docs/contributing-profiles.md#camera-methods)).
 
 ## FAQ
 
@@ -157,7 +159,8 @@ It doesn't capture the screen or ask for Screen Recording permission. It doesn't
 - [`docs/agents.md`](docs/agents.md): the command line's JSON and the MCP server.
 - [`docs/contributing-profiles.md`](docs/contributing-profiles.md): publishing a profile.
 - [`schema/profile.schema.json`](schema/profile.schema.json): the profile schema (JSON Schema 2020-12).
+- [`schema/reported-geometry.schema.json`](schema/reported-geometry.schema.json): the schema of a record of what macOS reports, and [`records/`](records) for how a record is made.
 - [`CONTRIBUTING.md`](CONTRIBUTING.md): building, signing, tests, and checks on hardware.
 - [`SECURITY.md`](SECURITY.md): reporting a vulnerability.
 
-Code is under Apache-2.0 ([`LICENSE`](LICENSE)). Profiles and test vectors are under CC0-1.0 ([`LICENSE-DATA`](LICENSE-DATA)).
+Code is under Apache-2.0 ([`LICENSE`](LICENSE)). Profiles, records, and test vectors are under CC0-1.0 ([`LICENSE-DATA`](LICENSE-DATA)).

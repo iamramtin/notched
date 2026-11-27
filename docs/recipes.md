@@ -26,6 +26,22 @@ vectors/profile-synthetic-seed.json: valid, status seed
 
 Only `measured`, `corroborated`, and `validated` profiles may be presented as the real outline. A `seed` is a starting point.
 
+## How does a profile compare with what macOS reports?
+
+```sh
+notched compare vectors/profile-synthetic-seed.json --record vectors/reported-geometry-1/record-synthetic-native.json
+```
+
+```
+profile synthetic-seed (seed, not authoritative) against record reported-Test1,1-3024x1964-0A0-3024x1964-1512x982-60hz
+profile bounds: 368×64 px at (1328, 0)
+reported rectangle: 368×64 px at (1328, 0)
+difference (profile minus record, panel px): left +0.000, top +0.000, right +0.000, bottom +0.000, width +0.000, height +0.000
+a reported figure, never a pass mark: the record is what macOS says, the profile is the outline
+```
+
+The record is synthetic, like the profile. Each difference is the profile's edge minus the record's, in panel pixels, with x to the right and y down: a positive `right` means the profile reaches further right than the rectangle macOS reports. The command prints figures and never a verdict, and exits 0 whatever they are. Without `--record` it reads the built-in display. `notched report` prints that record, and its output is specific to the Mac that runs it, so no recipe shows it.
+
 ## The outline grown by 8 px, as SVG path data for a design tool
 
 ```sh

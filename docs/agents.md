@@ -15,7 +15,10 @@ Every result that comes from a profile carries its `status` and `authoritative` 
 | `get_coverage` | `notched export PROFILE --format coverage [--mode WxH]` | Each framebuffer pixel's covered fraction for a display mode |
 | `export_path` | `notched export PROFILE --format svg\|svg-path\|points [--offset=PX] --json` | The outline, optionally offset, with its derivation record |
 | `transform` | `notched transform --from SPACE --to SPACE (--display ID \| --geometry G) --json X,Y...` | Points moved between panel-px, framebuffer-px, display-pt, and global-pt |
+| `get_reported_geometry` | `notched report --json` | What macOS reports about the built-in display in its current mode, as a sealed record: reported geometry, never the real outline (macOS only) |
 | `validate_shape` | `notched validate-shape PROFILE (--path D \| --shape FILE \| --image FILE --ink HEX) [--ink-tolerance N] [--region X,Y,W,H] [--tolerance PX] [--space SPACE (--geometry G \| --display ID)] --json` | How far a drawn shape, or a picture of one, departs from the outline |
+
+Two commands have no tool. `notched report [--json] [--out FILE]` prints the record of the built-in display; `--out` writes the record's file and standard output never names it. `notched compare PROFILE [--record FILE] [--profiles DIR] [--json]` prints the profile's bounding box against the record's cut-out rectangle per edge, as figures: it has no tolerance and no verdict, and exits 0 whatever the difference. `notched validate` also accepts record files. `report` exits 1 with `display` when no built-in display is active or off macOS, and 1 with `file` when `--out` cannot be written. `compare` exits 1 with `file` for an unreadable or invalid record, 1 with `profile` for a profile with no contour, 1 with `display` for a record that reports no cut-out, and 2 with `usage` for a record and a profile of different panels, naming both keys.
 
 Failures print `{"ok": false, "error": CODE, "message": TEXT}`, with CODE one of `permission`, `display`, `profile`, `file`, `timeout`, or `usage`. Exit status: 0 ok, 1 failed, 2 usage. `validate-shape` also exits 1 when the shape is outside the tolerance, but that is a result, not a failure: the JSON has `ok: true` and `within: false`. Exit 1 with `ok: false` is a `file` or `profile` failure. A client branches on `ok`, then `error`, then `within`. `--image` needs macOS: elsewhere it exits 2 with `reading a picture needs macOS (ImageIO)`.
 
@@ -52,6 +55,7 @@ A profile whose cut-out kind is `none` has no contour. `get_profile` describes i
 | Tool | Arguments |
 | --- | --- |
 | `list_displays` | none |
+| `get_reported_geometry` | none |
 | `get_profile` | `profile` |
 | `get_coverage` | `profile`, `display_mode` (such as `3024x1964`; the panel's own size when omitted) |
 | `export_path` | `profile`, `format` (`svg`, `svg-path`, or `points`), `offset` (px; 0 when omitted) |

@@ -12,9 +12,11 @@ Language-neutral cases for checking an implementation of the profile format, rel
 | `schema-0.2/profile-synthetic-seed.json` | The same profile in schema 0.2, frozen, which still validates |
 | `schema-0.4/profile-synthetic-hole.json` | A synthetic seed profile in schema 0.4: a `hole` cut-out attached to the interior, a circular contour of radius 12 px, and an OLED panel with an unverified `rgb-stripe` layout |
 | `schema-0.4/profile-synthetic-none.json` | A synthetic `reported` profile in schema 0.4 with cut-out kind `none`: no `contour` key, and an LCD panel whose layout names a photo by digest |
+| `reported-geometry-1/record-synthetic-native.json` | A synthetic reported-geometry record of a 3024 × 1964 panel at its native mode of 1512 × 982 pt, with a 184 × 32 pt notch: its bytes are its own canonical form, built with library version 0.3.0 |
+| `reported-geometry-1/record-synthetic-scaled.json` | The same panel in a scaled mode, 2268 × 1473 px at 1134 × 736.5 pt, with the same notch in panel pixels |
 | `shape-outline-synthetic.png` | A 1800 × 80 picture of that profile's outline in black on grey, with no colour profile, for `validate-shape --image`; macOS tests compare its decoded pixels with the picture the fixture draws, not its bytes |
 | `profile-synthetic-seed.expected.json` | That profile's digest, coverage rasters for three modes, row spans, and SVG path digest |
 
-The synthetic profiles describe no real display. Their status is `seed`, or `reported` for the `none` profile. The `schema-0.4` folder is separate from the top level, which holds the profile `notched` and the tests read as a profile directory.
+The synthetic profiles and records describe no real display; a record's OS version and build are placeholders. Their status is `seed`, or `reported` for the `none` profile. The `schema-0.4` and `reported-geometry-1` folders are separate from the top level, which holds the profile `notched` and the tests read as a profile directory.
 
 The Swift test suite checks itself against these files. To regenerate them after an intended change, run the tests with `NOTCHED_WRITE_VECTORS=1` and review the diff before keeping it. The picture is written by macOS only: `NOTCHED_WRITE_VECTORS=1 swift test -c release --filter OutlinePictureVectorTests`.

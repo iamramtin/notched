@@ -185,7 +185,7 @@ Before opening either:
 2. Regenerate the coverage table from the repository root, and commit it with the file: `notched coverage --markdown --records records > docs/coverage.md`. A test fails when the table differs from the command's output.
 3. A new catalogue row needs a cited source (see Model catalogue rows).
 4. Never edit a published profile or record. A new measurement is a new file.
-5. Never commit evidence: trial logs, photos, session files, and start profiles stay with the contributor. A reviewer asks for them in the pull request or issue conversation. Observer evidence is the trial logs as a zip and `panel.json`; camera evidence is the session file, its start profile, and the photos. Photos go by a link the contributor controls. A reviewer reduces them again and compares digests ([`reviewing-profiles.md`](reviewing-profiles.md)).
+5. Never commit evidence: trial logs, photos, session files, and start profiles stay with the contributor. A reviewer asks for them in the pull request or issue conversation. Observer evidence is the trial logs as a zip; with a panel description, `panel.json` and the macro photo its `photoDigest` names; camera evidence is the session file, its start profile, and the photos. Photos go by a link the contributor controls. A reviewer reduces them again and compares digests ([`reviewing-profiles.md`](reviewing-profiles.md)).
 
 ## Seed profiles
 

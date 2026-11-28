@@ -20,7 +20,7 @@ Run each check from the repository root with a built `notched` (`swift build -c 
 
    Expected: no output. Read the `contributor` and observer `handle` values: each is a handle, not a real name. For an observer profile, read each `vernierCalibration` item's `configuration`: it is the one schema string with no fixed pattern, and it holds the tool's own names only. A host name, user name, serial number, or path anywhere fails the review.
 
-3. **Reduce again.** A profile only. Ask the contributor for the evidence. An observer profile: the trial logs as a zip, and `panel.json` when the profile has a panel description. A camera profile: the session file, the start profile the session file names in `start`, and the photos, kept together as the session file names them. Photos go by a link. Use the newest version in `measurements[].version`, the one that reduced the profile: a release binary of that version, or a build of its tag.
+3. **Reduce again.** A profile only. Ask the contributor for the evidence. An observer profile: the trial logs as a zip; with a panel description, `panel.json` and the macro photo its `photoDigest` names. A camera profile: the session file, the start profile the session file names in `start`, and the photos, kept together as the session file names them. Photos go by a link. Use the version listed after the log's tool version in `measurements[].version`, the reducing library's (with one version listed, that one): a release binary of that version, or a build of its tag.
 
    ```sh
    notched reduce LOG.jsonl --panel panel.json --out again.json

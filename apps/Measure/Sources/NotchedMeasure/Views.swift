@@ -157,7 +157,9 @@ struct MeasureTab: View {
           Text("The probe is running on the built-in display.")
         case .idle:
           Text(
-            "About 90 minutes in eight blocks of about 11 minutes, in a dark room, one eye open, about 50 cm from the screen."
+            model.seedKind == .hole
+              ? "Eight blocks, in a dark room, one eye open, about 50 cm from the screen. No session length has been measured for a hole."
+              : "About 90 minutes in eight blocks of about 11 minutes, in a dark room, one eye open, about 50 cm from the screen."
           )
           Button("Start a session") { model.startSession() }
             .disabled(!model.sessionNeeds.isEmpty)

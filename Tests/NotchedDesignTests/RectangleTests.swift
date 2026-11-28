@@ -106,4 +106,23 @@ private func rectangleContour(_ r: Rect<PanelPixels>) -> [Point<PanelPixels>] {
     let b = bounds(try r.offset(5))
     #expect(abs(b.minY - 45) < 0.01, "\(b)")
   }
+
+  /// A rectangle off the top edge has an inscribed radius of half its shorter side: an inward offset at or past it is a
+  /// named usage error on every entry, and one just under it still gives a loop.
+  @Test func aRectangleBelowTheTopEdgeRefusesAnInwardOffsetPastItsInscribedRadius() throws {
+    let r = try TopEdgeRectangle(Rect(x: 100, y: 50, width: 40, height: 20), panel: panel)
+    for distance in [-10.0, -10.5, -40.0] {
+      let calls: [() throws -> Void] = [{ _ = try r.offset(distance) }, { _ = try r.ring(inner: distance, outer: 1) }]
+      for call in calls {
+        do {
+          try call()
+          Issue.record("offset \(distance) was accepted")
+        } catch let e as NotchedError {
+          #expect(e.code == .usage && e.message.contains("inscribed radius of 10.000"), "\(e)")
+        }
+      }
+    }
+    let inside = bounds(try r.offset(-9.9))
+    #expect(abs(inside.width - 20.2) < 0.01 && inside.height > 0 && inside.height < 1, "\(inside)")
+  }
 }

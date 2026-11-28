@@ -67,9 +67,23 @@ public struct TopEdgeRectangle: Sendable {
     return DesignPath(loops: shapes[0] + shapes[1].map { Array($0.reversed()) })
   }
 
+  /// Throws `usage` for an inward offset of a rectangle that does not touch the top edge (a closed region) at or past
+  /// half its shorter side, where the offset would vanish or turn inside out.
+  private func requireInteriorOffsets(_ distances: [Double]) throws {
+    guard region.count == 4, let deepest = distances.min(), deepest < 0 else { return }
+    let radius = min(rect.width, rect.height) / 2
+    guard -deepest < radius else {
+      throw NotchedError(
+        .usage,
+        "offset \(deepest) px: the rectangle has an inscribed radius of \(String(format: "%.3f", radius)) px; "
+          + "an inward offset must stay under it")
+    }
+  }
+
   private func loops(at distances: [Double], tolerance: Double) throws -> [[Loop<PanelPixels>]] {
     guard tolerance > 0 else { throw NotchedError(.usage, "tolerance must be positive") }
     try requireOffsets(distances, within: extensionHeight)
+    try requireInteriorOffsets(distances)
     return try distances.map {
       try polygonOffsetLoops(region: region, panel: panel, distance: $0, tolerance: tolerance)
     }

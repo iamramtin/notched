@@ -136,6 +136,18 @@ private func check(
     #expect(try check(["0.4.0"], in: noNotchFit).status == 2)
   }
 
+  @Test func plistWithoutVersionKeyExitsTwoNamingTheFile() throws {
+    let repo = try repository(version: "0.4.0")
+    defer { try? FileManager.default.removeItem(at: repo) }
+    let plist = repo.appendingPathComponent("apps/Measure/Resources/Info.plist")
+    try infoPlist(version: "0.4.0").replacingOccurrences(of: "CFBundleShortVersionString", with: "CFBundleName")
+      .write(to: plist, atomically: true, encoding: .utf8)
+    try git(["commit", "-q", "-a", "-m", "plist without the version key"], in: repo)
+    let result = try check(["0.4.0"], in: repo)
+    #expect(result.status == 2)
+    #expect(result.stderr.contains("no CFBundleShortVersionString in apps/Measure/Resources/Info.plist"))
+  }
+
   @Test func usageAndBadRevExitTwo() throws {
     let repo = try repository(version: "0.3.0")
     defer { try? FileManager.default.removeItem(at: repo) }

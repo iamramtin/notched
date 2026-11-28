@@ -36,13 +36,36 @@ private func temporaryDirectory() throws -> URL {
   return directory
 }
 
-/// A temporary repository whose Notched.swift holds `version`.
-private func repository(version: String) throws -> URL {
+private func infoPlist(version: String) -> String {
+  """
+  <?xml version="1.0" encoding="UTF-8"?>
+  <plist version="1.0">
+  <dict>
+    <key>CFBundleVersion</key>
+    <string>1</string>
+    <key>CFBundleShortVersionString</key>
+    <string>\(version)</string>
+  </dict>
+  </plist>
+
+  """
+}
+
+/// A temporary repository whose Notched.swift holds `version` and whose two app Info.plist files hold `measure` and
+/// `notchFit` (both default to `version`). A nil plist version leaves that file out.
+private func repository(version: String, measure: String? = "", notchFit: String? = "") throws -> URL {
   let directory = try temporaryDirectory()
   let source = directory.appendingPathComponent("Sources/NotchedCore")
   try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
   try "public enum Notched {\n  public static let version = \"\(version)\"\n}\n"
     .write(to: source.appendingPathComponent("Notched.swift"), atomically: true, encoding: .utf8)
+  for (app, plist) in [("Measure", measure), ("NotchFit", notchFit)] {
+    guard let plist else { continue }
+    let folder = directory.appendingPathComponent("apps/\(app)/Resources")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    try infoPlist(version: plist.isEmpty ? version : plist)
+      .write(to: folder.appendingPathComponent("Info.plist"), atomically: true, encoding: .utf8)
+  }
   try git(["init", "-q"], in: directory)
   try git(["config", "user.name", "t"], in: directory)
   try git(["config", "user.email", "t@example.com"], in: directory)
@@ -72,6 +95,45 @@ private func check(
     let result = try check(["0.3.0"], in: repo)
     #expect(result.status == 1)
     #expect(result.stderr.contains("0.3.0") && result.stderr.contains("0.0.0"))
+  }
+
+  @Test func measurePlistDifferingExitsOneNamingTheFile() throws {
+    let repo = try repository(version: "0.4.0", measure: "0.0.0")
+    defer { try? FileManager.default.removeItem(at: repo) }
+    let result = try check(["0.4.0"], in: repo)
+    #expect(result.status == 1)
+    #expect(result.stderr.contains("apps/Measure/Resources/Info.plist") && result.stderr.contains("0.0.0"))
+    #expect(!result.stderr.contains("NotchFit"))
+  }
+
+  @Test func notchFitPlistDifferingExitsOneNamingTheFile() throws {
+    let repo = try repository(version: "0.4.0", notchFit: "0.1.0")
+    defer { try? FileManager.default.removeItem(at: repo) }
+    let result = try check(["0.4.0"], in: repo)
+    #expect(result.status == 1)
+    #expect(result.stderr.contains("apps/NotchFit/Resources/Info.plist") && result.stderr.contains("0.1.0"))
+    #expect(!result.stderr.contains("Measure"))
+  }
+
+  @Test func everyMismatchIsNamed() throws {
+    let repo = try repository(version: "0.3.0", measure: "0.0.0", notchFit: "0.1.0")
+    defer { try? FileManager.default.removeItem(at: repo) }
+    let result = try check(["0.4.0"], in: repo)
+    #expect(result.status == 1)
+    #expect(result.stderr.contains("Notched.version is 0.3.0"))
+    #expect(result.stderr.contains("Measure/Resources/Info.plist"))
+    #expect(result.stderr.contains("NotchFit/Resources/Info.plist"))
+  }
+
+  @Test func missingPlistExitsTwo() throws {
+    let noMeasure = try repository(version: "0.4.0", measure: nil)
+    let noNotchFit = try repository(version: "0.4.0", notchFit: nil)
+    defer {
+      try? FileManager.default.removeItem(at: noMeasure)
+      try? FileManager.default.removeItem(at: noNotchFit)
+    }
+    #expect(try check(["0.4.0"], in: noMeasure).status == 2)
+    #expect(try check(["0.4.0"], in: noNotchFit).status == 2)
   }
 
   @Test func usageAndBadRevExitTwo() throws {

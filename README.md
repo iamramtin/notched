@@ -53,7 +53,7 @@ import PackageDescription
 let package = Package(
   name: "demo",
   platforms: [.macOS(.v13)],
-  dependencies: [.package(url: "https://github.com/iamramtin/notched", from: "0.3.0")],
+  dependencies: [.package(url: "https://github.com/iamramtin/notched", from: "0.4.0")],
   targets: [
     .executableTarget(name: "demo", dependencies: [.product(name: "NotchedMac", package: "notched")])
   ]

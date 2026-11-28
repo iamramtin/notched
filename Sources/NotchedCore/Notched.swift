@@ -4,5 +4,5 @@
 /// Library identity, recorded in every derivation.
 public enum Notched {
   /// Semantic version of this library.
-  public static let version = "0.3.0"
+  public static let version = "0.4.0"
 }

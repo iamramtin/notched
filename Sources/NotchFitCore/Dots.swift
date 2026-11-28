@@ -16,6 +16,7 @@ extension HandFit {
   /// The pixels outside the cut-out with a 4-neighbour inside it: the ring one pixel out from the edge.
   public var outerRing: Set<PanelPixel> {
     let shape = shape
+    guard shape.isMirrored else { return apartRing(shape) }
     var ring = Set<PanelPixel>()
     let first = Int((centre - 0.5).rounded(.up)) - 1
     let last = Int((right + shoulder).rounded(.up)) + 1
@@ -40,26 +41,10 @@ extension HandFit {
   /// The right half is ordered by where each pixel's centre projects on the outline; the left half is its mirror image.
   /// A pixel above the panel does not exist, so the ring starts at row 0.
   public var dots: [PanelPixel] {
+    guard shape.isMirrored else { return apartDots(shape) }
     let path = shape.rightHalfPath
     let ring = outerRing.filter { Double($0.column) + 0.5 >= centre }
-    var arc = [Double](repeating: 0, count: path.count)
-    for i in 1..<path.count { arc[i] = arc[i - 1] + path[i].distance(to: path[i - 1]) }
-    func position(_ p: PanelPixel) -> Double {
-      let c = Point<PanelPixels>(x: Double(p.column) + 0.5, y: Double(p.row) + 0.5)
-      var best = 0
-      var bestDistance = Double.infinity
-      for (i, q) in path.enumerated() {
-        let d = (q.x - c.x) * (q.x - c.x) + (q.y - c.y) * (q.y - c.y)
-        if d < bestDistance {
-          bestDistance = d
-          best = i
-        }
-      }
-      return arc[best]
-    }
-    let ordered = ring.map { (pixel: $0, at: position($0)) }.sorted {
-      ($0.at, $0.pixel.row, $0.pixel.column) < ($1.at, $1.pixel.row, $1.pixel.column)
-    }.map(\.pixel)
+    let ordered = orderedRing(ring, along: path)
     let right = ordered
     var left: [PanelPixel] = []
     for p in right.reversed() {
@@ -68,4 +53,53 @@ extension HandFit {
     }
     return right + left
   }
+}
+
+extension HandFit {
+  /// The ring of a notch whose sides differ: no mirror image to lean on, so every column is tested.
+  private func apartRing(_ shape: NotchShape) -> Set<PanelPixel> {
+    var ring = Set<PanelPixel>()
+    let first = max(0, Int((shape.left - shape.leftSide.shoulder).rounded(.down)) - 1)
+    let last = min(panelWidth - 1, Int((shape.right + shape.shoulder).rounded(.up)) + 1)
+    let bottom = min(Int(depth.rounded(.up)) + 1, panelHeight - 1)
+    for row in 0...bottom {
+      for column in first...last {
+        guard !shape.containsPixel(column: column, row: row) else { continue }
+        let near =
+          shape.containsPixel(column: column - 1, row: row) || shape.containsPixel(column: column + 1, row: row)
+          || shape.containsPixel(column: column, row: row - 1) || shape.containsPixel(column: column, row: row + 1)
+        if near { ring.insert(PanelPixel(column: column, row: row)) }
+      }
+    }
+    return ring
+  }
+
+  /// The dots of a notch whose sides differ, clockwise from the top of the right side. Each pixel is ordered by where
+  /// its centre projects on the whole outline. The outline starts at the left end of the top edge, which has no dots
+  /// (no pixel lies above the panel), so the ring still begins with the right side's top and ends with the left's.
+  private func apartDots(_ shape: NotchShape) -> [PanelPixel] {
+    orderedRing(outerRing, along: shape.contour(step: 0.25))
+  }
+}
+
+/// `ring` ordered by the arc length at the point of `path` nearest each pixel's centre; ties by row, then column.
+func orderedRing(_ ring: Set<PanelPixel>, along path: [Point<PanelPixels>]) -> [PanelPixel] {
+  var arc = [Double](repeating: 0, count: path.count)
+  for i in 1..<path.count { arc[i] = arc[i - 1] + path[i].distance(to: path[i - 1]) }
+  func position(_ p: PanelPixel) -> Double {
+    let c = Point<PanelPixels>(x: Double(p.column) + 0.5, y: Double(p.row) + 0.5)
+    var best = 0
+    var bestDistance = Double.infinity
+    for (i, q) in path.enumerated() {
+      let d = (q.x - c.x) * (q.x - c.x) + (q.y - c.y) * (q.y - c.y)
+      if d < bestDistance {
+        bestDistance = d
+        best = i
+      }
+    }
+    return arc[best]
+  }
+  return ring.map { (pixel: $0, at: position($0)) }.sorted {
+    ($0.at, $0.pixel.row, $0.pixel.column) < ($1.at, $1.pixel.row, $1.pixel.column)
+  }.map(\.pixel)
 }

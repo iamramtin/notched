@@ -3,10 +3,30 @@
 import Foundation
 import NotchedCore
 
-/// A rectangle hanging from the panel's top edge, mirrored about `centre`. Its lower corners are quarter ellipses of
-/// radii `cornerX` and `cornerY`; each upper corner flares outward into the top edge along a concave quarter circle of
-/// radius `shoulder`, tangent to the top edge and to the side.
+/// A rectangle hanging from the panel's top edge. Its lower corners are quarter ellipses of radii `cornerX` and
+/// `cornerY`; each upper corner flares outward into the top edge along a concave quarter circle of radius `shoulder`,
+/// tangent to the top edge and to the side.
+///
+/// The sides are mirrored about `centre` unless `init(centre:leftSide:rightSide:depth:exponent:)` made them differ.
+/// `halfWidth`, `cornerX`, `cornerY`, and `shoulder` are both sides' values while mirrored and the right side's while
+/// the sides differ; `leftSide` and `rightSide` always name each side's own.
 public struct NotchShape: Equatable, Sendable {
+  /// What one side of the notch owns: its edge, its lower corner, and its shoulder.
+  public struct Side: Equatable, Sendable {
+    /// From the centre line to the side, px; negative when the side lies past the centre line.
+    public var halfWidth: Double
+    public var cornerX: Double
+    public var cornerY: Double
+    public var shoulder: Double
+
+    public init(halfWidth: Double, cornerX: Double = 0, cornerY: Double = 0, shoulder: Double = 0) {
+      self.halfWidth = halfWidth
+      self.cornerX = cornerX
+      self.cornerY = cornerY
+      self.shoulder = shoulder
+    }
+  }
+
   /// The centre line's x, panel px.
   public var centre: Double
   /// From the centre line to a side, px.
@@ -17,6 +37,8 @@ public struct NotchShape: Equatable, Sendable {
   public var shoulder: Double
   /// The lower corners' squareness: 2 is a quarter ellipse, larger is squarer, as in NotchedDesign's superellipse.
   public var exponent: Double
+  /// The left side's own values when they differ from the right side's; nil while mirrored.
+  public private(set) var apartLeft: Side?
 
   public init(
     centre: Double, halfWidth: Double, depth: Double, cornerX: Double = 0, cornerY: Double = 0, shoulder: Double = 0,
@@ -31,12 +53,44 @@ public struct NotchShape: Equatable, Sendable {
     self.exponent = exponent
   }
 
+  /// A notch whose sides differ. Two equal sides are the mirrored notch, and take its code path.
+  public init(centre: Double, leftSide: Side, rightSide: Side, depth: Double, exponent: Double = 2) {
+    self.init(
+      centre: centre, halfWidth: rightSide.halfWidth, depth: depth, cornerX: rightSide.cornerX,
+      cornerY: rightSide.cornerY, shoulder: rightSide.shoulder, exponent: exponent)
+    apartLeft = leftSide == rightSide ? nil : leftSide
+  }
+
+  /// Whether the left side's values are the right side's.
+  public var isMirrored: Bool { apartLeft == nil }
+  /// The right side's values.
+  public var rightSide: Side { Side(halfWidth: halfWidth, cornerX: cornerX, cornerY: cornerY, shoulder: shoulder) }
+  /// The left side's values.
+  public var leftSide: Side { apartLeft ?? rightSide }
+
   /// The left side's x.
-  public var left: Double { centre - halfWidth }
+  public var left: Double { centre - leftSide.halfWidth }
   /// The right side's x.
   public var right: Double { centre + halfWidth }
   /// The distance between the sides.
-  public var width: Double { 2 * halfWidth }
+  public var width: Double { isMirrored ? 2 * halfWidth : right - left }
+  /// The x where the two halves meet: the middle of the flat bottom between the two lower corners. The centre line
+  /// while mirrored.
+  public var split: Double {
+    isMirrored ? centre : left + leftSide.cornerX + (width - leftSide.cornerX - cornerX) / 2
+  }
+
+  /// The two halves of an apart notch, each a mirrored notch about `split`: the left side's values and the right's.
+  func halves() -> (left: NotchShape, right: NotchShape) {
+    let xs = split
+    let l = leftSide
+    func half(_ side: Side, edge: Double) -> NotchShape {
+      NotchShape(
+        centre: xs, halfWidth: abs(edge - xs), depth: depth, cornerX: side.cornerX, cornerY: side.cornerY,
+        shoulder: side.shoulder, exponent: exponent)
+    }
+    return (half(l, edge: left), half(rightSide, edge: right))
+  }
 
   /// The shape with every size grown by `distance` px (the corner radii too), and the shoulder replaced by `shoulder`.
   public func grown(by distance: Double, shoulder: Double) -> NotchShape {
@@ -45,9 +99,26 @@ public struct NotchShape: Equatable, Sendable {
       cornerY: cornerY + distance, shoulder: shoulder, exponent: exponent)
   }
 
+  /// The shape with every size grown by `distance` px and each side's shoulder grown by `shoulderGrowth`; the sides
+  /// stay apart if they were.
+  public func grown(by distance: Double, shoulderGrowth: Double) -> NotchShape {
+    func grow(_ s: Side) -> Side {
+      Side(
+        halfWidth: s.halfWidth + distance, cornerX: s.cornerX + distance, cornerY: s.cornerY + distance,
+        shoulder: s.shoulder + shoulderGrowth)
+    }
+    return NotchShape(
+      centre: centre, leftSide: grow(leftSide), rightSide: grow(rightSide), depth: depth + distance,
+      exponent: exponent)
+  }
+
   /// Whether the point lies inside the cut-out. The sides, the bottom, and the top edge count as inside; the shoulder's
   /// arc is the boundary between them and the flare.
   public func contains(x: Double, y: Double) -> Bool {
+    if !isMirrored {
+      let h = halves()
+      return x < split ? h.left.contains(x: x, y: y) : h.right.contains(x: x, y: y)
+    }
     guard y >= 0, y <= depth else { return false }
     let dx = abs(x - centre)
     if dx > halfWidth {
@@ -102,8 +173,20 @@ public struct NotchShape: Equatable, Sendable {
   /// The whole outline: closed (the last point joins the first), clockwise as seen on the panel, starting where the
   /// left shoulder meets the top edge, mirrored exactly about the centre line, and at most `step` between neighbours.
   public func contour(step: Double = 0.2) -> [Point<PanelPixels>] {
-    let rightHalf = rightHalf(step: step)
-    let mirrored = rightHalf.dropFirst().dropLast().reversed().map { Point<PanelPixels>(x: 2 * centre - $0.x, y: $0.y) }
+    let rightHalf: [Point<PanelPixels>]
+    let mirrored: [Point<PanelPixels>]
+    if isMirrored {
+      rightHalf = self.rightHalf(step: step)
+      mirrored = rightHalf.dropFirst().dropLast().reversed().map { Point<PanelPixels>(x: 2 * centre - $0.x, y: $0.y) }
+    } else {
+      // each side's half about the split, the left one reflected: both halves share the split's two points
+      let xs = split
+      let h = halves()
+      rightHalf = h.right.rightHalf(step: step)
+      mirrored = h.left.rightHalf(step: step).dropFirst().dropLast().reversed().map {
+        Point<PanelPixels>(x: 2 * xs - $0.x, y: $0.y)
+      }
+    }
     var ring = rightHalf + mirrored  // (centre, 0) ... (centre, depth) ... back towards (centre, 0)
     // start at the left end of the top edge, the first point of the left half
     let start = ring.indices.filter { ring[$0].y == 0 }.min { ring[$0].x < ring[$1].x }!

@@ -75,6 +75,9 @@ extension FitSession {
       stages: stages, target: "", value: "", detail: "", chips: [], step: "1 px", pointerHint: "", keys: [],
       caption: trustCaption, notice: nil)
     let f = fit
+    let apart = f.sides == .apart
+    let own = f.values(of: side)
+    let sideName = side == .left ? "left side" : "right side"
     switch stage {
     case .box:
       content.keys = [
@@ -89,6 +92,15 @@ extension FitSession {
         content.pointerHint = "Pointer near the bottom · drag sets the depth, keys refine"
         content.chips = [
           HUDChip(title: "Width \(px(f.width))", selected: false), HUDChip(title: "Depth", selected: true),
+        ]
+      } else if apart {
+        content.target = "Width, \(sideName)"
+        content.value = px(f.width)
+        content.detail =
+          "edges \(Int(f.left)) and \(Int(f.right)) · the \(sideName)'s edge moves · started at \(px(start.width)), \(Int(start.left)) to \(Int(start.right))"
+        content.pointerHint = "Pointer near a side · drag sets that side's edge, keys refine"
+        content.chips = [
+          HUDChip(title: "Width", selected: true), HUDChip(title: "Depth \(px(f.depth))", selected: false),
         ]
       } else {
         content.target = "Width, both sides"
@@ -111,8 +123,8 @@ extension FitSession {
         KeyHint(keys: "⏎", action: "lock"), KeyHint(keys: "⌫", action: "back"), KeyHint(keys: "B", action: "blink"),
         KeyHint(keys: "esc", action: "cancel"),
       ]
-      content.target = "Lower corners, both"
-      content.value = "\(Int(f.cornerX)) × \(Int(f.cornerY)) px"
+      content.target = apart ? "Lower corner, \(sideName)" : "Lower corners, both"
+      content.value = "\(Int(own.cornerX)) × \(Int(own.cornerY)) px"
       content.detail = f.circular ? "circular · radius x and y linked" : "elliptical · radius x and y apart"
       content.pointerHint = "Pointer inside a lower corner · drag sets the radius, keys refine"
       content.chips = [
@@ -123,12 +135,12 @@ extension FitSession {
         KeyHint(keys: "← →", action: "radius"), KeyHint(keys: "⇧", action: "4 px"), KeyHint(keys: "⏎", action: "lock"),
         KeyHint(keys: "⌫", action: "back"), KeyHint(keys: "B", action: "blink"), KeyHint(keys: "esc", action: "cancel"),
       ]
-      content.target = "Shoulders, both"
-      content.value = px(f.shoulder)
+      content.target = apart ? "Shoulder, \(sideName)" : "Shoulders, both"
+      content.value = px(own.shoulder)
       content.detail =
-        f.shoulder == 0
+        own.shoulder == 0
         ? "minimum, 0 px · the side runs straight to the top edge"
-        : "quarter-round · minimum 0 px, maximum \(px(f.maximumShoulder))"
+        : "quarter-round · minimum 0 px, maximum \(px(f.maximumShoulder(of: side)))"
       content.pointerHint = "Pointer beside the top of a side · drag sets the radius, keys refine"
       content.chips = [HUDChip(title: "Quarter-round", selected: true)]
     case .review:
@@ -151,6 +163,16 @@ extension FitSession {
         KeyHint(keys: "⌫", action: "review"), KeyHint(keys: "B", action: "blink"),
         KeyHint(keys: "esc", action: "cancel"),
       ]
+    }
+    if [.box, .corners, .shoulders].contains(stage) {
+      if apart {
+        content.keys += [KeyHint(keys: "S", action: "mirror"), KeyHint(keys: "⇥", action: "other side")]
+        content.chips += [
+          HUDChip(title: "Left side", selected: side == .left), HUDChip(title: "Right side", selected: side == .right),
+        ]
+      } else {
+        content.keys.append(KeyHint(keys: "S", action: "sides apart"))
+      }
     }
     if confirmingCancel {
       content.notice = "Close without saving? esc again closes · any other key resumes"
@@ -194,9 +216,13 @@ extension FitSession {
   /// The rows of the Review screen: the fit's values, and what it started from and what macOS reports.
   public var reviewRows: [ReviewRow] {
     let f = fit
-    return [
+    let apart = f.sides == .apart
+    var rows = [
       ReviewRow(
-        label: "Centre", value: px(f.centre), detail: "the panel's centre, fixed; every value applies to both sides"),
+        label: "Centre", value: px(f.centre),
+        detail: apart
+          ? "the panel's centre, fixed; the two sides are set apart"
+          : "the panel's centre, fixed; every value applies to both sides"),
       ReviewRow(
         label: "Width", value: px(f.width),
         detail:
@@ -205,10 +231,24 @@ extension FitSession {
       ReviewRow(
         label: "Depth", value: px(f.depth),
         detail: f.depth == reported.maxY ? "as reported" : "reported \(px(reported.maxY))"),
+    ]
+    func corner(_ label: String, _ v: NotchShape.Side) -> ReviewRow {
       ReviewRow(
-        label: "Lower corners", value: "\(Int(f.cornerX)) × \(Int(f.cornerY)) px",
-        detail: f.circular ? "circular" : "elliptical"),
-      ReviewRow(label: "Shoulders", value: px(f.shoulder), detail: "quarter-round"),
+        label: label, value: "\(Int(v.cornerX)) × \(Int(v.cornerY)) px", detail: f.circular ? "circular" : "elliptical")
+    }
+    if apart {
+      rows += [
+        corner("Left corner", f.values(of: .left)), corner("Right corner", f.values(of: .right)),
+        ReviewRow(label: "Left shoulder", value: px(f.values(of: .left).shoulder), detail: "quarter-round"),
+        ReviewRow(label: "Right shoulder", value: px(f.values(of: .right).shoulder), detail: "quarter-round"),
+      ]
+    } else {
+      rows += [
+        corner("Lower corners", f.values(of: .right)),
+        ReviewRow(label: "Shoulders", value: px(f.shoulder), detail: "quarter-round"),
+      ]
+    }
+    rows += [
       ReviewRow(
         label: "Corner shape", value: squareness(f.exponent),
         detail: f.exponent == HandFit.roundExponent ? "round" : "squarer than round"),
@@ -218,6 +258,7 @@ extension FitSession {
           "\(Int(reported.minX)) to \(Int(reported.maxX)), centre \(Int(reported.minX + reported.width / 2)), as macOS gives it"
       ),
     ]
+    return rows
   }
 
   /// The line under the rows: what the file is, and what it is not.

@@ -22,7 +22,8 @@ extension HandFit {
   /// The apron's shape: the outline grown by `distance` px, meeting the top edge with a small shoulder beyond the
   /// outline's own.
   public func apron(distance: Double) -> NotchShape {
-    shape.grown(by: distance, shoulder: shoulder + distance / 2)
+    guard sides == .apart else { return shape.grown(by: distance, shoulder: shoulder + distance / 2) }
+    return shape.grown(by: distance, shoulderGrowth: distance / 2)
   }
 
   /// RGBA bytes, row-major, for the panel pixels in `window`: the apron in black `apronDistance` px round the outline,

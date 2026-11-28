@@ -17,6 +17,10 @@ public enum FitKey: Equatable, Sendable {
   case toggleCorners
   /// B: blink the dots.
   case blink
+  /// S: set the notch's sides apart, or mirror them again.
+  case sides
+  /// Tab: while the sides are apart, the other side.
+  case nextSide
   /// Any other key.
   case other
 }
@@ -38,6 +42,8 @@ public struct FitSession: Equatable, Sendable {
   public private(set) var fit: HandFit
   public private(set) var stage = Stage.box
   public private(set) var target = Target.width
+  /// The side the keys move while the sides are apart.
+  public private(set) var side = Side.right
   /// Whether a seed file exists that saving would replace.
   public let replacesSeed: Bool
   /// Esc was pressed once: the next Esc closes, any other key resumes.
@@ -63,13 +69,16 @@ public struct FitSession: Equatable, Sendable {
 
   /// Follows the pointer: the target changes to the zone under it, nothing else.
   public mutating func hover(at point: Point<PanelPixels>) {
-    if let t = fit.target(at: point, stage: stage) { target = t }
+    guard let t = fit.target(at: point, stage: stage) else { return }
+    target = t
+    if fit.sides == .apart { side = fit.side(at: point) }
   }
 
   /// A drag with the button held: sets the value the zone under the pointer owns.
   public mutating func drag(to point: Point<PanelPixels>) {
     guard let t = fit.target(at: point, stage: stage) else { return }
     target = t
+    if fit.sides == .apart { side = fit.side(at: point) }
     fit = fit.settingTarget(t, at: point)
   }
 
@@ -87,6 +96,12 @@ public struct FitSession: Equatable, Sendable {
       confirmingCancel = true
     case .blink:
       blinking.toggle()
+    case .sides:
+      if [.box, .corners, .shoulders].contains(stage) {
+        if fit.sides == .mirrored { fit.split() } else { fit.mirror(from: side) }
+      }
+    case .nextSide:
+      if fit.sides == .apart, [.box, .corners, .shoulders].contains(stage) { side = side.other }
     case .refine:
       if stage == .review {
         stage = .detail
@@ -153,6 +168,7 @@ public struct FitSession: Equatable, Sendable {
   private mutating func move(_ key: FitKey, by step: Double) {
     let sign: Double = (key == .left || key == .up) ? -1 : 1
     let horizontal = key == .left || key == .right
+    if fit.sides == .apart, moveApart(sign: sign, horizontal: horizontal, by: step) { return }
     switch stage {
     case .box:
       if horizontal {
@@ -184,5 +200,42 @@ public struct FitSession: Equatable, Sendable {
       target = .squareness
       fit.setExponent(fit.exponent + sign * (step == 1 ? 0.1 : 0.5))
     }
+  }
+
+  /// A key press while the sides are apart: moves the focused side's own value. False for the stages that have no
+  /// value of a side's own, which then move as they do mirrored.
+  private mutating func moveApart(sign: Double, horizontal: Bool, by step: Double) -> Bool {
+    let own = fit.values(of: side)
+    switch stage {
+    case .box:
+      guard horizontal else { return false }
+      // the arrows move the edge where they point: left is towards smaller x on either side
+      target = .width
+      let edge = side == .left ? fit.left : fit.right
+      fit.setEdge(side, x: edge + sign * step)
+    case .corners:
+      if fit.circular {
+        target = .cornerRadius
+        fit.setCircularCorner(own.cornerX + sign * step, side: side)
+      } else if horizontal {
+        target = .cornerX
+        fit.setCornerX(own.cornerX + sign * step, side: side)
+      } else {
+        target = .cornerY
+        fit.setCornerY(own.cornerY + sign * step, side: side)
+      }
+    case .shoulders:
+      guard horizontal else { return true }
+      target = .shoulder
+      fit.setShoulder(own.shoulder + sign * step, side: side)
+    case .review, .detail:
+      return false
+    }
+    return true
+  }
+
+  /// The marks for the value the next key moves: both mirrored places, or the focused side's alone.
+  public var marks: [TargetMark] {
+    fit.sides == .apart ? fit.marks(for: target, side: side) : fit.marks(for: target)
   }
 }

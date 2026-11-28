@@ -22,7 +22,11 @@ extension HandFit {
     return try Profile(
       id: "\(key.modelIdentifier)-\(key.panelWidth)x\(key.panelHeight)-hand-fit-\(date)", key: key,
       fingerprint: fingerprint, contour: contour, status: .seed, scope: .device,
-      measurements: [Measurement(method: .handFit, version: notchFitVersion, date: date, contributor: contributor)]
+      measurements: [
+        Measurement(
+          method: .handFit, version: shape.isMirrored ? notchFitVersion : handFitVersion, date: date,
+          contributor: contributor)
+      ]
     ).sealed()
   }
 }

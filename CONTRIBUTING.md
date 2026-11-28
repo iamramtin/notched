@@ -4,14 +4,14 @@ Notched is a Swift package, with Notched Measure and NotchFit as packages of the
 
 ## Tests
 
-Continuous integration runs the test suite in release builds on Linux and macOS. Release builds run the synthetic measurement tests about 100 times faster than debug builds. To run it locally, on macOS (the first three lines) and in the `swift:6.0` container (the last):
+Continuous integration (`.github/workflows/ci.yml`) runs on pull requests and on pushes to `main`. Its jobs: `lint` (the format lint above and `sh -n` on every shell script, in the `swift:6.0.3` container), `linux` (the test suite in a release build, in the same container, then the release files written and checked), `macos` (the test suite, the examples, both apps, then the release files written and checked), and `assets-compare` (the Linux and macOS release files must be byte for byte the same). Release builds run the synthetic measurement tests about 100 times faster than debug builds. To run the Linux job locally, in the `swift:6.0.3` container, and the macOS job on macOS (the first four lines):
 
 ```sh
 swift test -c release
 swift test --package-path Examples -c release
 (cd apps/Measure && swift build -c release)
 (cd apps/NotchFit && swift build && swift test)
-docker run --rm -v "$PWD":/src:ro swift:6.0 bash -c 'cp -r /src /tmp/a && cd /tmp/a && rm -rf .build && swift test -c release'
+docker run --rm -v "$PWD":/src:ro swift:6.0.3 bash -c 'cp -r /src /tmp/a && cd /tmp/a && rm -rf .build && swift test -c release'
 ```
 
 Every test passes on both. The `Examples` tests run `mask-png` on a generated image and render NotchHalo's view offscreen; with `NOTCHED_SNAPSHOTS=DIR` set they save those images in `DIR` to look at. The NotchFit app's tests render its HUD, Review card, and toast the same way, saving them with `NOTCHFIT_SNAPSHOTS=DIR`. The README and design guide's Swift programs are type-checked against the built modules, and every command in `docs/recipes.md` is run and its output compared with the page. Four tests are skipped unless `NOTCHED_SHOT_MASK` is set (see the hardware checks). The typed-space tests run `swiftc -typecheck` against the modules the build just made, so they need `swiftc` on the path.

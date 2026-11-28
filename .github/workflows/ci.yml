@@ -1,8 +1,10 @@
 name: ci
 
+# Runs on pull requests and on pushes to main. The jobs are the commands in CONTRIBUTING.md, Tests.
 on:
-  push:
   pull_request:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -13,23 +15,51 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  linux:
-    name: Linux (Core, Design, CLI)
+  lint:
+    name: Format lint
     runs-on: ubuntu-latest
-    container: swift:6.0
+    container: swift:6.0.3
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: swift format lint --strict -r Sources Tests apps Examples
+      - name: Shell syntax
+        run: for f in scripts/*.sh apps/*/scripts/*.sh; do sh -n "$f"; done
+
+  linux:
+    name: Linux (Core, Design, Profiles, CLI)
+    runs-on: ubuntu-latest
+    container: swift:6.0.3
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - run: swift --version
       # release: the simulated measurement tests run about 100 times faster than in debug
       - run: swift test -c release
+      - name: Release assets
+        run: |
+          swift run -c release notched release-assets --out release-assets
+          swift run -c release notched release-assets --check release-assets
+          cd release-assets && sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-assets-linux
+          path: release-assets/
+          if-no-files-found: error
+          retention-days: 7
 
   macos:
-    name: macOS (all modules)
+    name: macOS (all modules, apps, examples)
     runs-on: macos-15
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - run: swift --version
       - run: swift test -c release
       - name: Build and test the examples
@@ -44,3 +74,30 @@ jobs:
         run: |
           swift build
           swift test
+      - name: Release assets
+        run: |
+          swift run -c release notched release-assets --out release-assets
+          swift run -c release notched release-assets --check release-assets
+          cd release-assets && shasum -a 256 -c SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-assets-macos
+          path: release-assets/
+          if-no-files-found: error
+          retention-days: 7
+
+  assets-compare:
+    name: Release assets identical on Linux and macOS
+    needs: [linux, macos]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-assets-linux
+          path: linux
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-assets-macos
+          path: macos
+      - run: diff -r linux macos && ls linux

@@ -50,6 +50,13 @@ public struct PsychometricFit: Equatable, Sendable {
   public let trials: Int
   /// The standard error implied by the interval: its width over 3.92.
   public var standardError: Double { (upper - lower) / 3.92 }
+
+  @_spi(Testing) public init(function: Psychometric, lower: Double, upper: Double, trials: Int) {
+    self.function = function
+    self.lower = lower
+    self.upper = upper
+    self.trials = trials
+  }
 }
 
 /// The negative log-likelihood of `data` under `f`.

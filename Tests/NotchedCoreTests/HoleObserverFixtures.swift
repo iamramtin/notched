@@ -70,3 +70,36 @@ enum HoleRig {
     return out
   }
 }
+
+// Simulated sessions of a hole, on the rig's key and fingerprint (a notched Mac's: the reduction must not read its
+// reported rectangle for a hole), with the eye over the hole's centre at 50 cm and reflection alignment.
+extension HoleRig {
+  static func header(start: HoleModel, seed: UInt64, date: String) throws -> SessionHeader {
+    let contour = outline(start)
+    return SessionHeader(
+      tool: Notched.version, date: date, observer: "sim", simulated: true, glass: .glossy, alignment: .reflection,
+      colourProfile: "simulated", subpixels: .assumed, key: ObserverRig.key, fingerprint: ObserverRig.fingerprint,
+      start: contour,
+      plan: try samplePlan(contour: contour, panelWidth: panelWidth, panelHeight: panelHeight), seed: seed)
+  }
+
+  /// A whole simulated session's log.
+  static func log(truth: HoleModel, start: HoleModel, seed: UInt64, date: String) throws -> TrialLog {
+    var o = SimulatedObserver(
+      truth: outline(truth), eye: CameraCentre(x: truth.centre.x, y: truth.centre.y, z: 5000), seed: seed ^ 0xabcdef)
+    o.depth = 5
+    let run = try simulateSession(header: try header(start: start, seed: seed, date: date), observer: &o)
+    return try TrialLog.parse(try run.logBytes())
+  }
+
+  /// Three sessions of the circle and of the stadium, seeds 1 to 3 on three dates, made once.
+  static let sessions: [String: [TrialLog]] = {
+    var out: [String: [TrialLog]] = [:]
+    for (name, truth, start) in [("circle", circleTruth, circleStart), ("stadium", stadiumTruth, stadiumStart)] {
+      out[name] = (1...3).map { k in
+        try! log(truth: truth, start: start, seed: UInt64(k), date: "2026-11-0\(k + 2)")
+      }
+    }
+    return out
+  }()
+}

@@ -17,14 +17,14 @@ import Testing
     #expect(state.handle(.left) == .show(1) && state.index == 1)
   }
 
-  @Test func hHidesAndShowsTheHintLine() {
+  @Test func hintStartsHiddenAndHTogglesIt() {
     var state = TargetViewerState(names: names)
-    #expect(state.hintVisible)
-    #expect(state.handle(.character("h")) == .hint(false) && !state.hintVisible)
+    #expect(!state.hintVisible)  // hidden on open: no lit glyphs in the first frame photographed
     #expect(state.handle(.character("h")) == .hint(true) && state.hintVisible)
+    #expect(state.handle(.character("h")) == .hint(false) && !state.hintVisible)
     // moving on keeps the choice
     _ = state.handle(.character("h"))
-    #expect(state.handle(.right) == .show(1) && !state.hintVisible)
+    #expect(state.handle(.right) == .show(1) && state.hintVisible)
   }
 
   @Test func escapeClosesAndOtherKeysDoNothing() {

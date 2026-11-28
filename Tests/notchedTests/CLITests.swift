@@ -998,6 +998,19 @@ private let imageIO: Bool = {
       in: dir, method: "edge-integration", extra: ["target": .object(["margin": .integer(300)])])
     r = try runCLI(["target", session, "--out", out, "--json"])
     #expect(r.status == 2 && code(r) == "usage", "\(r.stdout)")
+    // fields out of range: a usage error naming the field, never a trap
+    for (field, extra) in [
+      ("target perSide", ["target": JSONValue.object(["perSide": .integer(-1)])]),
+      ("target fiducialSide", ["target": .object(["fiducialSide": .integer(0)])]),
+      ("target margin", ["target": .object(["margin": .integer(-1)])]),
+      ("target gap", ["target": .object(["gap": .integer(-1)])]),
+      ("photometry margin", ["photometry": .object(["margin": .integer(-500)])]),
+    ] {
+      try writeSession(in: dir, method: "photometry", extra: extra)
+      r = try runCLI(["target", session, "--out", out, "--json"])
+      let message = (try? JSONValue.parse(Array(r.stdout.utf8)))?["message"]?.stringValue ?? ""
+      #expect(r.status == 2 && code(r) == "usage" && message.contains(field), "\(field): \(r.status) \(r.stdout)")
+    }
     // a directory that cannot be made: its parent is a file
     try writeSession(in: dir, method: "edge-integration")
     r = try runCLI(["target", session, "--out", session + "/frames", "--json"])

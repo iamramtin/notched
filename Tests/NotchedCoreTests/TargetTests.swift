@@ -177,6 +177,48 @@ func targetSession(
     }
   }
 
+  /// A count below 1 or a distance below 0 is a usage error naming the field, from `TargetSpec` and from `Session`,
+  /// instead of a trap in the layout; 0 is accepted where the bound is 0.
+  @Test func outOfRangeTargetFieldsAreUsageErrors() throws {
+    let start = try rigStart()
+    let cases: [(field: String, bad: JSONValue)] = [
+      ("target perSide", targetSession(start, target: ["perSide": .integer(-1)])),
+      ("target perSide", targetSession(start, target: ["perSide": .integer(0)])),
+      ("target fiducialSide", targetSession(start, target: ["fiducialSide": .integer(0)])),
+      ("target margin", targetSession(start, target: ["margin": .integer(-1)])),
+      ("target gap", targetSession(start, target: ["gap": .integer(-1)])),
+      ("photometry margin", targetSession(start, photometry: ["margin": .integer(-500)])),
+    ]
+    for (field, bad) in cases {
+      for decode in [{ _ = try TargetSpec.decode(bad) }, { _ = try Session.decode(bad) }] {
+        do {
+          try decode()
+          Issue.record("decoded \(field) in \(bad)")
+        } catch let e as NotchedError {
+          #expect(e.code == .usage && e.message.contains(field), "\(field): \(e)")
+        }
+      }
+    }
+    _ = try TargetSpec.decode(
+      targetSession(
+        start,
+        target: ["margin": .integer(0), "gap": .integer(0), "perSide": .integer(1), "fiducialSide": .integer(1)],
+        photometry: ["margin": .integer(0)]))
+  }
+
+  /// A photometry margin that leaves no lit area on the panel is refused by the plan, not drawn as black frames.
+  @Test func anEmptyPhotometryAreaIsRefused() throws {
+    let start = try rigStart()
+    var spec = try TargetSpec.decode(targetSession(start))
+    spec.photometryMargin = -500
+    do {
+      _ = try targetPlan(spec, start: start)
+      Issue.record("targetPlan did not throw")
+    } catch let e as NotchedError {
+      #expect(e.code == .usage && e.message.contains("photometry margin"), "\(e)")
+    }
+  }
+
   /// Three sides must have room: a region along the whole top of a short panel has none beside it.
   @Test func tooFewSidesAreRefused() throws {
     let start = try rigStart()

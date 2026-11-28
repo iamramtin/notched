@@ -96,7 +96,8 @@ func writeOutput(_ bytes: [UInt8], to path: String?) throws {
   do {
     try Data(bytes).write(to: URL(fileURLWithPath: path), options: .atomic)
   } catch {
-    throw NotchedError(.file, "cannot write \(path): \(error.localizedDescription)")
+    // the system's reason names the folder it resolved the path to, which the path as given does not
+    throw NotchedError(.file, "cannot write \(path)")
   }
 }
 

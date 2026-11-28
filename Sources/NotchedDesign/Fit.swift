@@ -92,11 +92,10 @@ extension HoleModel {
   var json: JSONValue {
     switch self {
     case .circle(let c, let r):
-      .object(["centreX": .number(c.x), "centreY": .number(c.y), "radius": .number(r)])
+      .object(["centre": numbers(c), "radius": .number(r)])
     case .stadium(let c, let l, let r, let angle):
       .object([
-        "centreX": .number(c.x), "centreY": .number(c.y), "halfLength": .number(l), "radius": .number(r),
-        "angle": .number(angle),
+        "centre": numbers(c), "halfLength": .number(l), "radius": .number(r), "angle": .number(angle),
       ])
     }
   }

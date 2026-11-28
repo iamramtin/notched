@@ -206,9 +206,8 @@ private func scratch() throws -> URL {
     #expect(profile.measurements.first?.method == .edgeIntegration)
   }
 
-  /// A simulated observer session's trial log reduces through the command: a valid profile, never above seed.
-  @Test func reduceAnObserverLog() throws {
-    let dir = try scratch()
+  /// A simulated observer session's trial log, written into `dir`.
+  private func writeObserverLog(in dir: URL) throws -> URL {
     let truth = notchOutline(x: 1328, width: 368, height: 64, radius: 20)
     let start = notchOutline(x: 1328.25, width: 367.5, height: 63.75, radius: 20.5)
     let key = ProfileKey(
@@ -223,6 +222,23 @@ private func scratch() throws -> URL {
     let run = try simulateSession(header: header, observer: &observer)
     let log = dir.appendingPathComponent("session.jsonl")
     try Data(try run.logBytes()).write(to: log)
+    return log
+  }
+
+  /// A write that fails names the path as given and nothing the system adds, such as the name of the folder.
+  @Test func aFailedWriteNamesOnlyThePathGiven() throws {
+    let dir = try scratch()
+    let log = try writeObserverLog(in: dir)
+    let out = dir.appendingPathComponent("missing-folder-x/profile.json").path
+    let r = try runCLI(["reduce", log.path, "--out", out])
+    #expect(r.status == 1, "\(r.stderr)")
+    #expect(r.stderr == "notched: cannot write \(out)\n", "\(r.stderr)")
+  }
+
+  /// A simulated observer session's trial log reduces through the command: a valid profile, never above seed.
+  @Test func reduceAnObserverLog() throws {
+    let dir = try scratch()
+    let log = try writeObserverLog(in: dir)
     let out = dir.appendingPathComponent("observer.json").path
     let r = try runCLI(["reduce", log.path, "--out", out, "--json"])
     #expect(r.status == 0, "\(r.stdout) \(r.stderr)")
@@ -430,8 +446,6 @@ private func scratch() throws -> URL {
           ]
         ))
     #endif
-    // the gate decides whether the live record is compared, not whether the test passes
-    #expect(calls.contains { $0.tool == "get_reported_geometry" } == hasActiveBuiltInDisplay)
     var lines = [#"{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}"#]
     for (i, c) in calls.enumerated() {
       lines.append(
@@ -447,6 +461,25 @@ private func scratch() throws -> URL {
       #expect(cli.status == 0, "\(c.cli): \(cli.stderr)")
       #expect(text + "\n" == cli.stdout, "\(c.tool) differs from \(c.cli.first!)")
     }
+  }
+
+  /// Without a built-in display the tool and the command give the same display failure document.
+  @Test(.enabled(if: !hasActiveBuiltInDisplay, "without a built-in display the record is a display failure"))
+  func theLiveRecordIsTheSameDisplayFailureFromBothSides() throws {
+    let lines = [
+      #"{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}"#,
+      #"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_reported_geometry","arguments":{}}}"#,
+    ]
+    let replies = try runServer(lines)
+    #expect(replies.count == 2)
+    let reply = try JSONValue.parse(replies[1])
+    let result = try #require(reply["result"])
+    let text = try #require(result["content"]?[0]?["text"]?.stringValue)
+    let cli = try runCLI(["report", "--json"])
+    #expect(result["isError"] == .bool(true) && cli.status == 1)
+    let document = try JSONValue.parse(text)
+    #expect(document["error"] == .string("display"))
+    #expect(text + "\n" == cli.stdout, "the tool and the command differ: \(text) / \(cli.stdout)")
   }
 
   /// The tools on the hole vector read the same on both sides: coverage, rows, the outline, a transform, and a shape.
@@ -623,12 +656,15 @@ private let holeVector = packageRoot.appendingPathComponent("vectors/schema-0.4/
     let fits = try #require(try JSONValue.parse(r.stdout)["fits"]?.arrayValue)
     #expect(fits.compactMap { $0["kind"]?.stringValue } == ["circle", "stadium", "bezier"])
     let circle = try #require(fits.first?["model"])
-    #expect(abs((circle["centreX"]?.doubleValue ?? 0) - 1512) < 0.01)
-    #expect(abs((circle["centreY"]?.doubleValue ?? 0) - 40) < 0.01)
+    let centre = try #require(circle["centre"]?.arrayValue)
+    #expect(centre.count == 2 && circle["centreX"] == nil, "the centre is one array, as a disc's is")
+    #expect(abs((centre[0].doubleValue ?? 0) - 1512) < 0.01)
+    #expect(abs((centre[1].doubleValue ?? 0) - 40) < 0.01)
     #expect(abs((circle["radius"]?.doubleValue ?? 0) - 12) < 0.01)
     #expect((fits[0]["maxDeviation"]?.doubleValue ?? 1) < 0.01)
     // a circle has no straight part: the stadium fit says so with the circle's keys
     #expect(fits[1]["model"]?["halfLength"] == nil && fits[1]["model"]?["radius"] != nil)
+    #expect(fits[1]["model"]?["centre"]?.arrayValue?.count == 2 && fits[1]["model"]?["centreX"] == nil)
     #expect((fits[2]["curves"]?.doubleValue ?? 0) >= 1)
     let text = try runCLI(["design", holeVector, "--fit"]).stdout
     #expect(text.contains("fit circle: centre 1512.000, 40.000, radius 12.000; max deviation 0.0"))

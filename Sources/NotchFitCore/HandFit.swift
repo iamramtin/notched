@@ -364,7 +364,18 @@ public struct HandFit: Equatable, Sendable {
   /// `apart(from:)`). Any other seed gives its two-radius model fitted to the contour, recentred on the panel's centre
   /// line, with circular corners, sides mirrored. Nil when the seed's contour does not suit the model.
   public static func start(from seed: Profile) -> HandFit? {
-    if let apart = apart(from: seed) { return apart }
+    start(reading: seed).fit
+  }
+
+  /// `start(from:)` and `isUnreadableApart(_:)` together, reading the seed's sides once: the fit a seed describes (nil
+  /// when its contour does not suit the model), and whether the seed was saved apart but could not be rebuilt.
+  public static func start(reading seed: Profile) -> (fit: HandFit?, unreadableApart: Bool) {
+    if let apart = apart(from: seed) { return (apart, false) }
+    return (mirroredStart(from: seed), wasSavedApart(seed))
+  }
+
+  /// The two-radius model fitted to the seed's contour, recentred, with circular corners and the sides mirrored.
+  private static func mirroredStart(from seed: Profile) -> HandFit? {
     guard let contour = try? NotchContour(profile: seed), let fit = try? contour.fitModel(.twoRadius) else {
       return nil
     }
@@ -380,7 +391,11 @@ public struct HandFit: Equatable, Sendable {
   /// Whether the seed was saved with its sides apart (measurement version `handFitVersion`) but `start(from:)` cannot
   /// rebuild that fit, so it would start mirrored.
   public static func isUnreadableApart(_ seed: Profile) -> Bool {
-    seed.measurements.contains { $0.method == .handFit && $0.version == handFitVersion } && apart(from: seed) == nil
+    wasSavedApart(seed) && apart(from: seed) == nil
+  }
+
+  private static func wasSavedApart(_ seed: Profile) -> Bool {
+    seed.measurements.contains { $0.method == .handFit && $0.version == handFitVersion }
   }
 
   /// The fit whose sides are apart that drew the seed's contour, or nil.

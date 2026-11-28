@@ -109,7 +109,7 @@ extension FitSession {
         content.target = "Width, both sides"
         content.value = px(f.width)
         content.detail =
-          f.width == start.width && f.left == start.left
+          f.width == start.width && f.left == start.left && !seedUnread
           ? "start: reported width, recentred · edges \(Int(f.left)) and \(Int(f.right))"
           : "edges \(Int(f.left)) and \(Int(f.right)) · started at \(px(start.width)), \(Int(start.left)) to \(Int(start.right))"
         content.step = "1 px a side"

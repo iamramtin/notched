@@ -138,6 +138,21 @@ private struct LopsidedHousing {
     #expect(!HandFit.isUnreadableApart(try saved(lopsided())))
   }
 
+  /// One reading of a seed gives the same fit and verdict as `start(from:)` and `isUnreadableApart` do apart.
+  @Test func readingASeedOnceGivesItsFitAndWhetherItIsUnreadable() throws {
+    let apartSeed = try saved(lopsided())
+    let apart = HandFit.start(reading: apartSeed)
+    #expect(apart.fit == HandFit.start(from: apartSeed) && apart.fit?.sides == .apart && !apart.unreadableApart)
+    var unreadSeed = try syntheticSeed()
+    unreadSeed.measurements = [Measurement(method: .handFit, version: "0.2.0", date: "2026-11-07", contributor: "x")]
+    let unread = HandFit.start(reading: unreadSeed)
+    #expect(unread.unreadableApart && HandFit.isUnreadableApart(unreadSeed))
+    #expect(unread.fit == HandFit.start(from: unreadSeed))
+    let plain0 = try syntheticSeed()
+    let plain = HandFit.start(reading: plain0)
+    #expect(plain.fit != nil && plain.fit == HandFit.start(from: plain0) && !plain.unreadableApart)
+  }
+
   @Test func anApartSeedWithOneSquareCornerReopensAsSaved() throws {
     var f = lopsided()
     f.setCornerX(0, side: .left)
@@ -561,5 +576,16 @@ private func inside(_ p: Point<PanelPixels>, _ polygon: [Point<PanelPixels>]) ->
     #expect(!apartSession().hud.detail.contains("could not be rebuilt"))
     for _ in 0..<3 { _ = s.press(.lock) }
     #expect(s.press(.lock) == .none && s.confirmingReplace)
+  }
+
+  /// The mirrored start of an unread seed is the seed's own fit, so the HUD never calls it the reported width.
+  @Test func theHUDDoesNotCallAnUnreadSeedsStartTheReportedWidth() {
+    let reported = Rect<PanelPixels>(x: 1330, y: 0, width: 370, height: 64)
+    let mirrored = HandFit(panelWidth: 3024, panelHeight: 1964, halfWidth: 185, depth: 64)
+    let unread = FitSession(reported: reported, start: mirrored, replacesSeed: true, seedUnread: true)
+    #expect(unread.hud.detail.contains("started at") && unread.hud.detail.contains("could not be rebuilt"))
+    #expect(!unread.hud.detail.contains("reported width"), "\(unread.hud.detail)")
+    let plain = FitSession(reported: reported, start: mirrored, replacesSeed: true, seedUnread: false)
+    #expect(plain.hud.detail.hasPrefix("start: reported width, recentred"), "\(plain.hud.detail)")
   }
 }

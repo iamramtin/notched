@@ -80,13 +80,14 @@ final class AppController {
     let started = HandFit.start(
       panelWidth: display.key.panelWidth, panelHeight: display.key.panelHeight, reported: notchPoints,
       scale: display.geometry.scale)
-    let start = existing.flatMap { HandFit.start(from: $0) } ?? started
+    let reading = existing.map { HandFit.start(reading: $0) }
+    let start = reading?.fit ?? started
     // a hole fit starts from the hole file saved before, if any; it never starts from, or replaces, the seed
     let region = FitLayout(geometry: display.geometry).holeRegion
     let holeStart = existingHoleSeed(display.key, in: seeds).flatMap { HoleFit.start(from: $0, within: region) }
     let session = FitSession(
       reported: reported, start: start, replacesSeed: seedFileExists(display.key, in: seeds),
-      seedUnread: existing.map { HandFit.isUnreadableApart($0) } ?? false,
+      seedUnread: reading?.unreadableApart ?? false,
       hole: holeStart
         ?? HoleFit.start(
           panelWidth: display.key.panelWidth, panelHeight: display.key.panelHeight, reportedDepth: reported.maxY,

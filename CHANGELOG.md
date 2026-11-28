@@ -6,7 +6,7 @@ All notable changes to Notched are listed here, newest first. The format follows
 
 ### Added
 
-- **Schema 0.4.** A profile can state its cut-out kind (`cutout`: `notch`, `hole`, or `none`, with an attachment) and describe its `panel`, including the subpixel layout and how it was verified. The default writer stays at schema 0.3, so profiles that need neither keep their bytes and still validate. New test vectors are under `vectors/schema-0.4/`.
+- **Schema 0.4.** A profile can state its cut-out kind (`cutout`: `notch` or `hole`, with an attachment; the schema also accepts `none`, which `notched validate` refuses as `cutout-none-refused`) and describe its `panel`, including the subpixel layout and how it was verified. The default writer stays at schema 0.3, so profiles that need neither keep their bytes and still validate. New test vectors are under `vectors/schema-0.4/`.
 - **Reported geometry.** A record of what macOS reports for a display, in one mode on one OS build, as a data product separate from a profile. `notched report` writes one, `notched compare` compares a profile's bounds with a record, edge by edge, and the MCP server gains the `get_reported_geometry` tool. A record never raises a profile's status.
 - **Model catalogue and `coverage`.** A catalogue of Mac models with sourced panel sizes, bundled with the profiles. `notched coverage` shows which models have profiles and records, counting distinct OS builds and modes.
 - **NotchFit.** Fits a hole, a circle or a stadium, and sets the two sides of a notch apart. Mode and sides switch from the keys.

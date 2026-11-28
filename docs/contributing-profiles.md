@@ -169,7 +169,7 @@ Reduction is deterministic: the same evidence, session, and tool version give by
 - The display's model identifier, panel size, and display vendor and product numbers, as `notched identify` reports them.
 - The contour, coverage, errors, and parallax that reduction produced.
 - Measurements: method, tool version, date, and a contributor handle. A handle is letters, digits, `_` and `-`, up to 39 characters, never a real name.
-- Schema 0.4's `cutout`: the kind (`notch` or `hole`) and how it attaches to the panel. A `none` profile, for a display with no cut-out, has no contour and status `reported`, so it is never published.
+- Schema 0.4's `cutout`: the kind (`notch` or `hole`) and how it attaches to the panel. A profile of kind `none` is refused by `notched validate` (`cutout-none-refused`): a profile is physical geometry, and that a model has no cut-out is the catalogue's `expectedCutout`.
 - Schema 0.4's `panel`: the technology (`lcd`, `mini-led-lcd`, or `oled`) and, if known, the subpixel layout's name and whether a photo checked it. A photo is recorded by digest only; keep it outside the repository.
 - An evidence digest: a SHA-256 over the evidence files' own digests and the session's parameters.
 

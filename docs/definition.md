@@ -102,11 +102,11 @@ Schema 0.4's optional `cutout` says what the contour outlines and how it meets t
 | --- | --- | --- |
 | `notch` | `top-edge` or `interior` | An opening with a flat lower edge and shoulders |
 | `hole` | `top-edge` or `interior` | A closed rounded opening, such as a circle or a stadium |
-| `none` | absent | No opening: the display has no cut-out |
+| `none` | absent | No opening: the display has no cut-out. The schema accepts it and `notched validate` refuses it (`cutout-none-refused`) |
 
 A profile without `cutout` is a notch attached to the top edge, as every profile before schema 0.4 is. The absence is never filled in when writing: such a profile stays byte for byte as it was, and its digest does not change.
 
-A `none` profile has no `contour` key and no `coverage`. Its status is `reported`, its measurements all have method `reported`, and `observer` and `parallax` are null. Nothing can be derived from it: coverage, row spans, SVG paths, designs, and shape validation refuse it with a `profile` error. Describing it (`notched show`, `get_profile`) reports 0 vertices, area 0, and null bounds.
+A profile is physical geometry, so a profile of kind `none` is refused: `notched validate` reports `cutout-none-refused`, and the loaders, `notched show`, `get_profile`, and every tool that reads a profile file refuse it as invalid. That a model has no cut-out is stated by the catalogue's `expectedCutout` with a source, or by a record whose auxiliary areas are null. The refusal vector [`vectors/schema-0.4/profile-synthetic-none.json`](../vectors/schema-0.4/profile-synthetic-none.json) is a well-formed none profile (no `contour` key, no `coverage`, status `reported`, only `reported` measurements, `observer` and `parallax` null), so the refusal is its only problem. Where a none profile is decoded without being loaded, coverage, row spans, SVG paths, designs, and shape validation refuse it with a `profile` error.
 
 A notch or hole has a contour, and the contour agrees with `attachment` when `cutout` is present: `top-edge` has a vertex on the panel's top edge (y = 0), and `interior` has every vertex strictly inside the panel's border.
 
@@ -224,6 +224,7 @@ Besides the schema, `notched validate` reports these named problems, each as `na
 | --- | --- |
 | `cutout-needs-schema-0.4` | `cutout` in a profile of schema 0.2 or 0.3 |
 | `panel-needs-schema-0.4` | `panel` in a profile of schema 0.2 or 0.3 |
+| `cutout-none-refused` | kind `none`, whatever else the profile states |
 | `cutout-none-has-contour` | kind `none` with a contour or coverage |
 | `cutout-none-not-reported` | kind `none` with a status other than `reported` |
 | `cutout-none-evidence` | kind `none` without measurements, with a method other than `reported`, or with `observer` or `parallax` set |
@@ -235,7 +236,7 @@ Besides the schema, `notched validate` reports these named problems, each as `na
 
 ## Shapes each tool handles
 
-A notch is the cut-out of kind `notch`, attached to the top edge. A hole is a closed contour inside the panel, `cutout` kind `hole` with attachment `interior`. A cut-out of kind `none` has no contour, so no tool below derives from it.
+A notch is the cut-out of kind `notch`, attached to the top edge. A hole is a closed contour inside the panel, `cutout` kind `hole` with attachment `interior`. A cut-out of kind `none` is refused by validation, so no tool below derives from one.
 
 | Tool | Notch on the top edge | Hole |
 | --- | --- | --- |
@@ -351,7 +352,7 @@ The files are flat, one set per profile, named by the profile's id:
 | `<id>.digests.json` | The profile's id, digest, schema, status, and `authoritative`, and for each other file its kind, size, and SHA-256, and for the outline and the picture their derivation (the profile's own entry has none) |
 | `SHA256SUMS` | One line `<hex>  <file>` per file except itself, sorted by file name bytes: `shasum -a 256 -c SHA256SUMS` in the folder checks every file |
 
-The digests file is in the canonical pretty form, in format `notched-release-digests/1`. Each `sha256` is the hash of the file's bytes; `profile.digest` is the profile's own content digest, which is a different value. A profile with cut-out kind `none` has no contour, so it gets `<id>.json` and `<id>.digests.json` only, and `omitted` lists `outline-svg` and `coverage-png` with the reason `cutout kind none: no contour`; otherwise `omitted` is empty.
+The digests file is in the canonical pretty form, in format `notched-release-digests/1`. Each `sha256` is the hash of the file's bytes; `profile.digest` is the profile's own content digest, which is a different value. A profile of cut-out kind `none` is refused, so no release set holds one and `omitted` is empty.
 
 The same profile files give the same bytes on every run. The `.svg` and `.digests.json` files record the library version in their derivation, so a set made by another version differs in those files and in `SHA256SUMS`. The coverage PNG is written by Notched's own encoder (one fixed-Huffman deflate block, no ancillary chunks), so its bytes do not depend on the platform's image library. The coverage is computed in floating point, so a PNG byte could differ between platforms only where a value falls on a rounding edge of 1/255; a test in the suite pins the seed's PNG digest on every platform that runs it.
 

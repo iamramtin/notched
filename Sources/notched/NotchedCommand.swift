@@ -505,7 +505,7 @@ struct Export: ParsableCommand {
   @Option(help: "coverage, coverage-png, rows, svg, svg-path, or points.") var format: Format
   @Option(
     help:
-      "The framebuffer size for coverage and coverage-png, such as 3024x1964, at most 16384 px a side; the panel's own size when omitted."
+      "The framebuffer size for coverage and coverage-png, such as 3024x1964, at most \(Operations.maxRasterSide) px a side; the panel's own size when omitted."
   )
   var mode: String?
   @Option(help: "For svg, svg-path, and points: grow the outline by this many px (shrink when negative).") var offset:

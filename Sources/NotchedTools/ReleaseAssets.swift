@@ -31,7 +31,8 @@ public enum ReleaseAssets {
   /// every other file. Sorted by name, `SHA256SUMS` last.
   ///
   /// - Throws: `profile` naming the file when a source is not a valid profile, is not in canonical form, has an id
-  ///   ending in `.digests` (its digests file would be read as a profile file), repeats another's id, or writes a file
+  ///   ending in `.digests` (its profile file `<id>.json`, with the id's own `.digests`, would be taken for a digests file), has a
+  ///   cut-out and a panel with a side over `Operations.maxRasterSide`, repeats another's id, or writes a file
   ///   whose name matches another's without regard to case (ids `x` and `X`), or when `sources` is empty. Nothing is
   ///   built then.
   public static func build(_ sources: [(name: String, bytes: [UInt8])]) throws -> [ReleaseFile] {
@@ -53,8 +54,16 @@ public enum ReleaseAssets {
       guard !p.id.hasSuffix(".digests") else {
         throw NotchedError(
           .profile,
-          "\(source.name) has the profile id \(p.id), which ends in .digests: its digests file would be read as a profile file"
+          "\(source.name) has the profile id \(p.id), which ends in .digests: its profile file \(p.id).json would be taken for a digests file"
         )
+      }
+      if p.resolvedCutout.kind != .noCutout,
+        max(p.key.panelWidth, p.key.panelHeight) > Operations.maxRasterSide
+      {
+        throw NotchedError(
+          .profile,
+          "\(source.name) has a panel of \(p.key.panelWidth)×\(p.key.panelHeight) px, over the limit of "
+            + "\(Operations.maxRasterSide) px for its coverage picture")
       }
       if let first = firstWithID[p.id] {
         throw NotchedError(.profile, "\(source.name) and \(first) have the same profile id \(p.id)")

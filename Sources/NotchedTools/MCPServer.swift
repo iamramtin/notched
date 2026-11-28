@@ -126,7 +126,10 @@ public struct MCPServer: Sendable {
         "The fraction of each framebuffer pixel the cut-out covers, by exact area, or the profile's measured coverage where it lists some, for a display mode, with the derivation record and status.",
       input: schema([
         "profile": profileProperty,
-        "display_mode": prop("string", "The framebuffer size, such as 3024x1964; the panel's own size when omitted."),
+        "display_mode": prop(
+          "string",
+          "The framebuffer size, such as 3024x1964, at most \(Operations.maxRasterSide) px a side; the panel's own size when omitted."
+        ),
       ]),
       run: { a, s in
         var mode: DisplayMode?

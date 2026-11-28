@@ -1,5 +1,5 @@
 name: Submit a reported record
-description: A record written by `notched report`, for a display not yet in `records/`.
+description: A record written by `notched report`, for a display, mode, and OS build not yet in `records/`.
 labels: [record]
 body:
   - type: markdown

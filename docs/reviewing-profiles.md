@@ -52,7 +52,7 @@ Run each check from the repository root with a built `notched` (`swift build -c 
 8. **Immutability.** Only additions touch published data:
 
    ```sh
-   git diff --name-status origin/main -- Sources/NotchedProfiles/Profiles records
+   git diff --name-status origin/main...HEAD -- Sources/NotchedProfiles/Profiles records
    ```
 
    Expected: every line starts with `A`. A line starting with `M`, `D`, or `R` edits or removes a published file; a new measurement is a new file. The `README.md` files in the two folders are the exception.

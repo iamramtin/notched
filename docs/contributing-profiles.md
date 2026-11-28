@@ -14,7 +14,9 @@ Each rung needs more equipment and time than the one before, and gives a stronge
 | 2 Hand fit | NotchFit | a profile, method `hand-fit` (a hole fit is a separate file) | `seed` | minutes | a signed build of NotchFit | `Sources/NotchedProfiles/Profiles/`, only for a display with no measured profile |
 | 3 Session | Notched Measure | an observer profile | `measured` with a photo-verified panel description; `seed` without, the cap named | about 90 minutes | a dark room, a seed, a panel description and a macro photo | `Sources/NotchedProfiles/Profiles/` |
 | 4 Second session | Notched Measure, on another date | an observer profile reduced from both logs | `corroborated` when the checks pass | about 90 minutes | rung 3 done | `Sources/NotchedProfiles/Profiles/` |
-| 5 Camera | `notched target` and Notched Measure | a camera profile, edge integration or photometry | `measured`; `corroborated` from two dates or both methods; `validated` only with `instrumentVerification` `artefact` | hours | a tripod, a camera that writes RAW, 16-bit TIFF or PFM | `Sources/NotchedProfiles/Profiles/` |
+| 5 Camera | `notched target` and Notched Measure | a camera profile, edge integration or photometry | `measured` | hours | a tripod, a camera that writes RAW, 16-bit TIFF or PFM | `Sources/NotchedProfiles/Profiles/` |
+
+`notched validate` accepts `corroborated` and `validated` for a camera profile that meets their rules, but no command makes either status yet.
 
 Not verified on hardware: the hole hand fit (the contour is checked against the shape the box describes, not against a real hole), the camera methods on a real panel (colour management, local dimming around the lit field, and brightness limiting are not modelled), and the subpixel layout (the photo's digest proves a photo existed, not what it shows). A reviewer may ask for the evidence behind any of them.
 
@@ -183,7 +185,7 @@ Before opening either:
 2. Regenerate the coverage table from the repository root, and commit it with the file: `notched coverage --markdown --records records > docs/coverage.md`. A test fails when the table differs from the command's output.
 3. A new catalogue row needs a cited source (see Model catalogue rows).
 4. Never edit a published profile or record. A new measurement is a new file.
-5. Never commit evidence: trial logs, photos, and session files stay with the contributor. A reviewer asks for them in the pull request or issue conversation: logs as a zip, photos by a link the contributor controls. A reviewer reduces them again and compares digests ([`reviewing-profiles.md`](reviewing-profiles.md), "what a reviewer checks").
+5. Never commit evidence: trial logs, photos, and session files stay with the contributor. A reviewer asks for them in the pull request or issue conversation: logs as a zip, photos by a link the contributor controls. A reviewer reduces them again and compares digests ([`reviewing-profiles.md`](reviewing-profiles.md)).
 
 ## Seed profiles
 

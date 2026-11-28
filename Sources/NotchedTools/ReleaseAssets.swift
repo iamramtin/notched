@@ -31,10 +31,10 @@ public enum ReleaseAssets {
   /// every other file. Sorted by name, `SHA256SUMS` last.
   ///
   /// - Throws: `profile` naming the file when a source is not a valid profile, is not in canonical form, has an id
-  ///   ending in `.digests` (its profile file `<id>.json`, with the id's own `.digests`, would be taken for a digests file), has a
-  ///   cut-out and a panel with a side over `Operations.maxRasterSide`, repeats another's id, or writes a file
-  ///   whose name matches another's without regard to case (ids `x` and `X`), or when `sources` is empty. Nothing is
-  ///   built then.
+  ///   ending in `.digests` (its profile file `<id>.json`, with the id's own `.digests`, would be taken for a digests
+  ///   file), has a cut-out and a panel with a side over `Operations.maxRasterSide`, repeats another's id, or writes
+  ///   a file whose name matches another's without regard to case (ids `x` and `X`), or when `sources` is empty.
+  ///   Nothing is built then.
   public static func build(_ sources: [(name: String, bytes: [UInt8])]) throws -> [ReleaseFile] {
     guard !sources.isEmpty else { throw NotchedError(.profile, "no profile files to release") }
     var files: [ReleaseFile] = []

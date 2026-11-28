@@ -65,6 +65,8 @@ public struct FitSession: Equatable, Sendable {
   public let replacesSeed: Bool
   /// Whether the saved seed has its sides apart but could not be rebuilt, so the fit started mirrored.
   public let seedUnread: Bool
+  /// Whether the start is the fit the saved seed describes, not the reported box recentred.
+  public let startedFromSeed: Bool
   /// Esc was pressed once: the next Esc closes, any other key resumes.
   public private(set) var confirmingCancel = false
   /// Return was pressed once in Review with a seed to replace: the next Return saves.
@@ -77,13 +79,15 @@ public struct FitSession: Equatable, Sendable {
   ///   - start: the starting fit: the reported box recentred, or an existing seed's parameters.
   ///   - replacesSeed: whether a seed for this display is already saved.
   ///   - seedUnread: whether the saved seed has its sides apart but could not be rebuilt.
+  ///   - startedFromSeed: whether `start` is the fit the saved seed describes.
   ///   - hole: the hole fit to start from; by default a circle sized from the reported depth.
   ///   - replacesHoleFile: whether a hole file for this display is already saved.
   public init(
     reported: Rect<PanelPixels>, start: HandFit, replacesSeed: Bool, seedUnread: Bool = false,
-    hole: HoleFit? = nil, replacesHoleFile: Bool = false
+    startedFromSeed: Bool = false, hole: HoleFit? = nil, replacesHoleFile: Bool = false
   ) {
     self.seedUnread = seedUnread
+    self.startedFromSeed = startedFromSeed
     self.reported = reported
     self.start = start
     fit = start

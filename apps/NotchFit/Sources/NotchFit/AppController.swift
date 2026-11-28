@@ -87,7 +87,7 @@ final class AppController {
     let holeStart = existingHoleSeed(display.key, in: seeds).flatMap { HoleFit.start(from: $0, within: region) }
     let session = FitSession(
       reported: reported, start: start, replacesSeed: seedFileExists(display.key, in: seeds),
-      seedUnread: reading?.unreadableApart ?? false,
+      seedUnread: reading?.unreadableApart ?? false, startedFromSeed: reading?.fit != nil,
       hole: holeStart
         ?? HoleFit.start(
           panelWidth: display.key.panelWidth, panelHeight: display.key.panelHeight, reportedDepth: reported.maxY,

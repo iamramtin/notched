@@ -305,7 +305,7 @@ struct Target: ParsableCommand {
     do {
       try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     } catch {
-      throw NotchedError(.file, "cannot create \(out): \(error.localizedDescription)")
+      throw NotchedError(.file, "cannot create \(out)")
     }
     var written: [(frame: TargetFrame, digest: String)] = []
     for frame in plan.frames {
@@ -613,7 +613,7 @@ struct ReleaseAssetsCommand: ParsableCommand {
     do {
       try fm.createDirectory(atPath: out, withIntermediateDirectories: true)
     } catch {
-      throw NotchedError(.file, "cannot create \(out): \(error.localizedDescription)")
+      throw NotchedError(.file, "cannot create \(out)")
     }
     for f in files { try writeOutput(f.bytes, to: (out as NSString).appendingPathComponent(f.name)) }
     // the set was checked above, so equality with what was built is the whole read-back check

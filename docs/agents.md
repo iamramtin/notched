@@ -34,7 +34,7 @@ Every result that comes from a profile carries its `status` and `authoritative` 
 `compare --json` returns:
 
 ```json
-{"difference":{"bottom":0.000,"height":0.000,"left":0.000,"right":0.000,"top":0.000,"width":0.000},"note":"...","ok":true,"profile":{"authoritative":false,"bounds":{"height":64.000,"width":368.000,"x":1328.000,"y":0.000},"digest":"sha256:...","id":"synthetic-seed","status":"seed"},"record":{"cutoutRectangle":{"height":64.000,"width":368.000,"x":1328.000,"y":0.000},"digest":"sha256:...","id":"reported-Test1,1-3024x1964-0A0-3024x1964-1512x982-60hz","mode":{"backingScale":2.000,"native":true,"pixelHeight":1964,"pixelWidth":3024,"pointHeight":982.000,"pointWidth":1512.000,"refreshRate":60.000},"os":{"build":"0A0","version":"0.0"}}}
+{"difference":{"bottom":0.000,"height":0.000,"left":0.000,"right":0.000,"top":0.000,"width":0.000},"note":"...","ok":true,"profile":{"authoritative":false,"bounds":{"height":64.000,"width":368.000,"x":1328.000,"y":0.000},"digest":"sha256:...","id":"synthetic-seed","status":"seed"},"record":{"cutoutRectangle":{"height":64.000,"width":368.000,"x":1328.000,"y":0.000},"digest":"sha256:...","id":"reported-Test1,1-3024x1964-0A0-3024x1964-1512x982-60hz","mode":{"backingScale":2.000,"framebufferHeight":1964,"framebufferWidth":3024,"native":true,"pointHeight":982.000,"pointWidth":1512.000,"refreshRate":60.000},"os":{"build":"0A0","version":"0.0"}}}
 ```
 
 `difference` is the profile's edge minus the record's, in panel pixels; `refreshRate` is null when macOS reports none.

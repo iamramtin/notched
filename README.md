@@ -26,7 +26,7 @@ swift build -c release
 ```
 
 ```
-Built-in Retina Display (1, main): Mac17,2, panel 3024×1964, vendor 1552, product 41052, mode 3024×1964, reported notch 185.0×32.0 pt at (665.0, 0.0)
+Built-in Retina Display (1, main): Mac17,2, panel 3024×1964, vendor 1552, product 41052, mode 3024×1964, reported rectangle 185.0×32.0 pt at (665.0, 0.0)
 ```
 
 Check a profile and see how far to trust it, with the synthetic profile in `vectors/`:

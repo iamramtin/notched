@@ -58,7 +58,7 @@ Reported geometry is what macOS says about a display, in one mode, on one OS bui
 | `id` | `reported-MODEL-PANELWxPANELH-BUILD-PIXELWxPIXELH-POINTWxPOINTH` and `-HZhz` when the refresh rate is known; numbers in their shortest form, such as `736.5` | derived from the fields below |
 | `key` | model identifier, panel size in pixels, display vendor and product: the profile key | the same reader as a profile's |
 | `os` | `version`, patch left out when 0, and `build` | `ProcessInfo`, `kern.osversion` |
-| `mode` | framebuffer `pixelWidth`, `pixelHeight`; `pointWidth`, `pointHeight` in points; `backingScale`; `native` (framebuffer equals the panel); `refreshRate` in Hz, null when macOS reports 0 | `CGDisplayMode`, `NSScreen.backingScaleFactor` |
+| `mode` | framebuffer `framebufferWidth`, `framebufferHeight` (the names of the `mode` in `identify --json`); `pointWidth`, `pointHeight` in points; `backingScale`; `native` (framebuffer equals the panel); `refreshRate` in Hz, null when macOS reports 0 | `CGDisplayMode`, `NSScreen.backingScaleFactor` |
 | `frame` | the screen's size, points | `NSScreen.frame` |
 | `visibleFrame` | rectangle, points | `NSScreen.visibleFrame`; it follows the Dock and menu bar settings, so two setups of one Mac can differ |
 | `safeAreaInsets` | `top`, `left`, `bottom`, `right`, points | `NSScreen.safeAreaInsets` |

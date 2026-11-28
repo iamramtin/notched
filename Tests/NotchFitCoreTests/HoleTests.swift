@@ -558,6 +558,8 @@ private struct HoleHousing {
     _ = s.press(.mode)
     for _ in 0..<2 { _ = s.press(.lock) }
     #expect(s.reviewRows.map(\.label) == ["Centre", "Box", "Shape", "Reported"])
+    let reported = s.reviewRows.first { $0.label == "Reported" }
+    #expect(reported?.detail.contains("sizes only the default start") == true)
     #expect(s.reviewStatusLine == FitSession.holeReviewStatus)
     #expect(
       FitSession.holeReviewStatus.contains("schema 0.4")

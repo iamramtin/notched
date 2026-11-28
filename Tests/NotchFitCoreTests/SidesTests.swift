@@ -112,6 +112,32 @@ private struct LopsidedHousing {
     #expect(reopened.circular)
   }
 
+  /// A corner whose arc rounds onto the flat bottom and the straight side reads short of its radius: the true radius
+  /// is still found, at 1 px and at 20 px on either axis, at the largest squareness.
+  @Test(arguments: [(20.0, 1.0), (1.0, 20.0), (20.0, 2.0), (1.0, 12.0), (8.0, 1.0), (3.0, 1.0)])
+  func anApartSeedWithASlimCornerReopensAsSaved(_ radii: (Double, Double)) throws {
+    for side in [Side.right, .left] {
+      var f = lopsided(exponent: 6)
+      f.setCornerX(radii.0, side: side)
+      f.setCornerY(radii.1, side: side)
+      f.setExponent(6)
+      let seed = try saved(f)
+      let reopened = try #require(HandFit.start(from: seed), "\(radii) \(side)")
+      #expect(reopened.values(of: .left) == f.values(of: .left), "\(radii) \(side)")
+      #expect(reopened.values(of: .right) == f.values(of: .right), "\(radii) \(side)")
+      #expect(reopened.exponent == 6)
+      #expect(!HandFit.isUnreadableApart(seed))
+    }
+  }
+
+  @Test func onlyASeedSavedApartThatCannotBeRebuiltIsUnreadable() throws {
+    var seed = try syntheticSeed()
+    #expect(!HandFit.isUnreadableApart(seed), "a mirrored seed is read as before")
+    seed.measurements = [Measurement(method: .handFit, version: "0.2.0", date: "2026-11-07", contributor: "x")]
+    #expect(HandFit.isUnreadableApart(seed))
+    #expect(!HandFit.isUnreadableApart(try saved(lopsided())))
+  }
+
   @Test func anApartSeedWithOneSquareCornerReopensAsSaved() throws {
     var f = lopsided()
     f.setCornerX(0, side: .left)
@@ -508,5 +534,32 @@ private func inside(_ p: Point<PanelPixels>, _ polygon: [Point<PanelPixels>]) ->
         }
       }
     }
+  }
+
+  private func apartSession(unread: Bool = false, replaces: Bool = false) -> FitSession {
+    FitSession(
+      reported: Rect(x: 1330, y: 0, width: 370, height: 64), start: lopsided(), replacesSeed: replaces,
+      seedUnread: unread)
+  }
+
+  @Test func backInBoxRestoresBothSidesOfAnApartStart() {
+    var s = apartSession()
+    _ = s.press(.left)  // right edge side focused: moves
+    _ = s.press(.nextSide)
+    _ = s.press(.left)
+    _ = s.press(.up)
+    #expect(s.fit.left != s.start.left && s.fit.right != s.start.right)
+    _ = s.press(.back)
+    #expect(s.fit.left == s.start.left && s.fit.right == s.start.right)
+    #expect(s.fit.sides == .apart && s.fit.depth == s.start.depth)
+    #expect(s.fit.left == 1300 && s.fit.right == 1700)
+  }
+
+  @Test func theHUDSaysAnUnreadSeedStartedMirroredAndSavingStillAsksToReplace() {
+    var s = apartSession(unread: true, replaces: true)
+    #expect(s.hud.detail.contains("could not be rebuilt"))
+    #expect(!apartSession().hud.detail.contains("could not be rebuilt"))
+    for _ in 0..<3 { _ = s.press(.lock) }
+    #expect(s.press(.lock) == .none && s.confirmingReplace)
   }
 }

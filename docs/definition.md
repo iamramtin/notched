@@ -239,10 +239,11 @@ A notch is the cut-out of kind `notch`, attached to the top edge. A hole is a cl
 | `validate`, `show`, `export` (coverage, svg-path), `coverageRaster`, `svgPath` | yes | yes |
 | `export --format rows`, `rowSpans` | yes | when each row is one run |
 | `design` offsets and rings | yes | yes |
-| `design` free rectangles | yes | no: the left and right bands run from the top edge down, and the lower one starts below the cut-out |
-| `design --fit` | yes, one corner radius and one shoulder radius for both sides | no: refused, the model needs a contour that meets the top edge |
+| `design` free rectangles | yes: left, right and below | yes: above, beside and below, each `clearance` px away |
+| `design --fit` | yes, one corner radius and one shoulder radius for both sides | yes: a circle and a stadium, and Bézier curves; the notch models refuse it |
 | NotchFit | yes, sides mirrored about the panel's centre or set apart | yes, a circle or a stadium; not checked on real hardware |
 | Notched Measure probe, sample plan, `reduce` | yes; not assumed mirrored, symmetry is only reported | no: refused, a measurement session starts from a notch |
+| `validate-shape` | yes | yes |
 | `transform` | points only | points only |
 
 ## Instrument verification

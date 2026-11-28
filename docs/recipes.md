@@ -77,6 +77,28 @@ free below at 4.00 px clearance: x 0.000, y 68.000, 3024.000 × 1896.000 px
 
 Each offset is computed by two independent methods; "methods agree within" is the largest distance between their results. The free rectangles are the room left beside and below the notch at the given clearance (`--clearance`, 4 px by default). [`design.md`](design.md) covers rings, smooth unions, fits, and an SVG preview.
 
+## How much room is there round a hole, and what shape is it?
+
+```sh
+notched design vectors/schema-0.4/profile-synthetic-hole.json --offsets 4 --fit
+```
+
+```
+synthetic-hole: status seed, not authoritative
+spline residual: rms 0.001 px, max 0.002 px
+corner-left 0.00 to 75.40 px, mean curvature 0.0833 /px
+offset +4.00 px: area 804.2 px², deviation 0.0003 (polygon) 0.0014 (distance field), methods agree within 0.0013 px
+free left at 4.00 px clearance: x 0.000, y 24.000, 1496.000 × 32.000 px
+free right at 4.00 px clearance: x 1528.000, y 24.000, 1496.000 × 32.000 px
+free below at 4.00 px clearance: x 0.000, y 56.000, 3024.000 × 1908.000 px
+free above at 4.00 px clearance: x 0.000, y 0.000, 3024.000 × 24.000 px
+fit circle: centre 1512.000, 40.000, radius 12.000; max deviation 0.001 px
+fit stadium: no straight part, centre 1512.000, 40.000, radius 12.000; max deviation 0.001 px
+fit bezier: 6 curves, max deviation 0.033 px
+```
+
+A hole has no edge to hang from, so the free rectangles ring it: `above` and `below` span the panel's width, and `left` and `right` fill the band between them, each 4 px from the outline. The fits are a circle and a stadium (a circle has no straight part, which the stadium line says) and Bézier curves; the notch models need a contour that meets the top edge. The one segment is named `corner-left` because the segment names come from the notch's vocabulary. The vector is a synthetic circle of radius 12 px and describes no real display.
+
 ## Where does panel pixel (1512, 64) land in the display's points?
 
 ```sh

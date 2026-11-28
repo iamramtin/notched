@@ -73,7 +73,7 @@ Results are in panel pixels (`Point<PanelPixels>`). Points, vectors, rectangles,
 
 ## The contour
 
-`NotchContour` splits the contour at its run along the panel's top edge. The rest, from the run's right end round to its left, is the curve the spline follows.
+`NotchContour` splits the contour at its run along the panel's top edge. The rest, from the run's right end round to its left, is the curve the spline follows. A contour that does not meet the top edge, a hole, is closed (`isClosed`): the spline is periodic and the whole contour is the curve. `verticalExtent` is the curve's lowest and highest y; on a notch the lower bound is 0.
 
 - **Spline.** The curve resampled every 0.25 px or less, smoothed by penalised least squares on second differences (a discrete smoothing spline), then interpolated by a cubic spline. `smoothing` (default 6 px) is the length scale averaged over: features shorter than it are attenuated by half or more. `residual` gives the RMS and largest distance from the contour's vertices to the spline; the largest sits where curvature jumps, at the ends of a radius.
 - **Differential geometry.** `point(at:)`, `tangent(at:)`, `normal(at:)` (pointing out of the cut-out), `curvature(at:)` (positive where convex), and `arcLength(from:to:)`. The parameter is the arc length of the contour's own polyline.
@@ -81,7 +81,7 @@ Results are in panel pixels (`Point<PanelPixels>`). Points, vectors, rectangles,
 
 ## The region
 
-The housing continues above the panel, so the operations work on the cut-out continued 64 px above the top edge (`extensionHeight`) and clip results to the panel. Inner offsets therefore run up to the panel's edge instead of closing below it, and must stay smaller than the extension.
+The housing continues above the panel, so the operations work on the cut-out continued 64 px above the top edge (`extensionHeight`) and clip results to the panel. Inner offsets therefore run up to the panel's edge instead of closing below it, and must stay smaller than the extension. A hole is not continued: its region is the contour itself.
 
 ## Offsets
 
@@ -105,7 +105,11 @@ The two methods agree within 0.05 px for offsets from −8 to +32 px on these sy
 ## Clearance
 
 - `distance(to:)`: the signed distance from a panel point to the cut-out, and the nearest point of its outline.
-- `freeRectangle(_:clearance:bandHeight:)`: the largest rectangle that keeps `clearance` px from the cut-out, exact for the contour's polygon. `left` and `right` run from the panel's side to the cut-out within a band from the top edge (by default the cut-out's depth), and `below` spans the panel under it.
+- `freeRectangle(_:clearance:bandHeight:)` and `freeRectangle(_:clearance:band:)`: the largest rectangle that keeps `clearance` px from the cut-out, exact for the contour's polygon, or nil when there is no room. `freeRectangles(clearance:bandHeight:)` returns every side that has room.
+  - A notch has `left`, `right` and `below`. `left` and `right` run from the panel's side to the cut-out within a band from the top edge (by default the cut-out's depth), and `below` spans the panel under it.
+  - A hole has four. `above` spans the panel's width from the top edge to `clearance` above the hole. `left` and `right` cover the band from `clearance` above the hole to `clearance` below it, clamped to the panel, so the four rectangles meet along their seams. `below` starts `clearance` under the hole. The four corners round the hole are in none of them: the exact free region is the panel less `offset(clearance)`.
+  - `band` is a range of y values within the panel; `bandHeight` is the range from 0 to that height. The derivation record of `left` and `right` holds `bandHeight` (the band's lower end is `bandTop`, written only when it is not 0).
+  - `ClearanceSide` has the case `above`, added after `below`: a `switch` over the enum outside this package needs a case for it. A notch never yields `above`.
 
 ## Morph families
 
@@ -119,7 +123,9 @@ Fits describe a contour; nothing in the library derives geometry from one, and t
 - `fitModel(.twoRadius)`: the same with circular corners: a corner radius and a shoulder radius.
 - `fitBezier(tolerance:)`: cubic Béziers by Schneider's method, split at segment boundaries with the spline's tangents there, so the curves join smoothly.
 
-Each reports `maxDeviation`, the symmetric Hausdorff distance to the contour off the top edge.
+- `fitHole(.circle)` and `fitHole(.stadium)`: for a closed contour, a `HoleModel` (see Hole shapes) by least squares of the distance from the contour's vertices to the model, searched by simplex from the vertices' mean (circle) or the area centroid and principal axis (stadium). The result is a `HoleModelFit` with the `model`, `maxDeviation`, `rms` and `derivation`. A stadium whose half-length comes out under `HoleModel.outlineTolerance` (0.001 px) is reported as a circle, and its angle lies in (-pi/2, pi/2]. The fitted radius is at least 0.5 px. `fitHole` on a contour that meets the top edge, and `fitModel` on a closed one, throw a `profile` error; `fitBezier` works on both.
+
+Each reports `maxDeviation`, the symmetric Hausdorff distance to the contour off the top edge (for a hole fit, to the whole contour).
 
 ## Hole shapes
 

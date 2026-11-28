@@ -15,7 +15,7 @@ public struct CatalogueValidation: Equatable, Sendable {
 /// - `duplicate-identifier`: a model identifier is listed twice;
 /// - `unknown-source`: a model cites a source id that `sources` does not define;
 /// - `unused-source`: a source is cited by no model;
-/// - `sources-unsorted`: a list of source ids is not in byte order with each id once.
+/// - `sources-unsorted`: `sources` or a list of source ids is not in byte order with each id once.
 ///
 /// `not-canonical` (the bytes differ from the canonical pretty form) needs the bytes: see
 /// `validateModelCatalogue(bytes:)`.
@@ -86,6 +86,9 @@ private func catalogueProblems(_ c: ModelCatalogue) -> [String] {
   for s in c.sources where !defined.insert(s.id).inserted {
     out.append("duplicate-source: source \(s.id) is defined more than once")
   }
+  if !isStrictlyAscending(c.sources.map(\.id)) {
+    out.append("sources-unsorted: sources is not in byte order of id with each id once")
+  }
   var listed = Set<String>()
   for m in c.models where !listed.insert(m.modelIdentifier).inserted {
     out.append("duplicate-identifier: model \(m.modelIdentifier) is listed more than once")
@@ -103,7 +106,7 @@ private func catalogueProblems(_ c: ModelCatalogue) -> [String] {
           out.append("unknown-source: \(m.modelIdentifier) \(field) cites \(id), which sources does not define")
         }
       }
-      if !zip(ids, ids.dropFirst()).allSatisfy({ Array($0.utf8).lexicographicallyPrecedes(Array($1.utf8)) }) {
+      if !isStrictlyAscending(ids) {
         out.append("sources-unsorted: \(m.modelIdentifier) \(field) is not in byte order with each id once")
       }
     }
@@ -112,4 +115,8 @@ private func catalogueProblems(_ c: ModelCatalogue) -> [String] {
     out.append("unused-source: source \(s.id) is cited by no model")
   }
   return out
+}
+
+private func isStrictlyAscending(_ ids: [String]) -> Bool {
+  zip(ids, ids.dropFirst()).allSatisfy { Array($0.utf8).lexicographicallyPrecedes(Array($1.utf8)) }
 }

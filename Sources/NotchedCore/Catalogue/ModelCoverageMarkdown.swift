@@ -4,7 +4,12 @@
 extension ModelCoverage {
   /// The coverage as a Markdown document.
   public var markdown: String {
-    func cell(_ text: String) -> String { text.replacingOccurrences(of: "|", with: "\\|") }
+    // The schema refuses line breaks in text fields; a catalogue built in code is held to the same line here.
+    func oneLine(_ text: String) -> String {
+      text.replacingOccurrences(of: "\r\n", with: " ").replacingOccurrences(of: "\n", with: " ")
+        .replacingOccurrences(of: "\r", with: " ")
+    }
+    func cell(_ text: String) -> String { oneLine(text).replacingOccurrences(of: "|", with: "\\|") }
     func table(_ header: [String], _ body: [[String]]) -> [String] {
       func line(_ cells: [String]) -> String { "| " + cells.map(cell).joined(separator: " | ") + " |" }
       return [line(header), line(header.map { _ in "---" })] + body.map(line)
@@ -22,8 +27,8 @@ extension ModelCoverage {
     var out: [String] = [
       "# Model coverage", "",
       "Which catalogued Mac models have profiles and records. The committed copy of this file is the output of "
-        + "`notched coverage --markdown` for the published catalogue and profiles and the records in the `records` folder at "
-        + "the repository root; regenerate it instead of editing it.",
+        + "`notched coverage --markdown --records records`, run at the repository root for the published catalogue and "
+        + "profiles; regenerate it instead of editing it.",
       "",
       "Catalogue digest: `\(catalogueDigest)`. Profiles read: \(profileCount). Records read: \(recordCount).", "",
     ]
@@ -75,7 +80,7 @@ extension ModelCoverage {
       parts.append("Read \(s.read)")
       if let url = s.url { parts.append("<\(url)>") }
       if let quote = s.quote { parts.append("Quote: \u{201C}\(quote)\u{201D}") }
-      out.append("\(i + 1). " + parts.joined(separator: ". ") + ".")
+      out.append("\(i + 1). " + oneLine(parts.joined(separator: ". ")) + ".")
     }
     return out.joined(separator: "\n") + "\n"
   }

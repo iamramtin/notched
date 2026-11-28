@@ -166,11 +166,12 @@ private func equalJSON(_ a: JSONValue, _ b: JSONValue) -> Bool {
 }
 
 /// The pattern subset the schema uses: `^` ... `$` anchored sequences of literal characters, `.`, character classes
-/// (`[a-z0-9,._-]`, no negation), and the quantifiers `+`, `*`, `?`, `{n}`, `{n,m}`. Anything else is refused when the
+/// (`[a-z0-9,._-]`, and negated `[^\r\n]`, with `\n`, `\r` and `\t` escapes), and the quantifiers `+`, `*`, `?`, `{n}`, `{n,m}`. Anything else is refused when the
 /// schema is loaded.
 public struct Pattern: Sendable {
   private struct Atom: Sendable {
     let set: [ClosedRange<UInt32>]?  // nil matches any character
+    let negated: Bool  // a `[^...]` class: matches what the set does not
     let min: Int
     let max: Int
   }
@@ -184,17 +185,23 @@ public struct Pattern: Sendable {
     var i = 0
     while i < chars.count {
       var set: [ClosedRange<UInt32>]?
+      var negated = false
       let c = chars[i]
       if c == "[" {
         var ranges: [ClosedRange<UInt32>] = []
         i += 1
-        guard i < chars.count, chars[i] != "^" else { return nil }
+        guard i < chars.count else { return nil }
+        if chars[i] == "^" {
+          negated = true
+          i += 1
+        }
+        guard i < chars.count, chars[i] != "]" else { return nil }
         while i < chars.count, chars[i] != "]" {
           var lo = chars[i]
           if lo == "\\" {
             i += 1
             guard i < chars.count else { return nil }
-            lo = chars[i]
+            lo = Pattern.escaped(chars[i])
           }
           if i + 2 < chars.count, chars[i + 1] == "-", chars[i + 2] != "]" {
             ranges.append(lo.value...chars[i + 2].value)
@@ -212,7 +219,8 @@ public struct Pattern: Sendable {
         i += 1
       } else if c == "\\" {
         guard i + 1 < chars.count, !"dDwWsSbB".unicodeScalars.contains(chars[i + 1]) else { return nil }
-        set = [chars[i + 1].value...chars[i + 1].value]
+        let literal = Pattern.escaped(chars[i + 1]).value
+        set = [literal...literal]
         i += 2
       } else {
         guard !"()|^$+*?{}]".unicodeScalars.contains(c) else { return nil }
@@ -247,7 +255,7 @@ public struct Pattern: Sendable {
         default: break
         }
       }
-      atoms.append(Atom(set: set, min: lo, max: hi))
+      atoms.append(Atom(set: set, negated: negated, min: lo, max: hi))
     }
     self.atoms = atoms
   }
@@ -272,6 +280,17 @@ public struct Pattern: Sendable {
 
   private func accepts(_ atom: Atom, _ c: Unicode.Scalar) -> Bool {
     guard let set = atom.set else { return true }
-    return set.contains { $0.contains(c.value) }
+    return set.contains { $0.contains(c.value) } != atom.negated
+  }
+
+  /// The character an escape stands for: `\n`, `\r` and `\t` are line feed, carriage return and tab; any other escaped
+  /// character stands for itself.
+  private static func escaped(_ c: Unicode.Scalar) -> Unicode.Scalar {
+    switch c {
+    case "n": return "\n"
+    case "r": return "\r"
+    case "t": return "\t"
+    default: return c
+    }
   }
 }

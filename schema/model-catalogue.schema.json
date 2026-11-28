@@ -22,6 +22,7 @@
     }
   },
   "$defs": {
+    "line": { "type": "string", "minLength": 1, "pattern": "^[^\\r\\n]+$" },
     "sourceId": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$" },
     "sourceIds": {
       "description": "Ids defined in sources, sorted by byte order, each once.",
@@ -35,14 +36,14 @@
       "required": ["id", "publisher", "title", "read", "supports"],
       "properties": {
         "id": { "$ref": "#/$defs/sourceId" },
-        "publisher": { "type": "string", "minLength": 1 },
-        "title": { "type": "string", "minLength": 1 },
-        "dated": { "description": "When the source was published, as the source gives it: free text. Absent when the source prints no date.", "type": "string", "minLength": 1 },
+        "publisher": { "$ref": "#/$defs/line" },
+        "title": { "$ref": "#/$defs/line" },
+        "dated": { "description": "When the source was published, as the source gives it: free text. Absent when the source prints no date.", "$ref": "#/$defs/line" },
         "read": { "description": "The day the source was read, YYYY-MM-DD.", "type": "string", "pattern": "^20[0-9][0-9]-[01][0-9]-[0-3][0-9]$" },
-        "supports": { "description": "What the source is cited for.", "type": "string", "minLength": 1 },
-        "reference": { "description": "Where in the source: a section or page.", "type": "string", "minLength": 1 },
+        "supports": { "description": "What the source is cited for.", "$ref": "#/$defs/line" },
+        "reference": { "description": "Where in the source: a section or page.", "$ref": "#/$defs/line" },
         "url": { "type": "string", "pattern": "^https://[A-Za-z0-9._~:/?#@!$&'()*+,;=%-]+$" },
-        "quote": { "description": "The words of the source that carry the cited value, verbatim.", "type": "string", "minLength": 1 }
+        "quote": { "description": "The words of the source that carry the cited value, verbatim.", "$ref": "#/$defs/line" }
       }
     },
     "model": {
@@ -51,7 +52,7 @@
       "required": ["modelIdentifier", "name", "identifierSources"],
       "properties": {
         "modelIdentifier": { "type": "string", "pattern": "^[A-Za-z]+[0-9]+,[0-9]+$" },
-        "name": { "type": "string", "minLength": 1 },
+        "name": { "$ref": "#/$defs/line" },
         "identifierSources": { "$ref": "#/$defs/sourceIds" },
         "panel": {
           "description": "The panel's native resolution in pixels; absent when no cited source gives it.",

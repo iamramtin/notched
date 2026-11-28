@@ -295,6 +295,17 @@ public struct PanelSubpixelLayout: Equatable, Sendable {
     self.name = name
     self.verification = verification
   }
+
+  /// The names of the two stripe layouts the reduction models.
+  static let rgbStripe = "rgb-stripe"
+  static let bgrStripe = "bgr-stripe"
+
+  /// Whether this layout can lift the cap on an observer profile's status: one of the two stripe layouts the
+  /// reduction models, verified by a photo. The status caps and the `observer-layout-unverified` rule both read it.
+  var liftsObserverCap: Bool {
+    guard case .photo = verification else { return false }
+    return name == Self.rgbStripe || name == Self.bgrStripe
+  }
 }
 
 /// How the panel is built. Schema 0.4.

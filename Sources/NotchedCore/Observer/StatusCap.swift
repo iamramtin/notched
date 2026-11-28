@@ -54,7 +54,7 @@ func observerStatusCaps(_ logs: [TrialLog], panel: PanelConstruction?) -> [Statu
     return caps
   }
   let assumed = Set(logs.map(\.header.subpixels.panelLayoutName))
-  if !(["rgb-stripe", "bgr-stripe"].contains(layout.name) && assumed == [layout.name]) {
+  if !(layout.liftsObserverCap && assumed == [layout.name]) {
     let names = assumed.map { $0 ?? "no named layout" }.sorted().joined(separator: ", ")
     caps.append(
       StatusCap(

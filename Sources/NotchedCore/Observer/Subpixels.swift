@@ -48,7 +48,7 @@ public struct SubpixelLayout: Equatable, Sendable {
   /// `uniform`, because a log writes its weights to three decimals.
   var panelLayoutName: String? {
     if apertureWidth >= 1 && apertureHeight >= 1 { return nil }
-    return order == .rgb ? "rgb-stripe" : "bgr-stripe"
+    return order == .rgb ? PanelSubpixelLayout.rgbStripe : PanelSubpixelLayout.bgrStripe
   }
 
   /// The stripe position (0 leftmost) of channel `c` (0 red, 1 green, 2 blue).

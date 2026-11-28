@@ -222,9 +222,17 @@ extension PanelConstruction {
     return .object(o)
   }
 
+  /// The violations of the profile schema's `panel` definition by `block`.
+  private static func panelSchemaViolations(_ block: JSONValue) throws -> [SchemaViolation] {
+    guard let defs = try JSONValue.parse(profileSchemaText)["$defs"] else { return [] }
+    let schema = try JSONSchema(.object(["$ref": .string("#/$defs/panel"), "$defs": defs]))
+    return try schema.validate(block)
+  }
+
   /// Reads a panel description file: exactly the `panel` block of a profile (`technology`, and optionally
   /// `subpixelLayout` with `name`, `verification`, and `photoDigest`). A file that is not JSON, names a key the block
-  /// does not have, has a layout name outside `^[a-z0-9][a-z0-9-]{0,63}$`, or has a photo digest that is not `sha256:` and 64 lowercase hex digits is a `.file` error.
+  /// does not have, or does not satisfy the schema's `panel` definition (a layout name outside lowercase letters, digits
+  /// and hyphens, a photo digest that is not `sha256:` and 64 lowercase hex digits) is a `.file` error.
   public static func decodeFile(_ bytes: [UInt8]) throws -> PanelConstruction {
     func fail(_ what: String) -> NotchedError { NotchedError(.file, "panel description: \(what)") }
     let v: JSONValue
@@ -238,18 +246,10 @@ extension PanelConstruction {
       if let key = o.keys.sorted().first(where: { !["name", "verification", "photoDigest"].contains($0) }) {
         throw fail("unknown key subpixelLayout.\(key)")
       }
-      if let name = o["name"]?.stringValue,
-        name.range(of: "^[a-z0-9][a-z0-9-]{0,63}$", options: .regularExpression) == nil
-      {
-        throw fail("subpixelLayout.name is not lowercase letters, digits and hyphens, 1 to 64 characters")
-      }
-      if let digest = o["photoDigest"]?.stringValue {
-        let hex = digest.dropFirst(7)
-        guard digest.hasPrefix("sha256:"), hex.count == 64, hex.allSatisfy({ "0123456789abcdef".contains($0) }) else {
-          throw fail("photoDigest is not sha256: and 64 lowercase hex digits")
-        }
-      }
     }
+    // the layout name and the digest are checked against the schema's `panel` definition, the one place their
+    // patterns are stated
+    if let first = try panelSchemaViolations(v).first { throw fail(first.description) }
     do { return try decode(v) } catch let e as NotchedError {
       throw fail(e.message.replacingOccurrences(of: "profile: panel ", with: ""))
     }

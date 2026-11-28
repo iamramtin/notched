@@ -316,6 +316,7 @@ Derived geometry is a pure function of a profile and never changes it. Each resu
 | `coverage-raster/1` | Exact area coverage of every framebuffer pixel the contour touches, for one display mode, with listed measured coverage in place of the contour's at those pixels; the derivation's `measuredPixels` counts them |
 | `row-spans/1` | Per panel row, the covered span's mean left and right edges and the fraction of the row's height covered, from the contour alone |
 | `svg-path/1` | The contour as SVG path data in panel pixels at 0.001 px |
+| `coverage-png/1` | The coverage raster as an 8-bit greyscale PNG the size of the framebuffer: each pixel is the coverage times 255, rounded, and 0 outside the raster's bounds. The value is data, not a colour; the file is untagged and has no text or time chunks. The parameters are `framebufferWidth` and `framebufferHeight` |
 
 The 8-bit alpha form of a raster rounds each value to the nearest 1/255, an error of at most 0.5/255, which the API reports with it.
 
@@ -331,3 +332,25 @@ The 8-bit alpha form of a raster rounds each value to the nearest 1/255, an erro
 - **Accuracy.** A straight edge on a pixel boundary traces exactly. A lone corner of whole pixels is cut by 0.354 px (half a pixel's diagonal), because the level line passes between pixel centres. An outline that is a staircase of one-pixel rows with fractional edges, as a seed's is, is cut more: at most 0.45 px over staircases of step width 1 to 4 px in quarter-pixel steps at four subpixel phases, and 0.464 px on the synthetic seed; each under 0.5 px. A straight edge antialiased by a box filter carries at most 0.09 px of bias. All of it is under the 0.5 px default tolerance.
 
 The result is the same document as a path shape, plus `traced`.
+
+## Release assets
+
+`notched release-assets --out DIR` writes the files a release of the published profiles carries, from the profiles' bytes alone. `--profiles DIR` names the folder of profiles; without it the published profiles are used. Every `.json` file in the folder (not its sub-folders) must be a valid profile in canonical form, with an id no other file has; one that is not stops the run before anything is written. `DIR` is created when absent and must be empty.
+
+The files are flat, one set per profile, named by the profile's id:
+
+| File | Holds |
+| --- | --- |
+| `<id>.json` | The profile, byte for byte as given |
+| `<id>.svg` | The outline: the bytes of `notched export <id>.json --format svg` |
+| `<id>.coverage.png` | The coverage at the panel's own size: the bytes of `notched export <id>.json --format coverage-png` |
+| `<id>.digests.json` | The profile's id, digest, schema, status, and `authoritative`, and for each other file its kind, size, SHA-256, and derivation |
+| `SHA256SUMS` | One line `<hex>  <file>` per file except itself, sorted by file name bytes: `shasum -a 256 -c SHA256SUMS` in the folder checks every file |
+
+The digests file is in the canonical pretty form, in format `notched-release-digests/1`. Each `sha256` is the hash of the file's bytes; `profile.digest` is the profile's own content digest, which is a different value. A profile with cut-out kind `none` has no contour, so it gets `<id>.json` and `<id>.digests.json` only, and `omitted` lists `outline-svg` and `coverage-png` with the reason `cutout kind none: no contour`; otherwise `omitted` is empty.
+
+The same profile files give the same bytes on every run. The `.svg` and `.digests.json` files record the library version in their derivation, so a set made by another version differs in those files and in `SHA256SUMS`. The coverage PNG is written by Notched's own encoder (one fixed-Huffman deflate block, no ancillary chunks), so its bytes do not depend on the platform's image library. The coverage is computed in floating point, so a PNG byte could differ between platforms only where a value falls on a rounding edge of 1/255; a test in the suite pins the seed's PNG digest on every platform that runs it.
+
+`notched release-assets --check DIR` rebuilds the set from the profile files in `DIR` and compares every file byte for byte. It names each file that differs, is missing, or is not part of the set, and exits 1; recomputing the digests file and `SHA256SUMS` after changing a picture or an outline does not hide the change. A profile file replaced by another valid profile in canonical form is a different release, and passes. With `--json` both commands print one JSON object: `{"ok", "out", "profiles"}` for `--out`, where each profile lists its `id`, `digest`, `status`, `authoritative`, `files`, and `omitted`; `{"ok", "problems"}` for `--check`. Exit 0 ok, 1 failed (an invalid profile, an unreadable folder, a failed check), 2 usage (a non-empty `--out`, both or neither of `--out` and `--check`, `--profiles` with `--check`).
+
+The published profiles come from `Notched_NotchedProfiles.bundle` (`Notched_NotchedProfiles.resources` on Linux). An installed `notched` finds the bundle beside the executable, so a release that ships the executable ships the bundle in the same folder; a `notched` copied alone has no published profiles, and `release-assets` then exits 1 with `file` and asks for `--profiles DIR`.

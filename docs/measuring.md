@@ -61,19 +61,19 @@ The stripe layout the app assumes is RGB stripes with a black matrix around each
 
 ## Subpixel layout
 
-An observer profile stays `seed` unless a panel description states the panel's subpixel layout and says that a photo verified it, and the layout it names is the one every log assumed. Without that, the reduction reports the status the evidence supports and holds the profile at `seed`, naming the reason:
+An observer profile stays `seed` unless a panel description states the panel's subpixel layout and says that a photo verified it, and the layout it names is `rgb-stripe` or `bgr-stripe` and is the one every log assumed. Without that, the reduction reports the status the evidence supports and holds the profile at `seed`, naming the reason:
 
 | Reason | Holds the profile at `seed` when |
 | --- | --- |
 | `subpixel-layout-unverified` | there is no panel description, or its layout has no photo verification |
-| `subpixel-layout-mismatch` | the photo-verified layout name differs from the layout a log assumed (`rgb-stripe` for RGB stripes, `bgr-stripe` for BGR; a format 1 log names none) |
+| `subpixel-layout-mismatch` | the photo-verified layout name differs from the layout a log assumed (`rgb-stripe` for RGB stripes, `bgr-stripe` for BGR), or is any other name, `uniform` included; a format 1 log names no layout and is always capped |
 | `simulated-observer` | a log's header says the answers came from a simulated observer |
 
-The reasons are independent; the status is the lowest of the caps. A profile above `seed` by an observer method that lacks a photo-verified layout fails `notched validate` with `observer-layout-unverified`, so `export` and the MCP tools refuse it. Camera methods average the stripes in the photograph and never use the stripe model, so the rule does not apply to them.
+The reasons are independent; the status is the lowest of the caps. A profile above `seed` by an observer method that lacks a photo-verified `rgb-stripe` or `bgr-stripe` layout fails `notched validate` with `observer-layout-unverified`, so `export` and the MCP tools refuse it. Camera methods average the stripes in the photograph and never use the stripe model, so the rule does not apply to them.
 
-The reason for a cap is an analysis of the reduction's one-dimensional light model, not a measurement on any panel. With a wrong stripe order, a side edge's estimate moves by up to 0.24 px for BGR stripes, and by up to 0.39 px for an OLED-like layout with unequal, blue-first stripes; an evenly lit pixel assumed on striped glass moves it by 0.29 px. The 95% bounds are 0.43 px on the sides and corners and 0.23 px at the bottom's middle, so the error is 56% to 91% of the side bound. It is systematic: the stripe phase is constant along a side, so more points do not average it away. Calibration (V0 and M0) judges total light, which a channel switched off removes wherever its stripe sits, so it cannot see the error. The bottom edge crosses every stripe alike, so the stripe order does not matter there; only the aperture height does, by at most 0.05 px. PenTile and diamond layouts are not modelled and may move an edge by about 1 px, so any name other than `rgb-stripe` or `bgr-stripe` is always capped. The test `wrongStripeOrderBiasMatchesTheAnalysis` reproduces the BGR figure; the others come from the same analysis run outside the tests.
+The reason for a cap is an analysis of the reduction's one-dimensional light model, not a measurement on any panel. With BGR stripes shown and RGB stripes assumed, a side edge's estimate moves by about 0.24 px; the test `wrongStripeOrderBiasMatchesTheAnalysis` bounds it between 0.23 and 0.26 px. The 95th-percentile error of simulated sessions is 0.43 px on the sides and corners and 0.23 px at the bottom's middle (see [Expected precision](#expected-precision)), so the BGR error is 56% of the side bound. It is systematic: the stripe phase is constant along a side, so more points do not average it away. Calibration (V0 and M0) judges total light, which a channel switched off removes wherever its stripe sits, so it cannot see the error. The bottom edge crosses every stripe alike, so the stripe order does not matter there; the same test checks that. Other layouts (an evenly lit pixel, OLED-like, PenTile, diamond, and any other name) are not modelled, so no figure is stated for them and they are always capped.
 
-After verification the stripe order is known. The apertures (0.8 of a stripe's width, 0.9 of the pixel's height) are still assumed; by the same analysis they move an edge by at most 0.03 px.
+After verification the stripe order is known. The apertures (0.8 of a stripe's width, 0.9 of the pixel's height) are still assumed, and no figure is stated for an error from them.
 
 To verify the layout:
 

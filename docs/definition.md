@@ -42,7 +42,7 @@ Even a straight-on photograph sees each side of the cut-out at a different angle
 
 `notched validate` checks these markers: dates, methods, and the observer's calibration. Agreement between sessions is checked by the reduction that sets the status, not by `validate`.
 
-A status above `seed` needs a measurement by a camera method (`edge-integration`, `photometry`) or an observer method (`observer-vernier`, `observer-matching`), and a sigma at every contour vertex. A status above `seed` by an observer method also needs a panel whose subpixel layout a photo verified (`observer-layout-unverified`; see [`measuring.md`](measuring.md#subpixel-layout)). A `hand-fit` measurement, a shape set by eye against the housing, never reaches `measured`.
+A status above `seed` needs a measurement by a camera method (`edge-integration`, `photometry`) or an observer method (`observer-vernier`, `observer-matching`), and a sigma at every contour vertex. A status above `seed` by an observer method also needs a panel whose subpixel layout, `rgb-stripe` or `bgr-stripe`, a photo verified (`observer-layout-unverified`; see [`measuring.md`](measuring.md#subpixel-layout)). A `hand-fit` measurement, a shape set by eye against the housing, never reaches `measured`.
 
 Code that presents geometry as the real outline requires an `AuthoritativeProfile`, which only `authoritative(_:)` produces, and only for `measured` or better. Every command and export reports the status beside the geometry. No profile is made from the rectangle macOS reports. Without a profile measured or better (or an allowed seed), `Notch` falls back to that rectangle as reported geometry: its `source` is `reportedGeometry`, its `status` is `reported`, and `contour()` refuses it.
 
@@ -228,7 +228,7 @@ Besides the schema, `notched validate` reports these named problems, each as `na
 | `contour-missing` | kind `notch` or `hole`, or no `cutout`, and no contour |
 | `cutout-attachment-mismatch` | the contour does not meet the panel as `attachment` says |
 | `corroborated-camera-independence` | status `corroborated` or above without observer methods, with fewer than two camera methods and fewer than two dates |
-| `observer-layout-unverified` | status above `seed` by an observer method without a `panel` `subpixelLayout` whose `verification` is `photo` |
+| `observer-layout-unverified` | status above `seed` by an observer method without a `panel` `subpixelLayout` named `rgb-stripe` or `bgr-stripe` whose `verification` is `photo` |
 | `validated-needs-artefact` | status `validated` without `instrumentVerification` `artefact` |
 
 ## Shapes each tool handles

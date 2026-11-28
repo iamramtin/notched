@@ -246,7 +246,7 @@
     {"id": "apple-support-148300", "publisher": "Apple Support", "quote": "3024-by-1964 native resolution at 254 pixels per inch", "read": "2026-11-28", "supports": "panel native resolution", "title": "MacBook Pro (14-inch, M6) technical specifications (148300)", "url": "https://support.apple.com/en-us/148300"},
     {"dated": "16 November 2026", "id": "appleinsider-review", "publisher": "AppleInsider", "read": "2026-11-25", "supports": "16-inch PROLED 3472 x 2266", "title": "AppleInsider review"},
     {"dated": "6 November 2026", "id": "heise-review", "publisher": "heise", "read": "2026-11-25", "supports": "the cutout is a small hole; the island is drawn", "title": "heise"},
-    {"dated": "2026", "id": "ifixit-neo", "publisher": "iFixit", "read": "2026-11-25", "supports": "Neo has no notch, Mac17,5", "title": "MacBook Neo device page"},
+    {"dated": "2026", "id": "ifixit-neo", "publisher": "iFixit", "read": "2026-11-25", "supports": "model identifier Mac17,5", "title": "MacBook Neo device page"},
     {"dated": "late October 2026", "id": "macrumors-miniled-oled", "publisher": "MacRumors", "read": "2026-11-25", "supports": "mini-LED and PROLED models sold side by side; resolutions compared", "title": "Mini-LED vs OLED guide"},
     {"dated": "11 November 2026", "id": "macworld-touchscreen-guide", "publisher": "Macworld", "read": "2026-11-25", "supports": "mini-LED and PROLED models sold side by side; resolutions compared", "title": "Touchscreen MacBook Pro guide"},
     {"dated": "6 November 2026", "id": "sixcolors-review", "publisher": "Six Colors", "read": "2026-11-25", "supports": "the cutout is a small hole; the island is drawn", "title": "Six Colors review"},

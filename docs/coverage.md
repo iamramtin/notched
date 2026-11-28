@@ -2,7 +2,7 @@
 
 Which catalogued Mac models have profiles and records. The committed copy of this file is the output of `notched coverage --markdown --records records`, run at the repository root for the published catalogue and profiles; regenerate it instead of editing it.
 
-Catalogue digest: `sha256:47bd7c13b72b15343b43cdfb27efc316b17f63a7d0966196d7d9fbfa1b975648`. Profiles read: 1. Records read: 0.
+Catalogue digest: `sha256:624ac96601bce2beac3c89ee2ae9ccb250cabc685306b27b545b4bf9ec51ff87`. Profiles read: 1. Records read: 0.
 
 | Model | Identifier | Panel (catalogue) | Expected kind | Records | OS builds | Modes | Best profile | Scope | Profile kind | Sources |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -55,7 +55,7 @@ None.
 15. Apple Support, MacBook Pro (14-inch, M6) technical specifications (148300). Cited for: panel native resolution. Read 2026-11-28. <https://support.apple.com/en-us/148300>. Quote: “3024-by-1964 native resolution at 254 pixels per inch”.
 16. AppleInsider, AppleInsider review. Cited for: 16-inch PROLED 3472 x 2266. Dated 16 November 2026. Read 2026-11-25.
 17. heise, heise. Cited for: the cutout is a small hole; the island is drawn. Dated 6 November 2026. Read 2026-11-25.
-18. iFixit, MacBook Neo device page. Cited for: Neo has no notch, Mac17,5. Dated 2026. Read 2026-11-25.
+18. iFixit, MacBook Neo device page. Cited for: model identifier Mac17,5. Dated 2026. Read 2026-11-25.
 19. MacRumors, Mini-LED vs OLED guide. Cited for: mini-LED and PROLED models sold side by side; resolutions compared. Dated late October 2026. Read 2026-11-25.
 20. Macworld, Touchscreen MacBook Pro guide. Cited for: mini-LED and PROLED models sold side by side; resolutions compared. Dated 11 November 2026. Read 2026-11-25.
 21. Six Colors, Six Colors review. Cited for: the cutout is a small hole; the island is drawn. Dated 6 November 2026. Read 2026-11-25.

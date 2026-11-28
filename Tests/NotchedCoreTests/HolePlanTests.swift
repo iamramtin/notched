@@ -178,6 +178,19 @@ import Testing
     #expect(notch.contains { $0.segment == .sideLeft } && !notch.contains { $0.segment.isHole })
   }
 
+  /// A session's trials follow from its plan: 35 per measured point and 70 per calibration point.
+  @Test func holeSessionsHaveTheseTrialCounts() throws {
+    for (name, start, expected) in [("circle", HoleRig.circleStart, 1435), ("stadium", HoleRig.stadiumStart, 2870)] {
+      let header = try HoleRig.header(start: start, seed: 1, date: "2026-11-03")
+      let run = try ObserverRun(header: header)
+      let plan = header.plan
+      let measured = plan.filter { !$0.task.isCalibration }.count
+      let calibration = plan.filter { $0.task.isCalibration }.count
+      #expect(run.totalTrials == 35 * measured + 70 * calibration)
+      #expect(run.totalTrials == expected, "\(name): \(measured) measured, \(calibration) calibration points")
+    }
+  }
+
   @Test func questionsNameTheHole() {
     func point(
       _ task: ObserverTask, _ segment: ContourSegment, normal: Vector<PanelPixels>, test: Point<PanelPixels>? = nil

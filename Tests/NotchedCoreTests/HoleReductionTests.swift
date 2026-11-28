@@ -221,4 +221,15 @@ private func denseSolve(_ matrix: [[Double]], _ rhs: [Double]) -> [Double] {
     #expect(agreement.count == 2 && agreement.allSatisfy { !$0.passed })
     #expect(agreement.allSatisfy { $0.detail.contains("no straight edge along a panel axis carries both tasks") })
   }
+
+  /// A stadium's straight edges along an axis carry a vernier point and its matching twin, so `task-agreement` is
+  /// tested, and passes, on two simulated sessions on two dates (the profile still reaches `measured`).
+  @Test func stadiumTestsTaskAgreement() throws {
+    let logs = Array(HoleRig.sessions["stadium"]!.prefix(2))
+    #expect(Set(logs.map(\.header.date)).count == 2)
+    let r = try reduceObserverLogs(logs)
+    let agreement = r.checks.filter { $0.name.hasPrefix("task-agreement") }
+    #expect(!agreement.isEmpty && agreement.allSatisfy(\.passed), "\(agreement)")
+    #expect(r.eligibleStatus == .measured)
+  }
 }

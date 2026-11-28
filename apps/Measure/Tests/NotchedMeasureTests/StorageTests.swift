@@ -181,6 +181,40 @@ extension StorageTests {
     }
   }
 
+  /// A chosen hole seed that is not saved falls back to the notch; every other choice stands.
+  @Test func theSeedKindFallsBackToTheNotch() {
+    #expect(Storage.settledSeedKind(chosen: .hole, available: [.notch]) == .notch)
+    #expect(Storage.settledSeedKind(chosen: .hole, available: []) == .notch)
+    #expect(Storage.settledSeedKind(chosen: .hole, available: [.notch, .hole]) == .hole)
+    #expect(Storage.settledSeedKind(chosen: .hole, available: [.hole]) == .hole)
+    #expect(Storage.settledSeedKind(chosen: .notch, available: [.hole]) == .notch)
+  }
+
+  /// A display with no reported notch blocks only a notch seed; its message points to the Seed picker only when the
+  /// picker is shown, that is when a hole seed is saved.
+  @Test func noReportedNotchGatesOnlyTheNotchSeed() {
+    let file = "Test1,1-3024x1964.hole.json"
+    #expect(Storage.noNotchProblem(chosen: .hole, available: [.hole], holeFile: file) == nil)
+    let withHole = Storage.noNotchProblem(chosen: .notch, available: [.hole], holeFile: file)
+    #expect(withHole?.contains("under Seed") == true)
+    let without = Storage.noNotchProblem(chosen: .notch, available: [], holeFile: file)
+    #expect(without?.contains("under Seed") == false)
+    #expect(without?.contains(file) == true)
+    #expect(Storage.noNotchProblem(chosen: .notch, available: [.notch], holeFile: file)?.contains(file) == true)
+  }
+
+  /// A session that cannot start from a hole seed is not told to probe, which a hole disables.
+  @Test func aFailedStartAdvisesByKind() {
+    let file = "Test1,1-3024x1964.hole.json"
+    let notch = Storage.sessionStartMessage(reason: "r", kind: .notch, holeFile: file)
+    #expect(
+      notch.contains("Probe again") && notch.contains("Shot mask") && notch.hasPrefix("The session could not start: r.")
+    )
+    let hole = Storage.sessionStartMessage(reason: "r", kind: .hole, holeFile: file)
+    #expect(hole.contains(file) && !hole.contains("Probe") && !hole.contains("Shot"))
+    #expect(hole.hasPrefix("The session could not start: r."))
+  }
+
   @MainActor @Test func aHoleSessionNamesTheHole() throws {
     let plan = try samplePlan(
       contour: try holeSeed(id: "h").polygon, panelWidth: 3024, panelHeight: 1964)

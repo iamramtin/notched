@@ -1,4 +1,4 @@
-// Fixtures for the hole observer tests: circles and stadiums as outlines of N5's `HoleModel`, and measures of a plan
+// Fixtures for the hole observer tests: circles and stadiums as outlines of `HoleModel`, and measures of a plan
 // against the model it was made from.
 import Foundation
 import NotchedCore

@@ -169,7 +169,12 @@ extension FitSession {
         KeyHint(keys: "esc", action: "cancel"),
       ]
     }
-    if stage == .box { content.keys.append(KeyHint(keys: "H", action: "hole")) }
+    if stage == .box {
+      content.keys.append(KeyHint(keys: "H", action: "hole"))
+      if seedUnread {
+        content.detail += " · the saved seed has its sides apart and could not be rebuilt: this start is mirrored"
+      }
+    }
     if [.box, .corners, .shoulders].contains(stage) {
       if apart {
         content.keys += [KeyHint(keys: "S", action: "mirror"), KeyHint(keys: "⇥", action: "other side")]
@@ -264,7 +269,7 @@ extension FitSession {
             + (h.width > h.height ? "horizontal" : "vertical")),
       ReviewRow(
         label: "Reported", value: px(reported.width),
-        detail: "the notch macOS reports, for scale; a hole fit does not use it"),
+        detail: "the notch macOS reports, for scale; it sizes only the default start"),
     ]
   }
 }

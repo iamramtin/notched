@@ -377,6 +377,12 @@ public struct HandFit: Equatable, Sendable {
     return out
   }
 
+  /// Whether the seed was saved with its sides apart (measurement version `handFitVersion`) but `start(from:)` cannot
+  /// rebuild that fit, so it would start mirrored.
+  public static func isUnreadableApart(_ seed: Profile) -> Bool {
+    seed.measurements.contains { $0.method == .handFit && $0.version == handFitVersion } && apart(from: seed) == nil
+  }
+
   /// The fit whose sides are apart that drew the seed's contour, or nil.
   ///
   /// Each side's edge, lower corner, and shoulder, the depth, and the squareness are read off the contour's top and
@@ -406,23 +412,26 @@ public struct HandFit: Equatable, Sendable {
     let vertices = Set(points.map { Spot($0.x, $0.y) })
     func whole(_ v: Double) -> Bool { abs(v - v.rounded()) < tolerance }
 
-    /// The whole pixels a radius read as `reading` could be. A corner's arc runs so close to the flat bottom and the
-    /// straight side that its first vertices round onto them, so a reading is up to 40 % of the radius short of it.
-    func radii(from reading: Double) -> [Double] {
+    /// The whole pixels a radius read as `reading` could be, up to `limit`. A corner's arc runs so close to the flat
+    /// bottom and the straight side that its first vertices round onto them, so a reading is short of the radius by an
+    /// amount that grows with the squareness and the radius; the search is bounded by the side's own limits instead.
+    func radii(from reading: Double, upTo limit: Double) -> [Double] {
       guard reading > -tolerance else { return [] }
       let low = max(0, (reading - tolerance).rounded(.up))
-      return Array(stride(from: low, through: reading / 0.6 + tolerance, by: 1))
+      return Array(stride(from: low, through: limit, by: 1))
     }
 
-    /// Whether every vertex of one side drawn alone, but the ones on the flat bottom, is a vertex of the contour. A
-    /// side's vertices do not depend on the other side, nor on where the two meet.
+    /// Whether every vertex of one side drawn alone, but the ones on the flat bottom and the flat top, is a vertex of
+    /// the contour. The corner, the straight side, and the shoulder do not depend on the other side. The flat top and
+    /// bottom are divided from where the two sides meet, which does depend on both, so they are left to the exact
+    /// compare below.
     func drawn(_ v: NotchShape.Side, _ side: Side, exponent: Double) -> Bool {
       let half = NotchShape(
         centre: centre, halfWidth: v.halfWidth, depth: depth, cornerX: v.cornerX, cornerY: v.cornerY,
         shoulder: v.shoulder, exponent: exponent
       ).rightHalf(step: 0.2)
       return half.allSatisfy { p in
-        p.y > depth - 1e-9 || abs(p.x - centre) < 1e-9
+        p.y > depth - 1e-9 || p.y < 1e-9 || abs(p.x - centre) < 1e-9
           || vertices.contains(Spot(side == .right ? p.x : 2 * centre - p.x, p.y))
       }
     }
@@ -441,9 +450,10 @@ public struct HandFit: Equatable, Sendable {
         }
         var corners: [(x: Double, y: Double)] = []
         if vertices.contains(Spot(edge, depth)) { corners.append((0, 0)) }
-        for cornerX in radii(from: side == .right ? edge - bottomRight : bottomLeft - edge) where cornerX > 0 {
+        for cornerX in radii(from: side == .right ? edge - bottomRight : bottomLeft - edge, upTo: topRight - topLeft)
+        where cornerX > 0 {
           guard vertices.contains(Spot(edge - sign * cornerX, depth)) else { continue }
-          for cornerY in radii(from: depth - low) where cornerY > 0 {
+          for cornerY in radii(from: depth - low, upTo: depth - Double(shoulder)) where cornerY > 0 {
             if vertices.contains(Spot(edge, depth - cornerY)) { corners.append((cornerX, cornerY)) }
           }
         }
@@ -500,7 +510,14 @@ public struct HandFit: Equatable, Sendable {
   /// The values with the box set back to `start`'s, and what hangs from it kept within the limits.
   public func resettingBox(to start: HandFit) -> HandFit {
     var out = self
-    out.both { $0.halfWidth = start.halfWidth }
+    if start.sides == .apart {
+      // apart start: each side goes back to its own edge, and the sides stay apart
+      out.split()
+      out.apartLeft?.halfWidth = start.values(of: .left).halfWidth
+      out.halfWidth = start.values(of: .right).halfWidth
+    } else {
+      out.both { $0.halfWidth = start.halfWidth }
+    }
     out.depth = start.depth
     out.clamp()
     return out

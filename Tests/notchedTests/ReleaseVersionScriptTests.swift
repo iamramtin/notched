@@ -82,7 +82,7 @@ private func check(
     #expect(try check(["0.3.0", "no-such-rev"], in: repo).status == 2)
   }
 
-  /// Feeds the script to `sh -s` on standard input, as the release checklist does. An empty input would exit 0
+  /// Feeds the script to `sh -s` on standard input, as the Releasing section of CONTRIBUTING.md does. An empty input would exit 0
   /// too, so the input is checked first.
   private func piped(_ arguments: String, in directory: URL) throws -> (status: Int32, stderr: String) {
     let text = try String(contentsOf: script, encoding: .utf8)

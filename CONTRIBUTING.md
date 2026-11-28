@@ -16,6 +16,32 @@ docker run --rm -v "$PWD":/src:ro swift:6.0.3 bash -c 'cp -r /src /tmp/a && cd /
 
 Every test passes on both. The `Examples` tests run `mask-png` on a generated image and render NotchHalo's view offscreen; with `NOTCHED_SNAPSHOTS=DIR` set they save those images in `DIR` to look at. The NotchFit app's tests render its HUD, Review card, and toast the same way, saving them with `NOTCHFIT_SNAPSHOTS=DIR`. The README and design guide's Swift programs are type-checked against the built modules, and every command in `docs/recipes.md` is run and its output compared with the page. Four tests are skipped unless `NOTCHED_SHOT_MASK` is set (see the hardware checks). The typed-space tests run `swiftc -typecheck` against the modules the build just made, so they need `swiftc` on the path.
 
+## Releasing
+
+A release is a tag named like the version (`0.4.0`, no `v`). `.github/workflows/release.yml` runs when one is pushed.
+
+1. Set `Notched.version` in `Sources/NotchedCore/Notched.swift` and commit.
+2. Check the committed script and file, not working-copy edits; exit 0 is required:
+
+   ```sh
+   git show HEAD:scripts/check-release-version.sh | sh -s -- 0.4.0
+   ```
+
+3. Tag and push: `git tag 0.4.0 && git push origin 0.4.0`.
+4. The workflow checks the tag against `Notched.version`, writes and checks the release files on Linux (`swift:6.0.3`) and on macOS, compares them byte for byte, and attaches `notched-0.4.0.tar.gz` and `SHA256SUMS` to a draft release. It never publishes. Review the draft, then publish it.
+
+The archive holds `notched` (built on macOS for the runner's architecture, not notarised), `Notched_NotchedProfiles.bundle` (the published profiles; the binary reads them from its own folder, so the two stay together), and `release-assets/` (the JSON, SVG outline, coverage PNG, and digests file of every published profile, with its own `SHA256SUMS`). The archive is packed in a fixed file order with zeroed times and owners, so the same files give the same archive bytes; the built binary itself is not checked for reproducibility. Profile ids contain commas (`Mac17,2-...`), which GitHub may rewrite in an asset name, so the profile files ship inside the archive; the workflow fails if the two uploaded names differ from `notched-0.4.0.tar.gz` and `SHA256SUMS`.
+
+To check a download:
+
+```sh
+shasum -a 256 -c SHA256SUMS
+tar xzf notched-0.4.0.tar.gz
+(cd notched-0.4.0/release-assets && shasum -a 256 -c SHA256SUMS)
+```
+
+The workflows have not run on GitHub: the repository is private, so every statement here about them rests on local runs of the same commands.
+
 ## Signing Notched Measure
 
 `apps/Measure/scripts/build-app.sh` signs the app with a stable identity and the Hardened Runtime. It never signs ad hoc: an ad-hoc signature changes with every build, and macOS keys its per-app settings to the signature. The app needs no permissions: it draws on the screen and reads display facts, and never captures the screen.

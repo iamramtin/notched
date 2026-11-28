@@ -172,7 +172,7 @@ import Testing
   }
 
   @Test(.enabled(if: savedShotMask != nil, "set NOTCHED_SHOT_MASK to a Shot mask file"))
-  func savedMac17_2MaskPasses() throws {
+  func savedMac17x2MaskPasses() throws {
     let saved = try #require(savedShotMask)
     let r = checkMask(saved, reported: reportedNotchOnMac17, panelWidth: 3024, panelHeight: 1964)
     #expect(r.ok, "\(r.reasons)")

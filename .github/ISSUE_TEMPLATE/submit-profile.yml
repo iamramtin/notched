@@ -21,9 +21,15 @@ body:
   - type: textarea
     id: profile
     attributes:
-      label: Profile
-      description: The profile file's contents, unchanged.
-      render: json
+      label: Profile file
+      description: The profile file as an attachment (rename it to end in `.txt`, or zip it) or a link to a gist. A profile is too large for the issue body, which GitHub limits to 65,536 characters.
+    validations:
+      required: true
+  - type: input
+    id: digest
+    attributes:
+      label: Profile digest
+      description: The `sha256:` digest on the first line of `notched show FILE`. The maintainer runs `notched show` on the downloaded file and compares.
     validations:
       required: true
   - type: textarea

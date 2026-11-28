@@ -177,7 +177,7 @@ A profile never contains a serial number, a host name, a file path, a real name,
 
 ## Submit
 
-A record goes in as a pull request that adds `records/<id>.json`, or through the "Submit a reported record" issue form for a contributor without git: the maintainer commits the pasted bytes and validates them again. A profile goes in as a pull request that adds one file to `Sources/NotchedProfiles/Profiles/`; the "Submit a profile" issue form opens the review for a contributor without git, and the maintainer opens the pull request. The pull request template carries the checklist.
+A record goes in as a pull request that adds `records/<id>.json`, or through the "Submit a reported record" issue form for a contributor without git: the maintainer commits the pasted bytes and validates them again. A profile goes in as a pull request that adds one file to `Sources/NotchedProfiles/Profiles/`; the "Submit a profile" issue form opens the review for a contributor without git, and the maintainer opens the pull request. A profile is too large for the issue body, which GitHub limits to 65,536 characters (the published hand fit is 215,085 bytes), so the form takes the file as an attachment (renamed to end in `.txt`, or zipped) or a link to a gist, and the digest from the first line of `notched show FILE`. The maintainer runs `notched show` on the downloaded file and compares the digest. The pull request template carries the checklist.
 
 Before opening either:
 

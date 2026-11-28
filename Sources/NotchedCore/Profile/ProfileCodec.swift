@@ -229,6 +229,24 @@ extension PanelConstruction {
     return try schema.validate(block)
   }
 
+  /// The first violation of the schema's own subschema for the `subpixelLayout` field `name` or `photoDigest` in
+  /// `block`, worded `subpixelLayout.<field> ...`, or nil when both satisfy it. The `subpixelLayout` definition is a
+  /// `oneOf`, whose violation names neither field.
+  private static func panelLayoutFieldViolation(_ block: JSONValue) throws -> String? {
+    guard let layout = block["subpixelLayout"]?.objectValue,
+      let defs = try JSONValue.parse(profileSchemaText)["$defs"],
+      let fields = defs["subpixelLayout"]?["oneOf"]?[0]?["properties"]?.objectValue
+    else { return nil }
+    for field in ["name", "photoDigest"] {
+      guard let value = layout[field], var sub = fields[field]?.objectValue else { continue }
+      sub["$defs"] = defs
+      if let v = try JSONSchema(.object(sub)).validate(value).first {
+        return "subpixelLayout.\(field) \(v.message)"
+      }
+    }
+    return nil
+  }
+
   /// Reads a panel description file: exactly the `panel` block of a profile (`technology`, and optionally
   /// `subpixelLayout` with `name`, `verification`, and `photoDigest`). A file that is not JSON, names a key the block
   /// does not have, or does not satisfy the schema's `panel` definition (a layout name outside lowercase letters, digits
@@ -248,11 +266,12 @@ extension PanelConstruction {
       }
     }
     // the layout name and the digest are checked against the schema's `panel` definition, the one place their
-    // patterns are stated
-    if let first = try panelSchemaViolations(v).first { throw fail(first.description) }
-    do { return try decode(v) } catch let e as NotchedError {
-      throw fail(e.message.replacingOccurrences(of: "profile: panel ", with: ""))
+    // patterns are stated; the key checks above stay for their clearer message. A block the schema accepts always
+    // decodes, so `decode` below cannot throw here.
+    if let first = try panelSchemaViolations(v).first {
+      throw fail(try panelLayoutFieldViolation(v) ?? first.description)
     }
+    return try decode(v)
   }
 
   static func decode(_ v: JSONValue) throws -> PanelConstruction {

@@ -56,6 +56,11 @@ public struct Session: Sendable {
     guard let contributor = o["contributor"]?.stringValue, !contributor.isEmpty else { throw fail("contributor") }
     guard let date = o["date"]?.stringValue, date.count == 10 else { throw fail("date must be YYYY-MM-DD") }
     let p = o["photometry"]?.objectValue ?? [:]
+    var referenceClearance = 3.0
+    if let clearance = p["referenceClearance"] {
+      guard let d = clearance.doubleValue else { throw fail("photometry referenceClearance must be a number") }
+      referenceClearance = d
+    }
     var lens: RadialDistortion?
     if let l = o["lens"]?.objectValue {
       guard let k1 = l["k1"]?.doubleValue, let k2 = l["k2"]?.doubleValue, let cx = l["cx"]?.doubleValue,
@@ -83,7 +88,7 @@ public struct Session: Sendable {
       key: spec.key, fingerprint: probe.fingerprint, start: spec.start, margin: spec.margin, gap: spec.gap,
       perSide: spec.perSide, fiducialSide: spec.fiducialSide, pitch: spec.pitch, photos: photos, phases: phases,
       dark: o["dark"]?.stringValue, photometryMargin: spec.photometryMargin,
-      referenceClearance: p["referenceClearance"]?.doubleValue ?? 3, lens: lens, parameters: .object(parameters))
+      referenceClearance: referenceClearance, lens: lens, parameters: .object(parameters))
   }
 }
 

@@ -130,20 +130,21 @@ public struct TargetSpec: Equatable, Sendable {
     let p = o["photometry"]?.objectValue ?? [:]
     let probe = try sessionProbe(key: key, fingerprint: fingerprint)
     let shorter = min(probe.key.panelWidth, probe.key.panelHeight)
-    func integer(_ field: String, _ value: JSONValue?, default fallback: Int, min lower: Int, max upper: Int) throws
-      -> Int
-    {
+    func integer(
+      _ field: String, _ value: JSONValue?, default fallback: Int, min lower: Int, max upper: Int, ofPanel: Bool = true
+    ) throws -> Int {
       guard let value else { return fallback }
       guard let n = value.intValue else { throw fail("\(field) must be an integer") }
       guard n >= lower else { throw fail("\(field) must be at least \(lower)") }
-      guard n <= upper else { throw fail("\(field) must be at most \(upper) on this panel") }
+      guard n <= upper else { throw fail("\(field) must be at most \(upper)" + (ofPanel ? " on this panel" : "")) }
       return n
     }
     // Distances stay below half the panel's shorter side; the fiducial squares of one side must fit along the
-    // shorter side; the pitch is bounded by `maxPitch`. Every bound is tied to the panel, so no value can overflow or
-    // plan an unbounded number of frames.
+    // shorter side; the pitch is bounded by `maxPitch`. The distances and fiducial counts are tied to the panel and the
+    // pitch to the fixed `maxPitch`, so no value can overflow or plan an unbounded number of frames.
     let distance = (shorter - 1) / 2
-    let pitch = try integer("photometry pitch", p["pitch"], default: 4, min: 1, max: TargetSpec.maxPitch)
+    let pitch = try integer(
+      "photometry pitch", p["pitch"], default: 4, min: 1, max: TargetSpec.maxPitch, ofPanel: false)
     let margin = try integer("target margin", t["margin"], default: 24, min: 0, max: distance)
     let gap = try integer("target gap", t["gap"], default: 24, min: 0, max: distance)
     let fiducialSide = try integer("target fiducialSide", t["fiducialSide"], default: 8, min: 1, max: shorter)

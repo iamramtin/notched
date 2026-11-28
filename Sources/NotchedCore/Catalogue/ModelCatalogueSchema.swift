@@ -6,7 +6,7 @@ public let modelCatalogueSchemaText = #"""
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://github.com/iamramtin/notched/schema/model-catalogue.schema.json",
     "title": "Notched model catalogue",
-    "description": "A list of Mac models with what cited sources say about each. Documentary: it decides nothing about geometry. A value without a cited source is absent, never null; so is a source date the source does not print. Every source id a model cites is defined in sources, and every source is cited. See docs/definition.md.",
+    "description": "A list of Mac models with what cited sources say about each. Documentary: it decides nothing about geometry. A value without a cited source is absent, never null; so is a source date the source does not print. Every source id a model cites is defined in sources, and every source is cited, and every source has an https url. See docs/definition.md.",
     "type": "object",
     "additionalProperties": false,
     "required": ["schema", "sources", "models"],
@@ -37,7 +37,7 @@ public let modelCatalogueSchemaText = #"""
       "source": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["id", "publisher", "title", "read", "supports"],
+        "required": ["id", "publisher", "title", "read", "supports", "url"],
         "properties": {
           "id": { "$ref": "#/$defs/sourceId" },
           "publisher": { "$ref": "#/$defs/line" },
@@ -46,7 +46,7 @@ public let modelCatalogueSchemaText = #"""
           "read": { "description": "The day the source was read, YYYY-MM-DD.", "type": "string", "pattern": "^20[0-9][0-9]-[01][0-9]-[0-3][0-9]$" },
           "supports": { "description": "What the source is cited for.", "$ref": "#/$defs/line" },
           "reference": { "description": "Where in the source: a section or page.", "$ref": "#/$defs/line" },
-          "url": { "type": "string", "pattern": "^https://[A-Za-z0-9._~:/?#@!$&'()*+,;=%-]+$" },
+          "url": { "description": "Where the source was read: an https address.", "type": "string", "pattern": "^https://[A-Za-z0-9._~:/?#@!$&'()*+,;=%-]+$" },
           "quote": { "description": "The words of the source that carry the cited value, verbatim.", "$ref": "#/$defs/line" }
         }
       },

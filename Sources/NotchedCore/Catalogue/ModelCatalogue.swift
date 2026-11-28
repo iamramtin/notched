@@ -19,13 +19,14 @@ public struct ModelCatalogue: Equatable, Sendable {
     public let supports: String
     /// Where in the source: a section or page.
     public let reference: String?
-    public let url: String?
+    /// Where the source was read: an `https://` address.
+    public let url: String
     /// The words of the source that carry the cited value, verbatim.
     public let quote: String?
 
     public init(
       id: String, publisher: String, title: String, dated: String?, read: String, supports: String,
-      reference: String? = nil, url: String? = nil, quote: String? = nil
+      reference: String? = nil, url: String, quote: String? = nil
     ) {
       self.id = id
       self.publisher = publisher
@@ -162,7 +163,7 @@ extension ModelCatalogue {
         title: try str(s["title"], "sources[\(i)].title"), dated: try optStr(s["dated"], "sources[\(i)].dated"),
         read: try str(s["read"], "sources[\(i)].read"), supports: try str(s["supports"], "sources[\(i)].supports"),
         reference: try optStr(s["reference"], "sources[\(i)].reference"),
-        url: try optStr(s["url"], "sources[\(i)].url"),
+        url: try str(s["url"], "sources[\(i)].url"),
         quote: try optStr(s["quote"], "sources[\(i)].quote"))
     }
     let models = try rawModels.enumerated().map { i, m -> Model in
@@ -194,11 +195,10 @@ extension ModelCatalogue.Source {
   public var json: JSONValue {
     var o: [String: JSONValue] = [
       "id": .string(id), "publisher": .string(publisher), "title": .string(title), "read": .string(read),
-      "supports": .string(supports),
+      "supports": .string(supports), "url": .string(url),
     ]
     if let dated { o["dated"] = .string(dated) }
     if let reference { o["reference"] = .string(reference) }
-    if let url { o["url"] = .string(url) }
     if let quote { o["quote"] = .string(quote) }
     return .object(o)
   }

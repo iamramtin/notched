@@ -81,7 +81,7 @@ extension ModelCoverage {
       if let reference = s.reference { parts.append("Where: \(reference)") }
       if let dated = s.dated { parts.append("Dated \(dated)") }
       parts.append("Read \(s.read)")
-      if let url = s.url { parts.append("<\(url)>") }
+      parts.append("<\(s.url)>")
       if let quote = s.quote { parts.append("Quote: \u{201C}\(quote)\u{201D}") }
       out.append("\(i + 1). " + oneLine(parts.joined(separator: ". ")) + ".")
     }

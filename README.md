@@ -7,7 +7,7 @@
 
 # Notched
 
-Notched gives the real outline of a MacBook's notch in panel pixels, with a stated error and a status that says how far to trust it. It includes a measuring app that needs no camera, a hand-fit tool, a versioned profile format, Swift libraries, a command line, and an MCP server.
+Notched gives the real outline of a MacBook's notch in panel pixels, with a stated error and a status that says how far to trust it. It includes a measuring app that needs no camera session, a hand-fit tool, a versioned profile format, Swift libraries, a command line, and an MCP server.
 
 macOS describes the notch only as a rectangle: 185 × 32 points on a 3024 × 1964 panel. The real cut-out has rounded corners and partly covers the pixels along its edge, and screen capture never sees it at all, so a screenshot shows content the panel hides.
 
@@ -90,7 +90,7 @@ Rect<PanelPixels>(x: 1303.0, y: 0.0, width: 418.0, height: 78.0)
 - **Apps around the notch.** `Notch.builtIn()` gives the outline, rings, offsets, and a window frame over the notch.
 - **Screenshots and recordings.** `coverageRaster(_:mode:)` gives each pixel's covered fraction, so a copy shows what the panel shows.
 - **Design and mock-ups.** `notched export` writes the outline and offsets as SVG, and `notched validate-shape` checks a drawn shape, or a picture of one (macOS), against a profile.
-- **MCP clients.** `notched-mcp` offers the same operations over standard input and output ([`docs/agents.md`](docs/agents.md)).
+- **MCP clients.** `notched-mcp` offers seven of the operations (`list_displays`, `get_profile`, `get_coverage`, `export_path`, `transform`, `validate_shape`, `get_reported_geometry`) over standard input and output; [`docs/agents.md`](docs/agents.md) lists which commands have no tool.
 
 ## Make a profile
 
@@ -100,7 +100,7 @@ Rect<PanelPixels>(x: 1303.0, y: 0.0, width: 418.0, height: 78.0)
 
   ![NotchFit's HUD in the Box stage](docs/images/notchfit-hud.png)
 
-- **Notched Measure** needs no camera. A probe finds the edge roughly, then a session of about 90 minutes pins it down: the observer judges alignments on the panel itself, and calibration against shapes of known geometry removes the observer's own bias. It exports a `measured` profile with 95% bounds.
+- **Notched Measure** needs no camera session. A probe finds the edge roughly, then a session of about 90 minutes pins it down: the observer judges alignments on the panel itself, and calibration against shapes of known geometry removes the observer's own bias. It exports a `measured` profile with 95% bounds once one close-up photo of the panel's subpixels (a phone through a magnifier or macro lens) has verified the layout; its digest is recorded in the profile. Without the photo the session exports `seed` and names the cap.
 
 Both are signed locally, as [`CONTRIBUTING.md`](CONTRIBUTING.md#signing-notchfit) shows. [`docs/demo.md`](docs/demo.md) walks through a hand fit to a drawn ring, and [`docs/measuring.md`](docs/measuring.md) covers the details.
 
@@ -127,7 +127,7 @@ Every result from a profile carries its status, and a `seed` stays a seed throug
 | `NotchedMac` | macOS | Display identification, what macOS reports (`ReportedGeometry.builtIn()`), and `Notch` |
 | `NotchedSwiftUI`, `NotchedAppKit` | macOS | `Shape`, `CGPath`, and `CAShapeLayer` adapters |
 | `notched` | macOS, Linux | The command line: `identify` (macOS only), `show`, `validate`, `target` (draws the frames a camera session photographs), `reduce`, `export`, `release-assets` (the files of a release of the published profiles, and a check of a written set), `design`, `transform`, `validate-shape`, `report` (macOS only), `compare`, and `coverage` (which catalogued models have profiles and records; the pixel raster is `export --format coverage`, and `--format coverage-png` writes it as a greyscale picture) |
-| `notched-mcp` | macOS, Linux | The same operations as an MCP server |
+| `notched-mcp` | macOS, Linux | Seven of the operations as an MCP server |
 | Notched Measure | macOS 15 | The measuring app and camera target viewer, in `apps/Measure` |
 | NotchFit | macOS 13 | The hand-fit app, in `apps/NotchFit` |
 
@@ -139,7 +139,7 @@ It doesn't capture the screen or ask for Screen Recording permission. It doesn't
 
 ## FAQ
 
-**Does measuring need a camera or special equipment?** No. Notched Measure uses the panel and the observer's eye, which sees two edges misaligned by far less than a pixel.
+**Does measuring need a camera or special equipment?** No camera session. Notched Measure uses the panel and the observer's eye, which sees two edges misaligned by far less than a pixel. Reaching `measured` needs one close-up photo of the panel's subpixels (a phone through a magnifier or macro lens), whose digest the profile records. Without it the session exports `seed` and names the cap.
 
 **Why not use the rectangle macOS reports?** A mask drawn from it blacks out pixels the panel shows and misses the corners' shape, which shows in screenshots, recordings, and designs close to the notch.
 

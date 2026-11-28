@@ -69,6 +69,184 @@ extension TargetLayout {
   }
 }
 
+/// What a camera session file says about the target, and nothing about the photos: the part of the session that
+/// decides which frames `reduceSession` reads. `Session.decode` takes these fields from `TargetSpec.decode`, so the
+/// target a session is photographed with and the target it is reduced against come from one reading of one file.
+public struct TargetSpec: Equatable, Sendable {
+  public var method: MeasurementMethod
+  public var key: ProfileKey
+  /// Relative path of the start profile.
+  public var start: String
+  public var margin: Int
+  public var gap: Int
+  public var perSide: Int
+  public var fiducialSide: Int
+  /// Photometry grid pitch, in panel pixels.
+  public var pitch: Int
+  /// Photometry: how far the lit area extends beyond the start contour's bounding box.
+  public var photometryMargin: Int
+
+  public init(
+    method: MeasurementMethod, key: ProfileKey, start: String, margin: Int = 24, gap: Int = 24, perSide: Int = 4,
+    fiducialSide: Int = 8, pitch: Int = 4, photometryMargin: Int = 12
+  ) {
+    self.method = method
+    self.key = key
+    self.start = start
+    self.margin = margin
+    self.gap = gap
+    self.perSide = perSide
+    self.fiducialSide = fiducialSide
+    self.pitch = pitch
+    self.photometryMargin = photometryMargin
+  }
+
+  /// Reads `method`, `key`, `start`, `target` {"margin", "gap", "perSide", "fiducialSide"}, and `photometry` {"pitch",
+  /// "margin"} of a session document; absent values take the defaults 24, 24, 4, 8, 4, and 12. Photos, phases, and the
+  /// dark frame are not read. Throws a usage error when the method is not edge-integration or photometry, the key or
+  /// start is missing or invalid, or the pitch is below 1.
+  public static func decode(_ v: JSONValue) throws -> TargetSpec {
+    func fail(_ what: String) -> NotchedError { NotchedError(.usage, "session: \(what)") }
+    guard let o = v.objectValue else { throw fail("not an object") }
+    guard let m = o["method"]?.stringValue, let method = MeasurementMethod(rawValue: m),
+      method == .edgeIntegration || method == .photometry
+    else { throw fail("method must be edge-integration or photometry") }
+    guard let key = o["key"], o["fingerprint"] != nil, let start = o["start"]?.stringValue else {
+      throw fail("key, fingerprint, and start are required")
+    }
+    let t = o["target"]?.objectValue ?? [:]
+    let p = o["photometry"]?.objectValue ?? [:]
+    let pitch = p["pitch"]?.intValue ?? 4
+    guard pitch >= 1 else { throw fail("photometry pitch must be at least 1") }
+    return TargetSpec(
+      method: method, key: try sessionProbe(key: key, fingerprint: o["fingerprint"]!).key, start: start,
+      margin: t["margin"]?.intValue ?? 24, gap: t["gap"]?.intValue ?? 24, perSide: t["perSide"]?.intValue ?? 4,
+      fiducialSide: t["fiducialSide"]?.intValue ?? 8, pitch: pitch, photometryMargin: p["margin"]?.intValue ?? 12)
+  }
+}
+
+/// What a frame of the target is for.
+public enum TargetRole: String, Equatable, Sendable {
+  /// The field and its fiducials: read by edge integration, and by photometry for the homography.
+  case edge
+  /// Nothing lit: photometry's dark frame.
+  case dark
+  /// One phase of photometry's single-pixel grid.
+  case phase
+}
+
+/// One picture the session is photographed with.
+public struct TargetFrame: Equatable, Sendable {
+  /// The file name `notched target` writes it under: `edge.png`, `dark.png`, or `phase-<dx>-<dy>.png`.
+  public let name: String
+  public let role: TargetRole
+  /// The grid phase of a `phase` frame; nil for the others.
+  public let phase: GridPhase?
+
+  public init(name: String, role: TargetRole, phase: GridPhase?) {
+    self.name = name
+    self.role = role
+    self.phase = phase
+  }
+}
+
+/// The target of a session against its start profile: the layout of the edge frame, the lit area of the photometry
+/// grid, and every frame in the order reduction reads them (edge, then for photometry dark and the phases by row, then
+/// column).
+public struct TargetPlan: Equatable, Sendable {
+  public let layout: TargetLayout
+  /// The area the photometry grid is lit in; nil for edge integration.
+  public let photometryArea: PixelRect?
+  public let frames: [TargetFrame]
+
+  public init(layout: TargetLayout, photometryArea: PixelRect?, frames: [TargetFrame]) {
+    self.layout = layout
+    self.photometryArea = photometryArea
+    self.frames = frames
+  }
+}
+
+/// The target `spec` asks for around `start`'s contour: the region is the contour's bounding box rounded outward to
+/// whole pixels, the layout is `targetLayout` of that region on the key's panel, and photometry lights the region
+/// grown by the photometry margin, clipped to the panel. `reduceSession` reads the same plan, so the frames drawn from
+/// it are the frames reduction expects.
+///
+/// Throws a profile error when `start` has no contour or is for another panel size than the session's key, and a usage
+/// error when fewer than three sides of the region have room for fiducials.
+public func targetPlan(_ spec: TargetSpec, start: Profile) throws -> TargetPlan {
+  try requireContour(start)
+  guard start.key.panelWidth == spec.key.panelWidth, start.key.panelHeight == spec.key.panelHeight else {
+    throw NotchedError(
+      .profile,
+      "the start profile is for a \(start.key.panelWidth)×\(start.key.panelHeight) px panel, the session's key for \(spec.key.panelWidth)×\(spec.key.panelHeight)"
+    )
+  }
+  let xs = start.polygon.map(\.x)
+  let ys = start.polygon.map(\.y)
+  let region = PixelRect.enclosing(
+    Rect<PanelPixels>(x: xs.min()!, y: ys.min()!, width: xs.max()! - xs.min()!, height: ys.max()! - ys.min()!))
+  let layout = try targetLayout(
+    region: region, panelWidth: spec.key.panelWidth, panelHeight: spec.key.panelHeight, margin: spec.margin,
+    gap: spec.gap, perSide: spec.perSide, fiducialSide: spec.fiducialSide)
+  var frames = [TargetFrame(name: "edge.png", role: .edge, phase: nil)]
+  var area: PixelRect?
+  if spec.method == .photometry {
+    area = PixelRect(
+      x: region.x - spec.photometryMargin, y: region.y - spec.photometryMargin,
+      width: region.width + 2 * spec.photometryMargin, height: region.height + 2 * spec.photometryMargin
+    ).intersection(PixelRect(x: 0, y: 0, width: spec.key.panelWidth, height: spec.key.panelHeight))
+    frames.append(TargetFrame(name: "dark.png", role: .dark, phase: nil))
+    for phase in GridPhase.all(pitch: spec.pitch) {  // by row (dy), then column (dx): the order reduction reads
+      frames.append(TargetFrame(name: "phase-\(phase.dx)-\(phase.dy).png", role: .phase, phase: phase))
+    }
+  }
+  return TargetPlan(layout: layout, photometryArea: area, frames: frames)
+}
+
+/// The levels of `frame` on a `panelWidth`×`panelHeight` panel, row-major from the top-left: 255 where the frame
+/// lights a pixel, 0 elsewhere. An edge frame lights `plan.layout.lit`, a phase frame the pixels of its grid phase
+/// inside `plan.photometryArea`, a dark frame none. Fields and fiducials are filled by rectangle, with the same
+/// test per pixel centre as `TargetLayout.lit`.
+public func targetLevels(_ frame: TargetFrame, plan: TargetPlan, panelWidth: Int, panelHeight: Int) -> [UInt8] {
+  var levels = [UInt8](repeating: 0, count: panelWidth * panelHeight)
+  func fill(_ r: PixelRect) {
+    let c = r.intersection(PixelRect(x: 0, y: 0, width: panelWidth, height: panelHeight))
+    guard !c.isEmpty else { return }
+    for y in c.y..<c.maxY {
+      let row = y * panelWidth
+      for x in c.x..<c.maxX { levels[row + x] = 255 }
+    }
+  }
+  switch frame.role {
+  case .dark:
+    break
+  case .edge:
+    fill(plan.layout.field)
+    let half = Double(plan.layout.fiducialSide) / 2
+    /// The whole pixels whose centres lie strictly within `half` of `centre`.
+    func span(_ centre: Double) -> Range<Int> {
+      let first = Int((centre - half - 0.5).rounded(.down)) - 1
+      let last = Int((centre + half - 0.5).rounded(.up)) + 1
+      let hits = (first...last).filter { abs(Double($0) + 0.5 - centre) < half }
+      guard let lo = hits.first, let hi = hits.last else { return 0..<0 }
+      return lo..<(hi + 1)
+    }
+    for f in plan.layout.fiducials {
+      let xs = span(f.x)
+      let ys = span(f.y)
+      fill(PixelRect(x: xs.lowerBound, y: ys.lowerBound, width: xs.count, height: ys.count))
+    }
+  case .phase:
+    guard let phase = frame.phase, let area = plan.photometryArea else { break }
+    let c = area.intersection(PixelRect(x: 0, y: 0, width: panelWidth, height: panelHeight))
+    guard !c.isEmpty else { break }
+    for y in c.y..<c.maxY {
+      for x in c.x..<c.maxX where phase.lit(x: x, y: y) { levels[y * panelWidth + x] = 255 }
+    }
+  }
+  return levels
+}
+
 /// The layout's fiducials in a photo, in the layout's order. Bright regions are found as Shot's method does (the
 /// field is the largest and is dropped; fiducials are those within half to twice the median area of the rest), then
 /// matched to the layout by position: both point sets are normalised per axis by their mean and spread, and each

@@ -862,3 +862,245 @@ private let imageIO: Bool = {
     #endif
   }
 }
+
+/// `notched target`: the frames of a camera session, drawn at panel resolution, and the photographs of them reduced.
+@Suite(.serialized) struct TargetCommandTests {
+  static let panelWidth = 600
+  static let panelHeight = 300
+  /// The housing the synthetic photographs show: a 200×40 px notch, left corner a circle of radius 12, right corner a
+  /// superellipse of exponent 4 and radius 14. Not a measurement of any device.
+  static let truth = notchOutline(
+    x: 200, width: 200, height: 40, radius: 12, exponent: 2, rightRadius: 14, rightExponent: 4)
+  /// The start contour: inside the housing by 1.5 px at the sides and 1 px at the bottom.
+  static let start = notchOutline(
+    x: 201.5, width: 197, height: 39, radius: 11, exponent: 2, rightRadius: 13, rightExponent: 4)
+
+  /// Writes `start.json` and `session.json` in `dir`; `extra` adds or replaces session keys. The session's key is the
+  /// rig's; the start profile's is `startKey` when given.
+  private func writeSession(
+    in dir: URL, method: String, extra: [String: JSONValue] = [:], startKey: ProfileKey? = nil
+  ) throws {
+    let key = ProfileKey(
+      modelIdentifier: "Test1,1", panelWidth: Self.panelWidth, panelHeight: Self.panelHeight, displayVendor: 0,
+      displayProduct: 0)
+    let start = try Profile(
+      id: "start", key: startKey ?? key, fingerprint: Fingerprint(reportedNotch: nil, scale: 2),
+      contour: Self.start.map { ContourVertex(x: $0.x, y: $0.y, sigma: 1) }, status: .seed, scope: .device
+    ).sealed()
+    try Data(try start.fileBytes()).write(to: dir.appendingPathComponent("start.json"))
+    var session: [String: JSONValue] = [
+      "method": .string(method), "scope": .string("device"), "contributor": .string("test"),
+      "date": .string("2026-11-03"),
+      "key": .object([
+        "modelIdentifier": .string(key.modelIdentifier), "panelWidth": .integer(key.panelWidth),
+        "panelHeight": .integer(key.panelHeight), "displayVendor": .integer(key.displayVendor),
+        "displayProduct": .integer(key.displayProduct),
+      ]), "fingerprint": start.json["fingerprint"]!, "start": .string("start.json"),
+    ]
+    session.merge(extra) { _, new in new }
+    try Data(try JSONValue.object(session).canonicalPretty()).write(to: dir.appendingPathComponent("session.json"))
+  }
+
+  private func files(_ dir: URL) throws -> [String: [UInt8]] {
+    var out: [String: [UInt8]] = [:]
+    for name in try FileManager.default.contentsOfDirectory(atPath: dir.path) {
+      out[name] = [UInt8](try Data(contentsOf: dir.appendingPathComponent(name)))
+    }
+    return out
+  }
+
+  /// Two runs of the binary write the same files with the same bytes, the bytes are the core's frames, and the JSON
+  /// lists each file's digest.
+  @Test func targetCommandWritesFramesTwiceTheSame() throws {
+    let dir = try scratch()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    try writeSession(in: dir, method: "photometry")
+    let session = dir.appendingPathComponent("session.json").path
+    let first = try runCLI(["target", session, "--out", dir.appendingPathComponent("a").path, "--json"])
+    let second = try runCLI(["target", session, "--out", dir.appendingPathComponent("b").path, "--json"])
+    #expect(first.status == 0 && second.status == 0, "\(first.stderr + second.stderr)")
+    let a = try files(dir.appendingPathComponent("a"))
+    #expect(a == (try files(dir.appendingPathComponent("b"))))
+    #expect(first.stdout.replacingOccurrences(of: "/a", with: "/b") == second.stdout)
+    let names = ["edge.png", "dark.png"] + (0..<4).flatMap { dy in (0..<4).map { dx in "phase-\(dx)-\(dy).png" } }
+    #expect(Set(a.keys) == Set(names), "\(a.keys.sorted())")
+    // the bytes are the core's frames
+    let spec = try TargetSpec.decode(try JSONValue.parse(try readFileBytes(session)))
+    let start = try Profile.decode(
+      try JSONValue.parse(try readFileBytes(dir.appendingPathComponent("start.json").path)))
+    let plan = try targetPlan(spec, start: start)
+    for frame in plan.frames {
+      let levels = targetLevels(frame, plan: plan, panelWidth: Self.panelWidth, panelHeight: Self.panelHeight)
+      #expect(
+        a[frame.name] == GreyscalePNG.encode(width: Self.panelWidth, height: Self.panelHeight, levels: levels),
+        "\(frame.name)")
+    }
+    // the summary
+    let doc = try JSONValue.parse(Array(first.stdout.utf8))
+    #expect(doc["ok"] == .bool(true) && doc["method"] == .string("photometry"))
+    #expect(
+      doc["panel"]?["width"] == .integer(Self.panelWidth) && doc["panel"]?["height"] == .integer(Self.panelHeight))
+    #expect(doc["layout"]?["sides"] == .array([.string("left"), .string("right"), .string("bottom")]))
+    #expect(doc["layout"]?["fiducialSide"] == .integer(8))
+    #expect(doc["photometryArea"] != .null)
+    let frames = try #require(doc["frames"]?.arrayValue)
+    #expect(frames.compactMap { $0["file"]?.stringValue } == names)
+    for f in frames {
+      let name = try #require(f["file"]?.stringValue)
+      #expect(f["sha256"]?.stringValue == SHA256.hash(try #require(a[name])).prefixed, "\(name)")
+    }
+    #expect(frames[2]["dx"] == .integer(0) && frames[3]["dx"] == .integer(1) && frames[6]["dy"] == .integer(1))
+    // text output: one line per file; edge integration draws the edge frame only
+    let text = try runCLI(["target", session, "--out", dir.appendingPathComponent("c").path])
+    #expect(
+      text.status == 0 && text.stdout.hasPrefix("edge.png  edge target\ndark.png  dark frame\n"), "\(text.stdout)")
+    try writeSession(in: dir, method: "edge-integration")
+    let edge = try runCLI(["target", session, "--out", dir.appendingPathComponent("d").path, "--json"])
+    #expect(edge.status == 0, "\(edge.stderr)")
+    #expect(try files(dir.appendingPathComponent("d")).keys.sorted() == ["edge.png"])
+    #expect(try JSONValue.parse(Array(edge.stdout.utf8))["photometryArea"] == .null)
+  }
+
+  @Test func targetCommandErrors() throws {
+    let dir = try scratch()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let out = dir.appendingPathComponent("out").path
+    let session = dir.appendingPathComponent("session.json").path
+    func code(_ r: (status: Int32, stdout: String, stderr: String)) -> String? {
+      (try? JSONValue.parse(Array(r.stdout.utf8)))?["error"]?.stringValue
+    }
+    // no session file
+    var r = try runCLI(["target", session, "--out", out, "--json"])
+    #expect(r.status == 1 && code(r) == "file", "\(r.stdout)")
+    // a session that is not JSON
+    try Data("{".utf8).write(to: URL(fileURLWithPath: session))
+    r = try runCLI(["target", session, "--out", out, "--json"])
+    #expect(r.status == 1 && code(r) == "file", "\(r.stdout)")
+    // a method the target does not serve
+    try writeSession(in: dir, method: "row-mask")
+    r = try runCLI(["target", session, "--out", out, "--json"])
+    #expect(r.status == 2 && code(r) == "usage", "\(r.stdout)")
+    // a missing start profile
+    try writeSession(in: dir, method: "edge-integration")
+    try FileManager.default.removeItem(at: dir.appendingPathComponent("start.json"))
+    r = try runCLI(["target", session, "--out", out, "--json"])
+    #expect(r.status == 1 && code(r) == "file", "\(r.stdout)")
+    // a start for another panel
+    try writeSession(
+      in: dir, method: "edge-integration",
+      startKey: ProfileKey(
+        modelIdentifier: "Test1,1", panelWidth: Self.panelWidth + 2, panelHeight: Self.panelHeight, displayVendor: 0,
+        displayProduct: 0))
+    r = try runCLI(["target", session, "--out", out, "--json"])
+    #expect(r.status == 1 && code(r) == "profile", "\(r.stdout)")
+    // a region with fewer than three sides of room
+    try writeSession(
+      in: dir, method: "edge-integration", extra: ["target": .object(["margin": .integer(300)])])
+    r = try runCLI(["target", session, "--out", out, "--json"])
+    #expect(r.status == 2 && code(r) == "usage", "\(r.stdout)")
+    // a directory that cannot be made: its parent is a file
+    try writeSession(in: dir, method: "edge-integration")
+    r = try runCLI(["target", session, "--out", session + "/frames", "--json"])
+    #expect(r.status == 1 && code(r) == "file", "\(r.stdout)")
+    // none of the failures left a frame, and without --json the message goes to standard error
+    #expect(!FileManager.default.fileExists(atPath: out))
+    r = try runCLI(["target", session, "--out", session + "/frames"])
+    #expect(r.status == 1 && r.stdout.isEmpty && r.stderr.hasPrefix("notched: cannot create"), "\(r.stderr)")
+    // no --out
+    #expect(try runCLI(["target", session]).status == 2)
+  }
+
+  /// The tool's frames, photographed by the forward model through three known cameras, reduce to the housing within
+  /// the profile's own stated error: the edge target drawn with non-default parameters, the housing occluding it, a
+  /// homography per photo, blur and noise.
+  @Test func targetPhotographsReduceToTheHousing() throws {
+    let dir = try scratch()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let photos = (1...3).map { "photo-\($0).pfm" }
+    try writeSession(
+      in: dir, method: "edge-integration",
+      extra: [
+        "target": .object([
+          "margin": .integer(20), "gap": .integer(20), "perSide": .integer(5), "fiducialSide": .integer(6),
+        ]), "photos": .array(photos.map { .string($0) }),
+      ])
+    let session = dir.appendingPathComponent("session.json").path
+    let target = try runCLI(["target", session, "--out", dir.appendingPathComponent("target").path])
+    #expect(target.status == 0, "\(target.stderr)")
+    // what the tool wrote is the frame the forward model emits
+    let png = [UInt8](try Data(contentsOf: dir.appendingPathComponent("target/edge.png")))
+    let spec = try TargetSpec.decode(try JSONValue.parse(try readFileBytes(session)))
+    let start = try Profile.decode(
+      try JSONValue.parse(try readFileBytes(dir.appendingPathComponent("start.json").path)))
+    let plan = try targetPlan(spec, start: start)
+    let levels = targetLevels(plan.frames[0], plan: plan, panelWidth: Self.panelWidth, panelHeight: Self.panelHeight)
+    #expect(png == GreyscalePNG.encode(width: Self.panelWidth, height: Self.panelHeight, levels: levels))
+    var scene = SyntheticScene(
+      emission: { x, y in
+        x >= 0 && x < Self.panelWidth && y >= 0 && y < Self.panelHeight && levels[y * Self.panelWidth + x] == 255
+          ? 0.8 : 0
+      }, occluder: Self.truth)
+    scene.depth = 0
+    let poses: [(dx: Double, roll: Double)] = [(-150, -0.02), (0, 0), (150, 0.03)]
+    for (i, pose) in poses.enumerated() {
+      // 4 photo px per panel px, from 400 mm at a 0.1 mm pitch
+      let camera = SyntheticCamera(
+        centre: CameraCentre(x: 300 + pose.dx, y: 40, z: 4000), target: Point(x: 300, y: 40), focal: 16000,
+        roll: pose.roll, width: 1320, height: 520)
+      var options = PhotoOptions()
+      options.blur = 1.5
+      options.noise = 0.01
+      let photo = renderPhoto(scene, camera: camera, options: options, seed: UInt64(901 + i))
+      try Data(writePFM(LinearImage(channels: [photo]))).write(to: dir.appendingPathComponent(photos[i]))
+    }
+    let profilePath = dir.appendingPathComponent("profile.json").path
+    let reduced = try runCLI(["reduce", session, "--out", profilePath, "--json"])
+    #expect(reduced.status == 0, "\(reduced.stdout + reduced.stderr)")
+    let summary = try JSONValue.parse(Array(reduced.stdout.utf8))
+    #expect(summary["status"] == .string("measured"), "\(summary)")
+    let profile = try Profile.decode(try JSONValue.parse(try readFileBytes(profilePath)))
+    let curved = curvedVertices(profile.polygon)
+    var errors: [Bool: [Double]] = [:]
+    var inside: [Bool: Int] = [:]
+    for (i, v) in profile.contour.enumerated() where (v.sigma ?? 0) > 0 && v.y >= 1.5 {
+      let e = abs(Self.distance(from: v.point, to: Self.truth))
+      errors[curved[i], default: []].append(e)
+      if e <= 1.96 * (v.sigma ?? 0) { inside[curved[i], default: 0] += 1 }
+    }
+    let stated = [false: profile.error.contourMax95Straight, true: profile.error.contourMax95Corner]
+    for corner in [false, true] {
+      let name = corner ? "corner" : "straight"
+      let e = errors[corner, default: []].sorted()
+      #expect(e.count > 50, "\(name): \(e.count) vertices")
+      guard !e.isEmpty else { continue }
+      let p95 = e[max(0, Int((0.95 * Double(e.count)).rounded(.up)) - 1)]
+      let figure = try #require(stated[corner] ?? nil, "\(name): no stated error")
+      print(
+        "target e2e \(name): n \(e.count), p95 \(p95), stated \(figure), max \(e.last!), within 1.96 sigma \(inside[corner, default: 0])"
+      )
+      #expect(p95 <= figure, "\(name): 95th percentile \(p95) px above the stated \(figure) px")
+      #expect(figure <= 0.5, "\(name): the stated error \(figure) px is above 0.5 px")
+      #expect(Double(inside[corner, default: 0]) / Double(e.count) >= 0.90, "\(name): within 1.96 sigma")
+      #expect(e.last! <= 0.3, "\(name): worst vertex \(e.last!) px")
+    }
+  }
+
+  /// Distance from `p` to the closed polygon, positive outside it.
+  static func distance(from p: Point<PanelPixels>, to poly: [Point<PanelPixels>]) -> Double {
+    var best = Double.infinity
+    var inside = false
+    for i in poly.indices {
+      let a = poly[i]
+      let b = poly[(i + 1) % poly.count]
+      let ab = b - a
+      let t = max(0, min(1, (p - a).dot(ab) / max(1e-12, ab.dot(ab))))
+      best = min(best, p.distance(to: a + ab * t))
+      if (a.y > p.y) != (b.y > p.y), p.x < a.x + (p.y - a.y) / (b.y - a.y) * (b.x - a.x) { inside.toggle() }
+    }
+    return inside ? -best : best
+  }
+}
+
+private func readFileBytes(_ path: String) throws -> [UInt8] {
+  [UInt8](try Data(contentsOf: URL(fileURLWithPath: path)))
+}

@@ -22,7 +22,7 @@ struct NotchedCommand: ParsableCommand {
     abstract: "Measured display cut-out geometry: profiles, validation, reduction, and export; and what macOS reports.",
     version: Notched.version,
     subcommands: [
-      Identify.self, Show.self, Validate.self, Reduce.self, Export.self, Design.self, TransformPoints.self,
+      Identify.self, Show.self, Validate.self, Target.self, Reduce.self, Export.self, Design.self, TransformPoints.self,
       ValidateShape.self, Report.self, Compare.self, Coverage.self,
     ])
 
@@ -276,6 +276,86 @@ struct Compare: ParsableCommand {
     } else {
       print(Operations.compareText(comparison))
     }
+  }
+}
+
+struct Target: ParsableCommand {
+  static let configuration = CommandConfiguration(
+    abstract: "Draw the frames a camera session photographs, as PNG files.",
+    discussion: """
+      Draws the frames a camera session photographs; measures nothing. The session file gives the method, key, start \
+      profile, and target parameters, and the frames are exactly those `reduce` reads: the edge target (edge.png), \
+      and for photometry also dark.png and one phase-DX-DY.png per grid phase. Each is 8-bit greyscale at the \
+      panel's size, 255 lit and 0 dark. The same session gives the same bytes. Show each frame one to one on the \
+      panel and photograph it; the session lists the photos.
+      """)
+
+  @Argument(help: "The camera session file.") var session: String
+  @Option(help: "The directory to write the frames in; created when missing.") var out: String
+  @Flag(help: "Print a JSON summary of the layout and the frames.") var json = false
+
+  func run() throws {
+    let spec = try TargetSpec.decode(try JSONValue.parse(try readFile(session)))
+    let base = URL(fileURLWithPath: session).deletingLastPathComponent()
+    let start = try loadValidProfile(base.appendingPathComponent(spec.start).path)
+    let plan = try targetPlan(spec, start: start)
+    let directory = URL(fileURLWithPath: out, isDirectory: true)
+    do {
+      try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    } catch {
+      throw NotchedError(.file, "cannot create \(out): \(error.localizedDescription)")
+    }
+    var written: [(frame: TargetFrame, digest: String)] = []
+    for frame in plan.frames {
+      let levels = targetLevels(frame, plan: plan, panelWidth: spec.key.panelWidth, panelHeight: spec.key.panelHeight)
+      let png = GreyscalePNG.encode(width: spec.key.panelWidth, height: spec.key.panelHeight, levels: levels)
+      try writeOutput(png, to: directory.appendingPathComponent(frame.name).path)
+      written.append((frame, SHA256.hash(png).prefixed))
+    }
+    if json {
+      printJSON(summary(spec: spec, plan: plan, written: written))
+    } else {
+      for (frame, _) in written { print("\(frame.name)  \(describe(frame))") }
+    }
+  }
+
+  private func describe(_ frame: TargetFrame) -> String {
+    switch frame.role {
+    case .edge: return "edge target"
+    case .dark: return "dark frame"
+    case .phase: return "grid phase dx \(frame.phase?.dx ?? 0), dy \(frame.phase?.dy ?? 0)"
+    }
+  }
+
+  private func summary(spec: TargetSpec, plan: TargetPlan, written: [(frame: TargetFrame, digest: String)])
+    -> JSONValue
+  {
+    func rect(_ r: PixelRect) -> JSONValue {
+      .object(["x": .integer(r.x), "y": .integer(r.y), "width": .integer(r.width), "height": .integer(r.height)])
+    }
+    let layout = plan.layout
+    var o: [String: JSONValue] = [
+      "ok": .bool(true), "method": .string(spec.method.rawValue),
+      "panel": .object(["width": .integer(spec.key.panelWidth), "height": .integer(spec.key.panelHeight)]),
+      "layout": .object([
+        "field": rect(layout.field),
+        "fiducials": .array(layout.fiducials.map { .array([.number($0.x), .number($0.y)]) }),
+        "fiducialSide": .integer(layout.fiducialSide), "sides": .array(layout.sides.map { .string($0) }),
+      ]),
+      "photometryArea": plan.photometryArea.map(rect) ?? .null,
+    ]
+    o["frames"] = .array(
+      written.map { frame, digest in
+        var f: [String: JSONValue] = [
+          "file": .string(frame.name), "role": .string(frame.role.rawValue), "sha256": .string(digest),
+        ]
+        if let phase = frame.phase {
+          f["dx"] = .integer(phase.dx)
+          f["dy"] = .integer(phase.dy)
+        }
+        return .object(f)
+      })
+    return .object(o)
   }
 }
 

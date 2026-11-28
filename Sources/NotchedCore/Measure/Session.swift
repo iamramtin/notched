@@ -28,6 +28,8 @@ public struct Session: Sendable {
   public var gap: Int
   public var perSide: Int
   public var fiducialSide: Int
+  /// Photometry grid pitch, in panel pixels.
+  public var pitch: Int
   public var photos: [String]
   public var phases: [(phase: GridPhase, photo: String)]
   public var dark: String?
@@ -37,30 +39,27 @@ public struct Session: Sendable {
   /// Everything that affects the result except file paths, for the evidence digest.
   public var parameters: JSONValue
 
+  /// The target part of the session: what `targetPlan` draws and `reduceSession` reads.
+  public var targetSpec: TargetSpec {
+    TargetSpec(
+      method: method, key: key, start: start, margin: margin, gap: gap, perSide: perSide, fiducialSide: fiducialSide,
+      pitch: pitch, photometryMargin: photometryMargin)
+  }
+
   public static func decode(_ v: JSONValue) throws -> Session {
     func fail(_ what: String) -> NotchedError { NotchedError(.usage, "session: \(what)") }
     guard let o = v.objectValue else { throw fail("not an object") }
-    guard let m = o["method"]?.stringValue, let method = MeasurementMethod(rawValue: m),
-      method == .edgeIntegration || method == .photometry
-    else { throw fail("method must be edge-integration or photometry") }
+    let spec = try TargetSpec.decode(v)
     guard let scopeText = o["scope"]?.stringValue, let scope = ProfileScope(rawValue: scopeText) else {
       throw fail("scope must be model or device")
     }
     guard let contributor = o["contributor"]?.stringValue, !contributor.isEmpty else { throw fail("contributor") }
     guard let date = o["date"]?.stringValue, date.count == 10 else { throw fail("date must be YYYY-MM-DD") }
     // key and fingerprint in the profile's own JSON form, checked through a throwaway profile
-    guard let key = o["key"], let fp = o["fingerprint"], let start = o["start"]?.stringValue else {
+    guard let key = o["key"], let fingerprint = o["fingerprint"] else {
       throw fail("key, fingerprint, and start are required")
     }
-    let probe = try Profile.decode(
-      .object([
-        "schema": .string(Profile.schemaVersion), "definition": .string(Profile.definition), "id": .string("x"),
-        "key": key, "fingerprint": fp, "contour": .array([]), "status": .string("seed"), "scope": .string("model"),
-        "error": .object([:]), "parallax": .null, "measurements": .array([]), "evidenceDigest": .null,
-        "observer": .null, "alignment": .string("none"), "instrumentVerification": .string("none"),
-        "digest": .string(""),
-      ]))
-    let t = o["target"]?.objectValue ?? [:]
+    let probe = try sessionProbe(key: key, fingerprint: fingerprint)
     let p = o["photometry"]?.objectValue ?? [:]
     var lens: RadialDistortion?
     if let l = o["lens"]?.objectValue {
@@ -70,8 +69,7 @@ public struct Session: Sendable {
       lens = RadialDistortion(k1: k1, k2: k2, centre: Point(x: cx, y: cy), scale: scale)
     }
     var phases: [(GridPhase, String)] = []
-    let pitch = p["pitch"]?.intValue ?? 4
-    guard pitch >= 1 else { throw fail("photometry pitch must be at least 1") }
+    let pitch = spec.pitch
     for item in o["phases"]?.arrayValue ?? [] {
       guard let dx = item["dx"]?.intValue, let dy = item["dy"]?.intValue, let photo = item["photo"]?.stringValue,
         (0..<pitch).contains(dx), (0..<pitch).contains(dy)
@@ -79,19 +77,31 @@ public struct Session: Sendable {
       phases.append((GridPhase(dx: dx, dy: dy, pitch: pitch), photo))
     }
     let photos = o["photos"]?.arrayValue?.compactMap(\.stringValue) ?? []
-    if method == .edgeIntegration && photos.isEmpty { throw fail("edge-integration needs photos") }
-    if method == .photometry && Set(phases.map { $0.0 }).count != pitch * pitch {
+    if spec.method == .edgeIntegration && photos.isEmpty { throw fail("edge-integration needs photos") }
+    if spec.method == .photometry && Set(phases.map { $0.0 }).count != pitch * pitch {
       throw fail("photometry needs one photo for each of the \(pitch * pitch) phases")
     }
     var parameters = o
     for k in ["photos", "phases", "dark", "start"] { parameters.removeValue(forKey: k) }
     return Session(
-      method: method, id: o["id"]?.stringValue, scope: scope, contributor: contributor, date: date, key: probe.key,
-      fingerprint: probe.fingerprint, start: start, margin: t["margin"]?.intValue ?? 24, gap: t["gap"]?.intValue ?? 24,
-      perSide: t["perSide"]?.intValue ?? 4, fiducialSide: t["fiducialSide"]?.intValue ?? 8, photos: photos,
-      phases: phases, dark: o["dark"]?.stringValue, photometryMargin: p["margin"]?.intValue ?? 12,
+      method: spec.method, id: o["id"]?.stringValue, scope: scope, contributor: contributor, date: date,
+      key: spec.key, fingerprint: probe.fingerprint, start: spec.start, margin: spec.margin, gap: spec.gap,
+      perSide: spec.perSide, fiducialSide: spec.fiducialSide, pitch: spec.pitch, photos: photos, phases: phases,
+      dark: o["dark"]?.stringValue, photometryMargin: spec.photometryMargin,
       referenceClearance: p["referenceClearance"]?.doubleValue ?? 3, lens: lens, parameters: .object(parameters))
   }
+}
+
+/// A throwaway profile that decodes a session's `key` and `fingerprint` through the profile's own reader.
+func sessionProbe(key: JSONValue, fingerprint: JSONValue) throws -> Profile {
+  try Profile.decode(
+    .object([
+      "schema": .string(Profile.schemaVersion), "definition": .string(Profile.definition), "id": .string("x"),
+      "key": key, "fingerprint": fingerprint, "contour": .array([]), "status": .string("seed"),
+      "scope": .string("model"), "error": .object([:]), "parallax": .null, "measurements": .array([]),
+      "evidenceDigest": .null, "observer": .null, "alignment": .string("none"),
+      "instrumentVerification": .string("none"), "digest": .string(""),
+    ]))
 }
 
 /// Reads an evidence file: its bytes (for the digest) and its linear image.
@@ -101,15 +111,9 @@ public typealias EvidenceLoader = (String) throws -> (bytes: [UInt8], image: Lin
 /// every photo and takes the median per station; photometry measures each phase per colour channel, averages the
 /// channels, and integrates the coverage map along the contour normal.
 public func reduceSession(_ s: Session, startProfile: Profile, load: EvidenceLoader) throws -> Reduction {
-  try requireContour(startProfile)
+  let plan = try targetPlan(s.targetSpec, start: startProfile)
+  let layout = plan.layout
   let start = startProfile.polygon
-  let xs = start.map(\.x)
-  let ys = start.map(\.y)
-  let region = PixelRect.enclosing(
-    Rect<PanelPixels>(x: xs.min()!, y: ys.min()!, width: xs.max()! - xs.min()!, height: ys.max()! - ys.min()!))
-  let layout = try targetLayout(
-    region: region, panelWidth: s.key.panelWidth, panelHeight: s.key.panelHeight, margin: s.margin, gap: s.gap,
-    perSide: s.perSide, fiducialSide: s.fiducialSide)
   var evidence: [[UInt8]] = [try startProfile.fileBytes()]
   func homography(_ image: LinearImage) throws -> (Homography<PanelPixels, PhotoPixels>, Double) {
     let found = try findFiducials(image.luminance, layout: layout, lens: s.lens)
@@ -129,10 +133,7 @@ public func reduceSession(_ s: Session, startProfile: Profile, load: EvidenceLoa
     let (h, hRMS) = try homography(t.image)
     let dark = try s.dark.map { try load($0) }
     if let dark { evidence.append(dark.bytes) }
-    let area = PixelRect(
-      x: region.x - s.photometryMargin, y: region.y - s.photometryMargin, width: region.width + 2 * s.photometryMargin,
-      height: region.height + 2 * s.photometryMargin
-    ).intersection(PixelRect(x: 0, y: 0, width: s.key.panelWidth, height: s.key.panelHeight))
+    guard let area = plan.photometryArea else { throw MeasureError.input("photometry has no lit area") }
     let pl = PhotometryLayout(area: area, referenceClearance: s.referenceClearance)
     let distance = signedDistanceField(start, area: area)
     var measured: [MeasuredCoverage] = []

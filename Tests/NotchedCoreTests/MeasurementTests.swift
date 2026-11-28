@@ -508,25 +508,6 @@ let medianSpreadFactorForTests = (Double.pi / 2).squareRoot()
     let cam = Rig.camera(scale: 4)
     var options = PhotoOptions()
     options.blur = 1.2
-    let region = PixelRect(x: 200, y: 0, width: 200, height: 40)
-    let area = PixelRect(x: region.x - 12, y: 0, width: region.width + 24, height: region.height + 12)
-    var files: [String: LinearImage] = [:]
-    files["target"] = LinearImage(channels: [renderPhoto(Rig.targetScene(), camera: cam, options: options, seed: 300)])
-    func grid(_ phase: GridPhase?) -> SyntheticScene {
-      SyntheticScene(
-        emission: { x, y in
-          guard let phase, x >= area.x, x < area.maxX, y >= area.y, y < area.maxY else { return 0 }
-          return phase.lit(x: x, y: y) ? 0.8 : 0
-        }, occluder: Rig.truth)
-    }
-    files["dark"] = LinearImage(channels: [renderPhoto(grid(nil), camera: cam, options: options, seed: 301)])
-    var phases: [JSONValue] = []
-    for (i, p) in GridPhase.all().enumerated() {
-      files["p\(i)"] = LinearImage(channels: [
-        renderPhoto(grid(p), camera: cam, options: options, seed: 310 + UInt64(i))
-      ])
-      phases.append(.object(["dx": .integer(p.dx), "dy": .integer(p.dy), "photo": .string("p\(i)")]))
-    }
     let key = ProfileKey(
       modelIdentifier: "Test1,1", panelWidth: Rig.panelWidth, panelHeight: Rig.panelHeight, displayVendor: 0,
       displayProduct: 0)
@@ -534,6 +515,9 @@ let medianSpreadFactorForTests = (Double.pi / 2).squareRoot()
       id: "start", key: key, fingerprint: Fingerprint(reportedNotch: nil, scale: 2),
       contour: Rig.start.map { ContourVertex(x: $0.x, y: $0.y, sigma: 1) }, status: .seed, scope: .device
     ).sealed()
+    let phases: [JSONValue] = GridPhase.all().enumerated().map { i, p in
+      .object(["dx": .integer(p.dx), "dy": .integer(p.dy), "photo": .string("p\(i)")])
+    }
     let session = try Session.decode(
       .object([
         "method": .string("photometry"), "scope": .string("device"), "contributor": .string("test"),
@@ -542,6 +526,23 @@ let medianSpreadFactorForTests = (Double.pi / 2).squareRoot()
         "dark": .string("dark"),
         "photometry": .object(["pitch": .integer(4), "margin": .integer(12), "referenceClearance": .integer(3)]),
       ]))
+    // the frames the target tool draws for this session, photographed through the forward model
+    let plan = try targetPlan(session.targetSpec, start: start)
+    func photograph(_ frame: TargetFrame, seed: UInt64) -> LinearImage {
+      let levels = targetLevels(frame, plan: plan, panelWidth: Rig.panelWidth, panelHeight: Rig.panelHeight)
+      let scene = SyntheticScene(
+        emission: { x, y in
+          x >= 0 && x < Rig.panelWidth && y >= 0 && y < Rig.panelHeight && levels[y * Rig.panelWidth + x] == 255
+            ? 0.8 : 0
+        }, occluder: Rig.truth)
+      return LinearImage(channels: [renderPhoto(scene, camera: cam, options: options, seed: seed)])
+    }
+    var files: [String: LinearImage] = [:]
+    files["target"] = photograph(plan.frames[0], seed: 300)
+    files["dark"] = photograph(plan.frames[1], seed: 301)
+    for (i, frame) in plan.frames.dropFirst(2).enumerated() {
+      files["p\(i)"] = photograph(frame, seed: 310 + UInt64(i))
+    }
     let load: EvidenceLoader = { name in
       guard let image = files[name] else { throw NotchedError(.file, "no \(name)") }
       return (writePFM(image), image)

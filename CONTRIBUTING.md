@@ -6,15 +6,25 @@ Notched is a Swift package, with Notched Measure and NotchFit as packages of the
 
 ## Tests
 
-Continuous integration (`.github/workflows/ci.yml`) runs on pull requests and on pushes to `main`. Its jobs: `lint` (the format lint above and `sh -n` on every shell script, in the `swift:6.0.3` container), `linux` (the test suite in a release build, in the same container, then the release files written and checked), `macos` (the test suite, the examples, both apps, then the release files written and checked), and `assets-compare` (the Linux and macOS release files must be byte for byte the same). Release builds run the synthetic measurement tests about 100 times faster than debug builds. To run the Linux job locally, in the `swift:6.0.3` container, and the macOS job on macOS (the first four lines):
+Continuous integration (`.github/workflows/ci.yml`) runs on pull requests and on pushes to `main`. Its jobs: `lint` (the format lint above and `sh -n` on every shell script, in the `swift:6.0.3` container), `linux` (the test suite in a release build, in the same container, then the release files written and checked), `macos` (the test suite, the examples, both apps, then the release files written and checked), and `assets-compare` (the Linux and macOS release files must be byte for byte the same). Release builds run the synthetic measurement tests about 100 times faster than debug builds. To run the macOS job's steps locally, on macOS:
 
 ```sh
 swift test -c release
 swift test --package-path Examples -c release
-(cd apps/Measure && swift build -c release)
+(cd apps/Measure && swift build && swift test)
 (cd apps/NotchFit && swift build && swift test)
+swift run -c release notched release-assets --out release-assets
+swift run -c release notched release-assets --check release-assets
+(cd release-assets && shasum -a 256 -c SHA256SUMS)
+```
+
+To run the `linux` job's steps, run the same `swift test -c release` and the three release-assets lines (with `sha256sum -c`) in the `swift:6.0.3` container, for example:
+
+```sh
 docker run --rm -v "$PWD":/src:ro swift:6.0.3 bash -c 'cp -r /src /tmp/a && cd /tmp/a && rm -rf .build && swift test -c release'
 ```
+
+The block leaves out the Xcode selection, the artifact uploads, and the `lint` and `assets-compare` jobs.
 
 Every test passes on both. The `Examples` tests run `mask-png` on a generated image and render NotchHalo's view offscreen; with `NOTCHED_SNAPSHOTS=DIR` set they save those images in `DIR` to look at. The NotchFit app's tests render its HUD, Review card, and toast the same way, saving them with `NOTCHFIT_SNAPSHOTS=DIR`. The README and design guide's Swift programs are type-checked against the built modules, and every command in `docs/recipes.md` is run and its output compared with the page. Four tests are skipped unless `NOTCHED_SHOT_MASK` is set (see the hardware checks). The typed-space tests run `swiftc -typecheck` against the modules the build just made, so they need `swiftc` on the path.
 
@@ -23,13 +33,13 @@ Every test passes on both. The `Examples` tests run `mask-png` on a generated im
 A release is a tag named like the version (`0.4.0`, no `v`). `.github/workflows/release.yml` runs when one is pushed.
 
 1. Set `Notched.version` in `Sources/NotchedCore/Notched.swift`, commit, and land the commit on `main` through a pull request. Wait for the `ci` run on `main` to pass.
-2. Check the committed script and file, not working-copy edits; exit 0 is required:
+2. Fetch, then check the committed script and the version committed on `origin/main`, not working-copy edits; exit 0 is required:
 
    ```sh
-   git show origin/main:scripts/check-release-version.sh | sh -s -- 0.4.0
+   git fetch origin && git show origin/main:scripts/check-release-version.sh | sh -s -- 0.4.0 origin/main
    ```
 
-3. Fetch, tag the commit `origin/main` points at, and push the tag: `git fetch origin && git tag 0.4.0 origin/main && git push origin 0.4.0`.
+3. Tag the commit `origin/main` points at and push the tag: `git tag 0.4.0 origin/main && git push origin 0.4.0`.
 4. The workflow checks the tag against `Notched.version`, runs `swift test -c release` and writes and checks the release files on Linux (`swift:6.0.3`) and on macOS (Xcode 16.4, selected with `xcode-select`), compares them byte for byte, and attaches `notched-0.4.0.tar.gz` and `SHA256SUMS` to a draft release. It never publishes. Review the draft, then publish it.
 
 The archive holds `notched` (built on macOS for the runner's architecture, not notarised), `Notched_NotchedProfiles.bundle` (the published profiles; the binary reads them from its own folder, so the two stay together), and `release-assets/` (the JSON, SVG outline, coverage PNG, and digests file of every published profile, with its own `SHA256SUMS`). The archive is packed in a fixed file order with zeroed times and owners, so the same files give the same archive bytes; the built binary itself is not checked for reproducibility. Profile ids contain commas (`Mac17,2-...`), which GitHub may rewrite in an asset name, so the profile files ship inside the archive; the workflow fails if the two uploaded names differ from `notched-0.4.0.tar.gz` and `SHA256SUMS`.
@@ -42,7 +52,7 @@ tar xzf notched-0.4.0.tar.gz
 (cd notched-0.4.0/release-assets && shasum -a 256 -c SHA256SUMS)
 ```
 
-Run locally so far: both workflow files parsed as YAML; actionlint 1.7.12, in its Docker image, reported nothing; the action pins were compared with the tags on GitHub; the Linux job commands ran in `swift:6.0.3` (the lint, the release-assets steps, and `swift test -c release`, which passed 736 tests); the release files, the staged archive contents, and the archive bytes were produced on macOS, and the archive came out the same on a second run.
+Run locally so far: both workflow files parsed as YAML; actionlint 1.7.12, in its Docker image, reported nothing; the action pins were compared with the tags on GitHub; the Linux job commands ran in `swift:6.0.3` (the lint, the release-assets steps, and `swift test -c release`, which passed 736 tests); the release files and the staged archive contents were produced on macOS, and the archive was packed twice in `swift:6.0.3` (GNU tar) with the publish job's commands and came out the same.
 
 Not run: the workflows on GitHub, the artifact uploads and downloads, `gh release create` and `gh release upload`. The Xcode 16.4 path on `macos-15` was chosen from the runner image's list of installed versions and was not checked on a runner.
 

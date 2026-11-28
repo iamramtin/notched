@@ -19,8 +19,9 @@ Notched Measure makes a profile on the Mac being measured, with no camera ([`mea
 
 1. Make a seed with Run probe, or import a Shot mask as one.
 2. Run a session, about 90 minutes, from the seed.
-3. In the Report tab, export the profile, and export the trial logs as its evidence.
-4. Validate it:
+3. In the Report tab, choose the panel description (Panel description…), a file that states the subpixel layout and the photo that verified it ([`measuring.md`](measuring.md#subpixel-layout)). Without it the profile stays `seed`, and the report names the reason.
+4. Export the profile, and export the trial logs as its evidence.
+5. Validate it:
 
    ```sh
    notched validate profile.json
@@ -30,7 +31,7 @@ Notched Measure makes a profile on the Mac being measured, with no camera ([`mea
    profile.json: valid, status measured
    ```
 
-5. Place the profile in `Sources/NotchedProfiles/Profiles/` and open a pull request. Never commit the evidence; a reviewer may ask for the trial logs to reduce them again.
+6. Place the profile in `Sources/NotchedProfiles/Profiles/` and open a pull request. Never commit the evidence; a reviewer may ask for the trial logs to reduce them again, and for the photo whose digest the panel description names.
 
 ## Camera methods
 

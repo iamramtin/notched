@@ -57,24 +57,66 @@ Some trials are calibration: the same tasks against a virtual housing drawn away
 
 Where the edges are compared differs by place. On the sides, the second edge is drawn below the notch. On the bottom, it is drawn beside the notch, so vernier points stay within 40 px of a corner, and the bottom's middle is measured by the brightness task alone.
 
-The stripe layout the app assumes, RGB stripes with a black matrix around each, is UNVERIFIED for every panel; the session's log records it, so a log can be reduced again under a corrected layout. A format 1 log, which records no layout, reduces as an evenly lit pixel; a later log without a layout is refused.
+The stripe layout the app assumes is RGB stripes with a black matrix around each. The session's log records it. A format 1 log, which records no layout, reduces as an evenly lit pixel; a later log without a layout is refused. A reduction under a corrected layout is not built: a log is reduced under the layout it recorded.
+
+## Subpixel layout
+
+An observer profile stays `seed` unless a panel description states the panel's subpixel layout and says that a photo verified it, and the layout it names is the one every log assumed. Without that, the reduction reports the status the evidence supports and holds the profile at `seed`, naming the reason:
+
+| Reason | Holds the profile at `seed` when |
+| --- | --- |
+| `subpixel-layout-unverified` | there is no panel description, or its layout has no photo verification |
+| `subpixel-layout-mismatch` | the photo-verified layout name differs from the layout a log assumed (`rgb-stripe` for RGB stripes, `bgr-stripe` for BGR; a format 1 log names none) |
+| `simulated-observer` | a log's header says the answers came from a simulated observer |
+
+The reasons are independent; the status is the lowest of the caps. A profile above `seed` by an observer method that lacks a photo-verified layout fails `notched validate` with `observer-layout-unverified`, so `export` and the MCP tools refuse it. Camera methods average the stripes in the photograph and never use the stripe model, so the rule does not apply to them.
+
+The reason for a cap is an analysis of the reduction's one-dimensional light model, not a measurement on any panel. With a wrong stripe order, a side edge's estimate moves by up to 0.24 px for BGR stripes, and by up to 0.39 px for an OLED-like layout with unequal, blue-first stripes; an evenly lit pixel assumed on striped glass moves it by 0.29 px. The 95% bounds are 0.43 px on the sides and corners and 0.23 px at the bottom's middle, so the error is 56% to 91% of the side bound. It is systematic: the stripe phase is constant along a side, so more points do not average it away. Calibration (V0 and M0) judges total light, which a channel switched off removes wherever its stripe sits, so it cannot see the error. The bottom edge crosses every stripe alike, so the stripe order does not matter there; only the aperture height does, by at most 0.05 px. PenTile and diamond layouts are not modelled and may move an edge by about 1 px, so any name other than `rgb-stripe` or `bgr-stripe` is always capped. The test `wrongStripeOrderBiasMatchesTheAnalysis` reproduces the BGR figure; the others come from the same analysis run outside the tests.
+
+After verification the stripe order is known. The apertures (0.8 of a stripe's width, 0.9 of the pixel's height) are still assumed; by the same analysis they move an edge by at most 0.03 px.
+
+To verify the layout:
+
+1. Photograph a white area of the panel through a macro lens or a magnifier, so the stripes and their order show.
+2. Compute the photo's digest: `shasum -a 256 photo.heic`, and write it after `sha256:`.
+3. Write the panel description, the `panel` block of a profile. The digest in this example is that of the text `synthetic photo`, not of a photo:
+
+   ```json
+   {
+     "technology": "lcd",
+     "subpixelLayout": {
+       "name": "rgb-stripe",
+       "verification": "photo",
+       "photoDigest": "sha256:98dd5a38c3b23df2e3f064b4235b963575a16671c1ee3c9b9903381f4b5e4000"
+     }
+   }
+   ```
+
+   `technology` is `lcd`, `mini-led-lcd`, or `oled`. `verification` is `none` or `photo`; `photoDigest` goes with `photo` only. A file with another key, or a digest that is not `sha256:` and 64 lowercase hex digits, is refused with a `file` error.
+4. Give it to the reduction: `notched reduce session.jsonl --panel panel.json --out profile.json --json`, or in Notched Measure, Report tab, Panel description.
+
+The photo is never read by the tool and never stored in the repository. The digest proves that a photo existed when the file was written, not what it shows, so a reviewer may ask for the photo, as for the trial logs. The panel description goes into the profile (schema 0.4) and the photo's digest joins the evidence digest, so a seed and a measured reduction of the same logs never share an id. A reduction without `--panel` keeps the evidence digest and id it always had.
 
 ## The report
 
 The Report tab reduces one session, or sessions from different days together, and shows:
 
-- the status: `measured` from one session; `corroborated` from sessions on two or more days whose two tasks agree on the straight edges, by an observer whose calibration allows it;
+- the status: `measured` from one session; `corroborated` from sessions on two or more days whose two tasks agree on the straight edges, by an observer whose calibration allows it; each cap that holds it at `seed`, with its reason and detail (see Subpixel layout), and the panel line, which names the saved layout and the start of its photo digest, or says none is stated;
 - the width and the centre, separately: a sideways head offset moves both sides of the notch the same way, so width is more reliable than position;
 - each segment's 95% bound;
 - the calibration results and every check, with whether it passed.
 
+Panel description… in the Report tab stores a panel description file for the display and reduces the selected sessions again with it; every later reduction of that display's sessions uses it.
+
 Export the profile, and the trial logs as its evidence. The logs are text and hold no personal data beyond the handle. To use the profile in Mimeo, put it in `~/Library/Application Support/Mimeo/profiles` (Mimeo's menu: Open Profiles Folder); to publish it, see [`contributing-profiles.md`](contributing-profiles.md).
 
-The app keeps its own files in `~/Library/Application Support/Notched Measure`: the seed as `seeds/<model>-<width>x<height>.json`, with the probe's answers beside it, and each session's trial log as `sessions/<date>-<n>.jsonl`. `notched reduce` reduces those logs too, so a profile can be made again from them without the app:
+The app keeps its own files in `~/Library/Application Support/Notched Measure`: the seed as `seeds/<model>-<width>x<height>.json`, with the probe's answers beside it, each session's trial log as `sessions/<date>-<n>.jsonl`, and a panel description as `panels/<model>-<width>x<height>.json`. `notched reduce` reduces those logs too, so a profile can be made again from them without the app:
 
 ```sh
 notched reduce ~/Library/Application\ Support/Notched\ Measure/sessions/2026-11-03-1.jsonl --out profile.json --json
 ```
+
+`--panel panel.json` adds a panel description. With `--json` the summary lists `statusCaps`, each with `reason`, `status`, and `detail`, empty when nothing caps the status; the text report prints one `status capped at seed: <reason>: <detail>` line per cap. `--panel` applies to observer trial logs only.
 
 | Check | Fails when | Effect |
 | --- | --- | --- |

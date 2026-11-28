@@ -46,12 +46,13 @@ public struct Notch: Sendable {
   }
 
   /// The notch on `display`, from the most trusted of `profiles` for it; nil when the display reports no notch, or
-  /// the outline is empty, as from a profile that was never validated. Profiles for other displays are ignored, and
-  /// seeds give the outline only with `allowSeed`, and only when no measured profile exists.
+  /// the outline is empty, as from a profile that was never validated. Profiles for other displays are ignored, as
+  /// is a profile whose cut-out is not a notch, and seeds give the outline only with `allowSeed`, and only when no measured profile exists.
   public init?(display: DisplayFacts, profiles: [Profile], allowSeed: Bool = false) {
     guard let reported = display.fingerprint.reportedNotch else { return nil }
+    let notchProfiles = profiles.filter { $0.resolvedCutout.kind == .notch }
     let measured = mostTrusted(
-      profiles.filter { $0.status.isAuthoritative || (allowSeed && $0.status == .seed) }, for: display.key)
+      notchProfiles.filter { $0.status.isAuthoritative || (allowSeed && $0.status == .seed) }, for: display.key)
     let shape: Shape
     let outline: DesignPath<PanelPixels>
     if let measured {
@@ -69,7 +70,7 @@ public struct Notch: Sendable {
     guard let bounds = outline.bounds else { return nil }
     self.display = display
     profile = measured
-    seed = mostTrusted(profiles.filter { $0.status == .seed }, for: display.key)
+    seed = mostTrusted(notchProfiles.filter { $0.status == .seed }, for: display.key)
     source = measured == nil ? .reportedGeometry : .profile
     status = measured?.status ?? .reported
     self.shape = shape

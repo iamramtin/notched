@@ -146,7 +146,7 @@ struct MeasureTab: View {
         case .betweenBlocks(let next):
           Text("Block \(next - 1) done. Rest the eyes, then continue with block \(next).")
           if let e = model.estimate {
-            EstimateView(report: e, reported: drawsNotchFacts(kind: e.profile?.cutout?.kind) ? reportedPixels : nil)
+            EstimateView(report: e, reported: drawsNotchFacts(kind: reportKind(e)) ? reportedPixels : nil)
               .frame(height: 220)
           } else if model.reducing {
             ProgressView("Updating the estimate")
@@ -249,7 +249,7 @@ struct ReportView: View {
         Text("Instrument verification: none (observer method)")
         if let w = report.summary.width { Text("Width \(fmt(w.value)) px, 95% \(fmt(w.lower)) to \(fmt(w.upper))") }
         if let c = report.summary.centre {
-          Text(centreLine(c, centredP: report.centred.p, kind: report.profile?.cutout?.kind))
+          Text(centreLine(c, centredP: report.centred.p, kind: reportKind(report)))
         }
         Text("Bounds per segment (95%)").font(.headline)
         ForEach(report.segmentBounds, id: \.segment.rawValue.hashValue) { b in
@@ -300,11 +300,24 @@ struct InspectorTab: View {
   }
 }
 
+/// The kind of cut-out a report is of: the profile's, and when a failed blocking check left no profile, the kind of the
+/// segments its estimates lie on.
+func reportKind(_ report: ObserverReport) -> CutoutKind {
+  cutoutKind(profileKind: report.profile?.cutout?.kind, segments: report.estimates.map(\.point.segment))
+}
+
+/// `profileKind` when a profile has one, otherwise a hole when any of `segments` belongs to a hole's contour, else a
+/// notch.
+func cutoutKind(profileKind: CutoutKind?, segments: [ContourSegment]) -> CutoutKind {
+  profileKind ?? (segments.contains(where: \.isHole) ? .hole : .notch)
+}
+
 /// Whether a report of a cut-out of this kind states notch facts: the reported notch rectangle to draw, and a centring
 /// on the panel. A hole has neither.
 func drawsNotchFacts(kind: CutoutKind?) -> Bool { kind != .hole }
 
-/// The report's centre line: for a notch, with its p-value for being centred on the panel; for a hole, the centre alone.
+/// The report's centre line: for a notch, with its p-value for being centred on the panel; for a hole, the centre
+/// alone.
 func centreLine(_ c: Interval, centredP: Double, kind: CutoutKind?) -> String {
   let centre = "Centre \(fmt(c.value)) px, 95% \(fmt(c.lower)) to \(fmt(c.upper))"
   return drawsNotchFacts(kind: kind) ? centre + "; centred on the panel: p \(fmt(centredP))" : centre
@@ -409,7 +422,7 @@ func askMaskFile(_ model: AppModel, action: String) -> URL? {
 func openFile() -> URL? {
   let panel = NSOpenPanel()
   panel.allowedContentTypes = [.json]
-  // Row-mask files often sit in hidden folders such as ~/.config, which the panel hides otherwise
+  // a mask file may sit in a hidden folder, which the panel hides otherwise
   panel.showsHiddenFiles = true
   return panel.runModal() == .OK ? panel.url : nil
 }

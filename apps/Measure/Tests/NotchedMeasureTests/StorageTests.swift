@@ -84,7 +84,8 @@ struct StorageTests {
     }
   }
 
-  /// A none or hole seed is valid but cannot start a session: it is not loaded, and the reason names its kind.
+  /// A hole seed is valid but cannot start a session from the notch's file: it is not loaded, and the reason names its
+  /// kind. A none seed is invalid (validation refuses kind none), so it is not loaded and has no refusal to name.
   @Test func onlyANotchSeedIsLoaded() throws {
     try withRoot {
       let notch = try seed(id: "notch")
@@ -101,7 +102,11 @@ struct StorageTests {
       for (p, kind) in [(none, "none"), (hole, "hole")] {
         try Storage.saveSeed(try p.sealed())
         #expect(Storage.loadSeed(key) == nil, "\(kind)")
-        #expect(Storage.seedRefusal(key)?.contains("cutout kind \(kind)") == true, "\(kind)")
+        if kind == "none" {
+          #expect(Storage.seedRefusal(key) == nil, "\(kind): invalid, so not refused by kind")
+        } else {
+          #expect(Storage.seedRefusal(key)?.contains("cutout kind \(kind)") == true, "\(kind)")
+        }
       }
       try Storage.saveSeed(notch)
       #expect(Storage.loadSeed(key)?.id == "notch" && Storage.seedRefusal(key) == nil)

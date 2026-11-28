@@ -22,7 +22,8 @@ extension ModelCoverage {
     var out: [String] = [
       "# Model coverage", "",
       "Which catalogued Mac models have profiles and records. The committed copy of this file is the output of "
-        + "`notched coverage --markdown --records records` run at the repository root; regenerate it instead of editing it.",
+        + "`notched coverage --markdown` for the published catalogue and profiles and the records in the `records` folder at "
+        + "the repository root; regenerate it instead of editing it.",
       "",
       "Catalogue digest: `\(catalogueDigest)`. Profiles read: \(profileCount). Records read: \(recordCount).", "",
     ]
@@ -70,7 +71,7 @@ extension ModelCoverage {
     for (i, s) in catalogue.sources.enumerated() {
       var parts = ["\(s.publisher), \(s.title)", "Cited for: \(s.supports)"]
       if let reference = s.reference { parts.append("Where: \(reference)") }
-      parts.append("Dated \(s.dated)")
+      if let dated = s.dated { parts.append("Dated \(dated)") }
       parts.append("Read \(s.read)")
       if let url = s.url { parts.append("<\(url)>") }
       if let quote = s.quote { parts.append("Quote: \u{201C}\(quote)\u{201D}") }

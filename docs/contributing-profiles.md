@@ -83,7 +83,7 @@ A hand fit made with NotchFit is a seed: method `hand-fit`, status `seed`, no me
 
 A row of [`models.json`](../Sources/NotchedProfiles/Catalogue/models.json) is a Mac model identifier with the sources that give it.
 
-1. Add the source under `sources`: publisher, title, `dated` as the source gives it, `read` as the day it was read, what it `supports`, and `url` and `quote` when the page has them. List sources in id order.
+1. Add the source under `sources`: publisher, title, `read` as the day it was read, what it `supports`, `dated` as the source gives it when the page prints a date (leave it out otherwise), and `url` and `quote` when the page has them. List sources in id order.
 2. Add the model with its `identifierSources`. Add `panel` or `expectedCutout` only when a cited source states the value; otherwise leave the key out, and the table shows `not sourced`. Source id lists are sorted.
 3. Write the file in canonical form and check it with `notched validate Sources/NotchedProfiles/Catalogue/models.json`. The expected kind is documentary: it never replaces a measured outline.
 4. Regenerate the table from the repository root: `notched coverage --markdown --records records > docs/coverage.md`. The same step is needed after adding a profile or a record, since the table lists both; a test fails when `docs/coverage.md` differs from the command's output.

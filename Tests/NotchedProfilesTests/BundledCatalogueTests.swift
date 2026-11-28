@@ -54,22 +54,31 @@ private let pinnedRows: [Pinned] = [
     kind: (.noCutout, ["ifixit-neo"])),
 ]
 
-/// The sources as pinned: id, `dated` as it was recorded, and the day read. The first ten were read on 2026-11-25; the
-/// Apple pages were read on 2026-11-28, and their date is not recorded.
-private let pinnedSources: [(id: String, dated: String, read: String)] = [
-  ("apple-proled-specs", "about 14 November 2026", "2026-11-25"),
-  ("apple-support-102869", "September 2026", "2026-11-25"),
-  ("apple-support-108052", "early November 2026", "2026-11-25"),
-  ("apple-support-111346", "not recorded", "2026-11-28"), ("apple-support-111867", "not recorded", "2026-11-28"),
-  ("apple-support-111883", "not recorded", "2026-11-28"), ("apple-support-118551", "not recorded", "2026-11-28"),
-  ("apple-support-118552", "not recorded", "2026-11-28"), ("apple-support-121552", "not recorded", "2026-11-28"),
-  ("apple-support-122209", "not recorded", "2026-11-28"), ("apple-support-122210", "not recorded", "2026-11-28"),
-  ("apple-support-126320", "not recorded", "2026-11-28"), ("apple-support-126321", "not recorded", "2026-11-28"),
-  ("apple-support-126322", "not recorded", "2026-11-28"), ("apple-support-148300", "not recorded", "2026-11-28"),
-  ("appleinsider-review", "16 November 2026", "2026-11-25"), ("heise-review", "6 November 2026", "2026-11-25"),
-  ("ifixit-neo", "2026", "2026-11-25"), ("macrumors-miniled-oled", "late October 2026", "2026-11-25"),
-  ("macworld-touchscreen-guide", "11 November 2026", "2026-11-25"),
-  ("sixcolors-review", "6 November 2026", "2026-11-25"), ("toms-hardware-review", "6 November 2026", "2026-11-25"),
+/// The sources as pinned: id, title, `dated` as the source gives it (nil where the page prints no date), and the day
+/// read. The first ten were read on 2026-11-25; the Apple pages were read on 2026-11-28.
+private let pinnedSources: [(id: String, title: String, dated: String?, read: String)] = [
+  ("apple-proled-specs", "PROLED XDR technical specifications", "about 14 November 2026", "2026-11-25"),
+  ("apple-support-102869", "Identify your MacBook Air model (102869)", "September 2026", "2026-11-25"),
+  ("apple-support-108052", "Identify your MacBook Pro model (108052)", "early November 2026", "2026-11-25"),
+  ("apple-support-111346", "MacBook Air (15-inch, M2, 2023) technical specifications (111346)", nil, "2026-11-28"),
+  ("apple-support-111867", "MacBook Air (M2, 2022) technical specifications (111867)", nil, "2026-11-28"),
+  ("apple-support-111883", "MacBook Air (M1, 2020) technical specifications (111883)", nil, "2026-11-28"),
+  ("apple-support-118551", "MacBook Air (13-inch, M3, 2024) technical specifications (118551)", nil, "2026-11-28"),
+  ("apple-support-118552", "MacBook Air (15-inch, M3, 2024) technical specifications (118552)", nil, "2026-11-28"),
+  ("apple-support-121552", "MacBook Pro (14-inch, M4, 2024) technical specifications (121552)", nil, "2026-11-28"),
+  ("apple-support-122209", "MacBook Air (13-inch, M4, 2025) technical specifications (122209)", nil, "2026-11-28"),
+  ("apple-support-122210", "MacBook Air (15-inch, M4, 2025) technical specifications (122210)", nil, "2026-11-28"),
+  ("apple-support-126320", "MacBook Air (13-inch, M5) technical specifications (126320)", nil, "2026-11-28"),
+  ("apple-support-126321", "MacBook Air (15-inch, M5) technical specifications (126321)", nil, "2026-11-28"),
+  ("apple-support-126322", "MacBook Neo technical specifications (126322)", nil, "2026-11-28"),
+  ("apple-support-148300", "MacBook Pro (14-inch, M6) technical specifications (148300)", nil, "2026-11-28"),
+  ("appleinsider-review", "AppleInsider review", "16 November 2026", "2026-11-25"),
+  ("heise-review", "heise", "6 November 2026", "2026-11-25"),
+  ("ifixit-neo", "MacBook Neo device page", "2026", "2026-11-25"),
+  ("macrumors-miniled-oled", "Mini-LED vs OLED guide", "late October 2026", "2026-11-25"),
+  ("macworld-touchscreen-guide", "Touchscreen MacBook Pro guide", "11 November 2026", "2026-11-25"),
+  ("sixcolors-review", "Six Colors review", "6 November 2026", "2026-11-25"),
+  ("toms-hardware-review", "Tom's Hardware review", "6 November 2026", "2026-11-25"),
 ]
 
 @Suite struct BundledCatalogueTests {
@@ -103,13 +112,14 @@ private let pinnedSources: [(id: String, dated: String, read: String)] = [
     }
   }
 
-  /// Every source is one of the pinned ones, with its dates; an Apple technical-specifications page, whenever it was
+  /// Every source is one of the pinned ones, with its title and dates; an Apple technical-specifications page, whenever it was
   /// read, also has its address and the words it is cited for. The two Apple identification pages and the PROLED
   /// specifications carry neither.
   @Test func everySourceIsPinnedWithItsDates() throws {
     let catalogue = try #require(validateModelCatalogue(bytes: try trackedBytes()).catalogue)
     #expect(catalogue.sources.map(\.id) == pinnedSources.map(\.id))
     for (source, pinned) in zip(catalogue.sources, pinnedSources) {
+      #expect(source.title == pinned.title, "\(source.id) title")
       #expect(source.dated == pinned.dated, "\(source.id) dated")
       #expect(source.read == pinned.read, "\(source.id) read")
       if source.id.hasPrefix("apple-support-") && ![air, pro].contains(source.id) {

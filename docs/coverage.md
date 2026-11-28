@@ -1,8 +1,8 @@
 # Model coverage
 
-Which catalogued Mac models have profiles and records. The committed copy of this file is the output of `notched coverage --markdown --records records` run at the repository root; regenerate it instead of editing it.
+Which catalogued Mac models have profiles and records. The committed copy of this file is the output of `notched coverage --markdown` for the published catalogue and profiles and the records in the `records` folder at the repository root; regenerate it instead of editing it.
 
-Catalogue digest: `sha256:1434f4b18283d1aab1aa93450daa7ea819d7994f71baa5fca3990d54d747bf60`. Profiles read: 1. Records read: 0.
+Catalogue digest: `sha256:fece1999dc727f1b4fcf2e3ea10579fd36abb1931a385854a4f70964af563da6`. Profiles read: 1. Records read: 0.
 
 | Model | Identifier | Panel (catalogue) | Expected kind | Records | OS builds | Modes | Best profile | Scope | Profile kind | Sources |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -41,22 +41,22 @@ None.
 1. Apple, PROLED XDR technical specifications. Cited for: PROLED panel sizes and resolutions. Dated about 14 November 2026. Read 2026-11-25.
 2. Apple Support, Identify your MacBook Air model (102869). Cited for: model identifiers, MacBook Air. Dated September 2026. Read 2026-11-25.
 3. Apple Support, Identify your MacBook Pro model (108052). Cited for: model identifiers, MacBook Pro. Dated early November 2026. Read 2026-11-25.
-4. Apple Support, MacBook Air (15-inch, M2, 2023) technical specifications (111346). Cited for: panel native resolution. Dated not recorded. Read 2026-11-28. <https://support.apple.com/en-us/111346>. Quote: “2880-by-1864 native resolution at 224 pixels per inch”.
-5. Apple Support, MacBook Air (M2, 2022) technical specifications (111867). Cited for: panel native resolution. Dated not recorded. Read 2026-11-28. <https://support.apple.com/en-us/111867>. Quote: “2560-by-1664 native resolution at 224 pixels per inch with support for 1 billion colors”.
-6. Apple Support, MacBook Air (M1, 2020) technical specifications (111883). Cited for: panel native resolution. Dated not recorded. Read 2026-11-28. <https://support.apple.com/en-us/111883>. Quote: “2560-by-1600 native resolution at 227 pixels per inch with support for millions of colors”.
-7. Apple Support, MacBook Air (13-inch, M3, 2024) technical specifications (118551). Cited for: panel native resolution. Dated not recorded. Read 2026-11-28. <https://support.apple.com/en-us/118551>. Quote: “2560-by-1664 native resolution at 224 pixels per inch”.
-8. Apple Support, MacBook Air (15-inch, M3, 2024) technical specifications (118552). Cited for: panel native resolution. Dated not recorded. Read 2026-11-28. <https://support.apple.com/en-us/118552>. Quote: “2880-by-1864 native resolution at 224 pixels per inch”.
-9. Apple Support, MacBook Pro (14-inch, M4, 2024) technical specifications (121552). Cited for: panel native resolution. Dated not recorded. Read 2026-11-28. <https://support.apple.com/en-us/121552>. Quote: “3024-by-1964 native resolution at 254 pixels per inch”.
-10. Apple Support, MacBook Air (13-inch, M4, 2025) technical specifications (122209). Cited for: panel native resolution. Dated not recorded. Read 2026-11-28. <https://support.apple.com/en-us/122209>. Quote: “2560-by-1664 native resolution at 224 pixels per inch”.
-11. Apple Support, MacBook Air (15-inch, M4, 2025) technical specifications (122210). Cited for: panel native resolution. Dated not recorded. Read 2026-11-28. <https://support.apple.com/en-us/122210>. Quote: “2880-by-1864 native resolution at 224 pixels per inch”.
-12. Apple Support, MacBook Air (13-inch, M5) technical specifications (126320). Cited for: panel native resolution. Dated not recorded. Read 2026-11-28. <https://support.apple.com/en-us/126320>. Quote: “2560-by-1664 native resolution at 224 pixels per inch”.
-13. Apple Support, MacBook Air (15-inch, M5) technical specifications (126321). Cited for: panel native resolution. Dated not recorded. Read 2026-11-28. <https://support.apple.com/en-us/126321>. Quote: “2880-by-1864 native resolution at 224 pixels per inch”.
-14. Apple Support, MacBook Neo technical specifications (126322). Cited for: panel native resolution. Dated not recorded. Read 2026-11-28. <https://support.apple.com/en-us/126322>. Quote: “2408-by-1506 native resolution at 219 pixels per inch”.
-15. Apple Support, MacBook Pro (14-inch, M6) technical specifications (148300). Cited for: panel native resolution. Dated not recorded. Read 2026-11-28. <https://support.apple.com/en-us/148300>. Quote: “3024-by-1964 native resolution at 254 pixels per inch”.
-16. AppleInsider, Review. Cited for: 16-inch PROLED 3472 x 2266. Dated 16 November 2026. Read 2026-11-25.
-17. heise, Review. Cited for: the cutout is a small hole; the island is drawn. Dated 6 November 2026. Read 2026-11-25.
+4. Apple Support, MacBook Air (15-inch, M2, 2023) technical specifications (111346). Cited for: panel native resolution. Read 2026-11-28. <https://support.apple.com/en-us/111346>. Quote: “2880-by-1864 native resolution at 224 pixels per inch”.
+5. Apple Support, MacBook Air (M2, 2022) technical specifications (111867). Cited for: panel native resolution. Read 2026-11-28. <https://support.apple.com/en-us/111867>. Quote: “2560-by-1664 native resolution at 224 pixels per inch with support for 1 billion colors”.
+6. Apple Support, MacBook Air (M1, 2020) technical specifications (111883). Cited for: panel native resolution. Read 2026-11-28. <https://support.apple.com/en-us/111883>. Quote: “2560-by-1600 native resolution at 227 pixels per inch with support for millions of colors”.
+7. Apple Support, MacBook Air (13-inch, M3, 2024) technical specifications (118551). Cited for: panel native resolution. Read 2026-11-28. <https://support.apple.com/en-us/118551>. Quote: “2560-by-1664 native resolution at 224 pixels per inch”.
+8. Apple Support, MacBook Air (15-inch, M3, 2024) technical specifications (118552). Cited for: panel native resolution. Read 2026-11-28. <https://support.apple.com/en-us/118552>. Quote: “2880-by-1864 native resolution at 224 pixels per inch”.
+9. Apple Support, MacBook Pro (14-inch, M4, 2024) technical specifications (121552). Cited for: panel native resolution. Read 2026-11-28. <https://support.apple.com/en-us/121552>. Quote: “3024-by-1964 native resolution at 254 pixels per inch”.
+10. Apple Support, MacBook Air (13-inch, M4, 2025) technical specifications (122209). Cited for: panel native resolution. Read 2026-11-28. <https://support.apple.com/en-us/122209>. Quote: “2560-by-1664 native resolution at 224 pixels per inch”.
+11. Apple Support, MacBook Air (15-inch, M4, 2025) technical specifications (122210). Cited for: panel native resolution. Read 2026-11-28. <https://support.apple.com/en-us/122210>. Quote: “2880-by-1864 native resolution at 224 pixels per inch”.
+12. Apple Support, MacBook Air (13-inch, M5) technical specifications (126320). Cited for: panel native resolution. Read 2026-11-28. <https://support.apple.com/en-us/126320>. Quote: “2560-by-1664 native resolution at 224 pixels per inch”.
+13. Apple Support, MacBook Air (15-inch, M5) technical specifications (126321). Cited for: panel native resolution. Read 2026-11-28. <https://support.apple.com/en-us/126321>. Quote: “2880-by-1864 native resolution at 224 pixels per inch”.
+14. Apple Support, MacBook Neo technical specifications (126322). Cited for: panel native resolution. Read 2026-11-28. <https://support.apple.com/en-us/126322>. Quote: “2408-by-1506 native resolution at 219 pixels per inch”.
+15. Apple Support, MacBook Pro (14-inch, M6) technical specifications (148300). Cited for: panel native resolution. Read 2026-11-28. <https://support.apple.com/en-us/148300>. Quote: “3024-by-1964 native resolution at 254 pixels per inch”.
+16. AppleInsider, AppleInsider review. Cited for: 16-inch PROLED 3472 x 2266. Dated 16 November 2026. Read 2026-11-25.
+17. heise, heise. Cited for: the cutout is a small hole; the island is drawn. Dated 6 November 2026. Read 2026-11-25.
 18. iFixit, MacBook Neo device page. Cited for: Neo has no notch, Mac17,5. Dated 2026. Read 2026-11-25.
 19. MacRumors, Mini-LED vs OLED guide. Cited for: mini-LED and PROLED models sold side by side; resolutions compared. Dated late October 2026. Read 2026-11-25.
 20. Macworld, Touchscreen MacBook Pro guide. Cited for: mini-LED and PROLED models sold side by side; resolutions compared. Dated 11 November 2026. Read 2026-11-25.
-21. Six Colors, Review. Cited for: the cutout is a small hole; the island is drawn. Dated 6 November 2026. Read 2026-11-25.
-22. Tom's Hardware, Review. Cited for: the cutout is a small hole; the island is drawn. Dated 6 November 2026. Read 2026-11-25.
+21. Six Colors, Six Colors review. Cited for: the cutout is a small hole; the island is drawn. Dated 6 November 2026. Read 2026-11-25.
+22. Tom's Hardware, Tom's Hardware review. Cited for: the cutout is a small hole; the island is drawn. Dated 6 November 2026. Read 2026-11-25.

@@ -53,6 +53,26 @@ private func schemaFileText() throws -> String {
     #expect(try catalogue.digest() == SHA256.hash(bytes).prefixed)
   }
 
+  /// A source whose page prints no date has no `dated` key, is accepted, round-trips, and shows no `Dated` in the
+  /// Markdown; a null date is refused, and a source that has one still shows it.
+  @Test func aSourceWithoutADateOmitsIt() throws {
+    let base = try catalogueDocument()
+    let undated = editing(base, ["sources", "0", "dated"], to: nil)
+    let report = validateModelCatalogue(undated)
+    #expect(report.ok, "\(report.problems)")
+    let catalogue = try #require(report.catalogue)
+    #expect(catalogue.sources[0].dated == nil && catalogue.sources[1].dated == "2026")
+    let bytes = try catalogue.fileBytes()
+    #expect(String(decoding: bytes, as: UTF8.self).components(separatedBy: "\"dated\"").count == 2)
+    #expect(validateModelCatalogue(bytes: bytes).catalogue == catalogue)
+    #expect(!problems(editing(base, ["sources", "0", "dated"], to: .null)).isEmpty)
+    let markdown = ModelCoverage(catalogue: catalogue, catalogueDigest: "sha256:0", profiles: [], records: []).markdown
+    #expect(markdown.contains("1. P, T. Cited for: ids. Read 2026-11-25.\n"), Comment(rawValue: markdown))
+    #expect(
+      markdown.contains("2. P, T2. Cited for: panels. Where: page 2. Dated 2026. Read 2026-11-25."),
+      Comment(rawValue: markdown))
+  }
+
   // MARK: every value cites a source
 
   /// A panel or a kind without sources, with an empty list, or a model without identifier sources is refused by the

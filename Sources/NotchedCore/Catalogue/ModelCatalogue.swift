@@ -11,8 +11,8 @@ public struct ModelCatalogue: Equatable, Sendable {
     public let id: String
     public let publisher: String
     public let title: String
-    /// When the source was published, as the source gives it: free text.
-    public let dated: String
+    /// When the source was published, as the source gives it: free text. Absent when the source prints no date.
+    public let dated: String?
     /// The day the source was read, `YYYY-MM-DD`.
     public let read: String
     /// What the source is cited for.
@@ -24,7 +24,7 @@ public struct ModelCatalogue: Equatable, Sendable {
     public let quote: String?
 
     public init(
-      id: String, publisher: String, title: String, dated: String, read: String, supports: String,
+      id: String, publisher: String, title: String, dated: String?, read: String, supports: String,
       reference: String? = nil, url: String? = nil, quote: String? = nil
     ) {
       self.id = id
@@ -159,7 +159,7 @@ extension ModelCatalogue {
     let sources = try rawSources.enumerated().map { i, s in
       Source(
         id: try str(s["id"], "sources[\(i)].id"), publisher: try str(s["publisher"], "sources[\(i)].publisher"),
-        title: try str(s["title"], "sources[\(i)].title"), dated: try str(s["dated"], "sources[\(i)].dated"),
+        title: try str(s["title"], "sources[\(i)].title"), dated: try optStr(s["dated"], "sources[\(i)].dated"),
         read: try str(s["read"], "sources[\(i)].read"), supports: try str(s["supports"], "sources[\(i)].supports"),
         reference: try optStr(s["reference"], "sources[\(i)].reference"),
         url: try optStr(s["url"], "sources[\(i)].url"),
@@ -193,9 +193,10 @@ extension ModelCatalogue.Source {
   /// The source as JSON. A value that is absent has no key.
   public var json: JSONValue {
     var o: [String: JSONValue] = [
-      "id": .string(id), "publisher": .string(publisher), "title": .string(title), "dated": .string(dated),
-      "read": .string(read), "supports": .string(supports),
+      "id": .string(id), "publisher": .string(publisher), "title": .string(title), "read": .string(read),
+      "supports": .string(supports),
     ]
+    if let dated { o["dated"] = .string(dated) }
     if let reference { o["reference"] = .string(reference) }
     if let url { o["url"] = .string(url) }
     if let quote { o["quote"] = .string(quote) }

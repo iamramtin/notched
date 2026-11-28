@@ -133,7 +133,7 @@ The file is [`Sources/NotchedProfiles/Catalogue/models.json`](../Sources/Notched
 | --- | --- |
 | `sources[].id` | A lowercase id, such as `apple-support-108052`, that models cite |
 | `sources[].publisher`, `title` | Who published the source and what it is called |
-| `sources[].dated` | When the source was published, as the source gives it: free text |
+| `sources[].dated` | Optional: when the source was published, as the source gives it: free text; absent when the page prints no date |
 | `sources[].read` | The day the source was read, `YYYY-MM-DD` |
 | `sources[].supports` | What the source is cited for |
 | `sources[].reference`, `url`, `quote` | Optional: where in the source, its address (`https://`), and the words that carry the cited value, verbatim |

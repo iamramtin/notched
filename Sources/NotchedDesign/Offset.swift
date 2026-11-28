@@ -134,8 +134,8 @@ extension NotchContour {
     _ distances: [Double], method: OffsetMethod = .polygon, tolerance: Double = 0.001, spacing: Double = 0.25
   ) throws -> [OffsetShape] {
     guard tolerance > 0, spacing > 0 else { throw NotchedError(.usage, "tolerance and spacing must be positive") }
-    try requireOffsets(distances, within: extensionHeight)
     try requireInteriorOffsets(distances)
+    try requireOffsets(distances, within: extensionHeight)
     switch method {
     case .polygon:
       return try distances.map { d in

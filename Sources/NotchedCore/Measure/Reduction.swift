@@ -112,7 +112,9 @@ func studentT975(dof: Int?) -> Double {
 
 /// `vertices` with a point inserted at equal steps wherever consecutive vertices are more than the contour spacing
 /// apart; inserted points take the larger sigma of their neighbours. Measured vertices are kept as they are.
-func subdivide(_ v: [ContourVertex], corners: [Bool], measured: [Bool]) -> ([ContourVertex], [Bool], [Bool]) {
+@_spi(Testing) public func subdivide(_ v: [ContourVertex], corners: [Bool], measured: [Bool]) -> (
+  [ContourVertex], [Bool], [Bool]
+) {
   var out: [ContourVertex] = []
   var c: [Bool] = []
   var m: [Bool] = []

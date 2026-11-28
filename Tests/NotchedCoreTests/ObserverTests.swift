@@ -429,6 +429,28 @@ func p95(_ v: [Double]) -> Double { percentile95(v.map(abs)) ?? .nan }
     #expect(unflagged == 0, "\(unflagged) of \(widened) vertices above the largest point bound count as straight")
   }
 
+  /// A point inserted between two vertices takes the larger sigma and is flagged when either is; a vertex that was
+  /// there is flagged as given, so a flagged vertex beside a long gap keeps its flag across the points inserted.
+  @Test func subdivideFlagsAnInsertedPointWhenEitherNeighbourIsFlagged() {
+    // a closed contour of three vertices; only the gap from the first to the second is long
+    let v = [
+      ContourVertex(x: 0, y: 0, sigma: 0.5), ContourVertex(x: 3, y: 0, sigma: 0.1),
+      ContourVertex(x: 3, y: 0.1, sigma: 0.1),
+    ]
+    let (out, flags, measured) = subdivide(v, corners: [true, false, false], measured: [true, true, true])
+    #expect(out.count == flags.count && out.count == measured.count)
+    #expect(out.count > v.count, "no point was inserted")
+    // the inserted points lie strictly between the first and second vertex
+    let inserted = out.indices.filter { out[$0].x > 0 && out[$0].x < 3 && out[$0].y == 0 }
+    #expect(!inserted.isEmpty)
+    for i in inserted {
+      #expect(flags[i], "inserted point \(i) beside a flagged vertex is straight")
+      #expect(out[i].sigma == 0.5)
+    }
+    // the first vertex keeps its flag, the others theirs
+    #expect(flags[0] && !flags[out.firstIndex { $0.x == 3 && $0.y == 0 }!])
+  }
+
   /// When the contour's curvature cannot be computed (fewer than four vertices), a vertex is widened when either
   /// sample point beside it along the arc is a corner or shoulder point, never left unwidened.
   @Test func widenedVerticesFallBackToTheNeighbouringPoints() {
@@ -643,6 +665,20 @@ func p95(_ v: [Double]) -> Double { percentile95(v.map(abs)) ?? .nan }
 
 /// The share of a profile's measured vertices (sigma above 0, 1.5 px or more below the panel's top) within 1.96 sigma
 /// of the truth, by the truth's segment kind at the nearest truth vertex.
+/// A reduction of one log, and the widening flags the code gave its contour's vertices.
+struct WidenedReduction: Sendable {
+  var report: ObserverReport
+  var widened: [Bool]
+}
+
+func widenedReduction(of log: TrialLog) throws -> WidenedReduction {
+  let report = try reduceObserverLogs([log])
+  let contour = try measuredContour(
+    start: log.header.start, estimates: contourEstimates(report.estimates), panelWidth: log.header.key.panelWidth,
+    panelHeight: log.header.key.panelHeight)
+  return WidenedReduction(report: report, widened: contour.curved)
+}
+
 func vertexTally(_ p: Profile) -> [String: (inside: Int, total: Int)] {
   var tally: [String: (inside: Int, total: Int)] = [:]
   let truth = ObserverRig.truth
@@ -665,12 +701,13 @@ func vertexTally(_ p: Profile) -> [String: (inside: Int, total: Int)] {
 @Suite struct IntervalCoverageTests {
   @Test func ninetyFivePercentIntervalsCoverAtLeastNinetyThree() async throws {
     let seeds = Array(1001...1050) as [UInt64]
-    let reports = try await withThrowingTaskGroup(of: ObserverReport.self) { g in
-      for s in seeds { g.addTask { try reduceObserverLogs([try ObserverRig.log(seed: s)]) } }
-      var out: [ObserverReport] = []
+    let runs = try await withThrowingTaskGroup(of: WidenedReduction.self) { g in
+      for s in seeds { g.addTask { try widenedReduction(of: try ObserverRig.log(seed: s)) } }
+      var out: [WidenedReduction] = []
       for try await r in g { out.append(r) }
       return out
     }
+    let reports = runs.map(\.report)
     #expect(reports.count == 50)
     var tally: [String: (inside: Int, total: Int)] = [:]
     var vertices: [String: (inside: Int, total: Int)] = [:]
@@ -709,9 +746,10 @@ func vertexTally(_ p: Profile) -> [String: (inside: Int, total: Int)] {
     // figure at least 95% of the time (nearest rank)
     var within = 0
     var count = 0
-    for r in reports {
-      let p = try #require(r.profile)
-      let curved = curvedVertices(p.polygon)
+    for run in runs {
+      let p = try #require(run.report.profile)
+      let curved = run.widened
+      #expect(curved.count == p.contour.count)
       for (i, v) in p.contour.enumerated() where (v.sigma ?? 0) > 0 && v.y >= 1.5 {
         let figure = (curved[i] ? p.error.contourMax95Corner : p.error.contourMax95Straight) ?? 0
         count += 1
@@ -756,8 +794,10 @@ func vertexTally(_ p: Profile) -> [String: (inside: Int, total: Int)] {
   /// The error figures of an observer profile are computed over its measured vertices, split by the same corner
   /// rule the camera's are.
   @Test func observerFiguresComeFromVertices() throws {
-    let p = try #require(try reduceObserverLogs([try ObserverRig.log(seed: 1001)]).profile)
-    let curved = curvedVertices(p.polygon)
+    let run = try widenedReduction(of: try ObserverRig.log(seed: 1001))
+    let p = try #require(run.report.profile)
+    let curved = run.widened
+    #expect(curved.count == p.contour.count)
     let measured = p.contour.indices.filter { (p.contour[$0].sigma ?? 0) > 0 }
     // a profile stores each figure to 0.001 px
     let straight = try #require(percentile95(measured.filter { !curved[$0] }.map { 1.96 * (p.contour[$0].sigma ?? 0) }))

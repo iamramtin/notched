@@ -473,7 +473,9 @@ func gapSpread(_ v: [(gap: Double, sigma: Double)]) -> (Double, Double) {
 /// smoothed shape along its normal; a smoothing spline of the offsets along the arc, weighted by their intervals,
 /// moves the shape onto the measurements. Between sample points the shape comes from the start, corrected by the
 /// interpolated offsets. The top border run is rebuilt along the border. A vertex's sigma is its 95% half-width over
-/// 1.96, from `vertexHalfWidths`.
+/// 1.96, from `vertexHalfWidths`. Returns the vertices after subdivision and, per vertex, whether it carries the
+/// corner widening (`curvedVertexInflation`): a vertex is flagged when it lies on a corner or shoulder of the rebuilt
+/// contour, and a point inserted by subdivision is flagged when either neighbour is.
 @_spi(Testing) public func measuredContour(
   start: [Point<PanelPixels>], estimates: [PointEstimate], panelWidth: Int, panelHeight: Int
 )

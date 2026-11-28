@@ -1576,11 +1576,23 @@ private func readFileBytes(_ path: String) throws -> [UInt8] {
     return found
   }
 
-  /// The `--flag` words of a help text, whole words only.
+  /// The `--flag` words a help text declares: those at the start of a line in its OPTIONS section, so a flag
+  /// named only in prose does not count.
   private static func flags(in help: String) -> Set<String> {
     var set = Set<String>()
-    for word in help.split(whereSeparator: { !($0.isLetter || $0.isNumber || $0 == "-") }) where word.hasPrefix("--") {
-      set.insert(String(word))
+    var inOptions = false
+    for line in help.split(separator: "\n", omittingEmptySubsequences: false) {
+      let trimmed = line.trimmingCharacters(in: .whitespaces)
+      if trimmed.hasSuffix(":") && !line.hasPrefix(" ") {
+        inOptions = trimmed == "OPTIONS:"
+        continue
+      }
+      guard inOptions, trimmed.hasPrefix("-") else { continue }
+      let spec = trimmed.split(separator: " ", omittingEmptySubsequences: true)
+      for word in spec.prefix(while: { $0.hasPrefix("-") }) {
+        let name = word.trimmingCharacters(in: CharacterSet(charactersIn: ","))
+        if name.hasPrefix("--") { set.insert(name) }
+      }
     }
     return set
   }

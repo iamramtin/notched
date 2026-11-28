@@ -111,6 +111,7 @@ private func denseSolve(_ matrix: [[Double]], _ rhs: [Double]) -> [Double] {
     let (vertices, _) = try measuredContour(
       start: HoleRig.outline(start), estimates: e, panelWidth: 3024, panelHeight: 1964)
     let worst = vertices.map { abs(truth.distance(to: $0.point)) }.max()!
+    print("HOLE exact", name, "sigma", sigma, "worst", worst)
     #expect(worst <= bound, "\(name) at sigma \(sigma): \(worst) px from the truth")
     #expect(vertices.allSatisfy { ($0.sigma ?? 0) > 0 }, "a hole has no fixed border vertices")
     let polygon = vertices.map(\.point)
@@ -171,14 +172,17 @@ private func denseSolve(_ matrix: [[Double]], _ rhs: [Double]) -> [Double] {
             Issue.record("not a circle")
             continue
           }
-          // measured: the centre 0.25 to 0.32 px and the radius 0.12 to 0.17 px off. The start is 1 to 2 px off, so a third
-          // of the circle's points lie beyond the matching bar's range and are left out, and the fit leans to the start.
+          // measured: the centre 0.25 to 0.32 px and the radius 0.12 to 0.17 px off. The start is 1 to 2 px off, so a
+          // third of the circle's points lie beyond the matching bar's range and are left out, and the fit leans to
+          // the start.
+          print("HOLE fit circle centre", fc.distance(to: c), "radius", abs(fr - r))
           #expect(fc.distance(to: c) < 0.35 && abs(fr - r) < 0.25, "circle fit \(fc) \(fr)")
         } else if case .stadium(let c, let l, let r, _) = truth {
           guard case .stadium(let fc, let fl, let fr, _) = try shape.fitHole(.stadium).model else {
             Issue.record("not a stadium")
             continue
           }
+          print("HOLE fit stadium centre", fc.distance(to: c), "half length", abs(fl - l), "radius", abs(fr - r))
           #expect(
             fc.distance(to: c) < 0.15 && abs(fl - l) < 0.15 && abs(fr - r) < 0.15, "stadium fit \(fc) \(fl) \(fr)")
         }
@@ -192,6 +196,33 @@ private func denseSolve(_ matrix: [[Double]], _ rhs: [Double]) -> [Double] {
         #expect(share >= 0.90, "\(name) \(curved ? "curved" : "straight"): \(share) within 1.96 sigma")
         #expect(p95 <= (curved ? 0.55 : 0.50), "\(name) \(curved ? "curved" : "straight"): p95 \(p95) px")
       }
+    }
+  }
+
+  /// A vertical stadium tilted 0.9 degrees (inside the 1 degree a vernier edge allows): the left edge runs up and the
+  /// right edge down round the contour, and a pair is the two sides at one height, so the horizontal distance between
+  /// the true edges is the same for every pair. Paired in contour order, a pair would join the bottom of one side to
+  /// the top of the other and be off by up to dy * tan(0.9 degrees), about 1 px.
+  @Test func sidePointsPairByHeight() throws {
+    let truth = HoleModel.stadium(
+      centre: Point(x: 1512, y: 120), halfLength: 50, radius: 18, angle: Double.pi / 2 + 0.9 * Double.pi / 180)
+    let truthOutline = HoleRig.outline(truth)
+    let fit = PsychometricFit(function: Psychometric(mu: 0, sigma: 0.1, lapse: 0.02), lower: 0, upper: 0, trials: 35)
+    let estimates = try HoleRig.plan(truth).filter { $0.task == .vernier }.map { p in
+      let d = try #require(crossingOffset(truthOutline, from: p.point, along: p.normal))
+      return PointEstimate(point: p, fit: fit, cantTell: 0, offset: d, lower: d, upper: d, inRange: true)
+    }
+    let left = estimates.filter { $0.point.segment == .holeLeft }
+    let right = estimates.filter { $0.point.segment == .holeRight }
+    #expect(left.count >= 2 && left.count == right.count)
+    let pairs = pairSidePoints(estimates)
+    #expect(pairs.count == left.count)
+    let ys = left.map(\.point.point.y)
+    #expect((ys.max()! - ys.min()!) > 40, "the side points span the edge")
+    let widths = pairs.map { ($0.right.point.point.x + $0.right.offset) - ($0.left.point.point.x - $0.left.offset) }
+    for (pair, w) in zip(pairs, widths) {
+      #expect(abs(pair.left.point.point.y - pair.right.point.point.y) < 5, "a pair at one height")
+      #expect(abs(w - widths[0]) < 0.05, "pair width \(w) against \(widths[0])")
     }
   }
 
@@ -231,5 +262,19 @@ private func denseSolve(_ matrix: [[Double]], _ rhs: [Double]) -> [Double] {
     let agreement = r.checks.filter { $0.name.hasPrefix("task-agreement") }
     #expect(!agreement.isEmpty && agreement.allSatisfy(\.passed), "\(agreement)")
     #expect(r.eligibleStatus == .measured)
+    // Which gate holds it at `measured` (`canCorroborate`, with both sessions' task-agreement passed and two dates):
+    // session 1's fatigue check fails (a block's lapse rate above the 0.1 limit); the vernier spread passes in both.
+    #expect(!r.summary.canCorroborate)
+    func check(_ name: String, _ session: Int) -> ObserverCheck? {
+      r.checks.first { $0.name == "\(name) (session \(session))" }
+    }
+    let fatigue1 = try #require(check("fatigue", 1))
+    let fatigue2 = try #require(check("fatigue", 2))
+    let vernier1 = try #require(check("vernier-precision", 1))
+    let vernier2 = try #require(check("vernier-precision", 2))
+    #expect(!fatigue1.passed, "\(fatigue1.detail)")
+    #expect(fatigue2.passed)
+    #expect(vernier1.passed && vernier2.passed)
+    print("HOLE gates", fatigue1.detail, "|", vernier1.detail, "|", vernier2.detail)
   }
 }

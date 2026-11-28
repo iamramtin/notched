@@ -297,4 +297,14 @@ extension StorageTests {
       #expect(panelLine(photo) == "Panel: rgb-stripe, verified by photo cdcdcdcdcdcd")
     }
   }
+
+  /// A hole's report draws no reported notch rectangle and states no panel-centre line.
+  @Test func aHoleReportStatesNoNotchFacts() {
+    let c = Interval(value: 1512, lower: 1511.5, upper: 1512.5)
+    #expect(drawsNotchFacts(kind: .notch) && drawsNotchFacts(kind: nil))
+    #expect(!drawsNotchFacts(kind: .hole))
+    #expect(centreLine(c, centredP: 0.25, kind: .notch).contains("centred on the panel: p 0.250"))
+    #expect(!centreLine(c, centredP: 0.25, kind: .hole).contains("centred"))
+    #expect(centreLine(c, centredP: 0.25, kind: .hole) == "Centre 1512.000 px, 95% 1511.500 to 1512.500")
+  }
 }

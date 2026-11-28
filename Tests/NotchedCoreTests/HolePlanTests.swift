@@ -178,6 +178,31 @@ import Testing
     #expect(notch.contains { $0.segment == .sideLeft } && !notch.contains { $0.segment.isHole })
   }
 
+  /// A seed's kind and its contour's geometry must agree: a notch seed off the top edge and a hole seed on it (or
+  /// within 0.05 px of it) are refused by name, not planned as the other kind; agreeing pairs plan as before.
+  @Test func theSeedKindMustMatchTheGeometry() throws {
+    let hole = HoleRig.outline(HoleRig.circleTruth)
+    let notchOnTop = ObserverRig.start
+    #expect {
+      try samplePlan(contour: hole, panelWidth: 3024, panelHeight: 1964, seedKind: .notch)
+    } throws: { ($0 as? NotchedError)?.message.contains("a notch seed's contour does not meet") == true }
+    #expect {
+      try samplePlan(contour: notchOnTop, panelWidth: 3024, panelHeight: 1964, seedKind: .hole)
+    } throws: { ($0 as? NotchedError)?.message.contains("a hole seed's contour meets") == true }
+    // a hole seed with a vertex 0.04 px below the top edge meets it within tolerance
+    var nearTop = hole
+    nearTop[0] = Point(x: nearTop[0].x, y: 0.04)
+    #expect(throws: NotchedError.self) {
+      try samplePlan(contour: nearTop, panelWidth: 3024, panelHeight: 1964, seedKind: .hole)
+    }
+    #expect(
+      try samplePlan(contour: hole, panelWidth: 3024, panelHeight: 1964, seedKind: .hole)
+        == samplePlan(contour: hole, panelWidth: 3024, panelHeight: 1964))
+    #expect(
+      try samplePlan(contour: notchOnTop, panelWidth: 3024, panelHeight: 1964, seedKind: .notch)
+        == samplePlan(contour: notchOnTop, panelWidth: 3024, panelHeight: 1964))
+  }
+
   /// A session's trials follow from its plan: 35 per measured point and 70 per calibration point.
   @Test func holeSessionsHaveTheseTrialCounts() throws {
     for (name, start, expected) in [("circle", HoleRig.circleStart, 1435), ("stadium", HoleRig.stadiumStart, 2870)] {

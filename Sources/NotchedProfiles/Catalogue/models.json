@@ -1,0 +1,187 @@
+{
+  "models": [
+    {
+      "identifierSources": ["apple-support-102869"],
+      "modelIdentifier": "MacBookAir10,1",
+      "name": "MacBook Air 13-inch M1 (2020)"
+    },
+    {
+      "identifierSources": ["apple-support-102869"],
+      "modelIdentifier": "Mac14,2",
+      "name": "MacBook Air 13-inch M2"
+    },
+    {
+      "identifierSources": ["apple-support-102869"],
+      "modelIdentifier": "Mac15,12",
+      "name": "MacBook Air 13-inch M3"
+    },
+    {
+      "identifierSources": ["apple-support-102869"],
+      "modelIdentifier": "Mac16,12",
+      "name": "MacBook Air 13-inch M4"
+    },
+    {
+      "identifierSources": ["apple-support-102869"],
+      "modelIdentifier": "Mac17,3",
+      "name": "MacBook Air 13-inch M5"
+    },
+    {
+      "identifierSources": ["apple-support-102869"],
+      "modelIdentifier": "Mac14,15",
+      "name": "MacBook Air 15-inch M2"
+    },
+    {
+      "identifierSources": ["apple-support-102869"],
+      "modelIdentifier": "Mac15,13",
+      "name": "MacBook Air 15-inch M3"
+    },
+    {
+      "identifierSources": ["apple-support-102869"],
+      "modelIdentifier": "Mac16,13",
+      "name": "MacBook Air 15-inch M4"
+    },
+    {
+      "identifierSources": ["apple-support-102869"],
+      "modelIdentifier": "Mac17,4",
+      "name": "MacBook Air 15-inch M5"
+    },
+    {
+      "identifierSources": ["apple-support-108052"],
+      "modelIdentifier": "Mac16,1",
+      "name": "MacBook Pro 14-inch M4"
+    },
+    {
+      "identifierSources": ["apple-support-108052"],
+      "modelIdentifier": "Mac17,2",
+      "name": "MacBook Pro 14-inch M5 (mini-LED)",
+      "panel": {
+        "height": 1964,
+        "sources": ["macrumors-miniled-oled", "macworld-touchscreen-guide"],
+        "width": 3024
+      }
+    },
+    {
+      "identifierSources": ["apple-support-108052"],
+      "modelIdentifier": "Mac17,7",
+      "name": "MacBook Pro 14-inch M5 Pro or M5 Max (mini-LED)",
+      "panel": {
+        "height": 1964,
+        "sources": ["macrumors-miniled-oled", "macworld-touchscreen-guide"],
+        "width": 3024
+      }
+    },
+    {
+      "identifierSources": ["apple-support-108052"],
+      "modelIdentifier": "Mac17,9",
+      "name": "MacBook Pro 14-inch M5 Pro or M5 Max (mini-LED)",
+      "panel": {
+        "height": 1964,
+        "sources": ["macrumors-miniled-oled", "macworld-touchscreen-guide"],
+        "width": 3024
+      }
+    },
+    {
+      "identifierSources": ["apple-support-108052"],
+      "modelIdentifier": "Mac17,6",
+      "name": "MacBook Pro 16-inch M5 Pro or M5 Max (mini-LED)",
+      "panel": {
+        "height": 2234,
+        "sources": ["macrumors-miniled-oled", "macworld-touchscreen-guide"],
+        "width": 3456
+      }
+    },
+    {
+      "identifierSources": ["apple-support-108052"],
+      "modelIdentifier": "Mac17,8",
+      "name": "MacBook Pro 16-inch M5 Pro or M5 Max (mini-LED)",
+      "panel": {
+        "height": 2234,
+        "sources": ["macrumors-miniled-oled", "macworld-touchscreen-guide"],
+        "width": 3456
+      }
+    },
+    {
+      "identifierSources": ["apple-support-108052"],
+      "modelIdentifier": "Mac18,1",
+      "name": "MacBook Pro 14-inch M6"
+    },
+    {
+      "expectedCutout": {
+        "kind": "hole",
+        "sources": ["heise-review", "sixcolors-review", "toms-hardware-review"]
+      },
+      "identifierSources": ["apple-support-108052"],
+      "modelIdentifier": "Mac17,11",
+      "name": "MacBook Pro 14-inch PROLED, M5 Pro or M5 Max",
+      "panel": {
+        "height": 1986,
+        "sources": ["apple-proled-specs", "macrumors-miniled-oled", "macworld-touchscreen-guide"],
+        "width": 3024
+      }
+    },
+    {
+      "expectedCutout": {
+        "kind": "hole",
+        "sources": ["heise-review", "sixcolors-review", "toms-hardware-review"]
+      },
+      "identifierSources": ["apple-support-108052"],
+      "modelIdentifier": "Mac17,13",
+      "name": "MacBook Pro 14-inch PROLED, M5 Pro or M5 Max",
+      "panel": {
+        "height": 1986,
+        "sources": ["apple-proled-specs", "macrumors-miniled-oled", "macworld-touchscreen-guide"],
+        "width": 3024
+      }
+    },
+    {
+      "expectedCutout": {
+        "kind": "hole",
+        "sources": ["heise-review", "sixcolors-review", "toms-hardware-review"]
+      },
+      "identifierSources": ["apple-support-108052"],
+      "modelIdentifier": "Mac17,10",
+      "name": "MacBook Pro 16-inch PROLED, M5 Pro or M5 Max",
+      "panel": {
+        "height": 2266,
+        "sources": ["apple-proled-specs", "appleinsider-review"],
+        "width": 3472
+      }
+    },
+    {
+      "expectedCutout": {
+        "kind": "hole",
+        "sources": ["heise-review", "sixcolors-review", "toms-hardware-review"]
+      },
+      "identifierSources": ["apple-support-108052"],
+      "modelIdentifier": "Mac17,12",
+      "name": "MacBook Pro 16-inch PROLED, M5 Pro or M5 Max",
+      "panel": {
+        "height": 2266,
+        "sources": ["apple-proled-specs", "appleinsider-review"],
+        "width": 3472
+      }
+    },
+    {
+      "expectedCutout": {
+        "kind": "none",
+        "sources": ["ifixit-neo"]
+      },
+      "identifierSources": ["ifixit-neo"],
+      "modelIdentifier": "Mac17,5",
+      "name": "MacBook Neo (A18 Pro)"
+    }
+  ],
+  "schema": "model-catalogue/1",
+  "sources": [
+    {"dated": "about 14 November 2026", "id": "apple-proled-specs", "publisher": "Apple", "read": "2026-11-25", "supports": "PROLED panel sizes and resolutions", "title": "PROLED XDR technical specifications"},
+    {"dated": "September 2026", "id": "apple-support-102869", "publisher": "Apple Support", "read": "2026-11-25", "supports": "model identifiers, MacBook Air", "title": "Identify your MacBook Air model (102869)"},
+    {"dated": "early November 2026", "id": "apple-support-108052", "publisher": "Apple Support", "read": "2026-11-25", "supports": "model identifiers, MacBook Pro", "title": "Identify your MacBook Pro model (108052)"},
+    {"dated": "16 November 2026", "id": "appleinsider-review", "publisher": "AppleInsider", "read": "2026-11-25", "supports": "16-inch PROLED 3472 x 2266", "title": "Review"},
+    {"dated": "6 November 2026", "id": "heise-review", "publisher": "heise", "read": "2026-11-25", "supports": "the cutout is a small hole; the island is drawn", "title": "Review"},
+    {"dated": "2026", "id": "ifixit-neo", "publisher": "iFixit", "read": "2026-11-25", "supports": "Neo has no notch, Mac17,5", "title": "MacBook Neo device page"},
+    {"dated": "late October 2026", "id": "macrumors-miniled-oled", "publisher": "MacRumors", "read": "2026-11-25", "supports": "mini-LED and PROLED models sold side by side; resolutions compared", "title": "Mini-LED vs OLED guide"},
+    {"dated": "11 November 2026", "id": "macworld-touchscreen-guide", "publisher": "Macworld", "read": "2026-11-25", "supports": "mini-LED and PROLED models sold side by side; resolutions compared", "title": "Touchscreen MacBook Pro guide"},
+    {"dated": "6 November 2026", "id": "sixcolors-review", "publisher": "Six Colors", "read": "2026-11-25", "supports": "the cutout is a small hole; the island is drawn", "title": "Review"},
+    {"dated": "6 November 2026", "id": "toms-hardware-review", "publisher": "Tom's Hardware", "read": "2026-11-25", "supports": "the cutout is a small hole; the island is drawn", "title": "Review"}
+  ]
+}

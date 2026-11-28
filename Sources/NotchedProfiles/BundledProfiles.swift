@@ -31,13 +31,17 @@ public enum BundledProfiles {
   }
 
   /// The `Profiles` folder of the first resource bundle among `folders`; nil when none holds one.
-  public static func directory(searching folders: [URL]) -> URL? {
+  public static func directory(searching folders: [URL]) -> URL? { folder(named: "Profiles", searching: folders) }
+
+  /// The folder `name` of the first resource bundle among `folders` that holds one; nil when none does. The profiles
+  /// and the model catalogue are two folders of one bundle.
+  static func folder(named name: String, searching folders: [URL]) -> URL? {
     for folder in folders {
       let url = folder.appendingPathComponent(bundleName)
       guard FileManager.default.fileExists(atPath: url.path), let bundle = Bundle(url: url),
-        let profiles = bundle.url(forResource: "Profiles", withExtension: nil)
+        let found = bundle.url(forResource: name, withExtension: nil)
       else { continue }
-      return profiles
+      return found
     }
     return nil
   }

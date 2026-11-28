@@ -122,11 +122,11 @@ Every result from a profile carries its status, and a `seed` stays a seed throug
 | --- | --- | --- |
 | `NotchedCore` | macOS, Linux | Profiles, canonical JSON and SHA-256 digests, coordinate transforms, coverage, and reduction |
 | `NotchedDesign` | macOS, Linux | Offsets, rings, smooth unions, clearance, morphs, and fits |
-| `NotchedProfiles` | macOS, Linux | The published profiles, as `BundledProfiles` |
+| `NotchedProfiles` | macOS, Linux | The published profiles, as `BundledProfiles`, and the model catalogue, as `BundledCatalogue` |
 | `NotchFitCore` | macOS, Linux | The logic of a hand fit: parameters, pointer zones, dots, contour, and the seed profile |
 | `NotchedMac` | macOS | Display identification, what macOS reports (`ReportedGeometry.builtIn()`), and `Notch` |
 | `NotchedSwiftUI`, `NotchedAppKit` | macOS | `Shape`, `CGPath`, and `CAShapeLayer` adapters |
-| `notched` | macOS, Linux | The command line: `identify` (macOS only), `show`, `validate`, `reduce`, `export`, `design`, `transform`, `validate-shape`, `report` (macOS only), and `compare` |
+| `notched` | macOS, Linux | The command line: `identify` (macOS only), `show`, `validate`, `reduce`, `export`, `design`, `transform`, `validate-shape`, `report` (macOS only), `compare`, and `coverage` |
 | `notched-mcp` | macOS, Linux | The same operations as an MCP server |
 | Notched Measure | macOS 15 | The measuring app, in `apps/Measure` |
 | NotchFit | macOS 13 | The hand-fit app, in `apps/NotchFit` |
@@ -156,6 +156,7 @@ It doesn't capture the screen or ask for Screen Recording permission. It doesn't
 - [`docs/demo.md`](docs/demo.md): from a hand fit to a ring around the notch.
 - [`docs/recipes.md`](docs/recipes.md): the command line, one question at a time.
 - [`docs/design.md`](docs/design.md): `Notch`, design geometry, and its adapters.
+- [`docs/coverage.md`](docs/coverage.md): which catalogued Mac models have profiles and records, from `notched coverage --markdown`.
 - [`docs/agents.md`](docs/agents.md): the command line's JSON and the MCP server.
 - [`docs/contributing-profiles.md`](docs/contributing-profiles.md): publishing a profile.
 - [`schema/profile.schema.json`](schema/profile.schema.json): the profile schema (JSON Schema 2020-12).
@@ -163,4 +164,4 @@ It doesn't capture the screen or ask for Screen Recording permission. It doesn't
 - [`CONTRIBUTING.md`](CONTRIBUTING.md): building, signing, tests, and checks on hardware.
 - [`SECURITY.md`](SECURITY.md): reporting a vulnerability.
 
-Code is under Apache-2.0 ([`LICENSE`](LICENSE)). Profiles, records, and test vectors are under CC0-1.0 ([`LICENSE-DATA`](LICENSE-DATA)).
+Code is under Apache-2.0 ([`LICENSE`](LICENSE)). Profiles, records, the model catalogue, and test vectors are under CC0-1.0 ([`LICENSE-DATA`](LICENSE-DATA)).

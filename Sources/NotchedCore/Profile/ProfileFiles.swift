@@ -22,6 +22,23 @@ public func validProfiles(in folder: String) -> [Profile] {
   }
 }
 
+/// The profiles among the `.json` files in `folder`, in file name order; other files are skipped. Unlike
+/// `validProfiles(in:)`, a `.json` file that is not a valid profile is an error, so a table built from the folder never
+/// silently drops one.
+/// - Throws: `file` when the folder cannot be read; the error of `loadProfile(atPath:)`, naming the file, when one is
+///   not valid.
+public func strictProfiles(in folder: String) throws -> [Profile] {
+  try jsonFileNames(in: folder).map { try loadProfile(atPath: (folder as NSString).appendingPathComponent($0)) }
+}
+
+/// The names of the `.json` files in `folder`, sorted. Throws `file` when the folder cannot be read.
+func jsonFileNames(in folder: String) throws -> [String] {
+  guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder) else {
+    throw NotchedError(.file, "cannot read the folder \(folder)")
+  }
+  return names.filter { $0.hasSuffix(".json") }.sorted()
+}
+
 /// `profiles` most trusted first, and among equally trusted ones the most recently measured first; otherwise in the
 /// order given.
 public func byTrust(_ profiles: [Profile]) -> [Profile] {

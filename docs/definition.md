@@ -123,6 +123,48 @@ Schema 0.4's optional `panel` states how the panel is built:
 
 `subpixelLayout` here is a statement in the profile. It is separate from the stripe model the observer method uses to plan its measurements.
 
+## Model catalogue
+
+The model catalogue lists Mac models with what cited sources say about each. It is documentary: nothing that composites, selects, designs, or fits an outline reads it, and a profile's cut-out kind never comes from it. A test scans the sources to keep it that way.
+
+The file is [`Sources/NotchedProfiles/Catalogue/models.json`](../Sources/NotchedProfiles/Catalogue/models.json), schema `model-catalogue/1` ([`schema/model-catalogue.schema.json`](../schema/model-catalogue.schema.json)). It ships with the published profiles, as `BundledCatalogue`, and is released under CC0-1.0. `notched validate` accepts it.
+
+| Field | Meaning |
+| --- | --- |
+| `sources[].id` | A lowercase id, such as `apple-support-108052`, that models cite |
+| `sources[].publisher`, `title` | Who published the source and what it is called |
+| `sources[].dated` | When the source was published, as the source gives it: free text |
+| `sources[].read` | The day the source was read, `YYYY-MM-DD` |
+| `sources[].supports` | What the source is cited for |
+| `sources[].reference`, `url`, `quote` | Optional: where in the source, its address (`https://`), and the words that carry the cited value, verbatim |
+| `models[].modelIdentifier` | The identifier macOS reports, such as `Mac17,11`; each appears once |
+| `models[].name` | The model's name |
+| `models[].identifierSources` | The sources that give the identifier |
+| `models[].panel` | Optional: native resolution `width` and `height` in pixels, and the `sources` that give it |
+| `models[].expectedCutout` | Optional: `kind` (`notch`, `hole`, or `none`) and the `sources` that state it |
+
+A value without a cited source is absent, never null and never guessed: a model whose panel no source gives has no `panel` key, and the coverage table shows `not sourced`. Every list of source ids is sorted by byte order with each id once, every id is defined in `sources`, and every source is cited. The file is in canonical form (sorted keys, two-space indent, one final newline), so its digest is the SHA-256 of its bytes.
+
+`notched validate` reports these named problems, each as `name: sentence`, besides the schema's:
+
+| Name | When |
+| --- | --- |
+| `duplicate-source` | a source id is defined twice |
+| `duplicate-identifier` | a model identifier is listed twice |
+| `unknown-source` | a model cites an id that `sources` does not define |
+| `unused-source` | a source is cited by no model |
+| `sources-unsorted` | a list of source ids is not sorted, or repeats an id |
+| `not-canonical` | the file's bytes differ from the canonical form |
+
+### Coverage
+
+`notched coverage` prints one row per catalogue model: the catalogue's panel and expected kind, the records held, and the best profile. [`docs/coverage.md`](coverage.md) is its Markdown output; a test fails when the two differ.
+
+- A profile or record belongs to the row with its model identifier, when the row has no `panel` or the panel is the profile's or record's panel size. Others are listed apart, under `not in the catalogue` or `panel differs from the catalogue`; they are never counted in a row.
+- Best profile is the most trusted profile of the row, with its status, scope, and its own cut-out kind. A profile without a `cutout` block reads as a notch, whatever the catalogue expects.
+- Records are counted by distinct record ids, distinct `os.build` values, and distinct `mode` objects. A record holds no device identity, so devices are never counted, and two files of one record count once.
+- A `.json` file in a `--profiles` or `--records` folder that is not valid is an error, so the table never drops a file silently.
+
 ## Problems the schema cannot express
 
 The schema also requires a `contour` unless the cutout kind is `none`, and allows `cutout` and `panel` only in schema 0.4. A document that breaks one of these fails the schema, and `notched validate` then lists the named problem below, when the document still decodes, ahead of the schema violation.

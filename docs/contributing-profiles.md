@@ -78,3 +78,12 @@ Reduction is deterministic: the same evidence, session, and tool version give by
 Notched Measure keeps the seeds it makes in `~/Library/Application Support/Notched Measure/seeds`. A seed may also be copied to `profiles/local/`, which version control ignores. A seed is published only when a display has no measured profile, as a stand-in for one unit, and a measured profile replaces it. `Notch` never gives a published seed as the outline unless the caller passes `allowSeed`.
 
 A hand fit made with NotchFit is a seed: method `hand-fit`, status `seed`, no measured error. `notched validate` refuses it at any higher status. Only a Notched Measure session or a camera reduction can make a profile `measured`.
+
+## Model catalogue rows
+
+A row of [`models.json`](../Sources/NotchedProfiles/Catalogue/models.json) is a Mac model identifier with the sources that give it.
+
+1. Add the source under `sources`: publisher, title, `dated` as the source gives it, `read` as the day it was read, what it `supports`, and `url` and `quote` when the page has them. List sources in id order.
+2. Add the model with its `identifierSources`. Add `panel` or `expectedCutout` only when a cited source states the value; otherwise leave the key out, and the table shows `not sourced`. Source id lists are sorted.
+3. Write the file in canonical form and check it with `notched validate Sources/NotchedProfiles/Catalogue/models.json`. The expected kind is documentary: it never replaces a measured outline.
+4. Regenerate the table from the repository root: `notched coverage --markdown --records records > docs/coverage.md`. The same step is needed after adding a profile or a record, since the table lists both; a test fails when `docs/coverage.md` differs from the command's output.

@@ -1,5 +1,6 @@
 // notched: reads, validates, reduces, and exports display cut-out profiles, reports what macOS says about the built-in
-// display (`report`), and compares a profile with it (`compare`). Needs no Screen Recording permission.
+// display (`report`), compares a profile with it (`compare`), and lists which catalogued models have profiles and
+// records (`coverage`). Needs no Screen Recording permission.
 //
 // Exit status: 0 ok, 1 failed, 2 usage. With --json, every command prints one JSON object, and failures print
 // {"ok": false, "error": CODE, "message": TEXT} with CODE one of permission, display, profile, capture, encoder, file,
@@ -22,7 +23,7 @@ struct NotchedCommand: ParsableCommand {
     version: Notched.version,
     subcommands: [
       Identify.self, Show.self, Validate.self, Reduce.self, Export.self, Design.self, TransformPoints.self,
-      ValidateShape.self, Report.self, Compare.self,
+      ValidateShape.self, Report.self, Compare.self, Coverage.self,
     ])
 
   /// Runs the command; parse errors exit 2, failures 1.
@@ -169,9 +170,10 @@ struct Show: ParsableCommand {
 struct Validate: ParsableCommand {
   static let configuration = CommandConfiguration(
     abstract:
-      "Check profiles and reported-geometry records against their schemas and the semantic rules, the digest included.")
+      "Check profiles, reported-geometry records, and model catalogues against their schemas and the semantic rules, the digest included."
+  )
 
-  @Argument(help: "Profile or record files.") var profiles: [String]
+  @Argument(help: "Profile, record, or catalogue files.") var profiles: [String]
   @Flag(help: "Print JSON.") var json = false
 
   func run() throws {
@@ -190,6 +192,22 @@ struct Validate: ParsableCommand {
         items.append(.object(o))
         if !json {
           print("\(path): " + (report.ok ? "valid record, \(report.record!.id)" : "invalid record"))
+          for problem in report.problems { print("  \(problem)") }
+        }
+        continue
+      }
+      if let document = try? JSONValue.parse(bytes), document["schema"]?.stringValue == ModelCatalogue.schemaName {
+        let report = validateModelCatalogue(bytes: bytes)
+        allOK = allOK && report.ok
+        items.append(
+          .object([
+            "file": .string(path), "ok": .bool(report.ok), "problems": .array(report.problems.map(JSONValue.string)),
+            "schema": .string(ModelCatalogue.schemaName),
+          ]))
+        if !json {
+          print(
+            "\(path): "
+              + (report.ok ? "valid catalogue, \(report.catalogue!.models.count) models" : "invalid catalogue"))
           for problem in report.problems { print("  \(problem)") }
         }
         continue
@@ -789,5 +807,47 @@ struct Design: ParsableCommand {
         "profile": .string(c.profile.id), "digest": .string(c.profile.digest), "status": .string(c.status.rawValue),
       ]).canonicalCompact(), as: UTF8.self)
     return doc.replacingOccurrences(of: "<rect ", with: "<metadata>\(meta)</metadata>\n<rect ")
+  }
+}
+
+struct Coverage: ParsableCommand {
+  static let configuration = CommandConfiguration(
+    abstract:
+      "Print which catalogued Mac models have profiles and records (not a coverage raster: see export --format coverage).",
+    discussion: """
+      Exactly one of --markdown and --json. The table has a row for every model in the catalogue, with the best \
+      profile for it and the records held, counted by distinct record ids, OS builds, and modes, never devices. \
+      Profiles and records that match no catalogue row are listed apart. The catalogue's expected kind and panel \
+      size are documentary, from cited sources, and decide nothing about geometry. The catalogue is the published \
+      one unless --catalogue names a file; --profiles adds to the published profiles; no record is published, so \
+      --records names the folders to read. An invalid .json file in a folder is an error. The command takes no \
+      profile: for the covered fraction of a profile's pixels, use export PROFILE --format coverage.
+      """)
+
+  @Flag(help: "Print the table as Markdown: the text of docs/coverage.md.") var markdown = false
+  @Flag(help: "Print JSON.") var json = false
+  @Option(help: "A catalogue file; the published catalogue when omitted.") var catalogue: String?
+  @Option(help: "A directory of profiles to count, besides the published ones. May be repeated.") var profiles:
+    [String] = []
+  @Option(help: "A directory of reported-geometry records to count. May be repeated.") var records: [String] = []
+  @Argument(help: .hidden) var unexpected: [String] = []
+
+  func run() throws {
+    guard unexpected.isEmpty else {
+      throw NotchedError(
+        .usage,
+        "coverage takes no argument, but got \(unexpected.joined(separator: " ")); for the covered fraction of a profile's pixels use: notched export PROFILE --format coverage"
+      )
+    }
+    guard markdown != json else {
+      throw NotchedError(.usage, "coverage needs exactly one of --markdown and --json")
+    }
+    let coverage = try Operations.modelCoverage(
+      catalogue: catalogue, profileDirectories: profiles, recordDirectories: records)
+    if json {
+      printJSON(coverage.json)
+    } else {
+      FileHandle.standardOutput.write(Data(coverage.markdown.utf8))
+    }
   }
 }

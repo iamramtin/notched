@@ -84,17 +84,36 @@ public enum Operations {
 
   /// A record file, validated; a `file` error lists its problems when it is not valid.
   public static func loadRecord(_ path: String) throws -> ReportedGeometry {
-    guard let data = FileManager.default.contents(atPath: path) else {
-      throw NotchedError(.file, "cannot read \(path)")
+    try loadReportedGeometry(atPath: path)
+  }
+
+  /// Which catalogued models have profiles and records.
+  /// - Parameters:
+  ///   - catalogue: A catalogue file; the published one when nil.
+  ///   - profileDirectories: Folders of profiles, besides `publishedProfiles`; a profile in one of them that is also
+  ///     published counts once.
+  ///   - recordDirectories: Folders of records; none are published.
+  /// - Throws: `file` for an unreadable or invalid catalogue, record, or folder; `profile` for an invalid profile. Unlike
+  ///   `profiles(in:)`, an invalid file in a folder is an error, so the table never silently drops one.
+  public static func modelCoverage(
+    catalogue path: String?, profileDirectories: [String], recordDirectories: [String],
+    publishedProfiles: [Profile] = BundledProfiles.all
+  ) throws -> ModelCoverage {
+    let catalogue: ModelCatalogue
+    if let path {
+      catalogue = try loadModelCatalogue(atPath: path)
+    } else {
+      guard let bytes = BundledCatalogue.bytes else {
+        throw NotchedError(.file, "the published model catalogue is not found; pass --catalogue FILE")
+      }
+      catalogue = try modelCatalogue(bytes: bytes, named: "the published model catalogue")
     }
-    let report = validateReportedGeometry(bytes: [UInt8](data))
-    guard report.ok, let record = report.record else {
-      throw NotchedError(
-        .file,
-        "\(path) is not a valid \(ReportedGeometry.schemaName) record:\n"
-          + report.problems.map { "  \($0)" }.joined(separator: "\n"))
-    }
-    return record
+    let found = try profileDirectories.flatMap(strictProfiles(in:))
+    let digests = Set(found.map(\.digest))
+    let records = try recordDirectories.flatMap(validRecords(strictlyIn:))
+    return ModelCoverage(
+      catalogue: catalogue, catalogueDigest: try catalogue.digest(),
+      profiles: found + publishedProfiles.filter { !digests.contains($0.digest) }, records: records)
   }
 
   /// A record as text: `notched report`.

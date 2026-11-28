@@ -1,0 +1,81 @@
+// The Markdown form of a `ModelCoverage`: the text `docs/coverage.md` holds. LF line ends, one final newline, no date of
+// run, no path, no host data: the same inputs always give the same bytes.
+
+extension ModelCoverage {
+  /// The coverage as a Markdown document.
+  public var markdown: String {
+    func cell(_ text: String) -> String { text.replacingOccurrences(of: "|", with: "\\|") }
+    func table(_ header: [String], _ body: [[String]]) -> [String] {
+      func line(_ cells: [String]) -> String { "| " + cells.map(cell).joined(separator: " | ") + " |" }
+      return [line(header), line(header.map { _ in "---" })] + body.map(line)
+    }
+    func number(_ id: String) -> String {
+      "[\((catalogue.sources.firstIndex { $0.id == id } ?? -1) + 1)]"
+    }
+    func refs(_ label: String, _ ids: [String]) -> String { "\(label) " + ids.map(number).joined(separator: ", ") }
+    func profileCells(_ p: ProfileSummary?) -> [String] {
+      guard let p else { return ["none", "-", "-"] }
+      return ["`\(p.id)` (\(p.status.rawValue))", p.scope.rawValue, p.kind.rawValue]
+    }
+    func recordCells(_ r: RecordCounts) -> [String] { [String(r.records), String(r.osBuilds), String(r.modes)] }
+
+    var out: [String] = [
+      "# Model coverage", "",
+      "Which catalogued Mac models have profiles and records. The committed copy of this file is the output of "
+        + "`notched coverage --markdown --records records` run at the repository root; regenerate it instead of editing it.",
+      "",
+      "Catalogue digest: `\(catalogueDigest)`. Profiles read: \(profileCount). Records read: \(recordCount).", "",
+    ]
+    out += table(
+      [
+        "Model", "Identifier", "Panel (catalogue)", "Expected kind", "Records", "OS builds", "Modes", "Best profile",
+        "Scope", "Profile kind", "Sources",
+      ],
+      rows.map { r in
+        let m = r.model
+        var sources = [refs("identifier", m.identifierSources)]
+        if let p = m.panel { sources.append(refs("panel", p.sources)) }
+        if let e = m.expectedCutout { sources.append(refs("kind", e.sources)) }
+        return [
+          m.name, "`\(m.modelIdentifier)`", m.panel.map { "\($0.width) × \($0.height)" } ?? "not sourced",
+          m.expectedCutout?.kind.rawValue ?? "not sourced",
+        ] + recordCells(r.records) + profileCells(r.profile) + [sources.joined(separator: "; ")]
+      })
+    out += [
+      "",
+      "Panel (catalogue) and Expected kind are documentary: they come from the cited sources, are absent where no "
+        + "source gives them (`not sourced`), and decide nothing about geometry. Expected kind `none` is a source "
+        + "stating that the display has no cut-out.",
+      "",
+      "Records, OS builds, and Modes count distinct record ids, distinct OS builds, and distinct modes among the records "
+        + "read for the model. A record holds no device identity, so devices are never counted. Best profile is the most "
+        + "trusted profile for the model with its status; Scope and Profile kind are that profile's own, and `-` means "
+        + "no profile. Profile kind is read from the profile, never from Expected kind.",
+      "", "## Not matching the catalogue", "",
+    ]
+    if uncatalogued.isEmpty {
+      out.append("None.")
+    } else {
+      out += table(
+        [
+          "Identifier", "Panel (profiles and records)", "Reason", "Records", "OS builds", "Modes", "Best profile",
+          "Scope", "Profile kind",
+        ],
+        uncatalogued.map { u in
+          ["`\(u.modelIdentifier)`", "\(u.panelWidth) × \(u.panelHeight)", u.reason.rawValue] + recordCells(u.records)
+            + profileCells(u.profile)
+        })
+    }
+    out += ["", "## Sources", ""]
+    for (i, s) in catalogue.sources.enumerated() {
+      var parts = ["\(s.publisher), \(s.title)", "Cited for: \(s.supports)"]
+      if let reference = s.reference { parts.append("Where: \(reference)") }
+      parts.append("Dated \(s.dated)")
+      parts.append("Read \(s.read)")
+      if let url = s.url { parts.append("<\(url)>") }
+      if let quote = s.quote { parts.append("Quote: \u{201C}\(quote)\u{201D}") }
+      out.append("\(i + 1). " + parts.joined(separator: ". ") + ".")
+    }
+    return out.joined(separator: "\n") + "\n"
+  }
+}

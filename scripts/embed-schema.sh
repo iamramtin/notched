@@ -2,7 +2,8 @@
 # Writes the library's copies of the schemas, so the library carries them without resource bundles:
 #   Sources/NotchedCore/Profile/ProfileSchema.swift from schema/profile.schema.json
 #   Sources/NotchedCore/Reported/ReportedGeometrySchema.swift from schema/reported-geometry.schema.json
-# ProfileSchemaTests and the reported-geometry tests fail when a copy and its file differ.
+#   Sources/NotchedCore/Catalogue/ModelCatalogueSchema.swift from schema/model-catalogue.schema.json
+# ProfileSchemaTests, the reported-geometry tests, and the model catalogue tests fail when a copy and its file differ.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -22,3 +23,4 @@ embed() { # schema file, output file, Swift name
 
 embed schema/profile.schema.json Sources/NotchedCore/Profile/ProfileSchema.swift profileSchemaText
 embed schema/reported-geometry.schema.json Sources/NotchedCore/Reported/ReportedGeometrySchema.swift reportedGeometrySchemaText
+embed schema/model-catalogue.schema.json Sources/NotchedCore/Catalogue/ModelCatalogueSchema.swift modelCatalogueSchemaText

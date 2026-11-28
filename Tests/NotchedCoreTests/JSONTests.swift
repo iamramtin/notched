@@ -115,8 +115,19 @@ import Testing
     #expect(Pattern("^[^]$") == nil)
   }
 
+  /// An escape ends a range as well as starts one: `[\t-\r]` is the controls TAB to CR, and nothing else.
+  @Test func anEscapeEndsAClassRange() throws {
+    let controls = try #require(Pattern(#"^[\t-\r]+$"#))
+    #expect(controls.matches("\t\n\r"))
+    for text in ["r", "A", "\\", " "] {
+      #expect(!controls.matches(text), "\(text.debugDescription)")
+    }
+  }
+
   @Test func unsupportedPatternIsRefused() {
     #expect(Pattern("^(a|b)$") == nil)
     #expect(Pattern("a+") == nil)
+    #expect(Pattern("^[z-a]$") == nil, "a reversed range is refused, not trapped on")
+    #expect(Pattern(#"^[\r-\t]$"#) == nil, "a reversed range of escapes is refused")
   }
 }

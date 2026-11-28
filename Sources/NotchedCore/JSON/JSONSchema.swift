@@ -203,13 +203,19 @@ public struct Pattern: Sendable {
             guard i < chars.count else { return nil }
             lo = Pattern.escaped(chars[i])
           }
+          var hi = lo
           if i + 2 < chars.count, chars[i + 1] == "-", chars[i + 2] != "]" {
-            ranges.append(lo.value...chars[i + 2].value)
-            i += 3
-          } else {
-            ranges.append(lo.value...lo.value)
-            i += 1
+            i += 2
+            hi = chars[i]
+            if hi == "\\" {
+              i += 1
+              guard i < chars.count else { return nil }
+              hi = Pattern.escaped(chars[i])
+            }
           }
+          guard hi.value >= lo.value else { return nil }
+          ranges.append(lo.value...hi.value)
+          i += 1
         }
         guard i < chars.count else { return nil }
         i += 1

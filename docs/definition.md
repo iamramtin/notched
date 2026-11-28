@@ -138,7 +138,8 @@ The file is [`Sources/NotchedProfiles/Catalogue/models.json`](../Sources/Notched
 | `sources[].dated` | Optional: when the source was published, as the source gives it: free text; absent when the page prints no date |
 | `sources[].read` | The day the source was read, `YYYY-MM-DD` |
 | `sources[].supports` | What the source is cited for |
-| `sources[].reference`, `url`, `quote` | Optional: where in the source, its address (`https://`), and the words that carry the cited value, verbatim |
+| `sources[].url` | The source's address (`https://`); every source has one |
+| `sources[].reference`, `quote` | Optional: where in the source, and the words that carry the cited value, verbatim |
 | `models[].modelIdentifier` | The identifier macOS reports, such as `Mac17,11`; each appears once |
 | `models[].name` | A short label for the model; `modelIdentifier` is the key |
 | `models[].identifierSources` | The sources that give the identifier |
@@ -146,6 +147,8 @@ The file is [`Sources/NotchedProfiles/Catalogue/models.json`](../Sources/Notched
 | `models[].expectedCutout` | Optional: `kind` (`notch`, `hole`, or `none`) and the `sources` that state it |
 
 A model `name` and the text of a source (`publisher`, `title`, `dated`, `supports`, `reference`, `quote`) are one line each: the schema refuses a line break in them. Row names are short labels, not the wording of a cited source, so styles differ between rows; only the first row, `MacBook Air (M1, 2020)`, is the form of the Apple Support page title it cites.
+
+A `quote` is a run of the page's text as served, copied byte for byte; a source has none when no single run carries its values (the two Apple identification pages, whose identifier sits in a bold label, and the two MacRumors and Macworld guides, whose resolutions sit in separate table cells). A value stays in the catalogue only while a cited source states it: the `hole` kind of the four PROLED models rests on one review, and the panel of the two 16-inch PROLED models on one review.
 
 A value without a cited source is absent, never null and never guessed: a model whose panel no source gives has no `panel` key, and the coverage table shows `not sourced`. The `sources` array is sorted by byte order of `id` and every list of source ids is sorted by byte order with each id once (`notched validate` names `sources-unsorted` otherwise); every id is defined in `sources`, and every source is cited. The file is in canonical form, so its digest is the SHA-256 of its bytes. The form is the one under [Canonical form and digest](#canonical-form-and-digest): keys sorted by their UTF-8 bytes, two-space indentation, one key per line, one final newline, and an array or object that holds only scalars on one line, with `, ` between items and `: ` after a key (`["a", "b"]`, and each entry of `sources`). In an array of objects, such as `sources` and `models`, each item starts on its own line; an item that holds only scalars, as each entry of `sources` does, stays on one line. Output from `json.dumps(indent=2, sort_keys=True)` differs, and `notched validate` reports `not-canonical`. The published catalogue lists 21 model identifiers.
 

@@ -23,6 +23,25 @@ import Testing
     #expect(summary.contains("never the real outline") && summary.contains("never raises"))
   }
 
+  /// The record's text names its mode and its rectangle with the words `identify` and `compare` use.
+  @Test func theTextCallsTheRectangleTheReportedRectangle() throws {
+    let record = try loadReportedGeometry(
+      atPath: packageRoot.appendingPathComponent("vectors/reported-geometry-1/record-synthetic-native.json").path)
+    let lines = Operations.reportText(record).split(separator: "\n").map(String.init)
+    #expect(lines.contains("mode: 3024×1964 px, 1512×982 pt, backing scale 2, native, 60 Hz"), "\(lines)")
+    #expect(lines.contains("reported rectangle: 368×64 px at (1328, 0)"), "\(lines)")
+    #expect(!lines.contains { $0.hasPrefix("cut-out rectangle") })
+  }
+
+  /// A record's mode keys are the names `identify --json` gives a display's mode.
+  @Test func theModeKeysAreIdentifysFramebufferNames() throws {
+    let record = try loadReportedGeometry(
+      atPath: packageRoot.appendingPathComponent("vectors/reported-geometry-1/record-synthetic-native.json").path)
+    let mode = try #require(record.json["mode"]?.objectValue)
+    #expect(mode["framebufferWidth"] == .integer(3024) && mode["framebufferHeight"] == .integer(1964))
+    #expect(mode["pixelWidth"] == nil && mode["pixelHeight"] == nil)
+  }
+
   /// On the main actor: the reader asserts that it runs there, as the command line and the server's loop do.
   @MainActor
   @Test(.enabled(if: hasActiveBuiltInDisplay, "needs an active built-in display"))

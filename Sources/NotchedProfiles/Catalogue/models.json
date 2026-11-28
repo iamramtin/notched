@@ -163,56 +163,56 @@
     {
       "expectedCutout": {
         "kind": "hole",
-        "sources": ["heise-review", "sixcolors-review", "toms-hardware-review"]
+        "sources": ["sixcolors-review"]
       },
       "identifierSources": ["apple-support-108052"],
       "modelIdentifier": "Mac17,11",
       "name": "MacBook Pro 14-inch PROLED, M5 Pro or M5 Max",
       "panel": {
         "height": 1986,
-        "sources": ["apple-proled-specs", "macrumors-miniled-oled", "macworld-touchscreen-guide"],
+        "sources": ["macrumors-miniled-oled", "macworld-touchscreen-guide"],
         "width": 3024
       }
     },
     {
       "expectedCutout": {
         "kind": "hole",
-        "sources": ["heise-review", "sixcolors-review", "toms-hardware-review"]
+        "sources": ["sixcolors-review"]
       },
       "identifierSources": ["apple-support-108052"],
       "modelIdentifier": "Mac17,13",
       "name": "MacBook Pro 14-inch PROLED, M5 Pro or M5 Max",
       "panel": {
         "height": 1986,
-        "sources": ["apple-proled-specs", "macrumors-miniled-oled", "macworld-touchscreen-guide"],
+        "sources": ["macrumors-miniled-oled", "macworld-touchscreen-guide"],
         "width": 3024
       }
     },
     {
       "expectedCutout": {
         "kind": "hole",
-        "sources": ["heise-review", "sixcolors-review", "toms-hardware-review"]
+        "sources": ["sixcolors-review"]
       },
       "identifierSources": ["apple-support-108052"],
       "modelIdentifier": "Mac17,10",
       "name": "MacBook Pro 16-inch PROLED, M5 Pro or M5 Max",
       "panel": {
         "height": 2266,
-        "sources": ["apple-proled-specs", "appleinsider-review"],
+        "sources": ["macworld-16-review"],
         "width": 3472
       }
     },
     {
       "expectedCutout": {
         "kind": "hole",
-        "sources": ["heise-review", "sixcolors-review", "toms-hardware-review"]
+        "sources": ["sixcolors-review"]
       },
       "identifierSources": ["apple-support-108052"],
       "modelIdentifier": "Mac17,12",
       "name": "MacBook Pro 16-inch PROLED, M5 Pro or M5 Max",
       "panel": {
         "height": 2266,
-        "sources": ["apple-proled-specs", "appleinsider-review"],
+        "sources": ["macworld-16-review"],
         "width": 3472
       }
     },
@@ -229,9 +229,8 @@
   ],
   "schema": "model-catalogue/1",
   "sources": [
-    {"dated": "about 14 November 2026", "id": "apple-proled-specs", "publisher": "Apple", "read": "2026-11-25", "supports": "PROLED panel sizes and resolutions", "title": "PROLED XDR technical specifications"},
-    {"dated": "September 2026", "id": "apple-support-102869", "publisher": "Apple Support", "read": "2026-11-25", "supports": "model identifiers, MacBook Air", "title": "Identify your MacBook Air model (102869)"},
-    {"dated": "early November 2026", "id": "apple-support-108052", "publisher": "Apple Support", "read": "2026-11-25", "supports": "model identifiers, MacBook Pro", "title": "Identify your MacBook Pro model (108052)"},
+    {"dated": "September 14, 2026", "id": "apple-support-102869", "publisher": "Apple Support", "read": "2026-11-29", "supports": "model identifiers, MacBook Air", "title": "Identify your MacBook Air model (102869)", "url": "https://support.apple.com/en-us/102869"},
+    {"dated": "November 05, 2026", "id": "apple-support-108052", "publisher": "Apple Support", "read": "2026-11-29", "supports": "model identifiers, MacBook Pro", "title": "Identify your MacBook Pro model (108052)", "url": "https://support.apple.com/en-us/108052"},
     {"id": "apple-support-111346", "publisher": "Apple Support", "quote": "2880-by-1864 native resolution at 224 pixels per inch", "read": "2026-11-28", "supports": "panel native resolution", "title": "MacBook Air (15-inch, M2, 2023) technical specifications (111346)", "url": "https://support.apple.com/en-us/111346"},
     {"id": "apple-support-111867", "publisher": "Apple Support", "quote": "2560-by-1664 native resolution at 224 pixels per inch with support for 1 billion colors", "read": "2026-11-28", "supports": "panel native resolution", "title": "MacBook Air (M2, 2022) technical specifications (111867)", "url": "https://support.apple.com/en-us/111867"},
     {"id": "apple-support-111883", "publisher": "Apple Support", "quote": "2560-by-1600 native resolution at 227 pixels per inch with support for millions of colors", "read": "2026-11-28", "supports": "panel native resolution", "title": "MacBook Air (M1, 2020) technical specifications (111883)", "url": "https://support.apple.com/en-us/111883"},
@@ -244,12 +243,10 @@
     {"id": "apple-support-126321", "publisher": "Apple Support", "quote": "2880-by-1864 native resolution at 224 pixels per inch", "read": "2026-11-28", "supports": "panel native resolution", "title": "MacBook Air (15-inch, M5) technical specifications (126321)", "url": "https://support.apple.com/en-us/126321"},
     {"id": "apple-support-126322", "publisher": "Apple Support", "quote": "2408-by-1506 native resolution at 219 pixels per inch", "read": "2026-11-28", "supports": "panel native resolution", "title": "MacBook Neo technical specifications (126322)", "url": "https://support.apple.com/en-us/126322"},
     {"id": "apple-support-148300", "publisher": "Apple Support", "quote": "3024-by-1964 native resolution at 254 pixels per inch", "read": "2026-11-28", "supports": "panel native resolution", "title": "MacBook Pro (14-inch, M6) technical specifications (148300)", "url": "https://support.apple.com/en-us/148300"},
-    {"dated": "16 November 2026", "id": "appleinsider-review", "publisher": "AppleInsider", "read": "2026-11-25", "supports": "16-inch PROLED 3472 x 2266", "title": "AppleInsider review"},
-    {"dated": "6 November 2026", "id": "heise-review", "publisher": "heise", "read": "2026-11-25", "supports": "the cutout is a small hole; the island is drawn", "title": "heise"},
-    {"dated": "2026", "id": "ifixit-neo", "publisher": "iFixit", "read": "2026-11-25", "supports": "model identifier Mac17,5", "title": "MacBook Neo device page"},
-    {"dated": "late October 2026", "id": "macrumors-miniled-oled", "publisher": "MacRumors", "read": "2026-11-25", "supports": "mini-LED and PROLED models sold side by side; resolutions compared", "title": "Mini-LED vs OLED guide"},
-    {"dated": "11 November 2026", "id": "macworld-touchscreen-guide", "publisher": "Macworld", "read": "2026-11-25", "supports": "mini-LED and PROLED models sold side by side; resolutions compared", "title": "Touchscreen MacBook Pro guide"},
-    {"dated": "6 November 2026", "id": "sixcolors-review", "publisher": "Six Colors", "read": "2026-11-25", "supports": "the cutout is a small hole; the island is drawn", "title": "Six Colors review"},
-    {"dated": "6 November 2026", "id": "toms-hardware-review", "publisher": "Tom's Hardware", "read": "2026-11-25", "supports": "the cutout is a small hole; the island is drawn", "title": "Tom's Hardware review"}
+    {"id": "ifixit-neo", "publisher": "iFixit", "quote": "A3404 EMC 8984 2026 Mac17,5 A18 Pro", "read": "2026-11-29", "supports": "model identifier Mac17,5", "title": "MacBook Neo device page", "url": "https://www.ifixit.com/Device/MacBook_Neo"},
+    {"dated": "Thursday October 29, 2026 8:58 AM PDT", "id": "macrumors-miniled-oled", "publisher": "MacRumors", "read": "2026-11-29", "supports": "mini-LED and PROLED models sold side by side; resolutions compared", "title": "Mini-LED vs OLED guide", "url": "https://www.macrumors.com/guide/macbook-pro-mini-led-vs-oled/"},
+    {"dated": "Nov 9, 2026", "id": "macworld-16-review", "publisher": "Macworld", "quote": "16.3-inch tandem OLED; 3472-by-2266 native resolution at 254 pixels per inch", "read": "2026-11-29", "supports": "16-inch PROLED native resolution", "title": "16-inch MacBook Pro with PROLED XDR Display review: Simply irresistible", "url": "https://www.macworld.com/article/3279129/touchscreen-macbook-pro-proled-display-review.html"},
+    {"dated": "Updated Nov 10, 2026", "id": "macworld-touchscreen-guide", "publisher": "Macworld", "read": "2026-11-29", "supports": "mini-LED and PROLED models sold side by side; resolutions compared", "title": "Touchscreen MacBook Pro guide", "url": "https://www.macworld.com/article/2931833/touchscreen-macbook-pro-guide-design-processor-specs-release.html"},
+    {"dated": "November 5, 2026 6:00 AM PT", "id": "sixcolors-review", "publisher": "Six Colors", "quote": "is now a small circular cut-out from the display.", "read": "2026-11-29", "supports": "the cutout is a small hole; the island is drawn", "title": "Six Colors review", "url": "https://sixcolors.com/post/2026/11/macbook-pro-with-proled-review-you-could-even-say-it-glows/"}
   ]
 }

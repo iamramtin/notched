@@ -61,6 +61,8 @@ The checks below need a Mac with a notch.
 | Check | Command | Expected |
 | --- | --- | --- |
 | Display identification needs no permission | Revoke Screen Recording for the terminal, then `notched identify --json` | Exit 0; the built-in display with `modelIdentifier`, the native panel size, `"native": true` at the default mode, and a `reportedNotch` with `y` 0 |
+| Report needs no permission | Revoke Screen Recording for the terminal, then `notched report --json` | Exit 0; a record under `record`, with no serial number, host name, user name, or path |
+| Report in two modes | `notched report --json`, then choose another size in System Settings > Displays and run it again | Exit 0 both times; the same `key`, a different `id`, and `"native": false` in the second `mode` |
 | Identification in a scaled mode | Choose another size in System Settings > Displays, then `notched identify --json` | The same `key`; `mode` shows the new framebuffer size and `"native": false` |
 | External display | Connect one, then `notched identify` | A second entry with `modelIdentifier` `external` and no `reportedNotch` |
 | 16-bit TIFF from a camera | Convert a RAW photo to 16-bit TIFF, reduce a session with it | The photo is read, or refused with a `file` error naming the problem |
@@ -128,7 +130,7 @@ Build it signed (see Signing NotchFit), then on the built-in display at its defa
 | Check | How | Expected |
 | --- | --- | --- |
 | The MCP server needs no permission | Revoke Screen Recording for the terminal and the agent, then call `list_displays` | The built-in display with its reported notch, and no prompt |
-| Claude Code | Add the server as `docs/agents.md` shows, then ask for the built-in display's profile and an export at 4 px | The agent lists the six tools, calls `get_profile` and `export_path`, and reports the status with each result |
+| Claude Code | Add the server as `docs/agents.md` shows, then ask for the built-in display's profile and an export at 4 px | The agent lists the seven tools, calls `get_profile` and `export_path`, and reports the status with each result |
 | Codex | Add the server to `~/.codex/config.toml` as `docs/agents.md` shows, then ask the same | As for Claude Code |
 
 UNVERIFIED: any reduction of real photographs or of a real observer's judgements. The synthetic tests check the algorithms against their own forward models only.

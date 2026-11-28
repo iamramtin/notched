@@ -3,9 +3,10 @@
 // share of the apertures behind it, not the share of the pixel's area. A hardware edge one third of the way into a
 // pixel from the left hides the leftmost stripe, which is red (about 23% of the light) on an RGB panel, not a third.
 //
-// UNVERIFIED for every panel: the stripe order, the aperture sizes, and that the display's colour profile drives the
-// panel's own primaries with no mixing. The session header records the layout a session assumed, so a log can be
-// reduced again under a corrected one.
+// Unverified unless a panel description says a photo verified the stripe order (`PanelSubpixelLayout`); the aperture
+// sizes and that the display's colour profile drives the panel's own primaries with no mixing stay assumed. The
+// session header records the layout a session assumed; the panel description, not the header's `verified` flag,
+// decides the status (`observerStatusCaps`).
 import Foundation
 
 public struct SubpixelLayout: Equatable, Sendable {
@@ -21,7 +22,7 @@ public struct SubpixelLayout: Equatable, Sendable {
   /// The lit share of each stripe's width, and of the pixel's height; the rest is black matrix.
   public var apertureWidth: Double
   public var apertureHeight: Double
-  /// Whether the layout was checked on this panel. False for every panel so far.
+  /// Written by every session as false and ignored by the status rules: a panel description states verification.
   public var verified: Bool
 
   public init(order: Order, weights: [Double], apertureWidth: Double, apertureHeight: Double, verified: Bool) {
@@ -33,7 +34,7 @@ public struct SubpixelLayout: Equatable, Sendable {
   }
 
   /// The layout sessions assume: RGB vertical stripes, Display P3 luminance weights, apertures 80% of each stripe's
-  /// width and 90% of the pixel's height. UNVERIFIED for every panel.
+  /// width and 90% of the pixel's height. Unverified unless a panel description says a photo verified the order.
   public static let assumed = SubpixelLayout(
     order: .rgb, weights: [0.228_974_6, 0.691_738_5, 0.079_286_9], apertureWidth: 0.8, apertureHeight: 0.9,
     verified: false)
@@ -41,6 +42,14 @@ public struct SubpixelLayout: Equatable, Sendable {
   /// The pixel as one evenly lit square: shares of light equal shares of area.
   public static let uniform = SubpixelLayout(
     order: .rgb, weights: [1.0 / 3, 1.0 / 3, 1.0 / 3], apertureWidth: 1, apertureHeight: 1, verified: false)
+
+  /// The name a panel description gives this stripe order: `rgb-stripe` or `bgr-stripe`; nil for the evenly lit pixel
+  /// (apertures filling the pixel), which has no stripes to name. Read from the apertures, not by comparing with
+  /// `uniform`, because a log writes its weights to three decimals.
+  var panelLayoutName: String? {
+    if apertureWidth >= 1 && apertureHeight >= 1 { return nil }
+    return order == .rgb ? "rgb-stripe" : "bgr-stripe"
+  }
 
   /// The stripe position (0 leftmost) of channel `c` (0 red, 1 green, 2 blue).
   public func position(_ c: Int) -> Int { order == .rgb ? c : 2 - c }

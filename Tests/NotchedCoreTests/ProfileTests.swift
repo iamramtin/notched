@@ -754,3 +754,32 @@ extension RowMask {
     #expect(found.contains { $0.contains("lies outside the panel") }, "\(found)")
   }
 }
+
+@Suite struct ObserverLayoutRuleTests {
+  private func resealed(_ profile: Profile, status: ProfileStatus) throws -> Profile {
+    var p = profile
+    p.status = status
+    p.error = ProfileError(contourMax95Straight: 0.1, contourMax95Corner: 0.3)
+    return try p.sealed()
+  }
+
+  @Test func observerProfileAboveSeedNeedsVerifiedLayout() throws {
+    let log = try ObserverRig.log(seed: 41, simulated: false)
+    let seed = try #require(try reduceObserverLogs([log]).profile)
+    let overclaimed = try resealed(seed, status: .measured)
+    let problems = try validateProfile(bytes: try overclaimed.fileBytes()).problems
+    #expect(problems.contains { $0.hasPrefix("observer-layout-unverified") }, "\(problems)")
+    let measured = try #require(try reduceObserverLogs([log], panel: SubpixelLayoutCapTests.verified).profile)
+    #expect(measured.status == .measured)
+    #expect(try validateProfile(bytes: try measured.fileBytes()).problems == [])
+    let unverifiedPanel = SubpixelLayoutCapTests.panel("rgb-stripe", verification: .none)
+    var weak = measured
+    weak.panel = unverifiedPanel
+    #expect(
+      try validateProfile(bytes: try weak.sealed().fileBytes()).problems.contains {
+        $0.hasPrefix("observer-layout-unverified")
+      })
+    let camera = try syntheticProfile(status: .measured)
+    #expect(try validateProfile(bytes: try camera.fileBytes()).problems == [])
+  }
+}

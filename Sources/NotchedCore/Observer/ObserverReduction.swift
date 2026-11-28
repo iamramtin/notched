@@ -59,9 +59,10 @@ public struct ObserverReport: Sendable {
   /// Whether the notch is centred on the panel: z-score and two-sided p-value.
   public let centred: (z: Double, p: Double)
   public let trials: Int
-  /// The status the evidence supports. The profile's own status is this, except that simulated evidence is capped
-  /// at `seed`.
+  /// The status the evidence supports. The profile's own status is this, held down by `statusCaps`.
   public let eligibleStatus: ProfileStatus
+  /// Why the profile's status is below `eligibleStatus`: one entry per reason. Empty when nothing caps it.
+  public let statusCaps: [StatusCap]
   /// The profile; nil when a blocking check failed.
   public let profile: Profile?
 }
@@ -767,9 +768,13 @@ public func chiSquareTail(_ x: Double, dof k: Int) -> Double {
 
 /// Reduces one or more trial logs of the same display to a profile and its report. One log gives `measured`; two or
 /// more on different dates give `corroborated` when the two tasks agree on the straight edges within their combined
-/// intervals in every session and every observer may corroborate. A simulated log never gives more than `seed`.
-public func reduceObserverLogs(_ logs: [TrialLog], options o: ObserverReductionOptions = ObserverReductionOptions())
-  throws
+/// intervals in every session and every observer may corroborate. The status is held at `seed`, with a named reason in
+/// `statusCaps`, for a simulated log and unless `panel` states a subpixel layout that a photo verified and that every
+/// log assumed (`observerStatusCaps`). A panel description is carried into the profile (schema 0.4); a photo's digest
+/// joins the evidence digest, so reductions of the same logs with and without it never share an id.
+public func reduceObserverLogs(
+  _ logs: [TrialLog], panel: PanelConstruction? = nil, options o: ObserverReductionOptions = ObserverReductionOptions()
+) throws
   -> ObserverReport
 {
   guard let first = logs.first else { throw NotchedError(.usage, "no trial logs") }
@@ -866,13 +871,13 @@ public func reduceObserverLogs(_ logs: [TrialLog], options o: ObserverReductionO
     centred = (z, 2 * (1 - normalCDF(abs(z))))
   }
 
-  let simulated = logs.contains { $0.header.simulated }
   let dates = Set(logs.map(\.header.date))
   let agreeEverywhere = sessions.allSatisfy { s in s.checks.first { $0.name == "task-agreement" }?.passed ?? false }
   let canCorroborate = sessions.allSatisfy(\.summary.canCorroborate)
   var eligible: ProfileStatus = .measured
   if logs.count >= 2 && dates.count >= 2 && agreeEverywhere && canCorroborate { eligible = .corroborated }
-  let status: ProfileStatus = simulated ? .seed : eligible
+  let statusCaps = observerStatusCaps(logs, panel: panel)
+  let status = statusCaps.reduce(eligible) { min($0, $1.status) }
   let blocked = checks.contains { $0.blocking && !$0.passed }
   let measuredIndices = vertices.indices.filter { (vertices[$0].sigma ?? 0) > 0 }
   let straight = measuredIndices.filter { !curvedFlags[$0] }.map { 1.96 * (vertices[$0].sigma ?? 0) }
@@ -893,8 +898,12 @@ public func reduceObserverLogs(_ logs: [TrialLog], options o: ObserverReductionO
   }
   var profile: Profile?
   if !blocked {
+    var photoDigests: [String] = []
+    if case .photo(let digest)? = panel?.subpixelLayout?.verification { photoDigests = [digest] }
     let evidence =
-      logs.count == 1 ? first.digest : try evidenceDigest(items: logs.map { Array($0.digest.utf8) }, parameters: .null)
+      logs.count == 1 && photoDigests.isEmpty
+      ? first.digest
+      : try evidenceDigest(items: (logs.map(\.digest) + photoDigests).map { Array($0.utf8) }, parameters: .null)
     // each log's tool version, and where this library's differs, its own: the same log reduced by another library
     // version gives other bounds, so the profile names both
     let measurements = logs.flatMap { l in
@@ -912,13 +921,14 @@ public func reduceObserverLogs(_ logs: [TrialLog], options o: ObserverReductionO
       error: ProfileError(
         contourMax95Straight: percentile95(straight) ?? 0, contourMax95Corner: percentile95(curved) ?? 0),
       measurements: measurements, evidenceDigest: evidence, observer: summary, alignment: first.header.alignment,
-      instrumentVerification: .none
+      instrumentVerification: .none, panel: panel
     ).sealed()
     profile = probe
   }
   return ObserverReport(
     estimates: pooled, summary: summary, checks: checks, lapseByBlock: sessions.flatMap(\.lapses), symmetry: symmetry,
-    centred: centred, trials: logs.reduce(0) { $0 + $1.trials.count }, eligibleStatus: eligible, profile: profile)
+    centred: centred, trials: logs.reduce(0) { $0 + $1.trials.count }, eligibleStatus: eligible,
+    statusCaps: statusCaps, profile: profile)
 }
 
 /// One point's estimates from several sessions as one. In-range estimates are pooled, or all of them when none is.

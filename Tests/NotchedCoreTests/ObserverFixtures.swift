@@ -45,11 +45,11 @@ enum ObserverRig {
 
   static func header(
     seed: UInt64, date: String = "2026-11-03", start: [Point<PanelPixels>] = ObserverRig.start,
-    tool: String = Notched.version
+    tool: String = Notched.version, simulated: Bool = true, subpixels: SubpixelLayout = .assumed
   ) throws -> SessionHeader {
     SessionHeader(
-      tool: tool, date: date, observer: "sim", simulated: true, glass: .glossy, alignment: .reflection,
-      colourProfile: "simulated",
+      tool: tool, date: date, observer: "sim", simulated: simulated, glass: .glossy, alignment: .reflection,
+      colourProfile: "simulated", subpixels: subpixels,
       key: key, fingerprint: fingerprint, start: start,
       plan: try samplePlan(contour: start, panelWidth: panelWidth, panelHeight: panelHeight), seed: seed)
   }
@@ -63,11 +63,14 @@ enum ObserverRig {
   /// A whole simulated session's log.
   static func log(
     seed: UInt64, date: String = "2026-11-03", start: [Point<PanelPixels>] = ObserverRig.start,
-    tool: String = Notched.version, configure: (inout SimulatedObserver) -> Void = { _ in }
+    tool: String = Notched.version, simulated: Bool = true, subpixels: SubpixelLayout = .assumed,
+    configure: (inout SimulatedObserver) -> Void = { _ in }
   ) throws -> TrialLog {
     var o = observer(seed: seed ^ 0xabcdef)
     configure(&o)
-    let run = try simulateSession(header: try header(seed: seed, date: date, start: start, tool: tool), observer: &o)
+    let run = try simulateSession(
+      header: try header(seed: seed, date: date, start: start, tool: tool, simulated: simulated, subpixels: subpixels),
+      observer: &o)
     return try TrialLog.parse(try run.logBytes())
   }
 

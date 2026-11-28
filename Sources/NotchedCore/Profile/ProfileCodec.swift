@@ -222,6 +222,34 @@ extension PanelConstruction {
     return .object(o)
   }
 
+  /// Reads a panel description file: exactly the `panel` block of a profile (`technology`, and optionally
+  /// `subpixelLayout` with `name`, `verification`, and `photoDigest`). A file that is not JSON, names a key the block
+  /// does not have, or has a photo digest that is not `sha256:` and 64 lowercase hex digits is a `.file` error.
+  public static func decodeFile(_ bytes: [UInt8]) throws -> PanelConstruction {
+    func fail(_ what: String) -> NotchedError { NotchedError(.file, "panel description: \(what)") }
+    let v: JSONValue
+    do { v = try JSONValue.parse(bytes) } catch { throw fail("not JSON") }
+    guard let top = v.objectValue else { throw fail("not a JSON object") }
+    if let key = top.keys.sorted().first(where: { !["technology", "subpixelLayout"].contains($0) }) {
+      throw fail("unknown key \(key)")
+    }
+    if let layout = top["subpixelLayout"] {
+      guard let o = layout.objectValue else { throw fail("subpixelLayout is not an object") }
+      if let key = o.keys.sorted().first(where: { !["name", "verification", "photoDigest"].contains($0) }) {
+        throw fail("unknown key subpixelLayout.\(key)")
+      }
+      if let digest = o["photoDigest"]?.stringValue {
+        let hex = digest.dropFirst(7)
+        guard digest.hasPrefix("sha256:"), hex.count == 64, hex.allSatisfy({ "0123456789abcdef".contains($0) }) else {
+          throw fail("photoDigest is not sha256: and 64 lowercase hex digits")
+        }
+      }
+    }
+    do { return try decode(v) } catch let e as NotchedError {
+      throw fail(e.message.replacingOccurrences(of: "profile: panel ", with: ""))
+    }
+  }
+
   static func decode(_ v: JSONValue) throws -> PanelConstruction {
     func fail(_ what: String) -> NotchedError { NotchedError(.profile, "profile: panel \(what)") }
     guard let technology = v["technology"]?.stringValue.flatMap(PanelTechnology.init(rawValue:)) else {

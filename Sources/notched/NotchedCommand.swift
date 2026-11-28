@@ -284,16 +284,22 @@ struct Reduce: ParsableCommand {
     abstract: "Reduce evidence to a profile: observer trial logs (.jsonl), or a camera session file.",
     discussion: """
       Observer trial logs of one display reduce together: one log gives status measured, logs from two or more days \
-      may give corroborated. A camera session file names its photos relative to itself.
+      may give corroborated. Observer profiles stay seed unless --panel gives a subpixel layout verified by a photo. \
+      A camera session file names its photos relative to itself.
       """)
 
   @Argument(help: "Trial logs (.jsonl), or one camera session file.") var evidence: [String]
   @Option(name: .shortAndLong, help: "Where to write the profile; standard output when omitted.") var out: String?
+  @Option(
+    help:
+      "A panel description (JSON): technology and subpixel layout with its verification. Observer trial logs only.")
+  var panel: String?
   @Flag(help: "Print a JSON summary (the profile goes to --out).") var json = false
 
   func run() throws {
     guard let session = evidence.first else { throw NotchedError(.usage, "give trial logs or a session file") }
     if session.hasSuffix(".jsonl") { return try reduceLogs() }
+    guard panel == nil else { throw NotchedError(.usage, "--panel applies to observer trial logs") }
     guard evidence.count == 1 else { throw NotchedError(.usage, "a camera session reduces one session file at a time") }
     let base = URL(fileURLWithPath: session).deletingLastPathComponent()
     let s = try Session.decode(try JSONValue.parse(try readFile(session)))
@@ -328,12 +334,14 @@ struct Reduce: ParsableCommand {
 extension Reduce {
   func reduceLogs() throws {
     let logs = try evidence.map { try TrialLog.parse(try readFile($0)) }
-    let r = try reduceObserverLogs(logs)
+    let description = try panel.map { try PanelConstruction.decodeFile(try readFile($0)) }
+    let r = try reduceObserverLogs(logs, panel: description)
     func interval(_ i: Interval?) -> JSONValue {
       i.map { .object(["value": .number($0.value), "lower": .number($0.lower), "upper": .number($0.upper)]) } ?? .null
     }
     var o: [String: JSONValue] = [
       "ok": .bool(r.profile != nil), "eligibleStatus": .string(r.eligibleStatus.rawValue), "trials": .integer(r.trials),
+      "statusCaps": .array(r.statusCaps.map(\.json)),
       "checks": .array(
         r.checks.map {
           .object([
@@ -374,6 +382,9 @@ extension Reduce {
 
   func printReport(_ r: ObserverReport) {
     var lines = ["trials: \(r.trials); status the evidence supports: \(r.eligibleStatus.rawValue)"]
+    for cap in r.statusCaps {
+      lines.append("status capped at \(cap.status.rawValue): \(cap.reason.rawValue): \(cap.detail)")
+    }
     if let w = r.summary.width {
       lines.append(String(format: "width %.3f px (95%%: %.3f to %.3f)", w.value, w.lower, w.upper))
     }

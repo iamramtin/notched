@@ -822,3 +822,124 @@ func vertexTally(_ p: Profile) -> [String: (inside: Int, total: Int)] {
         == [.observerMatching, .observerVernier])
   }
 }
+
+/// The cap that holds an observer profile at seed until a photo verifies the panel's subpixel layout. The logs are
+/// synthetic sessions with the header's `simulated` flag cleared, standing for a real session; no panel is measured.
+@Suite(.serialized) struct SubpixelLayoutCapTests {
+  static let photo = SHA256.hash(Array("synthetic photo".utf8)).prefixed
+  static let log = try! ObserverRig.log(seed: 41, simulated: false)
+
+  static func panel(_ name: String, verification: SubpixelVerification) -> PanelConstruction {
+    PanelConstruction(technology: .lcd, subpixelLayout: PanelSubpixelLayout(name: name, verification: verification))
+  }
+  static let verified = panel("rgb-stripe", verification: .photo(digest: photo))
+
+  @Test func unverifiedLayoutCapsAtSeed() throws {
+    let variants: [PanelConstruction?] = [
+      nil, PanelConstruction(technology: .lcd), Self.panel("rgb-stripe", verification: .none),
+    ]
+    for panel in variants {
+      let r = try reduceObserverLogs([Self.log], panel: panel)
+      let p = try #require(r.profile)
+      #expect(p.status == .seed && r.eligibleStatus == .measured)
+      #expect(r.statusCaps.map(\.reason) == [.subpixelLayoutUnverified], "\(String(describing: panel))")
+      #expect(r.statusCaps.map(\.reason.rawValue) == ["subpixel-layout-unverified"])
+      #expect(r.statusCaps.allSatisfy { $0.status == .seed && !$0.detail.isEmpty })
+      #expect(try validateProfile(bytes: try p.fileBytes()).problems == [])
+    }
+  }
+
+  @Test func photoVerifiedLayoutGivesMeasured() throws {
+    let r = try reduceObserverLogs([Self.log], panel: Self.verified)
+    let p = try #require(r.profile)
+    #expect(p.status == .measured && r.statusCaps.isEmpty)
+    #expect(p.panel == Self.verified && p.schema == "0.4")
+    #expect(try validateProfile(bytes: try p.fileBytes()).problems == [])
+    #expect(p.evidenceDigest != Self.log.digest)
+    #expect(
+      p.evidenceDigest
+        == (try evidenceDigest(items: [Self.log.digest, Self.photo].map { Array($0.utf8) }, parameters: .null)))
+    let unverified = try #require(try reduceObserverLogs([Self.log]).profile)
+    #expect(unverified.id != p.id && unverified.evidenceDigest == Self.log.digest)
+  }
+
+  @Test func mismatchedLayoutCapsAtSeed() throws {
+    for name in ["bgr-stripe", "pentile"] {
+      let r = try reduceObserverLogs([Self.log], panel: Self.panel(name, verification: .photo(digest: Self.photo)))
+      #expect(r.profile?.status == .seed && r.statusCaps.map(\.reason) == [.subpixelLayoutMismatch], "\(name)")
+    }
+    let uniform = try ObserverRig.log(seed: 41, simulated: false, subpixels: .uniform)
+    let r = try reduceObserverLogs([uniform], panel: Self.verified)
+    // the simulator draws under the assumed layout, so a log that claims the evenly lit pixel may fail a calibration
+    // check and give no profile; the caps are reported either way
+    #expect(r.statusCaps.map(\.reason) == [.subpixelLayoutMismatch] && (r.profile?.status ?? .seed) == .seed)
+    let bgr = SubpixelLayout(
+      order: .bgr, weights: SubpixelLayout.assumed.weights, apertureWidth: 0.8, apertureHeight: 0.9, verified: false)
+    let bgrLog = try ObserverRig.log(seed: 41, simulated: false, subpixels: bgr)
+    let match = try reduceObserverLogs(
+      [bgrLog], panel: Self.panel("bgr-stripe", verification: .photo(digest: Self.photo)))
+    #expect(match.statusCaps.isEmpty && (match.profile.map { $0.status == .measured } ?? true))
+  }
+
+  @Test func verifiedLayoutAllowsCorroboration() throws {
+    let a = try ObserverRig.log(seed: 21, date: "2026-11-03", simulated: false)
+    let b = try ObserverRig.log(seed: 22, date: "2026-11-05", simulated: false)
+    let r = try reduceObserverLogs([a, b], panel: Self.verified)
+    #expect(r.eligibleStatus == .corroborated && r.profile?.status == .corroborated && r.statusCaps.isEmpty)
+    #expect(try validateProfile(bytes: try #require(r.profile).fileBytes()).problems == [])
+    let without = try reduceObserverLogs([a, b])
+    #expect(without.profile?.status == .seed && without.eligibleStatus == .corroborated)
+  }
+
+  @Test func simulatedCapIsIndependent() throws {
+    let simulated = try ObserverRig.log(seed: 41)
+    let with = try reduceObserverLogs([simulated], panel: Self.verified)
+    #expect(with.profile?.status == .seed && with.statusCaps.map(\.reason) == [.simulatedObserver])
+    let without = try reduceObserverLogs([simulated])
+    #expect(without.statusCaps.map(\.reason) == [.simulatedObserver, .subpixelLayoutUnverified])
+  }
+
+  /// A wrong stripe order moves a side edge's estimate by a systematic amount (docs/measuring.md, Subpixel layout).
+  @Test func wrongStripeOrderBiasMatchesTheAnalysis() throws {
+    let bgr = SubpixelLayout(
+      order: .bgr, weights: SubpixelLayout.assumed.weights, apertureWidth: 0.8, apertureHeight: 0.9, verified: false)
+    let centre = Point<PanelPixels>(x: 100.5, y: 100.5)
+    func worst(_ normal: Vector<PanelPixels>, shown: SubpixelLayout, assumed: SubpixelLayout) -> Double {
+      (0...200).map { k in
+        let delta = Double(k) / 200 - 0.5
+        let f = visibleFraction(at: centre, normal: normal, delta: delta, layout: shown)
+        return abs(offsetForFraction(f, at: centre, normal: normal, layout: assumed) - delta)
+      }.max()!
+    }
+    let side = Vector<PanelPixels>(dx: 1, dy: 0)
+    let wrong = worst(side, shown: bgr, assumed: .assumed)
+    #expect(wrong > 0.23 && wrong < 0.26, "worst side-edge error \(wrong) px")
+    // the same layout leaves only the black matrix's flat range: half the 0.2 gap between stripes' apertures
+    #expect(worst(side, shown: .assumed, assumed: .assumed) < 0.04)
+    // the bottom edge crosses every stripe alike: the order changes nothing there
+    let bottom = Vector<PanelPixels>(dx: 0, dy: 1)
+    let alike = worst(bottom, shown: bgr, assumed: .assumed) - worst(bottom, shown: .assumed, assumed: .assumed)
+    #expect(abs(alike) < 1e-6)
+  }
+
+  @Test func panelDescriptionFileIsChecked() throws {
+    func decode(_ text: String) throws -> PanelConstruction {
+      try PanelConstruction.decodeFile(Array(text.utf8))
+    }
+    let good =
+      #"{"technology":"lcd","subpixelLayout":{"name":"rgb-stripe","verification":"photo","photoDigest":"\#(Self.photo)"}}"#
+    #expect(try decode(good) == Self.verified)
+    #expect(try decode(#"{"technology":"oled"}"#) == PanelConstruction(technology: .oled))
+    let bad = [
+      #"{"technology":"lcd","subpixelLayout":{"name":"rgb-stripe","verification":"photo"}}"#,
+      #"{"technology":"lcd","extra":1}"#,
+      #"{"technology":"lcd","subpixelLayout":{"name":"x","verification":"none","note":"y"}}"#,
+      #"{"technology":"lcd","subpixelLayout":{"name":"x","verification":"photo","photoDigest":"sha256:abc"}}"#,
+      #"{"technology":"crt"}"#, "not json",
+    ]
+    for text in bad {
+      #expect(throws: NotchedError.self, "\(text)") { try decode(text) }
+      do { _ = try decode(text) } catch let e as NotchedError { #expect(e.code == .file, "\(text)") }
+    }
+  }
+}

@@ -28,7 +28,7 @@ public struct SessionHeader: Sendable {
   public var alignment: Alignment
   /// The display's colour profile name, as the app read it.
   public var colourProfile: String
-  /// The subpixel layout the stimuli and the reduction assume. UNVERIFIED for every panel so far.
+  /// The subpixel layout the stimuli and the reduction assume. Unverified unless a panel description says a photo verified it.
   public var subpixels: SubpixelLayout
   public var key: ProfileKey
   public var fingerprint: Fingerprint

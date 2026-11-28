@@ -10,8 +10,8 @@ public struct ReportedInputs: Equatable, Sendable {
   public var osVersion: String
   public var osBuild: String
   /// The mode's framebuffer size, pixels.
-  public var pixelWidth: Int
-  public var pixelHeight: Int
+  public var framebufferWidth: Int
+  public var framebufferHeight: Int
   /// The mode's size, points.
   public var pointWidth: Double
   public var pointHeight: Double
@@ -26,7 +26,8 @@ public struct ReportedInputs: Equatable, Sendable {
   public var auxiliaryTopRightArea: Rect<GlobalPoints>?
 
   public init(
-    key: ProfileKey, osVersion: String, osBuild: String, pixelWidth: Int, pixelHeight: Int, pointWidth: Double,
+    key: ProfileKey, osVersion: String, osBuild: String, framebufferWidth: Int, framebufferHeight: Int,
+    pointWidth: Double,
     pointHeight: Double, backingScale: Double, refreshRate: Double, screenFrame: Rect<GlobalPoints>,
     visibleFrame: Rect<GlobalPoints>, safeAreaInsets: ReportedGeometry.Insets,
     auxiliaryTopLeftArea: Rect<GlobalPoints>?, auxiliaryTopRightArea: Rect<GlobalPoints>?
@@ -34,8 +35,8 @@ public struct ReportedInputs: Equatable, Sendable {
     self.key = key
     self.osVersion = osVersion
     self.osBuild = osBuild
-    self.pixelWidth = pixelWidth
-    self.pixelHeight = pixelHeight
+    self.framebufferWidth = framebufferWidth
+    self.framebufferHeight = framebufferHeight
     self.pointWidth = pointWidth
     self.pointHeight = pointHeight
     self.backingScale = backingScale
@@ -50,8 +51,8 @@ public struct ReportedInputs: Equatable, Sendable {
   /// The display in this mode: the one place the panel's, the framebuffer's, and the points' spaces are tied together.
   public var geometry: DisplayGeometry {
     DisplayGeometry(
-      panelWidth: key.panelWidth, panelHeight: key.panelHeight, framebufferWidth: pixelWidth,
-      framebufferHeight: pixelHeight, pointWidth: pointWidth, pointHeight: pointHeight,
+      panelWidth: key.panelWidth, panelHeight: key.panelHeight, framebufferWidth: framebufferWidth,
+      framebufferHeight: framebufferHeight, pointWidth: pointWidth, pointHeight: pointHeight,
       globalOrigin: Point(x: screenFrame.minX, y: screenFrame.minY))
   }
 

@@ -94,10 +94,10 @@ public let reportedGeometrySchemaText = #"""
       "mode": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["pixelWidth", "pixelHeight", "pointWidth", "pointHeight", "backingScale", "native", "refreshRate"],
+        "required": ["framebufferWidth", "framebufferHeight", "pointWidth", "pointHeight", "backingScale", "native", "refreshRate"],
         "properties": {
-          "pixelWidth": { "description": "The framebuffer, pixels.", "type": "integer", "minimum": 1 },
-          "pixelHeight": { "type": "integer", "minimum": 1 },
+          "framebufferWidth": { "description": "The framebuffer, pixels.", "type": "integer", "minimum": 1 },
+          "framebufferHeight": { "type": "integer", "minimum": 1 },
           "pointWidth": { "description": "The mode's size, points.", "type": "number", "exclusiveMinimum": 0 },
           "pointHeight": { "type": "number", "exclusiveMinimum": 0 },
           "backingScale": { "description": "NSScreen.backingScaleFactor.", "type": "number", "exclusiveMinimum": 0 },

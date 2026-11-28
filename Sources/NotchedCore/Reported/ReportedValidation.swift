@@ -55,10 +55,10 @@ func semanticProblems(_ r: ReportedGeometry) -> [String] {
   if (r.auxiliaryTopLeftArea == nil) != (r.auxiliaryTopRightArea == nil) {
     out.append("areas-unpaired: auxiliaryTopLeftArea and auxiliaryTopRightArea are both present or both null")
   }
-  if r.mode.native != (r.mode.pixelWidth == r.key.panelWidth && r.mode.pixelHeight == r.key.panelHeight) {
+  if r.mode.native != (r.mode.framebufferWidth == r.key.panelWidth && r.mode.framebufferHeight == r.key.panelHeight) {
     out.append(
-      "native-mismatch: mode.native is \(r.mode.native), but the \(r.mode.pixelWidth)×\(r.mode.pixelHeight) framebuffer "
-        + "and the \(r.key.panelWidth)×\(r.key.panelHeight) panel \(r.mode.pixelWidth == r.key.panelWidth && r.mode.pixelHeight == r.key.panelHeight ? "are" : "are not") the same size"
+      "native-mismatch: mode.native is \(r.mode.native), but the \(r.mode.framebufferWidth)×\(r.mode.framebufferHeight) framebuffer "
+        + "and the \(r.key.panelWidth)×\(r.key.panelHeight) panel \(r.mode.framebufferWidth == r.key.panelWidth && r.mode.framebufferHeight == r.key.panelHeight ? "are" : "are not") the same size"
     )
   }
   let id = ReportedGeometry.derivedID(key: r.key, os: r.os, mode: r.mode)

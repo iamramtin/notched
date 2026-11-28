@@ -99,7 +99,7 @@ private func promoted(to status: ProfileStatus, id: String, date: String = "2026
       let text = try Operations.identifyText(facts, profiles: [seed, older, measured])
       #expect(
         text == """
-          Built-in (1, main): Test1,1, panel 3024×1964, vendor 1552, product 41227, mode 3024×1964, reported notch 184.0×32.0 pt at (664.0, 0.0)
+          Built-in (1, main): Test1,1, panel 3024×1964, vendor 1552, product 41227, mode 3024×1964, reported rectangle 184.0×32.0 pt at (664.0, 0.0)
             profile synthetic-measured: measured
             profile synthetic-older: measured
             profile synthetic-seed: seed (not authoritative)
@@ -107,7 +107,7 @@ private func promoted(to status: ProfileStatus, id: String, date: String = "2026
           """)
       #expect(
         try Operations.identifyText(facts, profiles: [])
-          == "Built-in (1, main): Test1,1, panel 3024×1964, vendor 1552, product 41227, mode 3024×1964, reported notch 184.0×32.0 pt at (664.0, 0.0)\nExternal (2): external, panel 3024×1964, vendor 1, product 2, mode 3024×1964"
+          == "Built-in (1, main): Test1,1, panel 3024×1964, vendor 1552, product 41227, mode 3024×1964, reported rectangle 184.0×32.0 pt at (664.0, 0.0)\nExternal (2): external, panel 3024×1964, vendor 1, product 2, mode 3024×1964"
       )
       #expect(throws: NotchedError.self) { try Operations.identifyText([], profiles: [seed]) }
     }

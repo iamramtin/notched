@@ -16,7 +16,7 @@ private func synthetic(scaled: Bool) -> ReportedInputs {
   return ReportedInputs(
     key: ProfileKey(
       modelIdentifier: "Test1,1", panelWidth: 3024, panelHeight: 1964, displayVendor: 1552, displayProduct: 41227),
-    osVersion: "0.0", osBuild: "0A0", pixelWidth: scaled ? 2268 : 3024, pixelHeight: scaled ? 1473 : 1964,
+    osVersion: "0.0", osBuild: "0A0", framebufferWidth: scaled ? 2268 : 3024, framebufferHeight: scaled ? 1473 : 1964,
     pointWidth: w, pointHeight: h, backingScale: 2, refreshRate: 60, screenFrame: Rect(x: 0, y: 0, width: w, height: h),
     visibleFrame: Rect(x: 0, y: 0, width: w, height: h - top),
     safeAreaInsets: ReportedGeometry.Insets(top: top, left: 0, bottom: 0, right: 0),
@@ -107,7 +107,7 @@ private func synthetic(scaled: Bool) -> ReportedInputs {
     let h = 982.0
     return DisplayReading(
       isBuiltIn: true, modelIdentifier: "Test1,1", displayVendor: 1552, displayProduct: 41227, osVersion: "0.0",
-      osBuild: "0A0", pixelWidth: 3024, pixelHeight: 1964, pointWidth: w, pointHeight: h, originX: 0,
+      osBuild: "0A0", framebufferWidth: 3024, framebufferHeight: 1964, pointWidth: w, pointHeight: h, originX: 0,
       refreshRate: 60, nativePanel: native ? (3024, 1964) : nil,
       screen: screen
         ? DisplayReading.Screen(
@@ -152,7 +152,7 @@ private func synthetic(scaled: Bool) -> ReportedInputs {
     let all = activeDisplayFacts()
     let facts = try #require(all.first { $0.isBuiltIn })
     #expect(facts.key == record.key)
-    #expect(facts.geometry.framebufferWidth == record.mode.pixelWidth)
+    #expect(facts.geometry.framebufferWidth == record.mode.framebufferWidth)
     if let rect = record.cutoutRectangle {
       #expect(Notch(display: facts, profiles: [])?.bounds == rect)
     } else {

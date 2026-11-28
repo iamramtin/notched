@@ -24,8 +24,8 @@ struct DisplayReading {
   var displayProduct: Int
   var osVersion: String
   var osBuild: String
-  var pixelWidth: Int
-  var pixelHeight: Int
+  var framebufferWidth: Int
+  var framebufferHeight: Int
   var pointWidth: Double
   var pointHeight: Double
   var originX: Double
@@ -48,10 +48,10 @@ struct DisplayReading {
   func factsInputs() -> ReportedInputs {
     let frame = Rect<GlobalPoints>(x: originX, y: 0, width: pointWidth, height: pointHeight)
     let standIn = Screen(
-      backingScale: Double(pixelWidth) / pointWidth, frame: frame, visibleFrame: frame,
+      backingScale: Double(framebufferWidth) / pointWidth, frame: frame, visibleFrame: frame,
       safeAreaInsets: ReportedGeometry.Insets(top: 0, left: 0, bottom: 0, right: 0), auxiliaryTopLeftArea: nil,
       auxiliaryTopRightArea: nil)
-    return inputs(panel: nativePanel ?? (pixelWidth, pixelHeight), screen: screen ?? standIn)
+    return inputs(panel: nativePanel ?? (framebufferWidth, framebufferHeight), screen: screen ?? standIn)
   }
 
   private func inputs(panel: (width: Int, height: Int), screen: Screen) -> ReportedInputs {
@@ -59,7 +59,8 @@ struct DisplayReading {
       key: ProfileKey(
         modelIdentifier: isBuiltIn ? modelIdentifier : "external", panelWidth: panel.width, panelHeight: panel.height,
         displayVendor: displayVendor, displayProduct: displayProduct),
-      osVersion: osVersion, osBuild: osBuild, pixelWidth: pixelWidth, pixelHeight: pixelHeight, pointWidth: pointWidth,
+      osVersion: osVersion, osBuild: osBuild, framebufferWidth: framebufferWidth, framebufferHeight: framebufferHeight,
+      pointWidth: pointWidth,
       pointHeight: pointHeight, backingScale: screen.backingScale, refreshRate: refreshRate, screenFrame: screen.frame,
       visibleFrame: screen.visibleFrame, safeAreaInsets: screen.safeAreaInsets,
       auxiliaryTopLeftArea: screen.auxiliaryTopLeftArea, auxiliaryTopRightArea: screen.auxiliaryTopRightArea)
@@ -84,8 +85,8 @@ func readDisplay(_ id: CGDirectDisplayID) -> DisplayReading? {
   return DisplayReading(
     isBuiltIn: CGDisplayIsBuiltin(id) != 0, modelIdentifier: hardwareModel(),
     displayVendor: Int(CGDisplayVendorNumber(id)), displayProduct: Int(CGDisplayModelNumber(id)),
-    osVersion: operatingSystemVersion(), osBuild: operatingSystemBuild(), pixelWidth: mode.pixelWidth,
-    pixelHeight: mode.pixelHeight, pointWidth: bounds.width, pointHeight: bounds.height, originX: bounds.minX,
+    osVersion: operatingSystemVersion(), osBuild: operatingSystemBuild(), framebufferWidth: mode.pixelWidth,
+    framebufferHeight: mode.pixelHeight, pointWidth: bounds.width, pointHeight: bounds.height, originX: bounds.minX,
     refreshRate: mode.refreshRate, nativePanel: nativePixels(id), screen: screen)
 }
 
@@ -116,8 +117,8 @@ extension ReportedInputs {
   /// each mode a display lists, without switching to it.
   func replacingMode(_ mode: CGDisplayMode) -> ReportedInputs {
     var o = self
-    o.pixelWidth = mode.pixelWidth
-    o.pixelHeight = mode.pixelHeight
+    o.framebufferWidth = mode.pixelWidth
+    o.framebufferHeight = mode.pixelHeight
     o.pointWidth = Double(mode.width)
     o.pointHeight = Double(mode.height)
     o.refreshRate = mode.refreshRate

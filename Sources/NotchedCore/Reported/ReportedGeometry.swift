@@ -43,8 +43,8 @@ public struct ReportedGeometry: Equatable, Sendable {
 
   public struct Mode: Equatable, Sendable {
     /// The framebuffer, pixels.
-    public let pixelWidth: Int
-    public let pixelHeight: Int
+    public let framebufferWidth: Int
+    public let framebufferHeight: Int
     /// The mode's size, points.
     public let pointWidth: Double
     public let pointHeight: Double
@@ -88,9 +88,10 @@ public struct ReportedGeometry: Equatable, Sendable {
       Rect(x: r.minX - origin.minX, y: origin.maxY - r.maxY, width: r.width, height: r.height)
     }
     let mode = Mode(
-      pixelWidth: i.pixelWidth, pixelHeight: i.pixelHeight, pointWidth: i.pointWidth, pointHeight: i.pointHeight,
+      framebufferWidth: i.framebufferWidth, framebufferHeight: i.framebufferHeight, pointWidth: i.pointWidth,
+      pointHeight: i.pointHeight,
       backingScale: i.backingScale,
-      native: i.pixelWidth == i.key.panelWidth && i.pixelHeight == i.key.panelHeight,
+      native: i.framebufferWidth == i.key.panelWidth && i.framebufferHeight == i.key.panelHeight,
       refreshRate: i.refreshRate > 0 ? i.refreshRate : nil)
     let os = OperatingSystem(version: i.osVersion, build: i.osBuild)
     let draft = ReportedGeometry(
@@ -136,7 +137,7 @@ public struct ReportedGeometry: Equatable, Sendable {
   /// The id the fields give: what a valid record's `id` equals.
   static func derivedID(key: ProfileKey, os: OperatingSystem, mode: Mode) -> String {
     var id =
-      "reported-\(key.modelIdentifier)-\(key.panelWidth)x\(key.panelHeight)-\(os.build)-\(mode.pixelWidth)x\(mode.pixelHeight)-\(reportedNumber(mode.pointWidth))x\(reportedNumber(mode.pointHeight))"
+      "reported-\(key.modelIdentifier)-\(key.panelWidth)x\(key.panelHeight)-\(os.build)-\(mode.framebufferWidth)x\(mode.framebufferHeight)-\(reportedNumber(mode.pointWidth))x\(reportedNumber(mode.pointHeight))"
     if let hz = mode.refreshRate { id += "-\(Int(hz.rounded()))hz" }
     return id
   }
@@ -147,7 +148,8 @@ public struct ReportedGeometry: Equatable, Sendable {
       Rect(x: r.minX, y: frame.height - r.maxY, width: r.width, height: r.height)
     }
     return ReportedInputs(
-      key: key, osVersion: os.version, osBuild: os.build, pixelWidth: mode.pixelWidth, pixelHeight: mode.pixelHeight,
+      key: key, osVersion: os.version, osBuild: os.build, framebufferWidth: mode.framebufferWidth,
+      framebufferHeight: mode.framebufferHeight,
       pointWidth: mode.pointWidth, pointHeight: mode.pointHeight, backingScale: mode.backingScale,
       refreshRate: mode.refreshRate ?? 0, screenFrame: Rect(x: 0, y: 0, width: frame.width, height: frame.height),
       visibleFrame: global(visibleFrame), safeAreaInsets: safeAreaInsets,
@@ -215,7 +217,7 @@ extension ReportedGeometry {
       ]),
       "os": .object(["version": .string(os.version), "build": .string(os.build)]),
       "mode": .object([
-        "pixelWidth": .integer(mode.pixelWidth), "pixelHeight": .integer(mode.pixelHeight),
+        "framebufferWidth": .integer(mode.framebufferWidth), "framebufferHeight": .integer(mode.framebufferHeight),
         "pointWidth": n(mode.pointWidth), "pointHeight": n(mode.pointHeight), "backingScale": n(mode.backingScale),
         "native": .bool(mode.native), "refreshRate": mode.refreshRate.map(n) ?? .null,
       ]),
@@ -302,8 +304,8 @@ extension ReportedGeometry {
       id: try str(v["id"], "id"), key: key,
       os: OperatingSystem(version: try str(o?["version"], "os.version"), build: try str(o?["build"], "os.build")),
       mode: Mode(
-        pixelWidth: try int(m?["pixelWidth"], "mode.pixelWidth"),
-        pixelHeight: try int(m?["pixelHeight"], "mode.pixelHeight"),
+        framebufferWidth: try int(m?["framebufferWidth"], "mode.framebufferWidth"),
+        framebufferHeight: try int(m?["framebufferHeight"], "mode.framebufferHeight"),
         pointWidth: try num(m?["pointWidth"], "mode.pointWidth"),
         pointHeight: try num(m?["pointHeight"], "mode.pointHeight"),
         backingScale: try num(m?["backingScale"], "mode.backingScale"), native: native, refreshRate: refresh),

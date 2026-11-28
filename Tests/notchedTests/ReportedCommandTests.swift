@@ -215,7 +215,8 @@ private struct SyntheticRecord {
     let inputs = ReportedInputs(
       key: ProfileKey(
         modelIdentifier: "Test1,1", panelWidth: 3024, panelHeight: 1964, displayVendor: 1552, displayProduct: product),
-      osVersion: "0.0", osBuild: "0A0", pixelWidth: 3024, pixelHeight: 1964, pointWidth: 1512, pointHeight: 982,
+      osVersion: "0.0", osBuild: "0A0", framebufferWidth: 3024, framebufferHeight: 1964, pointWidth: 1512,
+      pointHeight: 982,
       backingScale: 2, refreshRate: 60, screenFrame: Rect(x: 0, y: 0, width: 1512, height: 982),
       visibleFrame: Rect(x: 0, y: 0, width: 1512, height: 982 - top),
       safeAreaInsets: ReportedGeometry.Insets(top: notch ? top : 0, left: 0, bottom: 0, right: 0),

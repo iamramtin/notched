@@ -10,7 +10,7 @@ func syntheticReportedInputs(scaled: Bool = false, notch: Bool = true) -> Report
   return ReportedInputs(
     key: ProfileKey(
       modelIdentifier: "Test1,1", panelWidth: 3024, panelHeight: 1964, displayVendor: 1552, displayProduct: 41227),
-    osVersion: "0.0", osBuild: "0A0", pixelWidth: scaled ? 2268 : 3024, pixelHeight: scaled ? 1473 : 1964,
+    osVersion: "0.0", osBuild: "0A0", framebufferWidth: scaled ? 2268 : 3024, framebufferHeight: scaled ? 1473 : 1964,
     pointWidth: w, pointHeight: h, backingScale: 2, refreshRate: 60, screenFrame: Rect(x: 0, y: 0, width: w, height: h),
     visibleFrame: Rect(x: 0, y: 0, width: w, height: h - top),
     safeAreaInsets: ReportedGeometry.Insets(top: notch ? top : 0, left: 0, bottom: 0, right: 0),

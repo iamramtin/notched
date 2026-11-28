@@ -224,8 +224,8 @@ private func problems(_ document: JSONValue) -> [String] { validateReportedGeome
 
 /// The digests of the two vectors, pinned: a change to the record's bytes must be intended.
 private let pinnedDigests = (
-  native: "e0c27ada24921b81f943691b4e92f9190a1a92d936f7a118307cfdb85edf9669",
-  scaled: "4d6f4c1d54c1b437bee19bdf8d6a5213af8ab13af3f2a97cc3b930e4d79edd07"
+  native: "1a25bc254529e827196642e90d10440a108023921913c1e02c6e3be8b47bb81c",
+  scaled: "78ad27eb82e4d45efca1bfc8584f142653193024235f9b6078359e58a073c6d2"
 )
 
 @Suite struct ReportedSchemaTests {

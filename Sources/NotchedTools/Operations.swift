@@ -133,14 +133,14 @@ public enum Operations {
       "\(r.id)  \(r.digest)",
       "key: \(k.modelIdentifier), panel \(k.panelWidth)×\(k.panelHeight), vendor \(k.displayVendor), product \(k.displayProduct)",
       "os \(r.os.version) (\(r.os.build))",
-      "mode: \(m.pixelWidth)×\(m.pixelHeight) px, \(n(m.pointWidth))×\(n(m.pointHeight)) pt, backing scale \(n(m.backingScale)), \(m.native ? "native" : "not native"), \(m.refreshRate.map { "\(n($0)) Hz" } ?? "refresh rate not reported")",
+      "mode: \(m.framebufferWidth)×\(m.framebufferHeight) px, \(n(m.pointWidth))×\(n(m.pointHeight)) pt, backing scale \(n(m.backingScale)), \(m.native ? "native" : "not native"), \(m.refreshRate.map { "\(n($0)) Hz" } ?? "refresh rate not reported")",
       "frame: \(n(r.frame.width))×\(n(r.frame.height)) pt",
       area("visible frame", r.visibleFrame, "pt"),
       "safe area insets: top \(n(i.top)), left \(n(i.left)), bottom \(n(i.bottom)), right \(n(i.right)) pt",
       area("top left area", r.auxiliaryTopLeftArea, "pt"),
       area("top right area", r.auxiliaryTopRightArea, "pt"),
       r.cutoutRectangle == nil
-        ? "cut-out rectangle: none reported" : area("cut-out rectangle", r.cutoutRectangle, "panel px"),
+        ? "reported rectangle: none reported" : area("reported rectangle", r.cutoutRectangle, "panel px"),
       "reported geometry: what macOS says, never the real outline",
     ].joined(separator: "\n")
   }
@@ -219,7 +219,7 @@ public enum Operations {
           "\(d.name) (\(d.displayID)\(d.isMain ? ", main" : "")): \(k.modelIdentifier), panel \(k.panelWidth)×\(k.panelHeight), "
           + "vendor \(k.displayVendor), product \(k.displayProduct), mode \(d.geometry.framebufferWidth)×\(d.geometry.framebufferHeight)"
         if let n = d.fingerprint.reportedNotch {
-          line += ", reported notch \(n.width)×\(n.height) pt at (\(n.x), \(n.y))"
+          line += ", reported rectangle \(n.width)×\(n.height) pt at (\(n.x), \(n.y))"
         }
         for m in byTrust(profiles.filter { $0.key == d.key }) {
           line += "\n  profile \(m.id): \(m.status.rawValue)\(m.status.isAuthoritative ? "" : " (not authoritative)")"

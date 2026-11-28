@@ -80,7 +80,7 @@ A profile whose cut-out kind is `none` has no contour. `get_profile` describes i
 | `list_displays` | none |
 | `get_reported_geometry` | none |
 | `get_profile` | `profile` |
-| `get_coverage` | `profile`, `display_mode` (such as `3024x1964`; the panel's own size when omitted) |
+| `get_coverage` | `profile`, `display_mode` (such as `3024x1964`, at most 16384 px a side; the panel's own size when omitted) |
 | `export_path` | `profile`, `format` (`svg`, `svg-path`, or `points`), `offset` (px; 0 when omitted) |
 | `transform` | `points` (`[x, y]` pairs), `from`, `to`, and `display` (an id from `list_displays`) or `geometry` |
 | `validate_shape` | `profile`; exactly one of `svg_or_path` or `image` (a picture's path, with `ink`, and optionally `ink_tolerance` and `region`, the last as `[x, y, width, height]`, whole numbers); `tolerance` (px; 0.5 when omitted), `space` (panel-px when omitted), and `display` or `geometry`, only with a space other than panel-px |

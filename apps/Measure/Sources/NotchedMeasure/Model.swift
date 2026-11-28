@@ -12,6 +12,7 @@ final class AppModel {
     case probing
     case measuring
     case betweenBlocks(next: Int)
+    case showingTarget
   }
 
   var facts: DisplayFacts?
@@ -63,6 +64,7 @@ final class AppModel {
 
   private var probeRunner: ProbeRunner?
   private var taskRunner: TaskRunner?
+  private var targetViewer: TargetViewer?
   private var sessionLog: URL?
 
   init() {
@@ -189,6 +191,43 @@ final class AppModel {
       }
     }
     probeRunner?.begin()
+  }
+
+  /// Shows the frames of the camera session file `url` full screen on the built-in display: the session's target,
+  /// drawn by the same core functions `notched target` uses. Nothing is recorded.
+  func showCameraTarget(_ url: URL) {
+    guard ready, let f = facts, let screen, let space, activity == .idle else { return }
+    do {
+      guard let data = FileManager.default.contents(atPath: url.path) else {
+        message = "No file at \(url.path)."
+        return
+      }
+      let spec = try TargetSpec.decode(try JSONValue.parse([UInt8](data)))
+      if let problem = TargetViewerState.problem(session: spec.key, display: f.key) {
+        message = problem
+        return
+      }
+      let startURL = url.deletingLastPathComponent().appendingPathComponent(spec.start)
+      guard let startBytes = FileManager.default.contents(atPath: startURL.path) else {
+        message = "No start profile at \(startURL.path)."
+        return
+      }
+      let report = try validateProfile(bytes: [UInt8](startBytes))
+      guard report.problems.isEmpty else {
+        message = "The start profile is not valid: " + report.problems.joined(separator: "; ") + "."
+        return
+      }
+      let plan = try targetPlan(spec, start: try Profile.decode(try JSONValue.parse([UInt8](startBytes))))
+      activity = .showingTarget
+      targetViewer = TargetViewer(screen: screen, space: space, plan: plan, key: f.key) { [weak self] in
+        self?.activity = .idle
+        self?.targetViewer = nil
+      }
+      targetViewer?.begin()
+    } catch {
+      activity = .idle
+      message = (error as? NotchedError)?.message ?? "\(error)"
+    }
   }
 
   /// Uses a Shot mask file directly as the seed, without probing.

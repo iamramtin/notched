@@ -155,6 +155,8 @@ struct MeasureTab: View {
           Text("A session is running on the built-in display.")
         case .probing:
           Text("The probe is running on the built-in display.")
+        case .showingTarget:
+          Text("A camera target is showing on the built-in display. Esc closes it.")
         case .idle:
           Text(
             model.seedKind == .hole
@@ -168,6 +170,16 @@ struct MeasureTab: View {
               .foregroundStyle(.secondary)
           }
         }
+      }
+      Section("Camera target") {
+        Text(
+          "Shows the frames of a camera session file full screen, one to one on the panel, to photograph for edge integration or photometry. → and ← change frames, H hides the hint line, Esc closes. Nothing is recorded and nothing is measured."
+        )
+        .font(.caption)
+        Button("Show camera target…") {
+          if let url = openFile() { model.showCameraTarget(url) }
+        }
+        .disabled(!model.ready || model.activity != .idle)
       }
     }
     .formStyle(.grouped)

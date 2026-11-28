@@ -243,9 +243,12 @@ A notch is the cut-out of kind `notch`, attached to the top edge. A hole is a cl
 | `design` free rectangles | yes: left, right and below | yes: above, beside and below, each `clearance` px away |
 | `design --fit` | yes, one corner radius and one shoulder radius for both sides | yes: a circle and a stadium, and Bézier curves; the notch models refuse it |
 | NotchFit | yes, sides mirrored about the panel's centre or set apart | yes, a circle or a stadium; not checked on real hardware |
-| Notched Measure probe, sample plan, `reduce` | yes; not assumed mirrored, symmetry is only reported | no: refused, a measurement session starts from a notch |
+| Notched Measure probe | yes | no: the probe works row by row from the top edge |
+| Notched Measure sample plan, `reduce` (observer) | yes; not assumed mirrored, symmetry is only reported | yes: matching round the whole contour, vernier on straight edges along a panel axis; tested on simulated sessions only, not on a display with a hole |
 | `validate-shape` | yes | yes |
 | `transform` | points only | points only |
+
+A hole measured by the observer method reaches `measured` at most when it has no straight edge along a panel axis (a circle has none): `task-agreement` needs a vernier point and its matching twin, which only such an edge has, so the profile is never `corroborated`. A stadium with an edge along an axis can be.
 
 ## Instrument verification
 

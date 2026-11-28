@@ -1,6 +1,6 @@
 # Measuring a cut-out
 
-Notched Measure measures the notch on a Mac's built-in display with no camera: the observer judges stimuli on the panel itself, about 2,975 times in a session of about 90 minutes, and the app reduces those judgements to a profile with stated bounds.
+Notched Measure measures the cut-out of a Mac's built-in display (a notch, or a hole from a hole seed) with no camera: the observer judges stimuli on the panel itself, about 2,975 times in a session of about 90 minutes, and the app reduces those judgements to a profile with stated bounds.
 
 What a profile made this way says, and does not say, is set out under [Claims](#claims).
 
@@ -15,7 +15,7 @@ Build and open the app (see [Signing Notched Measure](../CONTRIBUTING.md#signing
 
 ## The seed
 
-A session starts from a seed: a contour of a notch on the panel's top edge (a hole or a display with no cut-out cannot seed one; see Shapes each tool handles in [the definition](definition.md)), within about a pixel of the edge everywhere. The probe makes one: it lights one pixel at a time at the notch's edge and asks whether any of it shows (Y or → for yes, N or ← for no or not sure, U to undo). The pixel blinks, 0.4 s lit and 0.4 s dark, so a single pixel is easy to find, and a steady amber line 8 px away, on the side away from the notch, points to it; the line is drawn outside the stimulus, so it adds no light to it. An explanation screen and a practice dot well clear of the notch come first (← on the practice dot shows a hint). It takes a few hundred questions; Return saves once the last one is answered. A Shot mask file (the notch mask that Shot, the shell screenshot tool Mimeo replaces, keeps under `~/.config/shot`) can start the probe instead of the reported rectangle, or serve as the seed directly: Probe from a Shot mask… and Import a Shot mask as seed… ask for its path, typed or pasted with `~` allowed and the last one offered again, or Choose in Finder…, which shows hidden folders such as `~/.config`.
+A session starts from a seed: a contour of a notch on the panel's top edge, or of a hole (see [A hole](#a-hole); a display with no cut-out cannot seed one; see Shapes each tool handles in [the definition](definition.md)), within about a pixel of the edge everywhere. The probe makes one: it lights one pixel at a time at the notch's edge and asks whether any of it shows (Y or → for yes, N or ← for no or not sure, U to undo). The pixel blinks, 0.4 s lit and 0.4 s dark, so a single pixel is easy to find, and a steady amber line 8 px away, on the side away from the notch, points to it; the line is drawn outside the stimulus, so it adds no light to it. An explanation screen and a practice dot well clear of the notch come first (← on the practice dot shows a hint). It takes a few hundred questions; Return saves once the last one is answered. A Shot mask file (the notch mask that Shot, the shell screenshot tool Mimeo replaces, keeps under `~/.config/shot`) can start the probe instead of the reported rectangle, or serve as the seed directly: Probe from a Shot mask… and Import a Shot mask as seed… ask for its path, typed or pasted with `~` allowed and the last one offered again, or Choose in Finder…, which shows hidden folders such as `~/.config`.
 
 An edge is placed where the answers change from hidden to visible. When every answer in an edge's window is the same, the window is extended on that side, twice as wide each time, up to 128 px from the start value and never past the panel, so a start well off the edge costs a few more questions rather than the edge. Only when every answer is still the same does the edge keep its start value. No seed is saved when more than a quarter of the edges kept their start value, when a row's edge stands more than 2 px out from both neighbours in the same direction, among rows the probe placed (a wrong answer, since a cut-out's edges change steadily from row to row; a step to a row the probe didn't ask about is the start's error and is allowed), or when the session's sample plan can't place its points on the contour. The finished probe's screen says which, before Return. Each probe's answers are kept beside the seeds as `<display>.probe.json`, whether or not a seed is saved.
 
@@ -58,6 +58,34 @@ Some trials are calibration: the same tasks against a virtual housing drawn away
 Where the edges are compared differs by place. On the sides, the second edge is drawn below the notch. On the bottom, it is drawn beside the notch, so vernier points stay within 40 px of a corner, and the bottom's middle is measured by the brightness task alone.
 
 The stripe layout the app assumes is RGB stripes with a black matrix around each. The session's log records it. A format 1 log, which records no layout, reduces as an evenly lit pixel; a later log without a layout is refused. A reduction under a corrected layout is not built: a log is reduced under the layout it recorded.
+
+## A hole
+
+A hole is a closed contour inside the panel, a circle or a stadium. NotchFit saves a hole fit as `seeds/<model>-<width>x<height>.hole.json`, a file of its own: it is never the display's notch seed. Notched Measure shows a Seed picker, Notch or Hole, only when that file holds a valid hole seed, and every launch starts on Notch. The probe and the Shot mask import work from the top edge and stay notch-only. The app cannot tell whether a display has a hole; choosing Hole on a notched Mac measures a hole that is not there.
+
+The sample plan treats a contour that meets no part of the panel's top edge as a hole's:
+
+- Points lie round the whole contour, within 0.05 px of it at 1/16 px, in classes named by the way each point's outward normal faces: `hole-top`, `hole-right`, `hole-bottom` and `hole-left` on straight edges, `hole-arc-top` and so on on arcs. A run of one curvature segment, or a contour that is one run all the way round, counts as an arc.
+- Matching places a point every `sqrt(0.4 / curvature)` px, at least 3.5 and at most 15, so that linear interpolation between neighbours stays within about 0.05 px of the arc; at most 64 points, past which every spacing stretches. A circle of radius 12 has 22 points, one of radius 20 has 36, and one of radius 60, which meets the limit, has 64.
+- Vernier is placed only where it holds: on a straight stretch within 1 degree of a panel axis, its points within 0.1 px of its chord and at least 10 px long. A vertical stretch takes four vernier points compared with a boundary drawn beyond the hole's nearer end, above or below it; a horizontal one takes two points within 40 px of each end, compared with a boundary drawn beside the hole. Every vernier point has a matching twin at the same place and its own calibration point. A circle has no such stretch, and a tilted stadium none either.
+- Calibration is placed about the panel's centre, or a quarter of the panel's height below or above it, whichever keeps every calibration stimulus on the panel and 32 px from the hole's bounding box; a plan with no such place is refused by name.
+- A contour within 16 px of a panel border, narrower than 12 px either way, or running counter-clockwise is refused by name.
+
+The reduction rebuilds the contour as a closed one, with no top run and no end: the start is smoothed by a moving average that wraps, the offsets by a periodic smoothing spline, and the bound of a vertex is taken from the points beside it round the contour, the last and the first being neighbours. The profile states `cutout` kind `hole` with attachment `interior`, schema 0.4. The `monotonic` and `reported-rectangle` checks, which state properties of a notch, are not made. Width and centre come from vertical vernier pairs, when there are any.
+
+Simulated sessions, three of each shape (observer as under [Expected precision](#expected-precision), eye over the hole at 50 cm; a circle of radius 20 and a stadium 100 px long and 36 px wide, each started 1 to 2 px off):
+
+| Shape and class | Vertices | Within 1.96 sigma of the truth | 95th percentile of the error, px |
+| --- | --- | --- | --- |
+| Circle, arcs | 1,794 | 1.000 | 0.50 |
+| Stadium, straight | 2,991 | 0.997 | 0.20 |
+| Stadium, arcs | 1,692 | 1.000 | 0.32 |
+
+A circle or stadium fitted to the measured contour with `fitHole` lands 0.07 px (stadium) and 0.25 to 0.32 px (circle) from the true centre; the circle's radius is 0.12 to 0.17 px off, the stadium's half length up to 0.12 px and radius up to 0.07 px. The circle's figures are larger because about a third of its points lie beyond the matching bar's range from the start, and are left out. With the truth's own offsets as estimates and no observer, the contour lies within 0.009 px of a circle and 0.05 px of a stadium at a point sigma of 0.005 px, and within 0.08 and 0.21 px at 0.05 px; the stadium's larger figures are at the joins of its straights and arcs.
+
+A circle has no edge with both vernier and matching points, so `task-agreement` has no pair to test and fails by name; a circle's profile is `measured` at most, never `corroborated`. Simulated logs are held at `seed` like every simulated log.
+
+No display with a hole was available, so hole measurement is not checked against real hardware.
 
 ## Subpixel layout
 
@@ -110,7 +138,7 @@ Panel description… in the Report tab stores a panel description file for the d
 
 Export the profile, and the trial logs as its evidence. The logs are text and hold no personal data beyond the handle. To use the profile in Mimeo, put it in `~/Library/Application Support/Mimeo/profiles` (Mimeo's menu: Open Profiles Folder); to publish it, see [`contributing-profiles.md`](contributing-profiles.md).
 
-The app keeps its own files in `~/Library/Application Support/Notched Measure`: the seed as `seeds/<model>-<width>x<height>.json`, with the probe's answers beside it, each session's trial log as `sessions/<date>-<n>.jsonl`, and a panel description as `panels/<model>-<width>x<height>.json`. `notched reduce` reduces those logs too, so a profile can be made again from them without the app:
+The app keeps its own files in `~/Library/Application Support/Notched Measure`: the seed as `seeds/<model>-<width>x<height>.json`, a hole fit beside it as `seeds/<model>-<width>x<height>.hole.json`, with the probe's answers beside them, each session's trial log as `sessions/<date>-<n>.jsonl`, and a panel description as `panels/<model>-<width>x<height>.json`. `notched reduce` reduces those logs too, so a profile can be made again from them without the app:
 
 ```sh
 notched reduce ~/Library/Application\ Support/Notched\ Measure/sessions/2026-11-03-1.jsonl --out profile.json --json

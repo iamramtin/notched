@@ -248,7 +248,7 @@ A notch is the cut-out of kind `notch`, attached to the top edge. A hole is a cl
 | `validate-shape` | yes | yes |
 | `transform` | points only | points only |
 
-A hole measured by the observer method reaches `measured` at most when it has no straight edge along a panel axis (a circle has none): `task-agreement` needs a vernier point and its matching twin, which only such an edge has, so the profile is never `corroborated`. A stadium with an edge along an axis can be.
+A hole measured by the observer method reaches `measured` at most when it has no straight edge along a panel axis (a circle has none): `task-agreement` needs a vernier point and its matching twin, which only such an edge has, so the profile is never `corroborated`. A stadium's straight edges along an axis carry both tasks, so `task-agreement` is tested on them; two simulated stadium sessions on two dates pass it and reduce to `measured`, and no simulated pair has reached `corroborated`.
 
 ## Instrument verification
 

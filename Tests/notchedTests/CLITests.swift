@@ -1576,8 +1576,8 @@ private func readFileBytes(_ path: String) throws -> [UInt8] {
     return found
   }
 
-  /// The `--flag` words a help text declares: those at the start of a line in its OPTIONS section, so a flag
-  /// named only in prose does not count.
+  /// The `--flag` words a help text declares: those at the start of an option row in its OPTIONS section, so a flag
+  /// named only in prose, wrapped lines included, does not count.
   private static func flags(in help: String) -> Set<String> {
     var set = Set<String>()
     var inOptions = false
@@ -1587,7 +1587,8 @@ private func readFileBytes(_ path: String) throws -> [UInt8] {
         inOptions = trimmed == "OPTIONS:"
         continue
       }
-      guard inOptions, trimmed.hasPrefix("-") else { continue }
+      // an option row starts two spaces in; a wrapped description line is indented deeper
+      guard inOptions, line.hasPrefix("  -") else { continue }
       let spec = trimmed.split(separator: " ", omittingEmptySubsequences: true)
       for word in spec.prefix(while: { $0.hasPrefix("-") }) {
         let name = word.trimmingCharacters(in: CharacterSet(charactersIn: ","))

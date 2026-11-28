@@ -44,6 +44,22 @@ private func runCLI(_ arguments: [String], in directory: URL? = nil) throws -> (
   return (process.terminationStatus, String(decoding: data, as: UTF8.self), String(decoding: errData, as: UTF8.self))
 }
 
+/// What the binary writes to standard output, byte for byte, for a command that prints a file.
+private func runCLIBytes(_ arguments: [String]) throws -> (status: Int32, data: [UInt8], stderr: String) {
+  let process = Process()
+  process.executableURL = try binary()
+  process.arguments = arguments
+  let out = Pipe()
+  let err = Pipe()
+  process.standardOutput = out
+  process.standardError = err
+  try process.run()
+  let data = out.fileHandleForReading.readDataToEndOfFile()
+  let errData = err.fileHandleForReading.readDataToEndOfFile()
+  process.waitUntilExit()
+  return (process.terminationStatus, [UInt8](data), String(decoding: errData, as: UTF8.self))
+}
+
 private func scratch() throws -> URL {
   let dir = FileManager.default.temporaryDirectory.appendingPathComponent("notched-test-\(UUID().uuidString)")
   try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -1116,4 +1132,51 @@ private let imageIO: Bool = {
 
 private func readFileBytes(_ path: String) throws -> [UInt8] {
   [UInt8](try Data(contentsOf: URL(fileURLWithPath: path)))
+}
+
+/// `export --format coverage-png` and the svg document the command shares with the release assets.
+@Suite struct ExportCoveragePNGCommandTests {
+  @Test func coveragePNGIsTheCoreFile() throws {
+    let run = try runCLIBytes(["export", seedVector, "--format", "coverage-png"])
+    let seed = try loadProfile(atPath: seedVector)
+    let expected = try coveragePNG(seed, mode: DisplayMode(width: seed.key.panelWidth, height: seed.key.panelHeight))
+    #expect(run.status == 0 && run.data == expected.bytes, "\(run.stderr)")
+  }
+
+  /// `--mode` sets the frame, `-o` writes the file, and `--json` describes the file instead of printing it.
+  @Test func modeOutputAndJSON() throws {
+    let dir = try scratch()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let file = dir.appendingPathComponent("c.png").path
+    let written = try runCLI(["export", seedVector, "--format", "coverage-png", "--mode", "1512x982", "-o", file])
+    #expect(written.status == 0 && written.stdout.isEmpty, "\(written.stderr)")
+    let seed = try loadProfile(atPath: seedVector)
+    let expected = try coveragePNG(seed, mode: DisplayMode(width: 1512, height: 982))
+    #expect(try readFileBytes(file) == expected.bytes)
+    let json = try runCLI(["export", seedVector, "--format", "coverage-png", "--mode", "1512x982", "--json"])
+    let doc = try JSONValue.parse(Array(json.stdout.utf8))
+    #expect(json.status == 0 && doc["ok"] == .bool(true), "\(json.stdout)")
+    #expect(doc["sha256"]?.stringValue == SHA256.hash(expected.bytes).prefixed)
+    #expect(doc["bytes"] == .integer(expected.bytes.count))
+    #expect(doc["derivation"]?["operation"] == .string("coverage-png/1"))
+    #expect(doc["derivation"]?["parameters"]?["framebufferWidth"] == .integer(1512))
+    let bad = try runCLI(["export", seedVector, "--format", "coverage-png", "--mode", "wide"])
+    #expect(bad.status == 2, "\(bad.stderr)")
+  }
+
+  @Test func noneProfileIsRefused() throws {
+    let none = packageRoot.appendingPathComponent("vectors/schema-0.4/profile-synthetic-none.json").path
+    let run = try runCLI(["export", none, "--format", "coverage-png"])
+    #expect(run.status == 1 && run.stderr.contains("cutout kind none"), "\(run.stderr)")
+  }
+
+  /// The svg document's bytes, captured from the command before its builder moved into the operations, with the
+  /// library version blanked so a version bump does not change the pin.
+  @Test func svgDocumentIsUnchanged() throws {
+    let run = try runCLIBytes(["export", seedVector, "--format", "svg"])
+    #expect(run.status == 0)
+    let text = String(decoding: run.data, as: UTF8.self)
+      .replacingOccurrences(of: "\"libraryVersion\":\"\(Notched.version)\"", with: "\"libraryVersion\":\"VERSION\"")
+    #expect(SHA256.hash(Array(text.utf8)).hex == "54e0cd33052d37e0081c1b691c8cabfa1a2feee03281f708d943d9c7d0f91abe")
+  }
 }

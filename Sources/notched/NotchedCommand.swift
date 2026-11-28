@@ -483,23 +483,27 @@ extension Reduce {
 struct Export: ParsableCommand {
   static let configuration = CommandConfiguration(
     abstract:
-      "Derive geometry from a profile: a coverage raster for a display mode, row spans, or the outline (optionally offset) as SVG, SVG path data, or points.",
+      "Derive geometry from a profile: a coverage raster for a display mode (JSON or a greyscale PNG), row spans, or the outline (optionally offset) as SVG, SVG path data, or points.",
     discussion: """
-      coverage and rows always print JSON. svg writes the SVG document, svg-path the path data, and points JSON loops;
-      with --json each prints one JSON object with the derivation record, as the MCP server's export_path does.
+      coverage and rows always print JSON. coverage-png writes the coverage as an 8-bit greyscale PNG, the size of the
+      framebuffer, 0 uncovered and 255 covered; with --json it prints the derivation, size, and sha256 instead. svg
+      writes the SVG document, svg-path the path data, and points JSON loops; with --json each prints one JSON object
+      with the derivation record, as the MCP server's export_path does.
       Negative offsets need the --name=value form: --offset=-4.
       """)
 
   enum Format: String, ExpressibleByArgument, CaseIterable {
     case coverage, rows, svg
+    case coveragePNG = "coverage-png"
     case svgPath = "svg-path"
     case points
   }
 
   @Argument(help: "A profile file.") var profile: String
-  @Option(help: "coverage, rows, svg, svg-path, or points.") var format: Format
-  @Option(help: "The framebuffer size for coverage, such as 3024x1964; the panel's own size when omitted.") var mode:
-    String?
+  @Option(help: "coverage, coverage-png, rows, svg, svg-path, or points.") var format: Format
+  @Option(
+    help: "The framebuffer size for coverage and coverage-png, such as 3024x1964; the panel's own size when omitted.")
+  var mode: String?
   @Option(help: "For svg, svg-path, and points: grow the outline by this many px (shrink when negative).") var offset:
     Double?
   @Flag(help: "Print one JSON object.") var json = false
@@ -508,11 +512,20 @@ struct Export: ParsableCommand {
   func run() throws {
     let p = try loadValidProfile(profile)
     switch format {
-    case .coverage:
+    case .coverage, .coveragePNG:
       var m: DisplayMode?
       if let mode {
         guard let parsed = DisplayMode(mode) else { throw NotchedError(.usage, "--mode \(mode): use WIDTHxHEIGHT") }
         m = parsed
+      }
+      if format == .coveragePNG {
+        let png = try Operations.coveragePNG(p, mode: m)
+        if json {
+          try writeOutput(try Operations.coveragePNGSummary(p, png).canonicalCompact() + [0x0a], to: out)
+        } else {
+          try writeOutput(png.bytes, to: out)
+        }
+        return
       }
       try writeOutput(try Operations.coverage(p, mode: m).canonicalPretty(), to: out)
     case .rows:
@@ -521,14 +534,7 @@ struct Export: ParsableCommand {
       let f = Operations.PathFormat(rawValue: format.rawValue)!
       if format == .svg && offset == nil && !json {
         // the contour itself, with the derivation record in the document's metadata
-        let svg = try svgPath(p)
-        let meta = String(
-          decoding: try JSONValue.object(["derivation": svg.derivation.json, "status": .string(p.status.rawValue)])
-            .canonicalCompact(), as: UTF8.self
-        )
-        .replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
-        let doc = svg.document.replacingOccurrences(of: "<path ", with: "<metadata>\(meta)</metadata>\n<path ")
-        try writeOutput(Array(doc.utf8), to: out)
+        try writeOutput(try Operations.svgDocument(p), to: out)
         return
       }
       let doc = try Operations.path(p, format: f, offset: offset ?? 0)

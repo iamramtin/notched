@@ -102,6 +102,33 @@ public func coverageRaster(_ profile: Profile, mode: DisplayMode) throws -> Cove
     derivation: Derivation(profile: profile, operation: "coverage-raster/1", parameters: parameters))
 }
 
+/// The coverage of `mode`'s framebuffer as an 8-bit greyscale PNG.
+public struct CoveragePNG: Equatable, Sendable {
+  /// The PNG file: the framebuffer's width and height, one byte per pixel.
+  public let bytes: [UInt8]
+  public let derivation: Derivation
+}
+
+/// The coverage raster of `mode` as a greyscale PNG the size of the framebuffer: each pixel is the coverage times 255,
+/// rounded, so 0 is uncovered and 255 fully covered, and every pixel outside the raster's bounds is 0. The value is
+/// data, not a colour. The bytes are those of `GreyscalePNG.encode`, the same on every platform.
+///
+/// Throws what `coverageRaster` throws: a profile with no contour has no picture.
+public func coveragePNG(_ profile: Profile, mode: DisplayMode) throws -> CoveragePNG {
+  let raster = try coverageRaster(profile, mode: mode)
+  var levels = [UInt8](repeating: 0, count: mode.width * mode.height)
+  let b = raster.bounds
+  let alpha = raster.alpha.bytes
+  for y in b.y..<b.maxY {
+    for x in b.x..<b.maxX { levels[y * mode.width + x] = alpha[(y - b.y) * b.width + (x - b.x)] }
+  }
+  return CoveragePNG(
+    bytes: GreyscalePNG.encode(width: mode.width, height: mode.height, levels: levels),
+    derivation: Derivation(
+      profile: profile, operation: "coverage-png/1",
+      parameters: ["framebufferWidth": .integer(mode.width), "framebufferHeight": .integer(mode.height)]))
+}
+
 /// The contour alone rasterised by exact area onto the framebuffer of `mode`, whatever coverage the profile lists.
 func contourRaster(_ profile: Profile, mode: DisplayMode) throws -> CoverageRaster {
   try requireSealed(profile)

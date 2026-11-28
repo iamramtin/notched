@@ -296,6 +296,33 @@ public enum Operations {
     return .object(o)
   }
 
+  /// The coverage of a display mode (the panel's own size when nil) as a greyscale PNG.
+  public static func coveragePNG(_ p: Profile, mode: DisplayMode?) throws -> CoveragePNG {
+    try NotchedCore.coveragePNG(p, mode: mode ?? DisplayMode(width: p.key.panelWidth, height: p.key.panelHeight))
+  }
+
+  /// The JSON document describing a coverage PNG: its derivation, size, and the digest of its bytes.
+  public static func coveragePNGSummary(_ p: Profile, _ png: CoveragePNG) -> JSONValue {
+    var o: [String: JSONValue] = [
+      "ok": .bool(true), "derivation": png.derivation.json, "bytes": .integer(png.bytes.count),
+      "sha256": .string(SHA256.hash(png.bytes).prefixed),
+    ]
+    o.merge(status(p)) { a, _ in a }
+    return .object(o)
+  }
+
+  /// The contour as an SVG document, the derivation record and the profile's status in its metadata: the bytes of
+  /// `notched export PROFILE --format svg`.
+  public static func svgDocument(_ p: Profile) throws -> [UInt8] {
+    let svg = try svgPath(p)
+    let meta = String(
+      decoding: try JSONValue.object(["derivation": svg.derivation.json, "status": .string(p.status.rawValue)])
+        .canonicalCompact(), as: UTF8.self
+    )
+    .replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
+    return Array(svg.document.replacingOccurrences(of: "<path ", with: "<metadata>\(meta)</metadata>\n<path ").utf8)
+  }
+
   /// Row spans in panel pixels.
   public static func rows(_ p: Profile) throws -> JSONValue {
     let r = try rowSpans(p)
@@ -345,7 +372,7 @@ public enum Operations {
       let w = Double(p.key.panelWidth)
       let h = Double(p.key.panelHeight)
       o["data"] = .string(
-        try svgDocument(
+        try drawingDocument(
           layers: [SVGLayer(drawn, fill: "black")], viewBox: Rect(x: 0, y: 0, width: w, height: h)))
     case .svgPath:
       o["data"] = .string(try drawn.svgData())
@@ -623,4 +650,9 @@ public enum Operations {
     }
     return .object(o)
   }
+}
+
+/// NotchedDesign's SVG document builder, reached from inside `Operations`, whose own `svgDocument` hides it.
+private func drawingDocument(layers: [SVGLayer], viewBox: Rect<PanelPixels>) throws -> String {
+  try svgDocument(layers: layers, viewBox: viewBox)
 }

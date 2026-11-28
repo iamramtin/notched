@@ -1,5 +1,7 @@
 # Contributing
 
+Profiles and reported records are data, not code: [`docs/contributing-profiles.md`](docs/contributing-profiles.md) covers making and submitting them, and [`docs/reviewing-profiles.md`](docs/reviewing-profiles.md) what a reviewer checks.
+
 Notched is a Swift package, with Notched Measure and NotchFit as packages of their own in `apps/Measure` and `apps/NotchFit`. It builds with Swift 6.0 or later (Xcode 16 or its Command Line Tools on macOS); the portable modules and the command line also build on Linux. The samples in `Examples` are a package of their own too. Format with `swift format format -i -r Sources Tests Examples`; `swift format lint --strict -r Sources Tests apps Examples` must print nothing.
 
 ## Tests

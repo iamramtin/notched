@@ -1,25 +1,79 @@
-# Contributing profiles
+# Contributing profiles and records
 
-A profile is published when it reaches status `measured` or better and passes `notched validate`; a seed may stand in for a display that has none (see Seed profiles). Published profiles live in `Sources/NotchedProfiles/Profiles/`, and the `NotchedProfiles` module ships them as `BundledProfiles`, so `Notch.builtIn()` finds a display's profile with no setup. The tests check that every file there is valid and measured or better. Profiles and test vectors are released under CC0-1.0.
+Notched takes two kinds of data. A reported record is what macOS reports about one display, written by one command. A profile is the measured outline of a display's cut-out. A record never raises a profile's status. Both are released under CC0-1.0 (see `LICENSE-DATA`).
 
-## What a profile may contain
+A profile is published when it reaches status `measured` or better and passes `notched validate`; a seed may stand in for a display that has none (see Seed profiles). Published profiles live in `Sources/NotchedProfiles/Profiles/`, and the `NotchedProfiles` module ships them as `BundledProfiles`, so `Notch.builtIn()` finds a display's profile with no setup. The tests check that every file there is valid and seed or better. Published records live in `records/`.
 
-- The display's model identifier, panel size, and display vendor and product numbers, as `notched identify` reports them.
-- The contour, coverage, errors, and parallax that reduction produced.
-- Measurements: method, tool version, date, and a contributor handle.
-- Schema 0.4's `cutout`: the kind (`notch` or `hole`) and how it attaches to the panel. A `none` profile, for a display with no cut-out, has no contour and status `reported`, so it is never published.
-- Schema 0.4's `panel`: the technology (`lcd`, `mini-led-lcd`, or `oled`) and, if known, the subpixel layout's name and whether a photo checked it. A photo is recorded by digest only; keep it outside the repository.
-- An evidence digest: a SHA-256 over the evidence files' own digests and the session's parameters.
+## The five rungs
 
-A profile never contains a serial number, a host name, a file path, a real name, or an email address. `notched reduce` records evidence by digest only. Keep the evidence itself outside the repository.
+Each rung needs more equipment and time than the one before, and gives a stronger result. A contribution may stop at any rung.
 
-## Make a profile
+| Rung | Tool | Gives | Status reached | Time | Needs | Goes to |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 Report | `notched report` | a record, `reported-geometry/1` | none: a record has no status | a minute | a Mac with a built-in display | `records/` |
+| 2 Hand fit | NotchFit | a profile, method `hand-fit` (a hole fit is a separate file) | `seed` | minutes | a signed build of NotchFit | `Sources/NotchedProfiles/Profiles/`, only for a display with no measured profile |
+| 3 Session | Notched Measure | an observer profile | `measured` with a photo-verified panel description; `seed` without, the cap named | about 90 minutes | a dark room, a seed, a panel description and a macro photo | `Sources/NotchedProfiles/Profiles/` |
+| 4 Second session | Notched Measure, on another date | an observer profile reduced from both logs | `corroborated` when the checks pass | about 90 minutes | rung 3 done | `Sources/NotchedProfiles/Profiles/` |
+| 5 Camera | `notched target` and Notched Measure | a camera profile, edge integration or photometry | `measured`; `corroborated` from two dates or both methods; `validated` only with `instrumentVerification` `artefact` | hours | a tripod, a camera that writes RAW, 16-bit TIFF or PFM | `Sources/NotchedProfiles/Profiles/` |
 
-Notched Measure makes a profile on the Mac being measured, with no camera ([`measuring.md`](measuring.md)):
+Not verified on hardware: the hole hand fit (the contour is checked against the shape the box describes, not against a real hole), the camera methods on a real panel (colour management, local dimming around the lit field, and brightness limiting are not modelled), and the subpixel layout (the photo's digest proves a photo existed, not what it shows). A reviewer may ask for the evidence behind any of them.
 
-1. Make a seed with Run probe, or import a Shot mask as one.
+## Report a display
+
+Rung 1 needs a Mac with a built-in display and the `notched` program. The default display size is not required: a record is made for the mode the display is in.
+
+1. Get `notched`: unpack a release archive (see [Releasing](../CONTRIBUTING.md#releasing); the archive holds `notched` and `Notched_NotchedProfiles.bundle`, which stay together), or build it from a checkout with `swift build -c release`, which writes `.build/release/notched`.
+2. Check that the built-in display is listed, with the Mac's model identifier:
+
+   ```sh
+   notched identify
+   ```
+
+3. Write the record. Any file name works:
+
+   ```sh
+   notched report --out record.json
+   ```
+
+   The command prints the record's `id` and digest and the reported figures, and writes the file. It changes no display mode.
+4. Check it:
+
+   ```sh
+   notched validate record.json
+   ```
+
+   ```
+   record.json: valid record, reported-Mac15,13-2880x1864-25F84-2880x1864-1440x932-60hz
+   ```
+
+   The exit status is 0 when the record is valid. The words after `valid record,` are the record's `id`, which differs by model, OS build, and mode.
+5. Rename the file to the id with `.json` added (`<id>.json`), and submit it (see [Submit](#submit)).
+
+A record holds the model identifier, the panel size and the display's vendor and product, the OS version and build, the mode, the frame, the visible frame, the safe-area insets, the two auxiliary areas, and the cut-out rectangle derived from them. It holds no serial number, host name, user name, path, machine identifier, or date, and its schema has no field of free text. Never edit the file by hand; an edited record fails `notched validate` on its digest.
+
+One record is kept per mode and OS build. Switch the display to another mode in System Settings and run the command again for a second record of the same panel. Coverage counts modes, OS builds, and distinct record ids, never devices, so a second Mac of the same model and mode adds nothing.
+
+## Hand fit
+
+Rung 2 makes a seed with NotchFit, which draws a dotted outline over the notch and sets it against the housing by eye. Build and sign it ([Signing NotchFit](../CONTRIBUTING.md#signing-notchfit)), then follow [`demo.md`](demo.md), with the details in [`measuring.md`](measuring.md#the-seed). NotchFit asks once for a handle and saves the seed as `seeds/<model>-<width>x<height>.json` under `~/Library/Application Support/Notched Measure`, or a hole fit as `seeds/<model>-<width>x<height>.hole.json`.
+
+```sh
+notched validate seed.json
+```
+
+```
+seed.json: valid, status seed
+```
+
+A hand fit is a seed: method `hand-fit`, no measured error. It is published only when the display has no measured profile (see Seed profiles).
+
+## Session
+
+Rung 3 is a Notched Measure session on the Mac being measured, with no camera ([`measuring.md`](measuring.md)):
+
+1. Make a seed with Run probe, or import a Shot mask as one, or use the rung 2 seed.
 2. Run a session, about 90 minutes, from the seed.
-3. In the Report tab, choose the panel description (Panel description…), a file that states the subpixel layout and the photo that verified it ([`measuring.md`](measuring.md#subpixel-layout)). Without it the profile stays `seed`, and the report names the reason.
+3. Write the panel description (see [Subpixel layout](measuring.md#subpixel-layout)): photograph a white area of the panel through a macro lens so the stripe order shows, compute `shasum -a 256 photo.heic`, and write the technology, layout name, verification `photo`, and the digest into a file. In the Report tab, choose Panel description… for it. Without it the profile stays `seed`, and the report names the reason. Keep the photo outside the repository.
 4. Export the profile, and export the trial logs as its evidence.
 5. Validate it:
 
@@ -31,11 +85,28 @@ Notched Measure makes a profile on the Mac being measured, with no camera ([`mea
    profile.json: valid, status measured
    ```
 
-6. Place the profile in `Sources/NotchedProfiles/Profiles/` and open a pull request. Never commit the evidence; a reviewer may ask for the trial logs to reduce them again, and for the photo whose digest the panel description names.
+6. Reduce the logs again without the app, as a check; with the same tool version the result is byte for byte the exported profile:
+
+   ```sh
+   notched reduce session.jsonl --panel panel.json --out again.json
+   cmp again.json profile.json
+   ```
+
+7. Submit the profile (see [Submit](#submit)). Never commit the evidence.
+
+## Second session
+
+Rung 4 repeats rung 3 on another date and reduces both logs together:
+
+```sh
+notched reduce a.jsonl b.jsonl --panel panel.json --out profile.json --json
+```
+
+The status is `corroborated` when the logs are from two or more days, the tasks agree on the straight edges (`task-agreement`), and the observer's calibration allows it (`vernier-precision`, `fatigue`); `--json` lists each cap. A failed check leaves the status at `measured` or `seed`, with the reason named ([`measuring.md`](measuring.md#the-report)). Submit as in rung 3.
 
 ## Camera methods
 
-Edge integration and occlusion photometry measure the edge from photographs of a target shown on the panel. `notched target` draws the frames to photograph; `notched reduce` reads the photos of them. Both read one session file, so the frames are exactly the ones the reduction expects.
+This is rung 5. Edge integration and occlusion photometry measure the edge from photographs of a target shown on the panel. `notched target` draws the frames to photograph; `notched reduce` reads the photos of them. Both read one session file, so the frames are exactly the ones the reduction expects.
 
 1. Run `notched identify` on the Mac and note the key of the display to measure.
 2. Write a session file beside the photos, with the photos' names chosen in advance. Paths in it are relative to it:
@@ -85,11 +156,34 @@ Edge integration and occlusion photometry measure the edge from photographs of a
    profile.json: valid, status measured
    ```
 
-8. Place the profile in `Sources/NotchedProfiles/Profiles/` and open a pull request with the command lines used. Never commit the evidence.
+8. Submit the profile as [Submit](#submit) describes, with the command lines used. Never commit the evidence.
 
 The target frames are deterministic too: `notched target` run twice gives byte-identical files. The tests reduce synthetic photographs of the frames, with a known camera pose per photo, blur, and noise, and check the recovered outline against the housing drawn. No photograph of a real panel has been taken with the tool yet, so the display path is unverified: colour management, local dimming around the lit field, and brightness limiting are not modelled.
 
-Reduction is deterministic: the same evidence, session, and tool version give byte-identical profiles, whatever order the photos are listed in. A reviewer can re-run it from the evidence to check a profile. Profiles reduced before 0.3.0 name tool version 0.0.0.
+Reduction is deterministic: the same evidence, session, and tool version give byte-identical profiles, whatever order the photos are listed in. A reviewer re-runs it from the evidence to check a profile ([`reviewing-profiles.md`](reviewing-profiles.md)). Profiles reduced before 0.3.0 name tool version 0.0.0.
+
+## What a profile may contain
+
+- The display's model identifier, panel size, and display vendor and product numbers, as `notched identify` reports them.
+- The contour, coverage, errors, and parallax that reduction produced.
+- Measurements: method, tool version, date, and a contributor handle. A handle is letters, digits, `_` and `-`, up to 39 characters, never a real name.
+- Schema 0.4's `cutout`: the kind (`notch` or `hole`) and how it attaches to the panel. A `none` profile, for a display with no cut-out, has no contour and status `reported`, so it is never published.
+- Schema 0.4's `panel`: the technology (`lcd`, `mini-led-lcd`, or `oled`) and, if known, the subpixel layout's name and whether a photo checked it. A photo is recorded by digest only; keep it outside the repository.
+- An evidence digest: a SHA-256 over the evidence files' own digests and the session's parameters.
+
+A profile never contains a serial number, a host name, a file path, a real name, or an email address. `notched reduce` records evidence by digest only. Keep the evidence itself outside the repository.
+
+## Submit
+
+A record goes in as a pull request that adds `records/<id>.json`, or through the "Submit a reported record" issue form for a contributor without git: the maintainer commits the pasted bytes and validates them again. A profile goes in as a pull request that adds one file to `Sources/NotchedProfiles/Profiles/`; the "Submit a profile" issue form opens the review for a contributor without git, and the maintainer opens the pull request. The pull request template carries the checklist.
+
+Before opening either:
+
+1. `notched validate FILE` exits 0.
+2. Regenerate the coverage table from the repository root, and commit it with the file: `notched coverage --markdown --records records > docs/coverage.md`. A test fails when the table differs from the command's output.
+3. A new catalogue row needs a cited source (see Model catalogue rows).
+4. Never edit a published profile or record. A new measurement is a new file.
+5. Never commit evidence: trial logs, photos, and session files stay with the contributor. A reviewer asks for them in the pull request or issue conversation: logs as a zip, photos by a link the contributor controls. A reviewer reduces them again and compares digests ([`reviewing-profiles.md`](reviewing-profiles.md), "what a reviewer checks").
 
 ## Seed profiles
 

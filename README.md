@@ -158,7 +158,7 @@ It doesn't capture the screen or ask for Screen Recording permission. It doesn't
 - [`docs/design.md`](docs/design.md): `Notch`, design geometry, and its adapters.
 - [`docs/coverage.md`](docs/coverage.md): which catalogued Mac models have profiles and records, from `notched coverage --markdown`.
 - [`docs/agents.md`](docs/agents.md): the command line's JSON and the MCP server.
-- [`docs/contributing-profiles.md`](docs/contributing-profiles.md): publishing a profile.
+- [`docs/contributing-profiles.md`](docs/contributing-profiles.md): contributing a record or a profile, from one command to a camera session; [`docs/reviewing-profiles.md`](docs/reviewing-profiles.md) is what a reviewer checks.
 - [`schema/profile.schema.json`](schema/profile.schema.json): the profile schema (JSON Schema 2020-12).
 - [`schema/reported-geometry.schema.json`](schema/reported-geometry.schema.json): the schema of a record of what macOS reports, and [`records/`](records) for how a record is made.
 - [`CONTRIBUTING.md`](CONTRIBUTING.md): building, signing, tests, and checks on hardware.

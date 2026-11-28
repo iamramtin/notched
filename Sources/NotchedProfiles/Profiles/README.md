@@ -10,4 +10,4 @@ No measured profile is published yet. One hand-fit seed is: `Mac17,2-3024x1964-h
 - Published profiles are immutable. A new measurement is a new profile.
 - Notched Measure and NotchFit keep their working seeds in their own folder (see `../../../docs/measuring.md`); `profiles/local/` at the repository's root is an optional place to copy one, and version control ignores it.
 
-[`docs/contributing-profiles.md`](../../../docs/contributing-profiles.md) covers making and adding a profile.
+[`docs/contributing-profiles.md`](../../../docs/contributing-profiles.md) covers making and adding a profile or a record.

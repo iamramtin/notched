@@ -24,7 +24,7 @@ Not verified on hardware: the hole hand fit (the contour is checked against the 
 
 Rung 1 needs a Mac with a built-in display and the `notched` program. The default display size is not required: a record is made for the mode the display is in.
 
-1. Get `notched`: unpack a release archive (see [Releasing](../CONTRIBUTING.md#releasing); the archive holds `notched` and `Notched_NotchedProfiles.bundle`, which stay together), or build it from a checkout with `swift build -c release`, which writes `.build/release/notched`.
+1. Get `notched`: unpack a release archive (see [Releasing](../CONTRIBUTING.md#releasing); the archive holds `notched` and `Notched_NotchedProfiles.bundle`, which stay together), or build it from a checkout with `swift build -c release`, which writes `.build/release/notched`. Run it as `.build/release/notched`, or add its folder to `PATH`; the steps below write `notched`.
 2. Check that the built-in display is listed, with the Mac's model identifier:
 
    ```sh
@@ -185,7 +185,7 @@ Before opening either:
 2. Regenerate the coverage table from the repository root, and commit it with the file: `notched coverage --markdown --records records > docs/coverage.md`. A test fails when the table differs from the command's output.
 3. A new catalogue row needs a cited source (see Model catalogue rows).
 4. Never edit a published profile or record. A new measurement is a new file.
-5. Never commit evidence: trial logs, photos, and session files stay with the contributor. A reviewer asks for them in the pull request or issue conversation: logs as a zip, photos by a link the contributor controls. A reviewer reduces them again and compares digests ([`reviewing-profiles.md`](reviewing-profiles.md)).
+5. Never commit evidence: trial logs, photos, session files, and start profiles stay with the contributor. A reviewer asks for them in the pull request or issue conversation. Observer evidence is the trial logs as a zip and `panel.json`; camera evidence is the session file, its start profile, and the photos. Photos go by a link the contributor controls. A reviewer reduces them again and compares digests ([`reviewing-profiles.md`](reviewing-profiles.md)).
 
 ## Seed profiles
 

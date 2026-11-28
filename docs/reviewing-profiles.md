@@ -20,14 +20,14 @@ Run each check from the repository root with a built `notched` (`swift build -c 
 
    Expected: no output. Read the `contributor` and observer `handle` values: each is a handle, not a real name. For an observer profile, read each `vernierCalibration` item's `configuration`: it is the one schema string with no fixed pattern, and it holds the tool's own names only. A host name, user name, serial number, or path anywhere fails the review.
 
-3. **Reduce again.** A profile only. Ask the contributor for the evidence (trial logs as a zip, photos by a link). Use the tool version the profile names in `measurements[].version`: a release binary of that version, or a build of its tag.
+3. **Reduce again.** A profile only. Ask the contributor for the evidence. An observer profile: the trial logs as a zip, and `panel.json` when the profile has a panel description. A camera profile: the session file, the start profile the session file names in `start`, and the photos, kept together as the session file names them. Photos go by a link. Use the newest version in `measurements[].version`, the one that reduced the profile: a release binary of that version, or a build of its tag.
 
    ```sh
    notched reduce LOG.jsonl --panel panel.json --out again.json
    cmp again.json FILE
    ```
 
-   For a camera profile, `notched reduce session.json --out again.json`. With the same tool version, `cmp` prints nothing. With another version, `evidenceDigest` must still equal the submitted one; `digest` may differ, and the review states the version used. A mismatch of `evidenceDigest` means the evidence is not the evidence of the profile. For a panel description, `shasum -a 256 photo` equals the `panel.subpixelLayout.photoDigest` of the profile; the photo shows the stripe order the layout names.
+   For a camera profile, `notched reduce session.json --out again.json`; the start profile is read from the path in the session file's `start`, relative to the session file. With the same tool version, `cmp` prints nothing. With another version, `evidenceDigest` must still equal the submitted one; `digest` may differ, and the review states the version used. A mismatch of `evidenceDigest` means the evidence is not the evidence of the profile. For a panel description, `shasum -a 256 photo` equals the `panel.subpixelLayout.photoDigest` of the profile; the photo shows the stripe order the layout names.
 
 4. **Provenance.** The key equals the contributor's `notched identify` output. The method matches the kind of evidence. The measurement dates equal the dates of the logs or photos, and the contributor equals the logs' handle. The status matches the rung: above `seed` by an observer method needs a photo-verified panel description, `corroborated` needs two dates or both camera methods, `validated` needs `instrumentVerification` `artefact`. A seed is accepted only for a key that has no measured profile.
 

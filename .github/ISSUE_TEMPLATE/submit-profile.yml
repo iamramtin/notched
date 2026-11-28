@@ -38,7 +38,7 @@ body:
     id: identify
     attributes:
       label: Display
-      description: Output of `notched identify`. Leave out serial numbers and host names.
+      description: Output of `notched identify`.
       render: text
     validations:
       required: true

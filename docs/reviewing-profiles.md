@@ -1,0 +1,62 @@
+# Reviewing profiles and records
+
+What a reviewer checks before a profile or a reported record is merged. Reduction is deterministic, so a reviewer reduces the evidence again and compares digests instead of trusting the submitted file. How a contributor makes and submits each kind is in [`contributing-profiles.md`](contributing-profiles.md).
+
+Run each check from the repository root with a built `notched` (`swift build -c release`, then `.build/release/notched` on the path). FILE is the submitted profile or record.
+
+1. **Validate.**
+
+   ```sh
+   notched validate FILE
+   ```
+
+   Expected: exit 0, and `valid, status STATUS` for a profile or `valid record, ID` for a record. Anything else means the file fails its schema or a semantic rule, including the digest; the output names the rule.
+
+2. **Private fields.** The schema allows almost no free text, so most private fields cannot be written. Check the rest:
+
+   ```sh
+   grep -n -E '@|/Users/|/home/|~/' FILE
+   ```
+
+   Expected: no output. Read the `contributor` and observer `handle` values: each is a handle, not a real name. For an observer profile, read each `vernierCalibration` item's `configuration`: it is the one schema string with no fixed pattern, and it holds the tool's own names only. A host name, user name, serial number, or path anywhere fails the review.
+
+3. **Reduce again.** A profile only. Ask the contributor for the evidence (trial logs as a zip, photos by a link). Use the tool version the profile names in `measurements[].version`: a release binary of that version, or a build of its tag.
+
+   ```sh
+   notched reduce LOG.jsonl --panel panel.json --out again.json
+   cmp again.json FILE
+   ```
+
+   For a camera profile, `notched reduce session.json --out again.json`. With the same tool version, `cmp` prints nothing. With another version, `evidenceDigest` must still equal the submitted one; `digest` may differ, and the review states the version used. A mismatch of `evidenceDigest` means the evidence is not the evidence of the profile. For a panel description, `shasum -a 256 photo` equals the `panel.subpixelLayout.photoDigest` of the profile; the photo shows the stripe order the layout names.
+
+4. **Provenance.** The key equals the contributor's `notched identify` output. The method matches the kind of evidence. The measurement dates equal the dates of the logs or photos, and the contributor equals the logs' handle. The status matches the rung: above `seed` by an observer method needs a photo-verified panel description, `corroborated` needs two dates or both camera methods, `validated` needs `instrumentVerification` `artefact`. A seed is accepted only for a key that has no measured profile.
+
+5. **Records.** The validation in check 1 is the whole check: a record cannot be produced again without the contributor's Mac. Also check that `libraryVersion` is a released version, that the file is named `<id>.json`, that no other file holds the same `id`, and that nothing in the pull request changes a profile's status because of the record.
+
+6. **Coverage.** The committed table is the command's output:
+
+   ```sh
+   notched coverage --markdown --records records | diff - docs/coverage.md
+   ```
+
+   Expected: no output.
+
+7. **Release assets.** The published profiles still build into release files. The folder after `--out` must not exist or be empty:
+
+   ```sh
+   notched release-assets --out "$(mktemp -d)/assets" --profiles Sources/NotchedProfiles/Profiles
+   ```
+
+   Expected: exit 0.
+
+8. **Immutability.** Only additions touch published data:
+
+   ```sh
+   git diff --name-status origin/main -- Sources/NotchedProfiles/Profiles records
+   ```
+
+   Expected: every line starts with `A`. A line starting with `M`, `D`, or `R` edits or removes a published file; a new measurement is a new file. The `README.md` files in the two folders are the exception.
+
+9. **Tests.** The continuous integration run is green: the bundled profiles are valid and seed or better, and the coverage table matches.
+
+Evidence is never committed. A reviewer who asked for it deletes the copy once the review is done.

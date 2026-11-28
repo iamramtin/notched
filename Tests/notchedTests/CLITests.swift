@@ -1478,3 +1478,56 @@ private func readFileBytes(_ path: String) throws -> [UInt8] {
     #expect(text.split(separator: "\n").filter { $0.hasSuffix(": OK") }.count == 10, "\(text)")
   }
 }
+
+/// The commands the contribution and review guides show name real subcommands and real flags.
+@Suite struct GuideCommandTests {
+  private static let guides = ["docs/contributing-profiles.md", "docs/reviewing-profiles.md"]
+
+  /// The `notched ...` lines of the fenced `sh` blocks: subcommand, then flags, up to a pipe or redirect.
+  private static func commands(in text: String) -> [(sub: String, flags: [String])] {
+    var found: [(sub: String, flags: [String])] = []
+    var fence: String?
+    for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
+      let trimmed = line.trimmingCharacters(in: .whitespaces)
+      if trimmed.hasPrefix("```") {
+        fence = fence == nil ? String(trimmed.dropFirst(3)) : nil
+        continue
+      }
+      guard fence == "sh", trimmed.hasPrefix("notched ") else { continue }
+      let words = trimmed.split(separator: " ").map(String.init)
+      let end = words.firstIndex { $0 == "|" || $0 == ">" } ?? words.count
+      let used = words[1..<end]
+      guard let sub = used.first else { continue }
+      found.append((sub, used.filter { $0.hasPrefix("--") }))
+    }
+    return found
+  }
+
+  /// The `--flag` words of a help text, whole words only.
+  private static func flags(in help: String) -> Set<String> {
+    var set = Set<String>()
+    for word in help.split(whereSeparator: { !($0.isLetter || $0.isNumber || $0 == "-") }) where word.hasPrefix("--") {
+      set.insert(String(word))
+    }
+    return set
+  }
+
+  @Test func guideCommandsExist() throws {
+    let root = try runCLI(["--help"]).stdout
+    var seen = 0
+    for guide in Self.guides {
+      let text = try String(contentsOf: packageRoot.appendingPathComponent(guide), encoding: .utf8)
+      for (sub, used) in Self.commands(in: text) {
+        seen += 1
+        let listed = root.contains("\n  \(sub) ")
+        #expect(listed, "\(guide): no subcommand \(sub)")
+        guard listed else { continue }
+        let known = Self.flags(in: try runCLI(["help", sub]).stdout)
+        for flag in used {
+          #expect(known.contains(flag), "\(guide): `notched \(sub)` has no \(flag)")
+        }
+      }
+    }
+    #expect(seen >= 10, "only \(seen) commands found in the guides")
+  }
+}

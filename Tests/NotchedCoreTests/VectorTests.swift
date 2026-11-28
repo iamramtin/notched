@@ -191,11 +191,20 @@ private let polygons: [(name: String, points: [(Double, Double)], bounds: PixelR
     let back = try validateProfile(bytes: stored)
     #expect(back.problems == [] && back.profile == p)
     #expect(try back.profile!.fileBytes() == stored)
+    try check(
+      "profile-synthetic-seed.expected.json",
+      try derivedVector(
+        p, file: "profile-synthetic-seed.json",
+        modes: [
+          DisplayMode(width: 3024, height: 1964), DisplayMode(width: 3456, height: 2234),
+          DisplayMode(width: 1800, height: 1169),
+        ]))
+  }
+
+  /// What derives from a profile: its digest, coverage rasters for `modes`, row spans, and SVG path digest.
+  private func derivedVector(_ p: Profile, file: String, modes displayModes: [DisplayMode]) throws -> JSONValue {
     var modes: [JSONValue] = []
-    for m in [
-      DisplayMode(width: 3024, height: 1964), DisplayMode(width: 3456, height: 2234),
-      DisplayMode(width: 1800, height: 1169),
-    ] {
+    for m in displayModes {
       let r = try coverageRaster(p, mode: m)
       modes.append(
         .object([
@@ -208,18 +217,16 @@ private let polygons: [(name: String, points: [(Double, Double)], bounds: PixelR
         ]))
     }
     let spans = try rowSpans(p)
-    try check(
-      "profile-synthetic-seed.expected.json",
-      .object([
-        "description": .string(
-          "What derives from profile-synthetic-seed.json: its digest, coverage rasters (8-bit alpha digest and total coverage in millionths), row spans, and SVG path data digest."
-        ),
-        "digest": .string(p.digest),
-        "coverage": .array(modes),
-        "rowSpans": .array(
-          spans.rows.map { .array([.integer($0.row), micro($0.left), micro($0.right), micro($0.rowCoverage)]) }),
-        "svgPathSHA256": .string(SHA256.hash(Array(try svgPath(p).pathData.utf8)).hex),
-      ]))
+    return .object([
+      "description": .string(
+        "What derives from \(file): its digest, coverage rasters (8-bit alpha digest and total coverage in millionths), row spans, and SVG path data digest."
+      ),
+      "digest": .string(p.digest),
+      "coverage": .array(modes),
+      "rowSpans": .array(
+        spans.rows.map { .array([.integer($0.row), micro($0.left), micro($0.right), micro($0.rowCoverage)]) }),
+      "svgPathSHA256": .string(SHA256.hash(Array(try svgPath(p).pathData.utf8)).hex),
+    ])
   }
 
   /// A profile vector: its file holds the fixture's canonical form, validates, and decodes back to the fixture.
@@ -245,6 +252,30 @@ private let polygons: [(name: String, points: [(Double, Double)], bounds: PixelR
     let p = try syntheticHoleProfile()
     try checkProfileVector(p, folder: "schema-0.4", name: "profile-synthetic-hole.json")
     #expect(p.schema == "0.4" && p.cutout == .hole(.interior) && p.panel?.technology == .oled)
+    let modes = [
+      DisplayMode(width: 3024, height: 1964), DisplayMode(width: 1512, height: 982),
+      DisplayMode(width: 1800, height: 1169),
+    ]
+    try check(
+      "schema-0.4/profile-synthetic-hole.expected.json",
+      try derivedVector(p, file: "schema-0.4/profile-synthetic-hole.json", modes: modes))
+    // the coverage of a mode that maps panel pixels one to one adds up to the polygon's area, and a scaled mode's
+    // to the area scaled by the squared factor
+    let polygon = p.polygon
+    var twiceArea = 0.0
+    for i in polygon.indices {
+      let a = polygon[i]
+      let b = polygon[(i + 1) % polygon.count]
+      twiceArea += a.x * b.y - b.x * a.y
+    }
+    let area = abs(twiceArea) / 2
+    let native = try coverageRaster(p, mode: modes[0])
+    #expect(abs(native.values.reduce(0, +) - area) < 1e-6)
+    let half = try coverageRaster(p, mode: modes[1])
+    #expect(abs(half.values.reduce(0, +) - area / 4) < 1e-6)
+    // a circle is one run in every row it touches: rows come in 1-pixel steps from its top to its bottom
+    let rows = try rowSpans(p).rows
+    #expect(rows.first?.row == 28 && rows.last?.row == 51 && rows.count == 24)
   }
 
   /// A synthetic display with no cut-out in schema 0.4: no `contour` key at all.

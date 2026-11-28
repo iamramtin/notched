@@ -16,6 +16,7 @@ Language-neutral cases for checking an implementation of the profile format, rel
 | `reported-geometry-1/record-synthetic-scaled.json` | The same panel in a scaled mode, 2268 × 1473 px at 1134 × 736.5 pt, with the same notch in panel pixels |
 | `shape-outline-synthetic.png` | A 1800 × 80 picture of that profile's outline in black on grey, with no colour profile, for `validate-shape --image`; macOS tests compare its decoded pixels with the picture the fixture draws, not its bytes |
 | `profile-synthetic-seed.expected.json` | That profile's digest, coverage rasters for three modes, row spans, and SVG path digest |
+| `schema-0.4/profile-synthetic-hole.expected.json` | The hole profile's digest, coverage rasters for 3024 × 1964, 1512 × 982 and 1800 × 1169, row spans, and SVG path digest |
 
 The synthetic profiles and records describe no real display; a record's OS version and build are placeholders. Their status is `seed`, or `reported` for the `none` profile. The `schema-0.4` and `reported-geometry-1` folders are separate from the top level, which holds the profile `notched` and the tests read as a profile directory.
 

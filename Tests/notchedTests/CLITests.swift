@@ -369,6 +369,72 @@ private func scratch() throws -> URL {
     }
   }
 
+  /// The tools on the hole vector read the same on both sides: coverage, rows, the outline, a transform, and a shape.
+  @Test func holeToolsMatchTheCommandLine() throws {
+    let geometry =
+      #"{"panelWidth":3024,"panelHeight":1964,"framebufferWidth":1512,"framebufferHeight":982,"pointWidth":1512,"pointHeight":982}"#
+    let bytes = [UInt8](try #require(FileManager.default.contents(atPath: holeVector)))
+    let hole = try #require(try validateProfile(bytes: bytes).profile)
+    let outline = pathData([hole.polygon])
+    let shifted = pathData([hole.polygon.map { Point(x: $0.x + 0.5, y: $0.y) }])
+    let calls: [(tool: String, arguments: String, cli: [String])] = [
+      ("get_profile", #"{"profile":"\#(holeVector)"}"#, ["show", holeVector, "--json"]),
+      (
+        "get_coverage", #"{"profile":"\#(holeVector)"}"#, ["export", holeVector, "--format", "coverage", "--json"]
+      ),
+      (
+        "get_coverage", #"{"profile":"\#(holeVector)","display_mode":"1512x982"}"#,
+        ["export", holeVector, "--format", "coverage", "--mode", "1512x982", "--json"]
+      ),
+      (
+        "export_path", #"{"profile":"\#(holeVector)","format":"svg-path","offset":4}"#,
+        ["export", holeVector, "--format", "svg-path", "--offset=4", "--json"]
+      ),
+      (
+        "transform",
+        #"{"points":[[1512,40]],"from":"panel-px","to":"display-pt","geometry":\#(geometry)}"#,
+        [
+          "transform", "--from", "panel-px", "--to", "display-pt", "--geometry", "3024x1964,1512x982,1512x982",
+          "--json", "1512,40",
+        ]
+      ),
+      (
+        "validate_shape", #"{"profile":"\#(holeVector)","svg_or_path":"\#(outline)","tolerance":0.05}"#,
+        ["validate-shape", holeVector, "--path", outline, "--tolerance", "0.05", "--json"]
+      ),
+      (
+        "validate_shape", #"{"profile":"\#(holeVector)","svg_or_path":"\#(shifted)","tolerance":0.05}"#,
+        ["validate-shape", holeVector, "--path", shifted, "--tolerance", "0.05", "--json"]
+      ),
+    ]
+    var lines = [#"{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}"#]
+    for (i, c) in calls.enumerated() {
+      lines.append(
+        #"{"jsonrpc":"2.0","id":\#(i + 1),"method":"tools/call","params":{"name":"\#(c.tool)","arguments":\#(c.arguments)}}"#
+      )
+    }
+    let replies = try runServer(lines)
+    #expect(replies.count == calls.count + 1)
+    for (i, c) in calls.enumerated() {
+      let reply = try JSONValue.parse(replies[i + 1])
+      let text = try #require(reply["result"]?["content"]?[0]?["text"]?.stringValue, "\(c.tool): \(reply)")
+      let cli = try runCLI(c.cli)
+      // an outline outside the tolerance exits 1 with the same document
+      #expect(cli.status == 0 || (c.tool == "validate_shape" && cli.status == 1), "\(c.cli.first!): \(cli.stderr)")
+      if c.tool == "get_coverage" {
+        // the command prints a coverage raster's values on one line each: the same document, laid out differently
+        #expect(
+          try JSONValue.parse(text).canonicalCompact() == JSONValue.parse(cli.stdout).canonicalCompact(),
+          "\(c.tool) differs from \(c.cli.first!)")
+      } else {
+        #expect(text + "\n" == cli.stdout, "\(c.tool) differs from \(c.cli.first!)")
+      }
+    }
+    let shiftedReply = try JSONValue.parse(replies[calls.count])
+    let doc = try JSONValue.parse(try #require(shiftedReply["result"]?["content"]?[0]?["text"]?.stringValue))
+    #expect(doc["within"] == .bool(false) && doc["profile"] == .string("synthetic-hole"))
+  }
+
   /// The same refusal reads the same on both sides: the document's `error` and `message` match, whatever else is wrong.
   @Test func validateShapeRefusesTheSameInputsWithTheSameMessage() throws {
     let path = "M1328 0 H1696 V64 H1328 Z"

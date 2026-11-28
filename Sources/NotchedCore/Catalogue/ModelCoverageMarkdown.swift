@@ -32,21 +32,24 @@ extension ModelCoverage {
       "",
       "Catalogue digest: `\(catalogueDigest)`. Profiles read: \(profileCount). Records read: \(recordCount).", "",
     ]
-    out += table(
-      [
-        "Model", "Identifier", "Panel (catalogue)", "Expected kind", "Records", "OS builds", "Modes", "Best profile",
-        "Scope", "Profile kind", "Sources",
-      ],
-      rows.map { r in
-        let m = r.model
-        var sources = [refs("identifier", m.identifierSources)]
-        if let p = m.panel { sources.append(refs("panel", p.sources)) }
-        if let e = m.expectedCutout { sources.append(refs("kind", e.sources)) }
-        return [
-          m.name, "`\(m.modelIdentifier)`", m.panel.map { "\($0.width) × \($0.height)" } ?? "not sourced",
-          m.expectedCutout?.kind.rawValue ?? "not sourced",
-        ] + recordCells(r.records) + profileCells(r.profile) + [sources.joined(separator: "; ")]
-      })
+    let header: [String] = [
+      "Model", "Identifier", "Panel (catalogue)", "Expected kind", "Records", "OS builds", "Modes", "Best profile",
+      "Scope", "Profile kind", "Sources",
+    ]
+    func row(_ r: ModelCoverage.Row) -> [String] {
+      let m = r.model
+      var sources: [String] = [refs("identifier", m.identifierSources)]
+      if let p = m.panel { sources.append(refs("panel", p.sources)) }
+      if let e = m.expectedCutout { sources.append(refs("kind", e.sources)) }
+      let panel: String = m.panel.map { "\($0.width) × \($0.height)" } ?? "not sourced"
+      let kind: String = m.expectedCutout?.kind.rawValue ?? "not sourced"
+      var cells: [String] = [m.name, "`\(m.modelIdentifier)`", panel, kind]
+      cells += recordCells(r.records)
+      cells += profileCells(r.profile)
+      cells.append(sources.joined(separator: "; "))
+      return cells
+    }
+    out += table(header, rows.map(row))
     out += [
       "",
       "Panel (catalogue) and Expected kind are documentary: they come from the cited sources, are absent where no "

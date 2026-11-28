@@ -214,7 +214,7 @@ import Testing
   ])
   func aRegionOfHugeValuesIsAUsageErrorNotATrap(_ region: PixelRect) throws {
     let error = try #require(
-      thrownError { try traceInk(Self.strip, ink: InkColor(hex: "000000"), tolerance: 16, region: region) })
+      thrownError { _ = try traceInk(Self.strip, ink: InkColor(hex: "000000"), tolerance: 16, region: region) })
     #expect(error.code == .usage && error.message.contains("must lie inside the"), "\(error.message)")
   }
 

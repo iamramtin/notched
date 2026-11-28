@@ -176,7 +176,8 @@ private func scratch() throws -> URL {
     let outJSON = try run(["report", "--json", "--out", file.path])
     #expect(out.status == 0 && outJSON.status == 0)
     let written = [UInt8](try Data(contentsOf: file))
-    #expect(written == (try record.fileBytes()), "the file is the record's canonical form")
+    let canonical = try record.fileBytes()
+    #expect(written == canonical, "the file is the record's canonical form")
     for output in [text.stdout, a.stdout, out.stdout, outJSON.stdout, String(decoding: written, as: UTF8.self)] {
       #expect(privateFieldsFound(in: output, extra: [file.path, dir.path]) == [])
     }

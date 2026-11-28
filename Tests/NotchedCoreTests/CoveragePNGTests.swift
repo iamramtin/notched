@@ -36,7 +36,8 @@ import Testing
   @Test func otherModeIsAFrameOfThatSize() throws {
     let mode = DisplayMode(width: 1512, height: 982)
     let png = try coveragePNG(seed, mode: mode)
-    #expect(png.bytes == GreyscalePNG.encode(width: 1512, height: 982, levels: try expectedLevels(mode)))
+    let levels = try expectedLevels(mode)
+    #expect(png.bytes == GreyscalePNG.encode(width: 1512, height: 982, levels: levels))
   }
 
   /// The seed's native file has these bytes on every platform: the pinned digest is checked by Linux and macOS CI

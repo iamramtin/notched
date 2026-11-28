@@ -32,11 +32,14 @@ import Testing
     let byName = Self.dictionary(files)
     let p = try loadProfile(atPath: Self.vectors.appendingPathComponent("profile-synthetic-seed.json").path)
     #expect(byName[id + ".json"] == Self.seedBytes)
-    #expect(byName[id + ".svg"] == (try Operations.svgDocument(p)))
-    #expect(byName[id + ".coverage.png"] == (try Operations.coveragePNG(p, mode: nil)).bytes)
+    let svgDocument = try Operations.svgDocument(p)
+    let coverageBytes = try Operations.coveragePNG(p, mode: nil).bytes
+    #expect(byName[id + ".svg"] == svgDocument)
+    #expect(byName[id + ".coverage.png"] == coverageBytes)
     // the path in the SVG is the contour's path data
     let svg = String(decoding: try #require(byName[id + ".svg"]), as: UTF8.self)
-    #expect(svg.contains("<path d=\"\(try svgPath(p).pathData)\""))
+    let pathData = try svgPath(p).pathData
+    #expect(svg.contains("<path d=\"\(pathData)\""))
     // the digests file
     let digests = try Self.digests(files, id)
     #expect(digests["format"] == .string("notched-release-digests/1") && digests["omitted"] == .array([]))
@@ -63,8 +66,10 @@ import Testing
   /// Two builds of the same bytes are the same files; so is a build of the sources in another order.
   @Test func buildIsDeterministicAndOrderFree() throws {
     let a = try ReleaseAssets.build([("a.json", Self.seedBytes), ("b.json", Self.holeBytes)])
-    #expect(a == (try ReleaseAssets.build([("a.json", Self.seedBytes), ("b.json", Self.holeBytes)])))
-    #expect(a == (try ReleaseAssets.build([("b.json", Self.holeBytes), ("a.json", Self.seedBytes)])))
+    let again = try ReleaseAssets.build([("a.json", Self.seedBytes), ("b.json", Self.holeBytes)])
+    let reordered = try ReleaseAssets.build([("b.json", Self.holeBytes), ("a.json", Self.seedBytes)])
+    #expect(a == again)
+    #expect(a == reordered)
     #expect(
       a.map(\.name) == a.map(\.name).sorted { Array($0.utf8).lexicographicallyPrecedes(Array($1.utf8)) }.filter {
         $0 != "SHA256SUMS"

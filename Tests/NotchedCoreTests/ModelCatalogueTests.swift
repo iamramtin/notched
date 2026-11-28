@@ -227,7 +227,8 @@ private func schemaFileText() throws -> String {
   }
 
   @Test func embeddedCopyEqualsTheFile() throws {
-    #expect(modelCatalogueSchemaText + "\n" == (try schemaFileText()), "run scripts/embed-schema.sh")
+    let fileText = try schemaFileText()
+    #expect(modelCatalogueSchemaText + "\n" == fileText, "run scripts/embed-schema.sh")
   }
 
   // MARK: the catalogue stays out of geometry

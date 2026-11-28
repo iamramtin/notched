@@ -54,15 +54,17 @@ private func lines(for shape: String, _ points: [Point<PanelPixels>]) throws -> 
   return out
 }
 
+/// Used off macOS only. Measured on Linux (swift:6.0.3): fit parameters differ from the macOS golden by up to 9e-7
+/// while the residuals agree to 1e-13, so the numbers match within 1e-5.
 private func numbersMatch(_ a: String, _ b: String) -> Bool {
-  let separators = CharacterSet(charactersIn: " ,=")
+  let separators = CharacterSet(charactersIn: " ,=\"")
   let x = a.components(separatedBy: separators)
   let y = b.components(separatedBy: separators)
   guard x.count == y.count else { return false }
   return zip(x, y).allSatisfy { p, q in
     if p == q { return true }
     guard let u = Double(p), let v = Double(q) else { return false }
-    return abs(u - v) <= 1e-9
+    return abs(u - v) <= 1e-5
   }
 }
 

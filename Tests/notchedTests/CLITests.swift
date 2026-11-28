@@ -936,7 +936,8 @@ private let imageIO: Bool = {
     let second = try runCLI(["target", session, "--out", dir.appendingPathComponent("b").path, "--json"])
     #expect(first.status == 0 && second.status == 0, "\(first.stderr + second.stderr)")
     let a = try files(dir.appendingPathComponent("a"))
-    #expect(a == (try files(dir.appendingPathComponent("b"))))
+    let b = try files(dir.appendingPathComponent("b"))
+    #expect(a == b)
     #expect(first.stdout.replacingOccurrences(of: "/a", with: "/b") == second.stdout)
     let names = ["edge.png", "dark.png"] + (0..<4).flatMap { dy in (0..<4).map { dx in "phase-\(dx)-\(dy).png" } }
     #expect(Set(a.keys) == Set(names), "\(a.keys.sorted())")
@@ -963,7 +964,8 @@ private let imageIO: Bool = {
     #expect(frames.compactMap { $0["file"]?.stringValue } == names)
     for f in frames {
       let name = try #require(f["file"]?.stringValue)
-      #expect(f["sha256"]?.stringValue == SHA256.hash(try #require(a[name])).prefixed, "\(name)")
+      let frameBytes = try #require(a[name])
+      #expect(f["sha256"]?.stringValue == SHA256.hash(frameBytes).prefixed, "\(name)")
     }
     #expect(frames[2]["dx"] == .integer(0) && frames[3]["dx"] == .integer(1) && frames[6]["dy"] == .integer(1))
     // text output: one line per file; edge integration draws the edge frame only
@@ -1117,7 +1119,8 @@ private let imageIO: Bool = {
       #expect(e.count > 50, "\(name): \(e.count) vertices")
       guard !e.isEmpty else { continue }
       let p95 = e[max(0, Int((0.95 * Double(e.count)).rounded(.up)) - 1)]
-      let figure = try #require(stated[corner] ?? nil, "\(name): no stated error")
+      let statedError: Double? = stated[corner] ?? nil
+      let figure = try #require(statedError, "\(name): no stated error")
       print(
         "target e2e \(name): n \(e.count), p95 \(p95), stated \(figure), max \(e.last!), within 1.96 sigma \(inside[corner, default: 0])"
       )
@@ -1239,7 +1242,8 @@ private func readFileBytes(_ path: String) throws -> [UInt8] {
     let second = try runCLI(["release-assets", "--out", empty.path, "--profiles", folder.path])
     #expect(first.status == 0 && second.status == 0, "\(first.stderr + second.stderr)")
     let a = try files(dir.appendingPathComponent("a"))
-    #expect(a == (try files(empty)))
+    let fromEmpty = try files(empty)
+    #expect(a == fromEmpty)
     #expect(a.count == 4 + 4 + 2 + 1, "\(a.keys.sorted())")
     #expect(first.stdout == second.stdout)
     #expect(
@@ -1280,7 +1284,8 @@ private func readFileBytes(_ path: String) throws -> [UInt8] {
     #expect(doc["profiles"]?.arrayValue?.compactMap { $0["id"]?.stringValue } == ids)
     let written = try files(dir.appendingPathComponent("o"))
     for id in ids {
-      #expect(written[id + ".json"] == (try readFileBytes(published.appendingPathComponent(id + ".json").path)))
+      let source = try readFileBytes(published.appendingPathComponent(id + ".json").path)
+      #expect(written[id + ".json"] == source)
     }
   }
 

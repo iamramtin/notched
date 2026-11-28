@@ -107,7 +107,8 @@ private func problems(_ document: JSONValue) -> [String] { validateReportedGeome
         try Data(try r.fileBytes()).write(to: url)
       }
       let stored = [UInt8](try #require(FileManager.default.contents(atPath: url.path), "missing \(name)"))
-      #expect(stored == (try r.fileBytes()), "\(name) differs from this implementation")
+      let canonical = try r.fileBytes()
+      #expect(stored == canonical, "\(name) differs from this implementation")
       let report = validateReportedGeometry(bytes: stored)
       #expect(report.problems == [], "\(name)")
       #expect(report.record == r)

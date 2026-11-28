@@ -134,8 +134,9 @@ private let pinnedSources: [(id: String, title: String, dated: String?, read: St
     let directory = try #require(BundledCatalogue.directory(searching: BundledProfiles.candidates))
     #expect(
       try FileManager.default.contentsOfDirectory(atPath: directory.path).sorted() == [BundledCatalogue.fileName])
-    #expect(BundledCatalogue.bytes == (try trackedBytes()))
-    #expect(BundledCatalogue.catalogue == validateModelCatalogue(bytes: try trackedBytes()).catalogue)
+    let tracked = try trackedBytes()
+    #expect(BundledCatalogue.bytes == tracked)
+    #expect(BundledCatalogue.catalogue == validateModelCatalogue(bytes: tracked).catalogue)
   }
 
   /// The second resource folder does not hide the first: the profiles are still found beside the catalogue.

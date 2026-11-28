@@ -52,8 +52,6 @@ tar xzf notched-0.4.0-macos-arm64.tar.gz
 (cd notched-0.4.0/release-assets && shasum -a 256 -c SHA256SUMS)
 ```
 
-Run locally on commit 60ffac1. In the `swift:6.0.3` container: the format lint, the build, `swift test -c release` (751 tests passed), and the release-assets write, check and `sha256sum -c` steps all exited 0. On macOS: `scripts/check-release-version.sh 0.4.0` exited 0, `swift test -c release` passed 820 tests, and the release-assets write, check and `shasum -a 256 -c` steps exited 0; the staged binary rewrote the same release files. Packing the archive twice has not been run on this commit.
-
 Not run: the workflows on GitHub, the artifact uploads and downloads, `gh release create` and `gh release upload`. The Xcode 16.4 path on `macos-15` was chosen from the runner image's list of installed versions and was not checked on a runner.
 
 ## Signing Notched Measure

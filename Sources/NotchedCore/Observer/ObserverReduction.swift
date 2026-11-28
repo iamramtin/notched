@@ -570,7 +570,7 @@ func gapSpread(_ v: [(gap: Double, sigma: Double)]) -> (Double, Double) {
 
 /// Whether a start contour is a hole's: closed, and meeting no part of the panel's top edge, which a notch's does.
 func startIsHole(_ start: [Point<PanelPixels>]) -> Bool {
-  !resampleClosed(start, spacing: 0.2).contains { $0.y < 0.05 }
+  !meetsTopEdge(resampleClosed(start, spacing: 0.2))
 }
 
 /// The measured contour of a hole: the start contour is closed and meets no panel border, so it has no top run to rebuild

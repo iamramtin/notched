@@ -101,6 +101,34 @@ enum Storage {
     (notch ? [CutoutKind.notch] : []) + (hole ? [CutoutKind.hole] : [])
   }
 
+  /// The kind a refresh settles on: the chosen one, or the notch when the chosen hole seed is gone.
+  static func settledSeedKind(chosen: CutoutKind, available: [CutoutKind]) -> CutoutKind {
+    chosen == .hole && !available.contains(.hole) ? .notch : chosen
+  }
+
+  /// What a display that reports no notch lacks for the chosen kind, or nil when it has nothing to lack: only a notch
+  /// seed needs a reported notch. With a hole seed saved the Seed picker is shown and names the way out; without
+  /// one, the hole seed's file `holeFile` is named.
+  static func noNotchProblem(chosen: CutoutKind, available: [CutoutKind], holeFile: String) -> String? {
+    guard chosen == .notch else { return nil }
+    let head = "macOS reports no notch on the built-in display."
+    if available.contains(.hole) {
+      return "\(head) A display with a hole is measured from a hole seed: choose it under Seed."
+    }
+    return
+      "\(head) A display with a hole is measured from a hole seed, which is read from `\(holeFile)`; none is saved."
+  }
+
+  /// The failure shown when a session cannot start from a seed of `kind`, with what can be done about it: a notch seed
+  /// is made again by the probe or from a Shot mask, a hole seed by saving another hole fit to `holeFile`.
+  static func sessionStartMessage(reason: String, kind: CutoutKind, holeFile: String) -> String {
+    let advice =
+      kind == .hole
+      ? "Save a new hole fit to `\(holeFile)`."
+      : "Probe again, or use Probe from a Shot mask to make a new one."
+    return "The session could not start: \(reason).\n\nThe seed decides where the session measures. \(advice)"
+  }
+
   /// Session logs, newest first.
   static func sessionLogs() -> [URL] {
     let urls =

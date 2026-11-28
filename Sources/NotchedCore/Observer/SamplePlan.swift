@@ -62,7 +62,7 @@ public func samplePlan(
   }
   let spacing = 0.2
   let stations = resampleClosed(contour, spacing: spacing)
-  if try splitAtTopEdge(stations, tolerance: 0.05).top == nil {
+  if !meetsTopEdge(stations) {
     return try holeSamplePlan(contour: contour, panelWidth: panelWidth, panelHeight: panelHeight, counts: counts)
   }
   let normals = outwardNormals(stations, span: 5)

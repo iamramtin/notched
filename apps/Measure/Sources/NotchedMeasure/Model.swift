@@ -97,6 +97,7 @@ final class AppModel {
       return
     }
     facts = built
+    availableSeedKinds = Storage.availableSeedKinds(built.key)
     screen = NSScreen.screens.first {
       ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == built.displayID
     }
@@ -104,16 +105,18 @@ final class AppModel {
     if !built.geometry.isNative {
       problem =
         "The built-in display runs at \(built.geometry.framebufferWidth)×\(built.geometry.framebufferHeight) px, not the panel's own \(built.key.panelWidth)×\(built.key.panelHeight). Choose its default size in System Settings > Displays: only there does each screen pixel sit on one panel pixel."
-    } else if built.fingerprint.reportedNotch == nil && seedKind == .notch {
-      problem =
-        "macOS reports no notch on the built-in display. A display with a hole is measured from a hole seed: choose it under Seed."
+    } else if built.fingerprint.reportedNotch == nil,
+      let lack = Storage.noNotchProblem(
+        chosen: seedKind, available: availableSeedKinds, holeFile: seedFileName(built.key, kind: .hole) ?? "")
+    {
+      problem = lack
     } else if space == nil {
       problem = "The display's colour profile cannot be made linear, so stimuli cannot be drawn in linear light."
     }
-    availableSeedKinds = Storage.availableSeedKinds(built.key)
     // a hole seed that is gone (or never was) leaves the notch seed chosen
-    if seedKind == .hole && !availableSeedKinds.contains(.hole) {
-      seedKind = .notch
+    let settled = Storage.settledSeedKind(chosen: seedKind, available: availableSeedKinds)
+    if settled != seedKind {
+      seedKind = settled
       return
     }
     seed = Storage.loadSeed(built.key, kind: seedKind)
@@ -246,8 +249,8 @@ final class AppModel {
     } catch {
       activity = .idle
       let reason = (error as? NotchedError)?.message ?? "\(error)"
-      message =
-        "The session could not start: \(reason).\n\nThe seed decides where the session measures. Probe again, or use Probe from a Shot mask to make a new one."
+      message = Storage.sessionStartMessage(
+        reason: reason, kind: seedKind, holeFile: seedFileName(f.key, kind: .hole) ?? "")
     }
   }
 

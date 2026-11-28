@@ -38,7 +38,8 @@ public func saveSeed(_ profile: Profile, in seeds: URL) throws -> URL {
 }
 
 /// The file a hole fit is saved to, apart from the display's seed: `<model>-<width>x<height>.hole.json`. Notched
-/// Measure reads only `seedFileName`'s file, so a hole fit never becomes a display's seed.
+/// Measure reads a notch seed from `seedFileName`'s file and a hole seed from this one, so a hole fit never becomes a
+/// display's notch seed.
 public func holeSeedFileName(_ key: ProfileKey) -> String {
   seedFileName(key, kind: .hole)!
 }

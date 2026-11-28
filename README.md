@@ -13,7 +13,7 @@ macOS describes the notch only as a rectangle: 185 × 32 points on a 3024 × 196
 
 ## Why it exists
 
-I built it because masking the notch needs a shape, and a guessed rectangle blacks out pixels the panel shows. Instead of guessing, you use an outline measured on the panel itself, and every result carries its error.
+Notched exists because masking the notch needs a shape, and a guessed rectangle blacks out pixels the panel shows. Instead of a guess, a program uses an outline measured on the panel itself, and every result carries its error.
 
 ## Quick start
 
@@ -90,7 +90,7 @@ Rect<PanelPixels>(x: 1303.0, y: 0.0, width: 418.0, height: 78.0)
 - **Apps around the notch.** `Notch.builtIn()` gives the outline, rings, offsets, and a window frame over the notch.
 - **Screenshots and recordings.** `coverageRaster(_:mode:)` gives each pixel's covered fraction, so a copy shows what the panel shows.
 - **Design and mock-ups.** `notched export` writes the outline and offsets as SVG, and `notched validate-shape` checks a drawn shape, or a picture of one (macOS), against a profile.
-- **Agents.** `notched-mcp` offers the same operations over standard input and output ([`docs/agents.md`](docs/agents.md)).
+- **MCP clients.** `notched-mcp` offers the same operations over standard input and output ([`docs/agents.md`](docs/agents.md)).
 
 ## Make a profile
 
@@ -100,7 +100,7 @@ Rect<PanelPixels>(x: 1303.0, y: 0.0, width: 418.0, height: 78.0)
 
   ![NotchFit's HUD in the Box stage](docs/images/notchfit-hud.png)
 
-- **Notched Measure** needs no camera. A probe finds the edge roughly, then a session of about 90 minutes pins it down: you judge alignments on the panel itself, and calibration against shapes of known geometry removes your own bias. It exports a `measured` profile with 95% bounds.
+- **Notched Measure** needs no camera. A probe finds the edge roughly, then a session of about 90 minutes pins it down: the observer judges alignments on the panel itself, and calibration against shapes of known geometry removes the observer's own bias. It exports a `measured` profile with 95% bounds.
 
 Both are signed locally, as [`CONTRIBUTING.md`](CONTRIBUTING.md#signing-notchfit) shows. [`docs/demo.md`](docs/demo.md) walks through a hand fit to a drawn ring, and [`docs/measuring.md`](docs/measuring.md) covers the details.
 
@@ -139,7 +139,7 @@ It doesn't capture the screen or ask for Screen Recording permission. It doesn't
 
 ## FAQ
 
-**Does measuring need a camera or special equipment?** No. Notched Measure uses the panel and your eye, which sees two edges misaligned by far less than a pixel.
+**Does measuring need a camera or special equipment?** No. Notched Measure uses the panel and the observer's eye, which sees two edges misaligned by far less than a pixel.
 
 **Why not use the rectangle macOS reports?** A mask drawn from it blacks out pixels the panel shows and misses the corners' shape, which shows in screenshots, recordings, and designs close to the notch.
 

@@ -26,7 +26,7 @@ docker run --rm -v "$PWD":/src:ro swift:6.0.3 bash -c 'cp -r /src /tmp/a && cd /
 
 The block leaves out the Xcode selection, the artifact uploads, and the `lint` and `assets-compare` jobs.
 
-Every test passes on both. The `Examples` tests run `mask-png` on a generated image and render NotchHalo's view offscreen; with `NOTCHED_SNAPSHOTS=DIR` set they save those images in `DIR` to look at. The NotchFit app's tests render its HUD, Review card, and toast the same way, saving them with `NOTCHFIT_SNAPSHOTS=DIR`. The README and design guide's Swift programs are type-checked against the built modules, and every command in `docs/recipes.md` is run and its output compared with the page. Four tests are skipped unless `NOTCHED_SHOT_MASK` is set (see the hardware checks). The typed-space tests run `swiftc -typecheck` against the modules the build just made, so they need `swiftc` on the path.
+Every test passes on both. The `Examples` tests run `mask-png` on a generated image and render NotchHalo's view offscreen; with `NOTCHED_SNAPSHOTS=DIR` set they save those images in `DIR` to look at. The NotchFit app's tests render its HUD, Review card, and toast the same way, saving them with `NOTCHFIT_SNAPSHOTS=DIR`. The README and design guide's Swift programs are type-checked against the built modules, and every command in `docs/recipes.md` is run and its output compared with the page. Four tests are skipped unless `NOTCHED_ROW_MASK` is set (see the hardware checks). `NOTCHED_ROW_MASK` replaces the variable of the earlier name, which is no longer read. The typed-space tests run `swiftc -typecheck` against the modules the build just made, so they need `swiftc` on the path.
 
 ## Releasing
 
@@ -107,8 +107,8 @@ The checks below need a Mac with a notch.
 | External display | Connect one, then `notched identify` | A second entry with `modelIdentifier` `external` and no `reportedNotch` |
 | 16-bit TIFF from a camera | Convert a RAW photo to 16-bit TIFF, reduce a session with it | The photo is read, or refused with a `file` error naming the problem |
 | JPEG refused | List a camera JPEG in a session's `photos`, then `notched reduce` | Exit 1, error `file`, message naming tone curves |
-| A shape on screen follows the outline | Run NotchHalo (`Examples`), then `screencapture -x shot.png` and `notched validate-shape PROFILE --image shot.png --ink HEX` with the halo's colour (a P3 display writes P3 captures; the colour is converted to sRGB first) | `maxDeviation` is the halo's outer offset from the outline, within 0.5 px (exit 1 is expected; add `--tolerance` at the offset to see exit 0); `traced.sourceColorSpace` names the capture's colour space |
-| Shot mask checks | `NOTCHED_SHOT_MASK=<path to a Shot mask file> swift test -c release --filter savedM` | The four mask tests run and pass on the Mac the mask was made for |
+| A shape on screen follows the outline | Run NotchHalo (`Examples`), then `screencapture -x capture.png` and `notched validate-shape PROFILE --image capture.png --ink HEX` with the halo's colour (a P3 display writes P3 captures; the colour is converted to sRGB first) | `maxDeviation` is the halo's outer offset from the outline, within 0.5 px (exit 1 is expected; add `--tolerance` at the offset to see exit 0); `traced.sourceColorSpace` names the capture's colour space |
+| Row-mask checks | `NOTCHED_ROW_MASK=<path to a row-mask file> swift test -c release --filter savedM` | The four mask tests run and pass on the Mac the mask was made for |
 
 ### Measure app
 
@@ -121,7 +121,7 @@ Build it signed (see Signing Notched Measure), then on the built-in display at i
 | Probe | Run probe; read the explanation, press →; find the practice dot, press →; answer each question | The asked pixel blinks at the notch, at the top of the screen, with a steady amber line beside it, away from the notch; a seed is saved; the Measure tab names it |
 | Probe not finished | Press Return before the last question | Nothing is saved; the screen says Return saves once the last question is answered |
 | Probe refused | Answer N to every question, then Return at the end | The finished screen and the message say only 0 of N edges were placed; no seed is saved; `<display>.probe.json` holds the answers |
-| Seed checked | Import a Shot mask with one row's edge moved 10 px | Refused, naming the row and side |
+| Seed checked | Import a row-mask file with one row's edge moved 10 px | Refused, naming the row and side |
 | Session introduction | Start a session | A short start screen, then "Close one eye", then the ring, one screen each, Return to go on; before the first picture of each kind, a card describes it and its keys |
 | Reflection alignment works on this display | At the ring, close one eye and find its reflection | The open eye's reflection can be placed inside the ring; Return starts the block |
 | The question during trials | During any trial; then press a key that does not answer it | One line near the bottom edge asks this trial's question and names its keys; the wrong key brightens it and names the right keys |
@@ -166,12 +166,12 @@ Build it signed (see Signing NotchFit), then on the built-in display at its defa
 | Preview of a seed | Save a seed with the Measure app's probe, then `notched design "<seed file>" --offsets=-4,4,8,16,32 --ring 2,6 --disc X,Y,10 --fit --svg preview.svg`, with X the notch's centre and Y a few px below it | Offsets follow the outline; the two methods agree within 0.05 px; the status line says seed, not authoritative |
 | Adapters on screen | Draw a `DesignShape` in a SwiftUI view and a `CAShapeLayer(path:)` in an AppKit view over the notch's frame | Both shapes line up with the preview; the AppKit one is not upside down |
 
-### Agents
+### MCP server and clients
 
 | Check | How | Expected |
 | --- | --- | --- |
-| The MCP server needs no permission | Revoke Screen Recording for the terminal and the agent, then call `list_displays` | The built-in display with its reported notch, and no prompt |
-| Claude Code | Add the server as `docs/agents.md` shows, then ask for the built-in display's profile and an export at 4 px | The agent lists the seven tools, calls `get_profile` and `export_path`, and reports the status with each result |
+| The MCP server needs no permission | Revoke Screen Recording for the terminal and the MCP client, then call `list_displays` | The built-in display with its reported notch, and no prompt |
+| Claude Code | Add the server as `docs/agents.md` shows, then ask for the built-in display's profile and an export at 4 px | The client lists the seven tools, calls `get_profile` and `export_path`, and reports the status with each result |
 | Codex | Add the server to `~/.codex/config.toml` as `docs/agents.md` shows, then ask the same | As for Claude Code |
 
 UNVERIFIED: any reduction of real photographs or of a real observer's judgements. The synthetic tests check the algorithms against their own forward models only.

@@ -71,7 +71,7 @@ A hand fit is a seed: method `hand-fit`, no measured error. It is published only
 
 Rung 3 is a Notched Measure session on the Mac being measured, with no camera ([`measuring.md`](measuring.md)):
 
-1. Make a seed with Run probe, or import a Shot mask as one, or use the rung 2 seed.
+1. Make a seed with Run probe, or import a row-mask file as one, or use the rung 2 seed.
 2. Run a session, about 90 minutes, from the seed.
 3. Write the panel description (see [Subpixel layout](measuring.md#subpixel-layout)): photograph a white area of the panel through a macro lens so the stripe order shows, compute `shasum -a 256 photo.heic`, and write the technology, layout name, verification `photo`, and the digest into a file. In the Report tab, choose Panel description… for it. Without it the profile stays `seed`, and the report names the reason. Keep the photo outside the repository.
 4. Export the profile, and export the trial logs as its evidence.
@@ -142,7 +142,7 @@ This is rung 5. Edge integration and occlusion photometry measure the edge from 
    | `dark.png` | nothing lit (photometry only) | `dark` |
    | `phase-DX-DY.png` | one pixel in every `pitch` lit in each direction, inside the photometry area (photometry only) | the `phases` entry with that `dx` and `dy` |
 
-4. Show each frame one to one on the panel with Notched Measure: Measure tab, "Show camera target…", choose the session file. The display must run at its default size, so that each screen pixel sits on one panel pixel, and the session key must name that model and panel size. Turn off True Tone and automatic brightness first. The arrow keys move between frames, H shows the hint line, which starts hidden (keep it hidden for each shot, since it is lit), and Esc closes the viewer. The viewer records nothing and asks for no permission.
+4. Show each frame one to one on the panel with Notched Measure: Measure tab, "Show camera target…", choose the session file. The display must run at its default size, so that each screen pixel sits on one panel pixel, and the session key must name that model and panel size. Turn off True Tone and automatic brightness first. The arrow keys move between frames, H shows the hint line, which starts hidden (keep it hidden for each photo, since it is lit), and Esc closes the viewer. The viewer records nothing and asks for no permission.
 5. Photograph each frame from a tripod, square to the panel, with focus and exposure locked and the white below clipping. For edge integration, take three or more photos of `edge.png` from different camera positions. For photometry, take `edge.png`, `dark.png`, and each phase from the same position without moving the camera. A photo must be upright within about 10 degrees and show every fiducial.
 6. Convert the photos to 16-bit linear TIFF, or to PFM. JPEG and HEIC are refused because their tone curves and compression move edges.
 7. Reduce and validate:

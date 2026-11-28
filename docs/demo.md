@@ -60,4 +60,4 @@ seed · hand fit
 
 Without the flag, the ring surrounds the rectangle macOS reports and the caption says `reported rectangle · seed not shown`. A click or Esc quits.
 
-From your own code, pass `allowSeed: true` to `Notch.builtIn`, as the [README](../README.md#use-it-from-swift) shows.
+From Swift, pass `allowSeed: true` to `Notch.builtIn`, as the [README](../README.md#use-it-from-swift) shows.

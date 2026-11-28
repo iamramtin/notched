@@ -1,6 +1,6 @@
-# Agents
+# Command line and MCP server
 
-Coding agents and other programs can use Notched in two ways: the `notched` command line with `--json`, or `notched-mcp`, a Model Context Protocol server over standard input and output. Both give the same JSON for a result, byte for byte, because both call the same operations. For an error, the `error` code is the same and the `message` names the command line option (`--ink`) or the MCP argument (`ink`). Neither captures the screen, so neither needs Screen Recording permission.
+Scripts, MCP clients, and other programs can use Notched in two ways: the `notched` command line with `--json`, or `notched-mcp`, a Model Context Protocol server over standard input and output. Both give the same JSON for a result, byte for byte, because both call the same operations. For an error, the `error` code is the same and the `message` names the command line option (`--ink`) or the MCP argument (`ink`). Neither captures the screen, so neither needs Screen Recording permission.
 
 The command line is the vendor-neutral path: any tool that can run a program and read JSON can use it, with no protocol support. The MCP server is for clients that speak MCP.
 

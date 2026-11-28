@@ -126,6 +126,38 @@ A shape outside the tolerance is a result: `ok` is `true`, `within` is `false`, 
 
 The outline of the largest area of that colour is traced, to a fraction of a pixel from the antialiased edge, and compared as a drawn shape would be. The synthetic outline is a staircase of whole-pixel rows, so the traced line cuts its corners by up to half a pixel; a smooth outline traces within about 0.15 px. A screenshot works the same: `screencapture -x shot.png`, then `--image shot.png` with the ink's colour. Pictures are converted to sRGB first, a picture that declares no colour space is taken as sRGB (`--json` says so in `traced.assumedSRGB`), and colours outside sRGB are clipped; reading a picture needs macOS. [`agents.md`](agents.md) lists the options, and [`definition.md`](definition.md) the rules.
 
+## Which Mac models have a profile or records?
+
+```sh
+notched coverage --markdown
+```
+
+```
+# Model coverage
+
+Which catalogued Mac models have profiles and records. The committed copy of this file is the output of `notched coverage --markdown` for the published catalogue and profiles and the records in the `records` folder at the repository root; regenerate it instead of editing it.
+
+Catalogue digest: `sha256:fece1999dc727f1b4fcf2e3ea10579fd36abb1931a385854a4f70964af563da6`. Profiles read: 1. Records read: 0.
+
+| Model | Identifier | Panel (catalogue) | Expected kind | Records | OS builds | Modes | Best profile | Scope | Profile kind | Sources |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| MacBook Air (M1, 2020) | `MacBookAir10,1` | 2560 × 1600 | not sourced …
+```
+
+The output continues with the rest of the table, the models that match no catalogue row, and the numbered sources. It is from the published catalogue and profiles, not the synthetic profile. The command prints a row for each of the 21 catalogued models: the panel and expected kind the cited sources give (`not sourced` where none does), the records held as distinct record ids, OS builds, and modes, and the best profile with its status, scope, and its own cut-out kind. `[n]` in the last column refers to the numbered source list at the end. `--json` prints the same rows for a script, `--records DIR` adds records, and `--profiles DIR` adds profiles. [`definition.md`](definition.md#coverage) defines each field.
+
+## Is a model catalogue valid?
+
+```sh
+notched validate Sources/NotchedProfiles/Catalogue/models.json
+```
+
+```
+Sources/NotchedProfiles/Catalogue/models.json: valid catalogue, 21 models
+```
+
+The same check names the problem that breaks a rule the schema cannot express, such as `unknown-source` or `not-canonical`. A catalogue file of any other name is used with `notched coverage --catalogue FILE`.
+
 ## The same from Swift
 
 `Notch.builtIn()` in `NotchedMac` gives the built-in display's outline, status, and window frame in one call; [`design.md`](design.md) describes it, and [`Examples/`](../Examples) has two short programs built on it.

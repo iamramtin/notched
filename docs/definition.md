@@ -143,9 +143,9 @@ The file is [`Sources/NotchedProfiles/Catalogue/models.json`](../Sources/Notched
 | `models[].panel` | Optional: native resolution `width` and `height` in pixels, and the `sources` that give it |
 | `models[].expectedCutout` | Optional: `kind` (`notch`, `hole`, or `none`) and the `sources` that state it |
 
-A value without a cited source is absent, never null and never guessed: a model whose panel no source gives has no `panel` key, and the coverage table shows `not sourced`. Every list of source ids is sorted by byte order with each id once, every id is defined in `sources`, and every source is cited. The file is in canonical form (sorted keys, two-space indent, one final newline), so its digest is the SHA-256 of its bytes.
+A value without a cited source is absent, never null and never guessed: a model whose panel no source gives has no `panel` key, and the coverage table shows `not sourced`. Every list of source ids is sorted by byte order with each id once, every id is defined in `sources`, and every source is cited. The file is in canonical form, so its digest is the SHA-256 of its bytes. The form is the one under [Canonical form and digest](#canonical-form-and-digest): keys sorted by their UTF-8 bytes, two-space indentation, one key per line, one final newline, and an array or object that holds only scalars on one line, with `, ` between items and `: ` after a key (`["a", "b"]`, and each entry of `sources`). An array of objects, such as `sources` and `models`, has one item per line. Output from `json.dumps(indent=2, sort_keys=True)` differs, and `notched validate` reports `not-canonical`. The published catalogue lists 21 model identifiers.
 
-`notched validate` reports these named problems, each as `name: sentence`, besides the schema's:
+`notched validate FILE` prints `FILE: valid catalogue, 21 models` for the published catalogue, or `FILE: invalid catalogue` and one indented line per problem. `notched validate` reports these named problems, each as `name: sentence`, besides the schema's:
 
 | Name | When |
 | --- | --- |
@@ -160,10 +160,55 @@ A value without a cited source is absent, never null and never guessed: a model 
 
 `notched coverage` prints one row per catalogue model: the catalogue's panel and expected kind, the records held, and the best profile. [`docs/coverage.md`](coverage.md) is its Markdown output; a test fails when the two differ.
 
+```text
+notched coverage (--markdown | --json) [--catalogue FILE] [--profiles DIR]... [--records DIR]...
+```
+
+Exactly one of `--markdown` and `--json` is needed. `--profiles` and `--records` each name one folder; repeat the flag for more (`--profiles A --profiles B`; `--profiles A B` makes `B` a stray argument, a usage error). The command takes no profile. The catalogue is the published one unless `--catalogue` names a file.
+
 - A profile or record belongs to the row with its model identifier, when the row has no `panel` or the panel is the profile's or record's panel size. Others are listed apart, under `not in the catalogue` or `panel differs from the catalogue`; they are never counted in a row.
 - Best profile is the most trusted profile of the row, with its status, scope, and its own cut-out kind. A profile without a `cutout` block reads as a notch, whatever the catalogue expects.
-- Records are counted by distinct record ids, distinct `os.build` values, and distinct `mode` objects. A record holds no device identity, so devices are never counted, and two files of one record count once.
-- A `.json` file in a `--profiles` or `--records` folder that is not valid is an error, so the table never drops a file silently.
+- Records are counted by distinct record ids, distinct `os.build` values, and distinct `mode` objects. A record holds no device identity, so devices are never counted, and two files of one record count once in a row.
+- What is read: the published profiles, every valid `.json` profile in each `--profiles` folder, and every valid `.json` record in each `--records` folder. Other files, such as a `README.md`, are ignored, and an empty folder is accepted. A profile file with the same digest as a published profile replaces it, so the two count once; identical files in the folders each count. `inputs.profiles` (and "Profiles read" in the Markdown) is the number of profiles read; `inputs.records` ("Records read") is the number of record files read, so two files of one record add 2 there and 1 to the row's `records`.
+- A `.json` file in a `--profiles` or `--records` folder that is not valid is an error, so the table never drops a file silently. The error names the first such file only.
+- Without a catalogue file, `coverage` needs the published catalogue, which ships in `Notched_NotchedProfiles.bundle` with the published profiles. An installed `notched` finds the bundle beside the executable; a symlink to the executable still finds it. A `notched` copied without the bundle exits 1 with `file` and `the published model catalogue is not found; pass --catalogue FILE`. With `--catalogue FILE` it runs, with no published profile (`inputs.profiles` counts only `--profiles`). `validate` needs no bundle.
+
+#### Markdown
+
+The table's columns are the model, identifier, catalogue panel as `W × H` (U+00D7), expected kind, the three record counts, best profile with its status, scope, profile kind, and sources. `not sourced` stands for an absent panel or expected kind. A source is a number in brackets: the 1-based position of the source in the `## Sources` list at the end, which follows the catalogue's `sources` order (sorted by id).
+
+#### JSON
+
+`--json` prints one canonical compact JSON document. It is not a profile, a record, or a catalogue, and no schema file describes it.
+
+| Key | Meaning |
+| --- | --- |
+| `ok` | `true` |
+| `catalogue` | `digest` (`sha256:` and the SHA-256 of the catalogue file's bytes), `models` (how many), and `sources` (each source as in the catalogue file) |
+| `inputs` | `profiles` and `records`: how many were read, as above |
+| `models` | One entry per catalogue model, in catalogue order |
+| `uncatalogued` | Profiles and records that match no row, sorted by `modelIdentifier`, then `panelWidth`, then `panelHeight`; `[]` when none |
+| `note` | A sentence saying the expected kind and panel are documentary and that records count OS builds and modes, never devices |
+
+An entry of `models`:
+
+| Field | Meaning |
+| --- | --- |
+| `modelIdentifier`, `name`, `identifierSources` | As in the catalogue |
+| `panel` | `width`, `height`, and `sources`, as in the catalogue; `null` when the catalogue has none |
+| `expectedCutout` | `kind` and `sources`; `null` when the catalogue has none |
+| `records` | `records`, `osBuilds`, and `modes`: distinct record ids, `os.build` values, and `mode` objects among the records of the row; 0 for none |
+| `profile` | The best profile, or `null` when the row has none |
+
+`null` appears only in this output. The catalogue file has no key for an absent value; `identifierSources` is the one list every entry has.
+
+The best profile holds `id`, `digest`, `status`, `authoritative` (`true` for `measured` or better), `scope`, `kind` (the profile's own cut-out kind), and `count`, the number of profiles the row holds, of which `id` is the most trusted.
+
+An entry of `uncatalogued` holds `modelIdentifier`, `panelWidth`, `panelHeight`, `reason` (`not in the catalogue` or `panel differs from the catalogue`), `records` (as above), and `profile` (as above, or `null`).
+
+#### Errors
+
+A failure exits 1 for `file` (an unreadable or invalid catalogue, record, or folder, including a missing folder, a file where a folder is named, and a bad record) and `profile` (an invalid profile in a `--profiles` folder), and 2 for `usage` (neither or both formats, an argument, an unknown option, a missing value). With `--json`, the error is the JSON document `{"ok": false, "error": CODE, "message": TEXT}` on standard output. Without `--json`, that is, with `--markdown` or with neither flag, the error is one line `notched: TEXT` on standard error and standard output is empty; the exit status is the same.
 
 ## Problems the schema cannot express
 

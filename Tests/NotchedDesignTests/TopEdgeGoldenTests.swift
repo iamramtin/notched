@@ -19,7 +19,8 @@ private func lines(for shape: String, _ points: [Point<PanelPixels>]) throws -> 
   func rect(_ r: Rect<PanelPixels>) -> String { [r.x, r.y, r.width, r.height].map(text).joined(separator: ",") }
   for clearance in [0.0, 2, 4, 16] {
     for band in [nil, 32.0, 64.0] {
-      for side in ClearanceSide.allCases {
+      // the sides a top-edge contour has; `above` belongs to interior contours and is not part of this golden
+      for side in [ClearanceSide.left, .right, .below] {
         let label = "\(shape) free \(side.rawValue) c=\(text(clearance)) band=\(band.map(text) ?? "nil")"
         guard let r = try c.freeRectangle(side, clearance: clearance, bandHeight: band) else {
           out.append("\(label) none")

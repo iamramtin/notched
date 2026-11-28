@@ -56,6 +56,102 @@ import Testing
   }
 }
 
+@Suite struct HoleClearanceTests {
+  private func sides(_ c: NotchContour, clearance: Double) throws -> [ClearanceSide: FreeRectangle] {
+    Dictionary(uniqueKeysWithValues: try c.freeRectangles(clearance: clearance).map { ($0.side, $0) })
+  }
+
+  @Test func freeRegionsRingAHole() throws {
+    let c = try Shapes.holeContour(Shapes.circleHole)
+    #expect(c.isClosed && c.verticalExtent.lowerBound > 39.99 && c.verticalExtent.upperBound < 80.01)
+    let by = try sides(c, clearance: 4)
+    #expect(Set(by.keys) == Set(ClearanceSide.allCases))
+    let xs = c.curve.map(\.x)
+    let (x0, x1) = (xs.min()!, xs.max()!)
+    let (y0, y1) = (c.verticalExtent.lowerBound, c.verticalExtent.upperBound)
+    func expect(_ r: Rect<PanelPixels>, _ x: Double, _ y: Double, _ w: Double, _ h: Double, _ name: String) {
+      #expect(
+        abs(r.x - x) < 1e-9 && abs(r.y - y) < 1e-9 && abs(r.width - w) < 1e-9 && abs(r.height - h) < 1e-9,
+        "\(name) \(r)")
+    }
+    expect(by[.above]!.rect, 0, 0, 3024, y0 - 4, "above")
+    expect(by[.left]!.rect, 0, y0 - 4, x0 - 4, y1 - y0 + 8, "left")
+    expect(by[.right]!.rect, x1 + 4, y0 - 4, 3024 - x1 - 4, y1 - y0 + 8, "right")
+    expect(by[.below]!.rect, 0, y1 + 4, 3024, 1964 - y1 - 4, "below")
+    // the circle of radius 20 at (1512, 60): the numbers the construction states, within the outline's chords
+    #expect(abs(by[.above]!.rect.height - 36) < 5e-4 && abs(by[.left]!.rect.width - 1488) < 5e-4)
+    #expect(abs(by[.right]!.rect.minX - 1536) < 5e-4 && abs(by[.below]!.rect.minY - 84) < 5e-4)
+    // the rectangles meet along their seams
+    #expect(abs(by[.above]!.rect.maxY - by[.left]!.rect.minY) < 1e-9)
+    #expect(abs(by[.left]!.rect.maxY - by[.below]!.rect.minY) < 1e-9)
+    #expect(abs(by[.right]!.rect.maxY - by[.below]!.rect.minY) < 1e-9)
+    // each rectangle's edge facing the hole keeps the clearance and touches it
+    func gap(_ points: [Point<PanelPixels>]) -> Double { points.map { c.distance(to: $0).distance }.min()! }
+    let line = stride(from: 1000.0, through: 2000, by: 0.05)
+    let band = stride(from: y0 - 4, through: y1 + 4, by: 0.05)
+    let facing: [(String, [Point<PanelPixels>])] = [
+      ("above", line.map { Point(x: $0, y: by[.above]!.rect.maxY) }),
+      ("below", line.map { Point(x: $0, y: by[.below]!.rect.minY) }),
+      ("left", band.map { Point(x: by[.left]!.rect.maxX, y: $0) }),
+      ("right", band.map { Point(x: by[.right]!.rect.minX, y: $0) }),
+    ]
+    for (name, points) in facing { #expect(gap(points) > 4 - 1e-9 && gap(points) < 4 + 1e-3, "\(name)") }
+  }
+
+  @Test func aboveOnlyWhenRoom() throws {
+    let high = try Shapes.holeContour(Shapes.highHole)
+    let by = try sides(high, clearance: 4)
+    #expect(by[.above] == nil)
+    let left = try #require(by[.left])
+    #expect(left.rect.minY == 0 && left.derivation.parameters["bandTop"] == nil)
+    let near = try #require(try sides(high, clearance: 1)[.above])
+    #expect(abs(near.rect.height - (high.verticalExtent.lowerBound - 1)) < 1e-9)
+  }
+
+  @Test func noAboveOnTopEdge() throws {
+    for (name, points) in Shapes.all {
+      let rects = try Shapes.contour(points).freeRectangles(clearance: 4)
+      #expect(rects.map(\.side) == [.left, .right, .below], "\(name)")
+    }
+  }
+
+  @Test func holeDerivationNamesBand() throws {
+    let hole = try sides(try Shapes.holeContour(Shapes.circleHole), clearance: 4)
+    let left = try #require(hole[.left])
+    guard case .number(let top)? = left.derivation.parameters["bandTop"],
+      case .number(let height)? = left.derivation.parameters["bandHeight"]
+    else {
+      Issue.record("no band in \(left.derivation.parameters)")
+      return
+    }
+    #expect(abs(top - left.rect.minY) < 1e-9 && abs(height - left.rect.maxY) < 1e-9)
+    #expect(
+      hole[.below]!.derivation.parameters["bandTop"] == nil && hole[.above]!.derivation.parameters["bandHeight"] == nil)
+    let notch = try Shapes.contour(Shapes.shouldered).freeRectangle(.left, clearance: 4)!
+    #expect(notch.derivation.parameters["bandTop"] == nil)
+  }
+
+  @Test func aBandStatesTheSameRectangleAsItsHeight() throws {
+    let c = try Shapes.contour(Shapes.shouldered)
+    let a = try #require(try c.freeRectangle(.left, clearance: 2, bandHeight: 48))
+    let b = try #require(try c.freeRectangle(.left, clearance: 2, band: 0...48))
+    #expect(a.rect == b.rect)
+    let hole = try Shapes.holeContour(Shapes.circleHole)
+    let narrow = try #require(try hole.freeRectangle(.left, clearance: 4, band: 55...65))
+    let wide = try #require(try hole.freeRectangle(.left, clearance: 4))
+    #expect(narrow.rect.height == 10 && narrow.rect.width >= wide.rect.width - 1e-9)
+  }
+
+  @Test func aBadBandIsAUsageErrorNotATrap() throws {
+    let c = try Shapes.holeContour(Shapes.circleHole)
+    for height in [-5.0, 0, 5000, .nan] {
+      #expect(throws: NotchedError.self) { try c.freeRectangle(.left, clearance: 4, bandHeight: height) }
+    }
+    #expect(throws: NotchedError.self) { try c.freeRectangle(.left, clearance: 4, band: 10...5000) }
+    #expect(throws: NotchedError.self) { try c.freeRectangle(.left, clearance: 4, band: 30...30) }
+  }
+}
+
 @Suite struct ShapeTests {
   @Test func ringAreaIsTheDifferenceOfItsOffsets() throws {
     let c = try Shapes.contour(Shapes.shouldered)

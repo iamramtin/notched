@@ -771,10 +771,11 @@ struct Design: ParsableCommand {
   ) throws -> String {
     let reach = max(16, (offsets.map(\.distance).max() ?? 0) + 16)
     let xs = c.curve.map(\.x)
+    let top = c.isClosed ? max(0, c.verticalExtent.lowerBound - reach) : 0
     let view = Rect<PanelPixels>(
-      x: xs.min()! - reach, y: 0, width: xs.max()! - xs.min()! + 2 * reach, height: c.depth + reach)
+      x: xs.min()! - reach, y: top, width: xs.max()! - xs.min()! + 2 * reach, height: c.depth + reach - top)
     var layers: [SVGLayer] = []
-    for r in rects where r.side != .below {
+    for r in rects where r.side == .left || r.side == .right || r.side == .above {
       layers.append(
         SVGLayer(
           DesignPath(loops: [

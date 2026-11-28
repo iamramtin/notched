@@ -23,6 +23,11 @@ public struct NotchContour: Sendable {
   public let curve: [Point<PanelPixels>]
   /// Whether the spline is periodic: the contour does not touch the panel's top edge.
   public var isClosed: Bool { topEdge == nil }
+  /// The curve's lowest and highest y, px. On a contour that meets the top edge the lower bound is 0.
+  public var verticalExtent: ClosedRange<Double> {
+    let ys = curve.map(\.y)
+    return (ys.min() ?? 0)...(ys.max() ?? 0)
+  }
   /// The region the design operations work on: the cut-out, continued `extensionHeight` px above the panel's top
   /// edge, since the housing continues there. Inner offsets therefore run up to the panel's edge. Results are clipped
   /// to the panel.

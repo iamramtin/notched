@@ -449,6 +449,43 @@ private func scratch() throws -> URL {
   }
 }
 
+private let holeVector = packageRoot.appendingPathComponent("vectors/schema-0.4/profile-synthetic-hole.json").path
+
+@Suite struct HoleDesignCLITests {
+  @Test func designRingsAHoleWithFourFreeRectangles() throws {
+    let r = try runCLI(["design", holeVector, "--json", "--clearance", "4"])
+    #expect(r.status == 0, "\(r.stderr)")
+    let doc = try JSONValue.parse(r.stdout)
+    let rects = try #require(doc["freeRectangles"]?.arrayValue)
+    #expect(rects.compactMap { $0["side"]?.stringValue } == ["left", "right", "below", "above"])
+    // the vector's circle: centre (1512, 40), radius 12
+    func box(_ side: String) throws -> [Double] {
+      let v = try #require(rects.first { $0["side"]?.stringValue == side }?["rect"])
+      return ["x", "y", "width", "height"].map { v[$0]?.doubleValue ?? .nan }
+    }
+    let above = try box("above")
+    #expect(above == [0, 0, 3024, 24])
+    let left = try box("left")
+    #expect(left == [0, 24, 1496, 32])
+    #expect(try box("right") == [1528, 24, 1496, 32])
+    #expect(try box("below") == [0, 56, 3024, 1908])
+  }
+
+  @Test func designTextAndPreviewOnAHole() throws {
+    let dir = try scratch()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let svg = dir.appendingPathComponent("hole.svg").path
+    let r = try runCLI(["design", holeVector, "--svg", svg])
+    #expect(r.status == 0, "\(r.stderr)")
+    #expect(r.stdout.contains("free above at 4.00 px clearance: x 0.000, y 0.000, 3024.000 × 24.000 px"))
+    let picture = try String(contentsOfFile: svg, encoding: .utf8)
+    #expect(picture.contains("free-above") && picture.contains("free-left") && !picture.contains("free-below"))
+    let top = try runCLI(["design", seedVector, "--svg", svg])
+    let topPicture = try String(contentsOfFile: svg, encoding: .utf8)
+    #expect(top.status == 0 && !topPicture.contains("free-above"))
+  }
+}
+
 /// The commands in docs/recipes.md and the output shown under each: a fenced `sh` block of one `notched` command, then
 /// a plain fenced block. Output ending in "…" is the start of a longer line.
 private func recipes() throws -> [(command: String, output: String)] {

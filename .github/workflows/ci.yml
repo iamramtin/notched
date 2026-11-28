@@ -1,6 +1,6 @@
 name: ci
 
-# Runs on pull requests and on pushes to main. The jobs are the commands in CONTRIBUTING.md, Tests.
+# Runs on pull requests and on pushes to main. CONTRIBUTING.md, Tests, describes each job.
 on:
   pull_request:
   push:
@@ -60,6 +60,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode_16.4.app
       - run: swift --version
       - run: swift test -c release
       - name: Build and test the examples

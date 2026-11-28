@@ -5,8 +5,9 @@ import Foundation
 import NotchedCore
 
 enum Storage {
-  /// A directory standing in for Application Support/Notched Measure; tests set it.
-  nonisolated(unsafe) static var rootOverride: URL?
+  /// A directory standing in for Application Support/Notched Measure; tests bind it for the work they run, so tests
+  /// that run at the same time each keep to their own folder.
+  @TaskLocal static var rootOverride: URL?
 
   static var root: URL {
     if let rootOverride { return rootOverride }
@@ -76,19 +77,23 @@ enum Storage {
     }
   }
 
+  /// Reads the saved seed of `kind` once: the seed when it is valid and of that kind, or the reason a valid one is
+  /// refused (a hole in the notch's file, a none profile). Both are nil when there is no file or it is invalid.
+  static func readSeed(_ key: ProfileKey, kind: CutoutKind = .notch) -> (seed: Profile?, refusal: String?) {
+    guard let p = try? loadProfile(atPath: seedURL(key, kind: kind).path) else { return (nil, nil) }
+    do { try require(p, kind: kind) } catch { return (nil, (error as? NotchedError)?.message ?? "\(error)") }
+    return (p, nil)
+  }
+
   /// The saved seed of `kind`, when it is valid and of that kind; `seedRefusal` says why a valid one is not returned.
   static func loadSeed(_ key: ProfileKey, kind: CutoutKind = .notch) -> Profile? {
-    guard let p = try? loadProfile(atPath: seedURL(key, kind: kind).path), (try? require(p, kind: kind)) != nil
-    else { return nil }
-    return p
+    readSeed(key, kind: kind).seed
   }
 
   /// Why a valid saved seed of `kind` is refused (a hole in the notch's file, a none profile), or nil when there is
   /// none, it is invalid, or it is accepted.
   static func seedRefusal(_ key: ProfileKey, kind: CutoutKind = .notch) -> String? {
-    guard let p = try? loadProfile(atPath: seedURL(key, kind: kind).path) else { return nil }
-    do { try require(p, kind: kind) } catch { return (error as? NotchedError)?.message ?? "\(error)" }
-    return nil
+    readSeed(key, kind: kind).refusal
   }
 
   /// The kinds of seed a session can start from: the notch's when its file holds one, then the hole's.

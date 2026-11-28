@@ -121,8 +121,9 @@ final class AppModel {
       seedKind = settled
       return
     }
-    seed = Storage.loadSeed(built.key, kind: seedKind)
-    if seed == nil, let refusal = Storage.seedRefusal(built.key, kind: seedKind) {
+    let read = Storage.readSeed(built.key, kind: seedKind)
+    seed = read.seed
+    if let refusal = read.refusal {
       message = "The saved seed is not used: \(refusal)."
     }
   }

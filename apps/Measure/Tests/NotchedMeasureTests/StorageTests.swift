@@ -26,17 +26,16 @@ func notchSeedProfile(key: ProfileKey, id: String, method: MeasurementMethod = .
   ).sealed()
 }
 
-/// Storage keeps one process-wide root, so the tests that point it at a folder run one at a time.
-@Suite(.serialized) struct StorageTests {
-  private func withRoot<T>(_ body: () throws -> T) throws -> T {
-    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("measure-\(UUID().uuidString)")
-    Storage.rootOverride = dir
-    defer {
-      Storage.rootOverride = nil
-      try? FileManager.default.removeItem(at: dir)
-    }
-    return try body()
-  }
+/// Runs `body` with Storage pointed at a new temporary folder, removed afterwards. The folder is bound to this task
+/// alone, so tests that run at the same time never share one and none reaches the real Application Support folder.
+func withTemporaryStorageRoot<T>(_ body: () throws -> T) throws -> T {
+  let dir = FileManager.default.temporaryDirectory.appendingPathComponent("measure-\(UUID().uuidString)")
+  defer { try? FileManager.default.removeItem(at: dir) }
+  return try Storage.$rootOverride.withValue(dir, operation: body)
+}
+
+struct StorageTests {
+  private func withRoot<T>(_ body: () throws -> T) throws -> T { try withTemporaryStorageRoot(body) }
 
   private let key = ProfileKey(
     modelIdentifier: "Test1,1", panelWidth: 3024, panelHeight: 1964, displayVendor: 1552, displayProduct: 41227)
@@ -229,7 +228,6 @@ extension StorageTests {
   }
 }
 
-/// Panel descriptions share the storage root too, so these run inside StorageTests' one-at-a-time order.
 extension StorageTests {
   @Suite struct PanelStorageTests {
     private let key = ProfileKey(
@@ -237,15 +235,7 @@ extension StorageTests {
     private let other = ProfileKey(
       modelIdentifier: "Test2,1", panelWidth: 3456, panelHeight: 2234, displayVendor: 1552, displayProduct: 41227)
 
-    private func withRoot<T>(_ body: () throws -> T) throws -> T {
-      let dir = FileManager.default.temporaryDirectory.appendingPathComponent("measure-\(UUID().uuidString)")
-      Storage.rootOverride = dir
-      defer {
-        Storage.rootOverride = nil
-        try? FileManager.default.removeItem(at: dir)
-      }
-      return try body()
-    }
+    private func withRoot<T>(_ body: () throws -> T) throws -> T { try withTemporaryStorageRoot(body) }
 
     /// A description saved for one display comes back for it and for no other; a file that does not decode is refused
     /// and nothing is written.
@@ -307,5 +297,46 @@ extension StorageTests {
     #expect(centreLine(c, centredP: 0.25, kind: .notch).contains("centred on the panel: p 0.250"))
     #expect(!centreLine(c, centredP: 0.25, kind: .hole).contains("centred"))
     #expect(centreLine(c, centredP: 0.25, kind: .hole) == "Centre 1512.000 px, 95% 1511.500 to 1512.500")
+  }
+}
+
+/// The storage root is bound per test, so the suites that use it can run together without sharing a folder.
+extension StorageTests {
+  /// Many tasks each save a seed under their own temporary root at the same time: each reads back only its own, and
+  /// nothing reaches the real Application Support folder.
+  @Test func storageTestsRunTogetherAgainstTheirOwnRoots() async throws {
+    let count = 8
+    let realSeeds = Storage.seeds
+    #expect(Storage.rootOverride == nil)
+    let found = await withTaskGroup(of: [String].self) { group in
+      for i in 0..<count {
+        group.addTask {
+          let key = ProfileKey(
+            modelIdentifier: "Parallel\(i),1", panelWidth: 3024, panelHeight: 1964, displayVendor: 1552,
+            displayProduct: 41227)
+          do {
+            return try withTemporaryStorageRoot {
+              try Storage.saveSeed(try notchSeedProfile(key: key, id: "p\(i)"))
+              let inside = Storage.root.path.hasPrefix(FileManager.default.temporaryDirectory.path)
+              let names = (try? FileManager.default.contentsOfDirectory(atPath: Storage.seeds.path)) ?? []
+              return [inside ? "temp" : "real", Storage.loadSeed(key)?.id ?? "none"] + names
+            }
+          } catch {
+            return ["error \(error)"]
+          }
+        }
+      }
+      var all: [[String]] = []
+      for await one in group { all.append(one) }
+      return all
+    }
+    #expect(found.count == count)
+    for one in found {
+      #expect(one.count == 3 && one[0] == "temp" && one[1].hasPrefix("p"), "\(one)")
+      #expect(one[2].hasPrefix("Parallel"), "only its own seed is in its folder: \(one)")
+    }
+    #expect(Set(found.map { $0[1] }).count == count, "every task read back its own seed")
+    let real = (try? FileManager.default.contentsOfDirectory(atPath: realSeeds.path)) ?? []
+    #expect(!real.contains { $0.hasPrefix("Parallel") }, "the real folder was written: \(real)")
   }
 }

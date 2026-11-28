@@ -19,4 +19,35 @@ import Testing
       #expect(p.maxDeviation <= 0.002, "\(name) \(p.distance)")
     }
   }
+
+  /// A circle of radius 20 and a stadium of radius 18: the inscribed radius is the offset the contour cannot take.
+  @Test(arguments: [("circle", Shapes.circleHole, 20.0), ("stadium", Shapes.stadiumHole, 18.0)])
+  func aHoleRefusesAnInwardOffsetAtOrPastItsRadius(_ name: String, _ points: [Point<PanelPixels>], _ radius: Double)
+    throws
+  {
+    let c = try Shapes.holeContour(points)
+    for method in OffsetMethod.allCases {
+      for d in [-radius, -radius - 0.001, -radius - 5, -500] {
+        do {
+          _ = try c.offset(d, method: method)
+          Issue.record("\(name) \(method) \(d): no error")
+        } catch let e as NotchedError {
+          #expect(e.code == .usage && e.message.contains("offset \(d)") && e.message.contains(c.profile.id))
+        }
+      }
+      // just under the radius: a small loop, region on the left, nothing turned inside out
+      let shape = try c.offset(-radius + 0.5, method: method)
+      #expect(!shape.loops.isEmpty && area(shape.loops) > 0, "\(name) \(method)")
+    }
+    // the refusal covers every entry that takes offsets
+    #expect(throws: NotchedError.self) { try c.offsets([-1, -radius - 1]) }
+    #expect(throws: NotchedError.self) { try c.ring(inner: -radius - 1, outer: 2) }
+    // outward and zero offsets are untouched
+    for d in [0.0, 4, 30] { #expect(!(try c.offset(d).loops.isEmpty)) }
+  }
+
+  @Test func aTopEdgeContourKeepsItsInwardOffsets() throws {
+    let c = try Shapes.contour(Shapes.shouldered)
+    for d in [-8.0, -4, -1] { #expect(!(try c.offset(d).loops.isEmpty), "\(d)") }
+  }
 }

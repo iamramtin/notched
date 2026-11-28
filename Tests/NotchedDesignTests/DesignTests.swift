@@ -132,6 +132,52 @@ import Testing
     #expect(notch.derivation.parameters["bandTop"] == nil)
   }
 
+  @Test func aHoleDerivationReplaysThroughItsBand() throws {
+    let hole = try Shapes.holeContour(Shapes.circleHole)
+    for side in [ClearanceSide.left, .right] {
+      for band in [nil, 55.0...65.0, 0.0...70.0] {
+        let found =
+          if let band { try hole.freeRectangle(side, clearance: 4, band: band) } else {
+            try hole.freeRectangle(side, clearance: 4)
+          }
+        let first = try #require(found)
+        let p = first.derivation.parameters
+        guard case .number(let bottom)? = p["bandBottom"] else {
+          Issue.record("no bandBottom in \(p)")
+          continue
+        }
+        var top = 0.0
+        if case .number(let t)? = p["bandTop"] { top = t }
+        let replay = try #require(try hole.freeRectangle(side, clearance: 4, band: top...bottom))
+        #expect(replay.rect == first.rect && p["bandHeight"] == nil, "\(side) \(String(describing: band))")
+      }
+    }
+    // a notch's default record keeps bandHeight and has no bottom key
+    let notch = try #require(try Shapes.contour(Shapes.shouldered).freeRectangle(.right, clearance: 4))
+    #expect(notch.derivation.parameters["bandHeight"] != nil && notch.derivation.parameters["bandBottom"] == nil)
+  }
+
+  @Test func sidesThatTheBandMissesAreNil() throws {
+    let hole = try Shapes.holeContour(Shapes.circleHole)
+    // the hole spans y 40 to 80; grown by 4 it spans 36 to 84
+    for band in [100.0...120.0, 0.0...30.0, 90.0...200.0, 0.0...35.9] {
+      for side in [ClearanceSide.left, .right] {
+        #expect(try hole.freeRectangle(side, clearance: 4, band: band) == nil, "\(side) \(band)")
+      }
+    }
+    #expect(try hole.freeRectangle(.left, clearance: 4, bandHeight: 30) == nil)
+    #expect(try hole.freeRectangle(.right, clearance: 4, bandHeight: 30) == nil)
+    // a band that reaches the grown hole still has room, and never overlaps the other side
+    for band in [0.0...37.0, 83.0...200.0, 55.0...65.0] {
+      let left = try #require(try hole.freeRectangle(.left, clearance: 4, band: band))
+      let right = try #require(try hole.freeRectangle(.right, clearance: 4, band: band))
+      #expect(left.rect.maxX <= right.rect.minX, "\(band)")
+    }
+    // the rectangles that remain when a band misses are the ones the other sides report
+    let rects = try hole.freeRectangles(clearance: 4, bandHeight: 30)
+    #expect(rects.map(\.side) == [.below, .above])
+  }
+
   @Test func aBandStatesTheSameRectangleAsItsHeight() throws {
     let c = try Shapes.contour(Shapes.shouldered)
     let a = try #require(try c.freeRectangle(.left, clearance: 2, bandHeight: 48))

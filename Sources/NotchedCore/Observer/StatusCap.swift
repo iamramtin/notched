@@ -47,7 +47,7 @@ func observerStatusCaps(_ logs: [TrialLog], panel: PanelConstruction?) -> [Statu
       StatusCap(
         reason: .subpixelLayoutUnverified, status: .seed,
         detail:
-          "the panel's subpixel layout is not verified by a photo; a wrong layout can move side edges by up to 0.39 px, unseen by calibration (docs/measuring.md, Subpixel layout)"
+          "the panel's subpixel layout is not verified by a photo; a wrong stripe order can move a side edge by up to 0.24 px for BGR stripes, unseen by calibration (docs/measuring.md, Subpixel layout)"
       ))
     return caps
   }

@@ -261,3 +261,124 @@ import Testing
     for (a, b) in zip(fit.curves, fit.curves.dropFirst()) { #expect(a.p3 == b.p0) }
   }
 }
+
+@Suite struct HoleFitTests {
+  private func stadium(_ fit: HoleModelFit) throws -> (c: Point<PanelPixels>, l: Double, r: Double, angle: Double) {
+    guard case .stadium(let c, let l, let r, let angle) = fit.model else {
+      Issue.record("not a stadium: \(fit.model)")
+      throw NotchedError(.profile, "not a stadium")
+    }
+    return (c, l, r, angle)
+  }
+
+  @Test func circleRecovered() throws {
+    let fit = try Shapes.holeContour(Shapes.circleHole).fitHole(.circle)
+    guard case .circle(let c, let r) = fit.model else {
+      Issue.record("not a circle: \(fit.model)")
+      return
+    }
+    #expect(abs(c.x - 1512) < 0.01 && abs(c.y - 60) < 0.01 && abs(r - 20) < 0.01, "\(fit.model)")
+    #expect(fit.maxDeviation <= 0.01 && fit.rms <= 0.01, "\(fit.maxDeviation) \(fit.rms)")
+    #expect(fit.kind == .circle && fit.status == .seed && fit.derivation.operation == "fit-circle/1")
+  }
+
+  @Test func stadiumRecovered() throws {
+    let fit = try Shapes.holeContour(Shapes.stadiumHole).fitHole(.stadium)
+    let m = try stadium(fit)
+    #expect(abs(m.c.x - 1512) < 0.01 && abs(m.c.y - 70) < 0.01, "\(fit.model)")
+    #expect(abs(m.l - 50) < 0.01 && abs(m.r - 18) < 0.01 && abs(m.angle) < 1e-4, "\(fit.model)")
+    #expect(fit.maxDeviation <= 0.01 && fit.derivation.operation == "fit-stadium/1")
+  }
+
+  @Test func tiltedStadiumRecovered() throws {
+    let fit = try Shapes.holeContour(Shapes.tiltedStadium).fitHole(.stadium)
+    let m = try stadium(fit)
+    #expect(abs(m.c.x - 1512) < 0.01 && abs(m.c.y - 70) < 0.01, "\(fit.model)")
+    #expect(abs(m.l - 50) < 0.01 && abs(m.r - 18) < 0.01 && abs(m.angle - 0.3) < 1e-4, "\(fit.model)")
+    #expect(fit.maxDeviation <= 0.01)
+  }
+
+  @Test(arguments: [Double.pi / 2, -Double.pi / 2, 2.0, -2.5])
+  func aTurnedStadiumReportsTheAngleInAHalfTurn(_ angle: Double) throws {
+    let model = HoleModel.stadium(centre: Point(x: 1512, y: 90), halfLength: 40, radius: 15, angle: angle)
+    let fit = try Shapes.holeContour(try model.outline(step: 0.2)).fitHole(.stadium)
+    let m = try stadium(fit)
+    #expect(m.angle > -Double.pi / 2 && m.angle <= Double.pi / 2, "\(fit.model)")
+    // the same shape: the angle differs from the one built by a whole number of half turns
+    let turns = (m.angle - angle) / Double.pi
+    #expect(abs(turns - turns.rounded()) < 1e-4, "\(fit.model)")
+  }
+
+  @Test func noisyCircleWithinNoise() throws {
+    let fit = try Shapes.holeContour(Shapes.noisyCircle).fitHole(.circle)
+    guard case .circle(let c, let r) = fit.model else {
+      Issue.record("not a circle: \(fit.model)")
+      return
+    }
+    #expect(abs(c.x - 1512) < 0.05 && abs(c.y - 60) < 0.05 && abs(r - 20) < 0.05, "\(fit.model)")
+    #expect(fit.maxDeviation <= 0.2 && fit.rms > 0.01 && fit.rms < 0.1, "\(fit.maxDeviation) \(fit.rms)")
+  }
+
+  @Test func noisyStadiumWithinNoise() throws {
+    let fit = try Shapes.holeContour(Shapes.noisyStadium).fitHole(.stadium)
+    let m = try stadium(fit)
+    #expect(abs(m.c.x - 1512) < 0.05 && abs(m.c.y - 70) < 0.05, "\(fit.model)")
+    #expect(abs(m.l - 50) < 0.05 && abs(m.r - 18) < 0.05 && abs(m.angle - 0.3) < 1e-3, "\(fit.model)")
+    #expect(fit.maxDeviation <= 0.2)
+  }
+
+  @Test func aCircleFitsAsAStadiumWithNoStraightPart() throws {
+    let fit = try Shapes.holeContour(Shapes.circleHole).fitHole(.stadium)
+    guard case .circle(let c, let r) = fit.model else {
+      Issue.record("not a circle: \(fit.model)")
+      return
+    }
+    #expect(fit.kind == .stadium && abs(c.x - 1512) < 0.01 && abs(c.y - 60) < 0.01 && abs(r - 20) < 0.01)
+  }
+
+  @Test func theKindsDiffer() throws {
+    let c = try Shapes.holeContour(Shapes.stadiumHole)
+    #expect(try c.fitHole(.circle).maxDeviation > 10)
+    #expect(try c.fitHole(.stadium).maxDeviation < 0.01)
+  }
+
+  @Test func holeFitNeedsClosedContour() throws {
+    let c = try Shapes.contour(Shapes.shouldered)
+    for kind in HoleModelFit.Kind.allCases {
+      do {
+        _ = try c.fitHole(kind)
+        Issue.record("fitHole(\(kind)) did not throw on a top-edge contour")
+      } catch let e as NotchedError {
+        #expect(
+          e == NotchedError(.profile, "a hole model needs a closed contour that does not meet the top edge"), "\(e)")
+      }
+    }
+  }
+
+  @Test func notchModelNeedsTopEdge() throws {
+    let c = try Shapes.holeContour(Shapes.circleHole)
+    for kind in ModelFit.Kind.allCases {
+      do {
+        _ = try c.fitModel(kind)
+        Issue.record("fitModel(\(kind)) did not throw on a hole")
+      } catch let e as NotchedError {
+        #expect(e == NotchedError(.profile, "the model needs a contour that meets the top edge"), "\(e)")
+      }
+    }
+  }
+
+  @Test func aFittedRadiusStaysAtHalfAPixelOrMore() throws {
+    // a circle of radius 0.4 is not a hole: the search keeps the radius at 0.5 or more, and the misfit shows
+    let tiny = try HoleModel.circle(centre: Point(x: 1512, y: 60), radius: 0.4).outline(step: 0.2)
+    let c = try Shapes.holeContour(tiny)
+    for kind in HoleModelFit.Kind.allCases {
+      let fit = try c.fitHole(kind)
+      #expect(fit.model.radius >= 0.5 && fit.rms > 0.05, "\(kind): \(fit.model) rms \(fit.rms)")
+    }
+  }
+
+  @Test func holeFitsRepeatToTheSameBits() throws {
+    let c = try Shapes.holeContour(Shapes.noisyStadium)
+    #expect(try c.fitHole(.stadium).model == c.fitHole(.stadium).model)
+  }
+}

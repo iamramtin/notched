@@ -623,7 +623,8 @@ struct Design: ParsableCommand {
   @Option(help: "A disc to join to the cut-out: X,Y,RADIUS in panel px.") var disc: String?
   @Option(help: "The smooth union's blend radius, px.") var blend = 8.0
   @Option(help: "The clearance for free rectangles, px.") var clearance = 4.0
-  @Flag(help: "Fit the superellipse, two-radius, and Bézier models.") var fit = false
+  @Flag(help: "Fit the superellipse, two-radius, and Bézier models; the circle, stadium, and Bézier models for a hole.")
+  var fit = false
   @Option(help: "Write an SVG preview here.") var svg: String?
   @Flag(help: "Print one JSON object.") var json = false
 
@@ -653,7 +654,8 @@ struct Design: ParsableCommand {
       union = try c.smoothUnion(with: Disc(centre: Point(x: d[0], y: d[1]), radius: d[2]), radius: blend)
     }
     let rects = try c.freeRectangles(clearance: clearance)
-    let models = fit ? try ModelFit.Kind.allCases.map { try c.fitModel($0) } : []
+    let models = fit && !c.isClosed ? try ModelFit.Kind.allCases.map { try c.fitModel($0) } : []
+    let holes = fit && c.isClosed ? try HoleModelFit.Kind.allCases.map { try c.fitHole($0) } : []
     let bezier = fit ? try c.fitBezier() : nil
 
     if let svg { try writeOutput(Array(try preview(c, polygon, ringShape, union, rects, bezier).utf8), to: svg) }
@@ -706,6 +708,12 @@ struct Design: ParsableCommand {
               "model": m.derivation.parameters["model"] ?? .null,
             ])
           }
+            + holes.map { m in
+              .object([
+                "kind": .string(m.kind.rawValue), "maxDeviation": .number(m.maxDeviation), "rms": .number(m.rms),
+                "model": m.derivation.parameters["model"] ?? .null,
+              ])
+            }
             + (bezier.map {
               [
                 .object([
@@ -757,6 +765,18 @@ struct Design: ParsableCommand {
           format:
             "fit %@: left %.3f, right %.3f, depth %.3f, corner %.3f (n %.3f), shoulder %.3f; max deviation %.3f px",
           m.kind.rawValue, v.left, v.right, v.depth, v.cornerRadius, v.exponent, v.shoulderRadius, m.maxDeviation))
+    }
+    for m in holes {
+      let fitted: String
+      switch m.model {
+      case .circle(let c, let r):
+        fitted = String(
+          format: "%@centre %.3f, %.3f, radius %.3f", m.kind == .stadium ? "no straight part, " : "", c.x, c.y, r)
+      case .stadium(let c, let l, let r, let angle):
+        fitted = String(
+          format: "centre %.3f, %.3f, half length %.3f, radius %.3f, angle %.3f°", c.x, c.y, l, r, angle * 180 / .pi)
+      }
+      lines.append(String(format: "fit %@: %@; max deviation %.3f px", m.kind.rawValue, fitted, m.maxDeviation))
     }
     if let bezier {
       lines.append(

@@ -471,6 +471,25 @@ private let holeVector = packageRoot.appendingPathComponent("vectors/schema-0.4/
     #expect(try box("below") == [0, 56, 3024, 1908])
   }
 
+  @Test func designFitsACircleAndAStadiumToAHole() throws {
+    let r = try runCLI(["design", holeVector, "--json", "--fit"])
+    #expect(r.status == 0, "\(r.stderr)")
+    let fits = try #require(try JSONValue.parse(r.stdout)["fits"]?.arrayValue)
+    #expect(fits.compactMap { $0["kind"]?.stringValue } == ["circle", "stadium", "bezier"])
+    let circle = try #require(fits.first?["model"])
+    #expect(abs((circle["centreX"]?.doubleValue ?? 0) - 1512) < 0.01)
+    #expect(abs((circle["centreY"]?.doubleValue ?? 0) - 40) < 0.01)
+    #expect(abs((circle["radius"]?.doubleValue ?? 0) - 12) < 0.01)
+    #expect((fits[0]["maxDeviation"]?.doubleValue ?? 1) < 0.01)
+    // a circle has no straight part: the stadium fit says so with the circle's keys
+    #expect(fits[1]["model"]?["halfLength"] == nil && fits[1]["model"]?["radius"] != nil)
+    #expect((fits[2]["curves"]?.doubleValue ?? 0) >= 1)
+    let text = try runCLI(["design", holeVector, "--fit"]).stdout
+    #expect(text.contains("fit circle: centre 1512.000, 40.000, radius 12.000; max deviation 0.0"))
+    #expect(text.contains("fit stadium: no straight part, centre 1512.000, 40.000, radius 12.000; max deviation"))
+    #expect(!text.contains("fit superellipse") && text.contains("fit bezier:"))
+  }
+
   @Test func designTextAndPreviewOnAHole() throws {
     let dir = try scratch()
     defer { try? FileManager.default.removeItem(at: dir) }

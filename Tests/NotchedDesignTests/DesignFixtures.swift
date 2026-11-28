@@ -67,17 +67,20 @@ enum Shapes {
   static let tiltedStadium: [Point<PanelPixels>] = try! HoleModel.stadium(
     centre: Point(x: 1512, y: 70), halfLength: 50, radius: 18, angle: 0.3
   ).outline(step: 0.2)
-  /// `circleHole` with each vertex moved along its normal by Gaussian noise of 0.05 px (seed 11).
-  static let noisyCircle: [Point<PanelPixels>] = {
-    var rng = SplitMix64(seed: 11)
-    let p = circleHole
+  /// `points` with each vertex moved along its normal by Gaussian noise of 0.05 px.
+  static func noisy(_ p: [Point<PanelPixels>], seed: UInt64) -> [Point<PanelPixels>] {
+    var rng = SplitMix64(seed: seed)
     return p.indices.map { i in
       let a = p[(i + p.count - 1) % p.count]
       let b = p[(i + 1) % p.count]
       let n = Vector<PanelPixels>(dx: b.y - a.y, dy: -(b.x - a.x)).unit
       return p[i] + n * (0.05 * rng.gaussian())
     }
-  }()
+  }
+  /// `circleHole` with 0.05 px of noise along the normal (seed 11).
+  static let noisyCircle = noisy(circleHole, seed: 11)
+  /// `tiltedStadium` with 0.05 px of noise along the normal (seed 12).
+  static let noisyStadium = noisy(tiltedStadium, seed: 12)
   /// A circle of radius 12 at (1512, 14): its top, 2 px below the panel's edge, leaves no room above at clearance 4.
   static let highHole: [Point<PanelPixels>] = try! HoleModel.circle(centre: Point(x: 1512, y: 14), radius: 12)
     .outline(step: 0.2)

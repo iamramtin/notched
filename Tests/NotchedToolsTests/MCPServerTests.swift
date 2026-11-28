@@ -297,6 +297,21 @@ func tool(_ server: inout MCPServer, _ name: String, _ arguments: String, id: In
       try r?["structuredContent"]?.canonicalCompact()
         == Operations.coverage(p, mode: DisplayMode(width: 1512, height: 982)).canonicalCompact())
   }
+
+  /// A mode over the raster limit is a usage error naming the limit, and the tool's schema states the limit.
+  @Test func coverageOverTheRasterLimitIsRefused() throws {
+    var s = try started()
+    let side = Operations.maxRasterSide + 1
+    let r = try tool(&s, "get_coverage", #"{"profile":"\#(seedVector)","display_mode":"\#(side)x10"}"#)["result"]
+    #expect(r?["isError"] == .bool(true), "\(String(describing: r))")
+    #expect(r?["structuredContent"]?["error"]?.stringValue == "usage")
+    #expect(r?["structuredContent"]?["message"]?.stringValue?.contains("\(Operations.maxRasterSide)") == true)
+    let listed = try #require(try call(&s, #"{"jsonrpc":"2.0","id":3,"method":"tools/list"}"#))
+    let tools = try #require(listed["result"]?["tools"]?.arrayValue)
+    let coverage = try #require(tools.first { $0["name"]?.stringValue == "get_coverage" })
+    let described = coverage["inputSchema"]?["properties"]?["display_mode"]?["description"]?.stringValue
+    #expect(described?.contains("\(Operations.maxRasterSide)") == true, "\(String(describing: described))")
+  }
 }
 
 @Suite struct OperationsTests {

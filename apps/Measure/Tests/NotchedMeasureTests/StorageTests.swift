@@ -289,6 +289,14 @@ extension StorageTests {
     }
   }
 
+  /// A blocked report has no profile; its kind then comes from its estimates' segments.
+  @Test func aBlockedReportKeepsItsKind() {
+    #expect(cutoutKind(profileKind: nil, segments: [.holeTop, .holeArcLeft]) == .hole)
+    #expect(cutoutKind(profileKind: nil, segments: [.sideLeft, .bottom]) == .notch)
+    #expect(cutoutKind(profileKind: nil, segments: []) == .notch)
+    #expect(cutoutKind(profileKind: .hole, segments: [.sideLeft]) == .hole)
+  }
+
   /// A hole's report draws no reported notch rectangle and states no panel-centre line.
   @Test func aHoleReportStatesNoNotchFacts() {
     let c = Interval(value: 1512, lower: 1511.5, upper: 1512.5)

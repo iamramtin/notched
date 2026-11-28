@@ -213,8 +213,8 @@ import Testing
       (try? ReleaseAssets.build([("a.json", Self.seed(withID: "x")), ("b.json", Self.seed(withID: "y"))])) != nil)
   }
 
-  /// An id ending in `.digests` is refused, naming its file, alone or beside another profile: its digests file
-  /// would be read as a profile file, so its set could never be checked.
+  /// An id ending in `.digests` is refused, naming its file, alone or beside another profile: the profile file
+  /// `x.digests.json` would be taken for a digests file, so its set could never be checked.
   @Test func buildRefusesAnIDEndingInDigests() throws {
     func refusal(_ sources: [(name: String, bytes: [UInt8])]) -> NotchedError? {
       do { _ = try ReleaseAssets.build(sources) } catch let e as NotchedError { return e } catch { return nil }
@@ -223,11 +223,31 @@ import Testing
     for id in ["x.digests", "a.b.digests"] {
       let alone = refusal([("odd.json", Self.seed(withID: id))])
       #expect(alone?.code == .profile && alone?.message.hasPrefix("odd.json has the profile id \(id)") == true)
+      #expect(alone?.message.contains("its profile file \(id).json would be taken for a digests file") == true)
     }
     let beside = refusal([("a.json", Self.seed(withID: "x")), ("b.json", Self.seed(withID: "x.digests"))])
     #expect(beside?.code == .profile && beside?.message.hasPrefix("b.json has the profile id x.digests") == true)
     // an id that merely contains the word is fine
-    #expect((try? ReleaseAssets.build([("a.json", Self.seed(withID: "digests"))])) != nil)
+    let built = try? ReleaseAssets.build([("a.json", Self.seed(withID: "digests"))])
+    #expect(built != nil)
+  }
+
+  /// A profile with a cut-out whose panel is over the raster limit fails as a `profile` error naming its file, not as
+  /// a usage error about a display mode nobody gave.
+  @Test func buildRefusesAPanelOverTheRasterLimit() throws {
+    var p = try Profile.decode(JSONValue.parse(Self.seedBytes))
+    let key = p.key
+    p.key = ProfileKey(
+      modelIdentifier: key.modelIdentifier, panelWidth: Operations.maxRasterSide + 1, panelHeight: key.panelHeight,
+      displayVendor: key.displayVendor, displayProduct: key.displayProduct)
+    let bytes = try p.sealed().fileBytes()
+    do {
+      _ = try ReleaseAssets.build([("wide.json", bytes)])
+      Issue.record("built a set for a panel over the limit")
+    } catch let e as NotchedError {
+      #expect(e.code == .profile && e.message.hasPrefix("wide.json "), "\(e)")
+      #expect(e.message.contains("\(Operations.maxRasterSide + 1)×") && e.message.contains("over the limit"), "\(e)")
+    }
   }
 
   /// One rule says which files are profile files: not dot-files, not digests files, only `.json`.

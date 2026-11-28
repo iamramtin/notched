@@ -184,40 +184,59 @@ func targetSession(
     let start = try rigStart()
     let shorter = min(start.key.panelWidth, start.key.panelHeight)
     let distance = (shorter - 1) / 2
-    let cases: [(field: String, bad: JSONValue)] = [
-      ("target perSide", targetSession(start, target: ["perSide": .integer(-1)])),
-      ("target perSide", targetSession(start, target: ["perSide": .integer(0)])),
-      ("target fiducialSide", targetSession(start, target: ["fiducialSide": .integer(0)])),
-      ("target margin", targetSession(start, target: ["margin": .integer(-1)])),
-      ("target gap", targetSession(start, target: ["gap": .integer(-1)])),
-      ("photometry margin", targetSession(start, photometry: ["margin": .integer(-500)])),
+    let cases: [(field: String, bad: JSONValue, says: String)] = [
+      ("target perSide", targetSession(start, target: ["perSide": .integer(-1)]), "at least 1"),
+      ("target perSide", targetSession(start, target: ["perSide": .integer(0)]), "at least 1"),
+      ("target fiducialSide", targetSession(start, target: ["fiducialSide": .integer(0)]), "at least 1"),
+      ("target margin", targetSession(start, target: ["margin": .integer(-1)]), "at least 0"),
+      ("target gap", targetSession(start, target: ["gap": .integer(-1)]), "at least 0"),
+      ("photometry margin", targetSession(start, photometry: ["margin": .integer(-500)]), "at least 0"),
       // above the cap, tied to the panel (a trap before)
-      ("target margin", targetSession(start, target: ["margin": .integer(1 << 62)])),
-      ("target margin", targetSession(start, target: ["margin": .integer(distance + 1)])),
-      ("target gap", targetSession(start, target: ["gap": .integer(1 << 62)])),
-      ("target gap", targetSession(start, target: ["gap": .integer(distance + 1)])),
-      ("photometry margin", targetSession(start, photometry: ["margin": .integer(1 << 62)])),
-      ("photometry margin", targetSession(start, photometry: ["margin": .integer(distance + 1)])),
-      ("target fiducialSide", targetSession(start, target: ["fiducialSide": .integer(shorter + 1)])),
-      ("target perSide", targetSession(start, target: ["perSide": .integer(4_000_000_000_000)])),
-      ("target perSide", targetSession(start, target: ["perSide": .integer(shorter / 8 + 1)])),
-      ("photometry pitch", targetSession(start, photometry: ["pitch": .integer(TargetSpec.maxPitch + 1)])),
-      ("photometry pitch", targetSession(start, photometry: ["pitch": .integer(4000)])),
+      ("target margin", targetSession(start, target: ["margin": .integer(1 << 62)]), "at most \(distance)"),
+      ("target margin", targetSession(start, target: ["margin": .integer(distance + 1)]), "at most \(distance)"),
+      ("target gap", targetSession(start, target: ["gap": .integer(1 << 62)]), "at most \(distance)"),
+      ("target gap", targetSession(start, target: ["gap": .integer(distance + 1)]), "at most \(distance)"),
+      ("photometry margin", targetSession(start, photometry: ["margin": .integer(1 << 62)]), "at most \(distance)"),
+      (
+        "photometry margin", targetSession(start, photometry: ["margin": .integer(distance + 1)]), "at most \(distance)"
+      ),
+      (
+        "target fiducialSide", targetSession(start, target: ["fiducialSide": .integer(shorter + 1)]),
+        "at most \(shorter)"
+      ),
+      (
+        "target perSide", targetSession(start, target: ["perSide": .integer(4_000_000_000_000)]),
+        "at most \(shorter / 8)"
+      ),
+      (
+        "target perSide", targetSession(start, target: ["perSide": .integer(shorter / 8 + 1)]), "at most \(shorter / 8)"
+      ),
+      (
+        "photometry pitch", targetSession(start, photometry: ["pitch": .integer(TargetSpec.maxPitch + 1)]),
+        "at most \(TargetSpec.maxPitch)"
+      ),
+      (
+        "photometry pitch", targetSession(start, photometry: ["pitch": .integer(4000)]),
+        "at most \(TargetSpec.maxPitch)"
+      ),
       // present but not an integer: an error, not the default
-      ("target margin", targetSession(start, target: ["margin": .string("30")])),
-      ("target gap", targetSession(start, target: ["gap": .number(30.5)])),
-      ("target perSide", targetSession(start, target: ["perSide": .bool(true)])),
-      ("target fiducialSide", targetSession(start, target: ["fiducialSide": .string("8")])),
-      ("photometry margin", targetSession(start, photometry: ["margin": .number(1.5)])),
-      ("photometry pitch", targetSession(start, photometry: ["pitch": .string("4")])),
+      ("target margin", targetSession(start, target: ["margin": .string("30")]), "must be an integer"),
+      ("target gap", targetSession(start, target: ["gap": .number(30.5)]), "must be an integer"),
+      ("target perSide", targetSession(start, target: ["perSide": .bool(true)]), "must be an integer"),
+      ("target fiducialSide", targetSession(start, target: ["fiducialSide": .string("8")]), "must be an integer"),
+      ("photometry margin", targetSession(start, photometry: ["margin": .number(1.5)]), "must be an integer"),
+      ("photometry pitch", targetSession(start, photometry: ["pitch": .string("4")]), "must be an integer"),
     ]
-    for (field, bad) in cases {
+    for (field, bad, says) in cases {
       for decode in [{ _ = try TargetSpec.decode(bad) }, { _ = try Session.decode(bad) }] {
         do {
           try decode()
           Issue.record("decoded \(field) in \(bad)")
         } catch let e as NotchedError {
-          #expect(e.code == .usage && e.message.contains(field), "\(field): \(e)")
+          #expect(e.code == .usage && e.message.contains(field) && e.message.contains(says), "\(field): \(e)")
+          // only a panel-derived limit is said to hold on this panel; the pitch limit is fixed
+          #expect(
+            e.message.contains("on this panel") == (says.hasPrefix("at most") && field != "photometry pitch"), "\(e)")
         }
       }
     }
@@ -234,6 +253,32 @@ func targetSession(
           "margin": .integer(distance), "gap": .integer(distance), "perSide": .integer(shortest),
           "fiducialSide": .integer(8),
         ], photometry: ["margin": .integer(distance), "pitch": .integer(TargetSpec.maxPitch)]))
+  }
+
+  /// `referenceClearance` is a number, decimals included; any other present value is a usage error naming it, not the
+  /// default.
+  @Test func referenceClearanceIsANumber() throws {
+    let start = try rigStart()
+    func session(_ clearance: JSONValue?) throws -> Session {
+      var photometry: [String: JSONValue] = ["pitch": .integer(3)]
+      photometry["referenceClearance"] = clearance
+      var document = try #require(targetSession(start, photometry: photometry).objectValue)
+      document["phases"] = .array(
+        GridPhase.all(pitch: 3).map { .object(["dx": .integer($0.dx), "dy": .integer($0.dy), "photo": .string("p")]) })
+      document["photos"] = .array([.string("e")])
+      return try Session.decode(.object(document))
+    }
+    #expect(try session(nil).referenceClearance == 3)
+    #expect(try session(.number(2.5)).referenceClearance == 2.5)
+    #expect(try session(.integer(4)).referenceClearance == 4)
+    for bad: JSONValue in [.string("x"), .bool(true), .null, .array([])] {
+      do {
+        _ = try session(bad)
+        Issue.record("decoded \(bad)")
+      } catch let e as NotchedError {
+        #expect(e.code == .usage && e.message.contains("photometry referenceClearance must be a number"), "\(e)")
+      }
+    }
   }
 
   /// A photometry margin that leaves no lit area on the panel is refused by the plan, not drawn as black frames.

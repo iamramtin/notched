@@ -1059,25 +1059,29 @@ private let imageIO: Bool = {
     #expect(
       r.status == 2 && code(r) == "usage" && r.stdout.contains("sides of the region"), "\(r.status) \(r.stdout)")
     // fields out of range: a usage error naming the field, never a trap
-    for (field, extra) in [
-      ("target perSide", ["target": JSONValue.object(["perSide": .integer(-1)])]),
-      ("target fiducialSide", ["target": .object(["fiducialSide": .integer(0)])]),
-      ("target margin", ["target": .object(["margin": .integer(-1)])]),
-      ("target gap", ["target": .object(["gap": .integer(-1)])]),
-      ("photometry margin", ["photometry": .object(["margin": .integer(-500)])]),
-      ("target margin", ["target": .object(["margin": .integer(1 << 62)])]),
-      ("target gap", ["target": .object(["gap": .integer(1 << 62)])]),
-      ("photometry margin", ["photometry": .object(["margin": .integer(1 << 62)])]),
-      ("target fiducialSide", ["target": .object(["fiducialSide": .integer(1 << 40)])]),
-      ("target perSide", ["target": .object(["perSide": .integer(4_000_000_000_000)])]),
-      ("photometry pitch", ["photometry": .object(["pitch": .integer(4000)])]),
-      ("target margin", ["target": .object(["margin": .string("30")])]),
-      ("photometry margin", ["photometry": .object(["margin": .number(12.5)])]),
+    let shorter = min(Self.panelWidth, Self.panelHeight)
+    let distance = (shorter - 1) / 2
+    for (field, extra, says) in [
+      ("target perSide", ["target": JSONValue.object(["perSide": .integer(-1)])], "at least 1"),
+      ("target fiducialSide", ["target": .object(["fiducialSide": .integer(0)])], "at least 1"),
+      ("target margin", ["target": .object(["margin": .integer(-1)])], "at least 0"),
+      ("target gap", ["target": .object(["gap": .integer(-1)])], "at least 0"),
+      ("photometry margin", ["photometry": .object(["margin": .integer(-500)])], "at least 0"),
+      ("target margin", ["target": .object(["margin": .integer(1 << 62)])], "at most \(distance)"),
+      ("target gap", ["target": .object(["gap": .integer(1 << 62)])], "at most \(distance)"),
+      ("photometry margin", ["photometry": .object(["margin": .integer(1 << 62)])], "at most \(distance)"),
+      ("target fiducialSide", ["target": .object(["fiducialSide": .integer(1 << 40)])], "at most \(shorter)"),
+      ("target perSide", ["target": .object(["perSide": .integer(4_000_000_000_000)])], "at most \(shorter / 8)"),
+      ("photometry pitch", ["photometry": .object(["pitch": .integer(4000)])], "at most \(TargetSpec.maxPitch)"),
+      ("target margin", ["target": .object(["margin": .string("30")])], "must be an integer"),
+      ("photometry margin", ["photometry": .object(["margin": .number(12.5)])], "must be an integer"),
     ] {
       try writeSession(in: dir, method: "photometry", extra: extra)
       r = try runCLI(["target", session, "--out", out, "--json"])
       let message = (try? JSONValue.parse(Array(r.stdout.utf8)))?["message"]?.stringValue ?? ""
-      #expect(r.status == 2 && code(r) == "usage" && message.contains(field), "\(field): \(r.status) \(r.stdout)")
+      #expect(
+        r.status == 2 && code(r) == "usage" && message.contains(field) && message.contains(says),
+        "\(field): \(r.status) \(r.stdout)")
     }
     // a directory that cannot be made: its parent is a file
     try writeSession(in: dir, method: "edge-integration")
@@ -1406,7 +1410,7 @@ private func readFileBytes(_ path: String) throws -> [UInt8] {
     #expect(empty.status == 1 && empty.stdout.contains("\"error\":\"profile\""), "\(empty.stdout)")
   }
 
-  /// A missing or unreadable `--profiles` folder, and an `--out` that is a file, are `file` errors with the tool's own
+  /// A missing or unreadable `--profiles` folder, an unreadable `--out` folder, and an `--out` that is a file, are `file` errors with the tool's own
   /// message naming the folder: exit 1, the same for `--check`.
   @Test func unreadableFoldersAreFileErrors() throws {
     let dir = try scratch()
@@ -1430,6 +1434,16 @@ private func readFileBytes(_ path: String) throws -> [UInt8] {
     let asFile = try runCLI(["release-assets", "--out", aFile.path, "--profiles", folder.path, "--json"])
     #expect(asFile.status == 1 && asFile.stdout.contains("\"error\":\"file\""), "\(asFile.stdout)")
     #expect(asFile.stdout.contains("is a file, not a folder"), "\(asFile.stdout)")
+    // an existing --out folder that cannot be read (a superuser reads any folder, so the case is skipped then)
+    if getuid() != 0 {
+      let locked = dir.appendingPathComponent("locked")
+      try FileManager.default.createDirectory(at: locked, withIntermediateDirectories: false)
+      try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: locked.path)
+      defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked.path) }
+      let run = try runCLI(["release-assets", "--out", locked.path, "--profiles", folder.path, "--json"])
+      #expect(run.status == 1 && run.stdout.contains("\"error\":\"file\""), "\(run.stdout)")
+      #expect(run.stdout.contains("cannot read the folder \(locked.path)"), "\(run.stdout)")
+    }
     // --check of a missing folder is the same contract
     let check = try runCLI(["release-assets", "--check", missing, "--json"])
     #expect(check.status == 1 && check.stdout.contains("\"error\":\"file\""), "\(check.stdout)")

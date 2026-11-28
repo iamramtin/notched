@@ -264,6 +264,7 @@ private func denseSolve(_ matrix: [[Double]], _ rhs: [Double]) -> [Double] {
     #expect(r.eligibleStatus == .measured)
     // Which gate holds it at `measured` (`canCorroborate`, with both sessions' task-agreement passed and two dates):
     // session 1's fatigue check fails (a block's lapse rate above the 0.1 limit); the vernier spread passes in both.
+    // A seeded characterisation: the margin is small (0.106 against 0.1), so a change to the lapse estimate can flip it.
     #expect(!r.summary.canCorroborate)
     func check(_ name: String, _ session: Int) -> ObserverCheck? {
       r.checks.first { $0.name == "\(name) (session \(session))" }

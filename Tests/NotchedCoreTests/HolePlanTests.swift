@@ -192,9 +192,9 @@ import Testing
     // a hole seed with a vertex 0.04 px below the top edge meets it within tolerance
     var nearTop = hole
     nearTop[0] = Point(x: nearTop[0].x, y: 0.04)
-    #expect(throws: NotchedError.self) {
+    #expect {
       try samplePlan(contour: nearTop, panelWidth: 3024, panelHeight: 1964, seedKind: .hole)
-    }
+    } throws: { ($0 as? NotchedError)?.message.contains("a hole seed's contour meets") == true }
     #expect(
       try samplePlan(contour: hole, panelWidth: 3024, panelHeight: 1964, seedKind: .hole)
         == samplePlan(contour: hole, panelWidth: 3024, panelHeight: 1964))

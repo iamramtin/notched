@@ -964,22 +964,27 @@ func vertexTally(_ p: Profile) -> [String: (inside: Int, total: Int)] {
       #"{"technology":"lcd","subpixelLayout":{"name":"rgb-stripe","verification":"photo","photoDigest":"\#(Self.photo)"}}"#
     #expect(try decode(good) == Self.verified)
     #expect(try decode(#"{"technology":"oled"}"#) == PanelConstruction(technology: .oled))
-    let bad = [
-      #"{"technology":"lcd","subpixelLayout":{"name":"rgb-stripe","verification":"photo"}}"#,
-      #"{"technology":"lcd","extra":1}"#,
-      #"{"technology":"lcd","subpixelLayout":{"name":"x","verification":"none","note":"y"}}"#,
-      #"{"technology":"lcd","subpixelLayout":{"name":"x","verification":"photo","photoDigest":"sha256:abc"}}"#,
-      #"{"technology":"lcd","subpixelLayout":{"name":"RGB stripe","verification":"none"}}"#,
-      #"{"technology":"lcd","subpixelLayout":{"name":"","verification":"none"}}"#,
-      #"{"technology":"crt"}"#, "not json",
+    // each input with the text a violation must carry
+    let bad: [(text: String, names: String)] = [
+      (#"{"technology":"lcd","subpixelLayout":{"name":"rgb-stripe","verification":"photo"}}"#, "/subpixelLayout"),
+      (#"{"technology":"lcd","extra":1}"#, "unknown key extra"),
+      (#"{"technology":"lcd","subpixelLayout":{"name":"x","verification":"none","note":"y"}}"#, "subpixelLayout.note"),
+      (
+        #"{"technology":"lcd","subpixelLayout":{"name":"x","verification":"photo","photoDigest":"sha256:abc"}}"#,
+        "subpixelLayout.photoDigest"
+      ),
+      (#"{"technology":"lcd","subpixelLayout":{"name":"RGB stripe","verification":"none"}}"#, "subpixelLayout.name"),
+      (#"{"technology":"lcd","subpixelLayout":{"name":"","verification":"none"}}"#, "subpixelLayout.name"),
+      (#"{"technology":"crt"}"#, "/technology"), ("not json", "not JSON"),
     ]
-    for text in bad {
+    for (text, names) in bad {
       do {
         _ = try decode(text)
         Issue.record("accepted: \(text)")
       } catch let e as NotchedError {
         #expect(e.code == .file, "\(text)")
         #expect(e.message.hasPrefix("panel description: "), "\(text)")
+        #expect(e.message.contains(names), "\(text): \(e.message)")
       }
     }
   }

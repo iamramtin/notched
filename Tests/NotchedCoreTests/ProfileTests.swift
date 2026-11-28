@@ -779,6 +779,18 @@ extension RowMask {
       try validateProfile(bytes: try weak.sealed().fileBytes()).problems.contains {
         $0.hasPrefix("observer-layout-unverified")
       })
+    // a photo-verified layout that is neither rgb-stripe nor bgr-stripe does not lift the rule either
+    for name in ["pentile", "uniform"] {
+      var other = measured
+      other.panel = SubpixelLayoutCapTests.panel(name, verification: .photo(digest: SubpixelLayoutCapTests.photo))
+      #expect(
+        try validateProfile(bytes: try other.sealed().fileBytes()).problems.contains {
+          $0.hasPrefix("observer-layout-unverified")
+        }, "\(name)")
+    }
+    var bgr = measured
+    bgr.panel = SubpixelLayoutCapTests.panel("bgr-stripe", verification: .photo(digest: SubpixelLayoutCapTests.photo))
+    #expect(try validateProfile(bytes: try bgr.sealed().fileBytes()).problems == [])
     let camera = try syntheticProfile(status: .measured)
     #expect(try validateProfile(bytes: try camera.fileBytes()).problems == [])
   }

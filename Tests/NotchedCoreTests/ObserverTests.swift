@@ -864,21 +864,28 @@ func vertexTally(_ p: Profile) -> [String: (inside: Int, total: Int)] {
   }
 
   @Test func mismatchedLayoutCapsAtSeed() throws {
-    for name in ["bgr-stripe", "pentile"] {
+    for name in ["bgr-stripe", "pentile", "uniform"] {
       let r = try reduceObserverLogs([Self.log], panel: Self.panel(name, verification: .photo(digest: Self.photo)))
       #expect(r.profile?.status == .seed && r.statusCaps.map(\.reason) == [.subpixelLayoutMismatch], "\(name)")
     }
-    let uniform = try ObserverRig.log(seed: 41, simulated: false, subpixels: .uniform)
-    let r = try reduceObserverLogs([uniform], panel: Self.verified)
-    // the simulator draws under the assumed layout, so a log that claims the evenly lit pixel may fail a calibration
-    // check and give no profile; the caps are reported either way
-    #expect(r.statusCaps.map(\.reason) == [.subpixelLayoutMismatch] && (r.profile?.status ?? .seed) == .seed)
+    // a log with no named layout (evenly lit pixel) is always capped, whatever name a verified panel gives, `uniform`
+    // included
+    let uniform = try ObserverRig.log(seed: 1, simulated: false, subpixels: .uniform)
+    for name in ["rgb-stripe", "bgr-stripe", "uniform"] {
+      let r = try reduceObserverLogs([uniform], panel: Self.panel(name, verification: .photo(digest: Self.photo)))
+      #expect(r.statusCaps.map(\.reason) == [.subpixelLayoutMismatch], "\(name)")
+      #expect(try #require(r.profile, "\(name)").status == .seed, "\(name)")
+    }
+  }
+
+  @Test func matchingBGRLayoutLiftsTheCap() throws {
     let bgr = SubpixelLayout(
       order: .bgr, weights: SubpixelLayout.assumed.weights, apertureWidth: 0.8, apertureHeight: 0.9, verified: false)
     let bgrLog = try ObserverRig.log(seed: 41, simulated: false, subpixels: bgr)
     let match = try reduceObserverLogs(
       [bgrLog], panel: Self.panel("bgr-stripe", verification: .photo(digest: Self.photo)))
-    #expect(match.statusCaps.isEmpty && (match.profile.map { $0.status == .measured } ?? true))
+    #expect(match.statusCaps.isEmpty)
+    #expect(try #require(match.profile).status == .measured)
   }
 
   @Test func verifiedLayoutAllowsCorroboration() throws {
@@ -935,6 +942,8 @@ func vertexTally(_ p: Profile) -> [String: (inside: Int, total: Int)] {
       #"{"technology":"lcd","extra":1}"#,
       #"{"technology":"lcd","subpixelLayout":{"name":"x","verification":"none","note":"y"}}"#,
       #"{"technology":"lcd","subpixelLayout":{"name":"x","verification":"photo","photoDigest":"sha256:abc"}}"#,
+      #"{"technology":"lcd","subpixelLayout":{"name":"RGB stripe","verification":"none"}}"#,
+      #"{"technology":"lcd","subpixelLayout":{"name":"","verification":"none"}}"#,
       #"{"technology":"crt"}"#, "not json",
     ]
     for text in bad {

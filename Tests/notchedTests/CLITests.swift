@@ -1249,7 +1249,7 @@ private func readFileBytes(_ path: String) throws -> [UInt8] {
   @Test func noneProfileIsRefused() throws {
     let none = packageRoot.appendingPathComponent("vectors/schema-0.4/profile-synthetic-none.json").path
     let run = try runCLI(["export", none, "--format", "coverage-png"])
-    #expect(run.status == 1 && run.stderr.contains("cutout kind none"), "\(run.stderr)")
+    #expect(run.status == 1 && run.stderr.contains("cutout-none-refused"), "\(run.stderr)")
   }
 
   /// The svg document's bytes, captured from the command before its builder moved into the operations, with the
@@ -1267,13 +1267,12 @@ private func readFileBytes(_ path: String) throws -> [UInt8] {
 @Suite struct ReleaseAssetsCommandTests {
   private static let vectors = packageRoot.appendingPathComponent("vectors/schema-0.4")
 
-  /// A folder holding copies of the seed, hole, and none vectors.
+  /// A folder holding copies of the seed and hole vectors.
   private func profileFolder(in dir: URL) throws -> URL {
     let folder = dir.appendingPathComponent("profiles")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     for source in [
       URL(fileURLWithPath: seedVector), Self.vectors.appendingPathComponent("profile-synthetic-hole.json"),
-      Self.vectors.appendingPathComponent("profile-synthetic-none.json"),
     ] {
       try FileManager.default.copyItem(at: source, to: folder.appendingPathComponent(source.lastPathComponent))
     }
@@ -1309,11 +1308,11 @@ private func readFileBytes(_ path: String) throws -> [UInt8] {
     let a = try files(dir.appendingPathComponent("a"))
     let fromEmpty = try files(empty)
     #expect(a == fromEmpty)
-    #expect(a.count == 4 + 4 + 2 + 1, "\(a.keys.sorted())")
+    #expect(a.count == 4 + 4 + 1, "\(a.keys.sorted())")
     #expect(first.stdout == second.stdout)
     #expect(
       first.stdout
-        == "synthetic-hole: 4 files\nsynthetic-none: cutout kind none: profile JSON and digests only (no outline)\nsynthetic-seed: 4 files\n",
+        == "synthetic-hole: 4 files\nsynthetic-seed: 4 files\n",
       "\(first.stdout)")
     // the published profiles, twice
     let p1 = try runCLI(["release-assets", "--out", dir.appendingPathComponent("p1").path])
@@ -1366,6 +1365,19 @@ private func readFileBytes(_ path: String) throws -> [UInt8] {
     #expect(written["synthetic-seed.coverage.png"] == png.data)
     let svg = try runCLIBytes(["export", seedVector, "--format", "svg"])
     #expect(written["synthetic-seed.svg"] == svg.data)
+  }
+
+  /// A folder holding the none vector is refused whole, with the named problem, and nothing is written.
+  @Test func aNoneProfileInTheFolderIsRefused() throws {
+    let dir = try scratch()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let folder = try profileFolder(in: dir)
+    let none = Self.vectors.appendingPathComponent("profile-synthetic-none.json")
+    try FileManager.default.copyItem(at: none, to: folder.appendingPathComponent(none.lastPathComponent))
+    let out = dir.appendingPathComponent("o")
+    let run = try runCLI(["release-assets", "--out", out.path, "--profiles", folder.path])
+    #expect(run.status == 1 && run.stderr.contains("cutout-none-refused"), "\(run.stderr)")
+    #expect(!FileManager.default.fileExists(atPath: out.path))
   }
 
   @Test func refusals() throws {
@@ -1531,7 +1543,7 @@ private func readFileBytes(_ path: String) throws -> [UInt8] {
     let text = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
     process.waitUntilExit()
     #expect(process.terminationStatus == 0, "\(text)")
-    #expect(text.split(separator: "\n").filter { $0.hasSuffix(": OK") }.count == 10, "\(text)")
+    #expect(text.split(separator: "\n").filter { $0.hasSuffix(": OK") }.count == 8, "\(text)")
   }
 }
 

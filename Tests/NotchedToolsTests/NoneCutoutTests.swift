@@ -4,11 +4,13 @@ import NotchedDesign
 import NotchedTools
 import Testing
 
-/// A profile whose cut-out kind is none has no contour: it is described, and every geometry operation refuses it
-/// with a `profile` error instead of trapping.
+/// A profile whose cut-out kind is none is refused by validation, so no tool or loader returns one. A decoded one (the
+/// report keeps the profile it decoded) has no contour: it is described, and every geometry operation still refuses
+/// it with a `profile` error instead of trapping.
 @Suite struct NoneCutoutTests {
   static let directory = packageRoot.appendingPathComponent("vectors/schema-0.4").path
-  let profile = try! loadProfile(atPath: directory + "/profile-synthetic-none.json")
+  static let path = directory + "/profile-synthetic-none.json"
+  let profile = try! validateProfile(bytes: [UInt8](FileManager.default.contents(atPath: path)!)).profile!
 
   func started() -> MCPServer {
     var s = MCPServer(profileDirectories: [Self.directory])
@@ -48,26 +50,21 @@ import Testing
     #expect(o["cutout"] == nil && o["panel"] == nil)
   }
 
-  @Test func getProfileDescribesIt() throws {
-    var s = started()
-    let r = try tool(&s, "get_profile", #"{"profile":"synthetic-none"}"#)["result"]
-    #expect(r?["isError"] == .bool(false))
-    #expect(r?["structuredContent"]?["vertices"] == .integer(0))
-    #expect(r?["structuredContent"]?["bounds"] == .null)
+  @Test func validationRefusesIt() throws {
+    let report = try validateProfile(bytes: [UInt8](try Data(contentsOf: URL(fileURLWithPath: Self.path))))
+    #expect(report.problems.count == 1 && report.problems[0].hasPrefix("cutout-none-refused: "), "\(report.problems)")
+    #expect(throws: NotchedError.self) { _ = try loadProfile(atPath: Self.path) }
   }
 
-  @Test(arguments: [
-    ("get_coverage", #"{"profile":"synthetic-none"}"#),
-    ("export_path", #"{"profile":"synthetic-none","format":"svg-path"}"#),
-    ("export_path", #"{"profile":"synthetic-none","format":"svg-path","offset":2}"#),
-    ("validate_shape", #"{"profile":"synthetic-none","svg_or_path":"M0 0 H1 V1 Z"}"#),
-  ])
-  func geometryToolsFailWithAProfileError(name: String, arguments: String) throws {
+  /// By id the profile is not among the valid ones; by path it is refused with the named problem.
+  @Test func toolsDoNotReturnIt() throws {
     var s = started()
-    let r = try tool(&s, name, arguments)["result"]
-    #expect(r?["isError"] == .bool(true), "\(name)")
-    #expect(r?["structuredContent"]?["error"]?.stringValue == "profile", "\(name)")
-    #expect(r?["structuredContent"]?["message"]?.stringValue?.contains("cutout kind none") == true, "\(name)")
+    let byID = try tool(&s, "get_profile", #"{"profile":"synthetic-none"}"#)["result"]
+    #expect(byID?["isError"] == .bool(true))
+    #expect(byID?["structuredContent"]?["error"]?.stringValue == "profile")
+    let byPath = try tool(&s, "get_profile", #"{"profile":"\#(Self.path)"}"#)["result"]
+    #expect(byPath?["isError"] == .bool(true))
+    #expect(byPath?["structuredContent"]?["message"]?.stringValue?.contains("cutout-none-refused") == true)
   }
 
   @Test func operationsRefuseIt() {

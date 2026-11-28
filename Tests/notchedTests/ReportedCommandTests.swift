@@ -92,7 +92,7 @@ private func scratch() throws -> URL {
     #expect(invalid.status == 1)
     let e = try JSONValue.parse(invalid.stdout)
     #expect(e["error"] == .string("file") && e["message"]?.stringValue?.contains("rectangle-mismatch") == true)
-    // a profile with no contour: exit 1, code profile
+    // a profile of kind none is refused by validation: exit 1, code profile
     let none = try run(["compare", noneVector, "--record", nativeRecord, "--json"])
     let noneDoc = try JSONValue.parse(none.stdout)
     #expect(none.status == 1 && noneDoc["error"] == .string("profile"))

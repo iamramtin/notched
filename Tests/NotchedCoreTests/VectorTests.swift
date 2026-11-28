@@ -230,7 +230,7 @@ private let polygons: [(name: String, points: [(Double, Double)], bounds: PixelR
   }
 
   /// A profile vector: its file holds the fixture's canonical form, validates, and decodes back to the fixture.
-  private func checkProfileVector(_ p: Profile, folder: String, name: String) throws {
+  private func checkProfileVector(_ p: Profile, folder: String, name: String, refusal: String? = nil) throws {
     let dir = vectorDir.appendingPathComponent(folder)
     let url = dir.appendingPathComponent(name)
     let bytes = try p.fileBytes()
@@ -241,7 +241,11 @@ private let polygons: [(name: String, points: [(Double, Double)], bounds: PixelR
     let stored = [UInt8](try #require(FileManager.default.contents(atPath: url.path), "missing \(name)"))
     #expect(stored == bytes, "\(name) differs from this implementation")
     let report = try validateProfile(bytes: stored)
-    #expect(report.problems == [], "\(name)")
+    if let refusal {
+      #expect(report.problems.count == 1 && report.problems[0].hasPrefix(refusal + ": "), "\(name): \(report.problems)")
+    } else {
+      #expect(report.problems == [], "\(name)")
+    }
     #expect(report.profile == p)
     #expect(try report.profile?.fileBytes() == stored)
     #expect(try p.sealed() == p)
@@ -278,16 +282,18 @@ private let polygons: [(name: String, points: [(Double, Double)], bounds: PixelR
     #expect(rows.first?.row == 28 && rows.last?.row == 51 && rows.count == 24)
   }
 
-  /// A synthetic display with no cut-out in schema 0.4: no `contour` key at all.
+  /// A refusal vector: a synthetic display with no cut-out in schema 0.4, no `contour` key at all. Validation refuses
+  /// it by name and that is its only problem.
   @Test func noneProfile() throws {
     let p = try syntheticNoneProfile()
-    try checkProfileVector(p, folder: "schema-0.4", name: "profile-synthetic-none.json")
+    try checkProfileVector(p, folder: "schema-0.4", name: "profile-synthetic-none.json", refusal: "cutout-none-refused")
     let text = String(decoding: try p.fileBytes(), as: UTF8.self)
     #expect(!text.contains("\"contour\""))
     #expect(p.status == .reported && p.cutout == Cutout.noOpening && p.contour.isEmpty)
   }
 
-  /// Every profile vector, in every folder, validates and none claims measured or better.
+  /// Every profile vector, in every folder, validates (the none vector is refused by name) and none claims measured
+  /// or better.
   @Test func everyVectorProfileValidates() throws {
     let names = try #require(FileManager.default.enumerator(atPath: vectorDir.path)).compactMap { $0 as? String }
       .filter { ($0 as NSString).lastPathComponent.hasPrefix("profile-") && !$0.contains(".expected.") }
@@ -296,7 +302,11 @@ private let polygons: [(name: String, points: [(Double, Double)], bounds: PixelR
     #expect(names.contains("schema-0.4/profile-synthetic-none.json"))
     for name in names {
       let report = try validateProfile(bytes: [UInt8](try Data(contentsOf: vectorDir.appendingPathComponent(name))))
-      #expect(report.problems == [], "\(name)")
+      if name == "schema-0.4/profile-synthetic-none.json" {
+        #expect(report.problems.map { String($0.prefix(19)) } == ["cutout-none-refused"], "\(name)")
+      } else {
+        #expect(report.problems == [], "\(name)")
+      }
       #expect(
         report.profile.map { !$0.status.isAuthoritative } == true, "\(name): vectors never claim measured or better")
     }

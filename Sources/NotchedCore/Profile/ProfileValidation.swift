@@ -17,9 +17,10 @@ public let maximumContourSpacing = 0.25
 /// - the contour, when there is one, is closed by its last edge, spaced at most 0.25 px, clockwise as seen on the
 ///   panel (positive area in y-down coordinates), simple (no edge crosses another), and inside the panel;
 /// - `cutout` and `panel` need schema 0.4 (`cutout-needs-schema-0.4`, `panel-needs-schema-0.4`);
-/// - a cut-out of kind `none` has no contour and no coverage (`cutout-none-has-contour`), is `reported`
-///   (`cutout-none-not-reported`), and rests on `reported` measurements alone, with no observer record or parallax
-///   (`cutout-none-evidence`);
+/// - a cut-out of kind `none` is refused (`cutout-none-refused`): a profile is physical geometry, and "no cut-out" is
+///   the catalogue's `expectedCutout`. Its shape is still checked, so the refusal vector fails on that alone: no
+///   contour and no coverage (`cutout-none-has-contour`), status `reported` (`cutout-none-not-reported`), and
+///   `reported` measurements alone, with no observer record or parallax (`cutout-none-evidence`);
 /// - a notch or hole has a contour (`contour-missing`) that meets the panel as its attachment says: a vertex on the
 ///   top edge for `top-edge`, every vertex inside the border for `interior` (`cutout-attachment-mismatch`, checked
 ///   only when the profile states a cutout);
@@ -186,6 +187,9 @@ private func cutoutProblems(_ p: Profile) -> [String] {
   }
   let cutout = p.resolvedCutout
   if cutout.kind == .noCutout {
+    out.append(
+      "cutout-none-refused: a profile does not state a cut-out of kind none; it is physical geometry, and a model's missing cut-out is the catalogue's expectedCutout"
+    )
     if !p.contour.isEmpty || !(p.coverage ?? []).isEmpty {
       out.append("cutout-none-has-contour: a cut-out of kind none has no contour and no coverage")
     }

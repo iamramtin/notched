@@ -6,8 +6,12 @@ import Testing
 /// from the raster pixel by pixel and encoded, and the macOS decode check is `CoveragePNGImageIOTests`.
 @Suite struct CoveragePNGTests {
   let seed = try! loadProfile(atPath: packageRoot.appendingPathComponent("vectors/profile-synthetic-seed.json").path)
-  let none = try! loadProfile(
-    atPath: packageRoot.appendingPathComponent("vectors/schema-0.4/profile-synthetic-none.json").path)
+  /// Validation refuses a none profile, so the decoded one comes from the report, which keeps it.
+  let none = try! validateProfile(
+    bytes: [UInt8](
+      FileManager.default.contents(
+        atPath: packageRoot.appendingPathComponent("vectors/schema-0.4/profile-synthetic-none.json").path)!)
+  ).profile!
 
   /// Every framebuffer pixel of `mode` as the raster states it, row-major.
   private func expectedLevels(_ mode: DisplayMode) throws -> [UInt8] {

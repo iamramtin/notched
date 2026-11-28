@@ -76,22 +76,16 @@ import Testing
       } + ["SHA256SUMS"])
   }
 
-  /// A cut-out of kind none has no outline and no picture: its JSON and its digests file, which says what is omitted and why.
-  @Test func noneSetIsJSONAndDigestsOnly() throws {
-    let files = try ReleaseAssets.build([("none.json", Self.noneBytes)])
-    #expect(files.map(\.name) == ["synthetic-none.digests.json", "synthetic-none.json", "SHA256SUMS"])
-    let digests = try Self.digests(files, "synthetic-none")
-    let reason = "cutout kind none: no contour"
-    #expect(
-      digests["omitted"]
-        == .array([
-          .object(["kind": .string("coverage-png"), "reason": .string(reason)]),
-          .object(["kind": .string("outline-svg"), "reason": .string(reason)]),
-        ]))
-    #expect(digests["assets"]?.arrayValue?.count == 1)
-    #expect(ReleaseAssets.check(Self.dictionary(files)) == [])
-    let report = try ReleaseAssets.report(of: files)
-    #expect(report.count == 1 && report[0]["files"]?.arrayValue?.count == 2)
+  /// A cut-out of kind none is refused by validation, so no set is built from one.
+  @Test func aNoneProfileIsRefused() {
+    do {
+      _ = try ReleaseAssets.build([("none.json", Self.noneBytes)])
+      Issue.record("build did not throw")
+    } catch let e as NotchedError {
+      #expect(e.code == .profile && e.message.contains("cutout-none-refused"), "\(e)")
+    } catch {
+      Issue.record("\(error)")
+    }
   }
 
   /// Each of these files is changed and the digests file and checksums are brought into line with the change, so

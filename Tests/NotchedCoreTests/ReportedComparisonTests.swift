@@ -66,8 +66,13 @@ private func keys(_ v: JSONValue) -> [String] {
   }
 
   @Test func aProfileWithoutAContourIsAProfileError() throws {
-    let none = try loadProfile(
-      atPath: packageRoot.appendingPathComponent("vectors/schema-0.4/profile-synthetic-none.json").path)
+    // validation refuses a none profile; the report keeps the profile it decoded
+    let none = try #require(
+      try validateProfile(
+        bytes: [UInt8](
+          try Data(
+            contentsOf: packageRoot.appendingPathComponent("vectors/schema-0.4/profile-synthetic-none.json")))
+      ).profile)
     let e = try #require(thrown { _ = try ReportedComparison(profile: none, record: try record()) })
     #expect(e.code == .profile && e.message.contains("no contour"), "\(e.message)")
   }

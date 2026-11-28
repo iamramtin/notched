@@ -464,9 +464,19 @@ extension RowMask {
     #expect(named(try problems(p), "cutout-none-has-contour"))
   }
 
+  /// A profile is physical geometry: kind none is refused whatever else it states, and the well-formed vector fails
+  /// on that problem alone.
+  @Test func noneIsRefusedByName() throws {
+    var p = try syntheticNoneProfile()
+    let found = try problems(p)
+    #expect(found.count == 1 && found[0].hasPrefix("cutout-none-refused: "), "\(found)")
+    p.status = .seed
+    #expect(named(try problems(p), "cutout-none-refused"))
+    #expect(!(try validateProfile(bytes: try syntheticNoneProfile().fileBytes()).ok))
+  }
+
   @Test func noneMustBeReported() throws {
     var p = try syntheticNoneProfile()
-    #expect(try problems(p) == [])
     p.status = .seed
     #expect(named(try problems(p), "cutout-none-not-reported"))
   }
@@ -543,8 +553,10 @@ extension RowMask {
     #expect(onlyPanel.problems.contains { $0.hasPrefix("/:") } && named(onlyPanel.problems, "panel-needs-schema-0.4"))
     let noContour = try report(hole) { $0["contour"] = nil }
     #expect(noContour.profile == nil && !noContour.ok, "\(noContour.problems)")
-    // a none profile needs no contour; a document without cutout does
-    #expect(try report(try syntheticNoneProfile()) { _ in }.problems == [])
+    // a none profile needs no contour for the schema, and is refused by name; a document without cutout needs one
+    let refusedNone = try report(try syntheticNoneProfile()) { _ in }
+    #expect(refusedNone.profile != nil && refusedNone.problems.count == 1)
+    #expect(named(refusedNone.problems, "cutout-none-refused"))
     #expect(try report(try syntheticProfile()) { $0["contour"] = nil }.profile == nil)
   }
 

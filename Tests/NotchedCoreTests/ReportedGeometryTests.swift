@@ -120,6 +120,28 @@ private func problems(_ document: JSONValue) -> [String] { validateReportedGeome
         && vectorRecord(scaled: true).digest == "sha256:\(pinnedDigests.scaled)")
   }
 
+  /// Records written on real hardware are fixtures, not published records: they pin that a real OS build, refresh
+  /// rate, and visible frame pass the schema and survive a decode and encode unchanged.
+  @Test func hardwareRecordValidates() throws {
+    let urls = Bundle.module.urls(forResourcesWithExtension: "json", subdirectory: "Resources/hardware-records") ?? []
+    #expect(urls.map(\.lastPathComponent) == ["reported-Mac15,13-2880x1864-25F84-2880x1864-1440x932-60hz.json"])
+    for url in urls {
+      let name = url.lastPathComponent
+      let stored = [UInt8](try Data(contentsOf: url))
+      let report = validateReportedGeometry(bytes: stored)
+      #expect(report.problems == [], Comment(rawValue: name))
+      let record = try #require(report.record)
+      let canonical = try record.fileBytes()
+      #expect(canonical == stored, "\(name) re-encodes byte for byte")
+      #expect(name == record.id + ".json")
+      #expect(record.key.modelIdentifier == "Mac15,13")
+      let text = String(decoding: stored, as: UTF8.self)
+      for marker in ["/Users/", "/private/", "/var/", "/home/", "~/", "@"] {
+        #expect(!text.contains(marker), "\(name) holds \(marker)")
+      }
+    }
+  }
+
   @Test func everyVectorRecordValidates() throws {
     let names = try FileManager.default.contentsOfDirectory(atPath: vectorDir.path).filter { $0.hasSuffix(".json") }
     #expect(names.sorted() == ["record-synthetic-native.json", "record-synthetic-scaled.json"])

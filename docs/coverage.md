@@ -1,8 +1,8 @@
 # Model coverage
 
-Which catalogued Mac models have profiles and records. The committed copy of this file is the output of `notched coverage --markdown` for the published catalogue and profiles and the records in the `records` folder at the repository root; regenerate it instead of editing it.
+Which catalogued Mac models have profiles and records. The committed copy of this file is the output of `notched coverage --markdown --records records`, run at the repository root for the published catalogue and profiles; regenerate it instead of editing it.
 
-Catalogue digest: `sha256:fece1999dc727f1b4fcf2e3ea10579fd36abb1931a385854a4f70964af563da6`. Profiles read: 1. Records read: 0.
+Catalogue digest: `sha256:47bd7c13b72b15343b43cdfb27efc316b17f63a7d0966196d7d9fbfa1b975648`. Profiles read: 1. Records read: 0.
 
 | Model | Identifier | Panel (catalogue) | Expected kind | Records | OS builds | Modes | Best profile | Scope | Profile kind | Sources |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -26,7 +26,7 @@ Catalogue digest: `sha256:fece1999dc727f1b4fcf2e3ea10579fd36abb1931a385854a4f709
 | MacBook Pro 14-inch PROLED, M5 Pro or M5 Max | `Mac17,13` | 3024 × 1986 | hole | 0 | 0 | 0 | none | - | - | identifier [3]; panel [1], [19], [20]; kind [17], [21], [22] |
 | MacBook Pro 16-inch PROLED, M5 Pro or M5 Max | `Mac17,10` | 3472 × 2266 | hole | 0 | 0 | 0 | none | - | - | identifier [3]; panel [1], [16]; kind [17], [21], [22] |
 | MacBook Pro 16-inch PROLED, M5 Pro or M5 Max | `Mac17,12` | 3472 × 2266 | hole | 0 | 0 | 0 | none | - | - | identifier [3]; panel [1], [16]; kind [17], [21], [22] |
-| MacBook Neo (A18 Pro) | `Mac17,5` | 2408 × 1506 | none | 0 | 0 | 0 | none | - | - | identifier [18]; panel [14]; kind [18] |
+| MacBook Neo (A18 Pro) | `Mac17,5` | 2408 × 1506 | not sourced | 0 | 0 | 0 | none | - | - | identifier [18]; panel [14] |
 
 Panel (catalogue) and Expected kind are documentary: they come from the cited sources, are absent where no source gives them (`not sourced`), and decide nothing about geometry. Expected kind `none` is a source stating that the display has no cut-out.
 

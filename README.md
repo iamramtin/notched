@@ -164,4 +164,4 @@ It doesn't capture the screen or ask for Screen Recording permission. It doesn't
 - [`CONTRIBUTING.md`](CONTRIBUTING.md): building, signing, tests, and checks on hardware.
 - [`SECURITY.md`](SECURITY.md): reporting a vulnerability.
 
-Code is under Apache-2.0 ([`LICENSE`](LICENSE)). Profiles, records, the model catalogue, and test vectors are under CC0-1.0 ([`LICENSE-DATA`](LICENSE-DATA)).
+Code is under Apache-2.0 ([`LICENSE`](LICENSE)). Profiles, records, the model catalogue, and test vectors are under CC0-1.0 ([`LICENSE-DATA`](LICENSE-DATA)). The model catalogue quotes short passages of Apple Support pages for citation; quoted text stays Apple's, and CC0-1.0 covers the rest.

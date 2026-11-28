@@ -67,7 +67,7 @@ import Testing
         #expect(gap < 0.5, "step \(step) phase \(phase): \(gap)")
       }
     }
-    #expect(worst <= 0.46, "\(worst)")
+    #expect(worst <= 0.4501, "\(worst)")
   }
 
   @Test func aShapeTouchingTheTopEdgeClosesAlongIt() throws {

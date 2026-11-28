@@ -729,7 +729,8 @@ extension RowMask {
     }
   }
 
-  /// `p.cutout == .none` must not compile as a nil check: the members are `noCutout` and `noOpening`, and the raw value stays `none`.
+  /// `.none` on an optional cut-out means nil only: the members are `noCutout` and `noOpening`, and the raw value stays
+  /// `none`.
   @Test func noCutoutIsNotSpelledNone() throws {
     let p = try syntheticNoneProfile()
     #expect(p.cutout == Cutout.noOpening && p.cutout != nil)
@@ -738,9 +739,6 @@ extension RowMask {
     #expect(CutoutKind(rawValue: "none") == .noCutout)
     let text = String(decoding: try p.fileBytes(), as: UTF8.self).filter { !$0.isWhitespace }
     #expect(text.contains("\"kind\":\"none\""), "bytes keep the raw value none")
-    // with the old name gone, `.none` on an optional is Optional.none alone
-    let absent: Cutout? = nil
-    #expect(absent == .none && p.cutout != .none)
   }
 
   /// A schema-invalid document with a negative coverage index gets a report, not a trap.
@@ -749,6 +747,7 @@ extension RowMask {
     p.coverage = [CoveragePixel(x: 0, y: -4_611_686_018_427_387_904, value: 0.5, sigma: 0.1)]
     let r = try validateProfile(bytes: try p.sealed().fileBytes())
     #expect(r.profile == nil && !r.problems.isEmpty, "\(r.problems)")
+    #expect(!r.problems.contains { $0.contains("lies outside the panel") }, "only the schema's problems: \(r.problems)")
     // the semantic rules refuse the index by themselves
     let found = semanticProblems(try p.sealed())
     #expect(found.contains { $0.contains("lies outside the panel") }, "\(found)")

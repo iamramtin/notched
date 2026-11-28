@@ -64,9 +64,10 @@ public enum Operations {
   // MARK: reported geometry
 
   /// The built-in display's record of what macOS reports. macOS only: elsewhere a `display` error.
+  @MainActor
   public static func reportedGeometryRecord() throws -> ReportedGeometry {
     #if canImport(NotchedMac)
-      return try MainActor.assumeIsolated { try ReportedGeometry.builtIn() }
+      return try ReportedGeometry.builtIn()
     #else
       throw NotchedError(.display, "reported geometry is read through macOS; it is not available on this platform")
     #endif
@@ -74,6 +75,7 @@ public enum Operations {
 
   /// `{"ok": true, "record": ...}`: the built-in display's record, as `notched report --json` and the
   /// `get_reported_geometry` tool give it.
+  @MainActor
   public static func reportedGeometry() throws -> JSONValue { reportedGeometryJSON(try reportedGeometryRecord()) }
 
   public static func reportedGeometryJSON(_ record: ReportedGeometry) -> JSONValue {

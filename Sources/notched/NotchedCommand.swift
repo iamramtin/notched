@@ -224,7 +224,7 @@ struct Report: ParsableCommand {
   @Option(name: .shortAndLong, help: "Where to write the record file.") var out: String?
 
   func run() throws {
-    let record = try Operations.reportedGeometryRecord()
+    let record = try MainActor.assumeIsolated { try Operations.reportedGeometryRecord() }
     if let out { try writeOutput(try record.fileBytes(), to: out) }
     if json {
       printJSON(Operations.reportedGeometryJSON(record))
@@ -250,7 +250,8 @@ struct Compare: ParsableCommand {
 
   func run() throws {
     let p = try Operations.resolveProfile(profile, directories: profiles.map { [$0] } ?? [])
-    let r = try record.map(Operations.loadRecord) ?? Operations.reportedGeometryRecord()
+    let r =
+      try record.map(Operations.loadRecord) ?? MainActor.assumeIsolated { try Operations.reportedGeometryRecord() }
     let comparison = try ReportedComparison(profile: p, record: r)
     if json {
       printJSON(comparison.json)

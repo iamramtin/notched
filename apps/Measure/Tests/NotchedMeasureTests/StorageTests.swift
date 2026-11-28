@@ -4,6 +4,28 @@ import Testing
 
 @testable import NotchedMeasure
 
+/// A notch seed: a 368 × 64 px box on the top border.
+func notchSeedProfile(key: ProfileKey, id: String, method: MeasurementMethod = .probe, sigma: Double? = 0.5) throws
+  -> Profile
+{
+  // a 368 × 64 px box on the top border, clockwise, vertices 0.2 px apart
+  let corners = [(1328.0, 0.0), (1696.0, 0.0), (1696.0, 64.0), (1328.0, 64.0)]
+  var contour: [ContourVertex] = []
+  for (i, a) in corners.enumerated() {
+    let b = corners[(i + 1) % corners.count]
+    let steps = Int(((b.0 - a.0).magnitude + (b.1 - a.1).magnitude) / 0.2)
+    for k in 0..<steps {
+      let t = Double(k) / Double(steps)
+      contour.append(ContourVertex(x: a.0 + (b.0 - a.0) * t, y: a.1 + (b.1 - a.1) * t, sigma: sigma))
+    }
+  }
+  return try Profile(
+    id: id, key: key, fingerprint: Fingerprint(reportedNotch: nil, scale: 2), contour: contour, status: .seed,
+    scope: .device,
+    measurements: [Measurement(method: method, version: "0.1.0", date: "2026-11-07", contributor: "t")]
+  ).sealed()
+}
+
 /// Storage keeps one process-wide root, so the tests that point it at a folder run one at a time.
 @Suite(.serialized) struct StorageTests {
   private func withRoot<T>(_ body: () throws -> T) throws -> T {
@@ -20,22 +42,7 @@ import Testing
     modelIdentifier: "Test1,1", panelWidth: 3024, panelHeight: 1964, displayVendor: 1552, displayProduct: 41227)
 
   private func seed(id: String, method: MeasurementMethod = .probe, sigma: Double? = 0.5) throws -> Profile {
-    // a 368 × 64 px box on the top border, clockwise, vertices 0.2 px apart
-    let corners = [(1328.0, 0.0), (1696.0, 0.0), (1696.0, 64.0), (1328.0, 64.0)]
-    var contour: [ContourVertex] = []
-    for (i, a) in corners.enumerated() {
-      let b = corners[(i + 1) % corners.count]
-      let steps = Int(((b.0 - a.0).magnitude + (b.1 - a.1).magnitude) / 0.2)
-      for k in 0..<steps {
-        let t = Double(k) / Double(steps)
-        contour.append(ContourVertex(x: a.0 + (b.0 - a.0) * t, y: a.1 + (b.1 - a.1) * t, sigma: sigma))
-      }
-    }
-    return try Profile(
-      id: id, key: key, fingerprint: Fingerprint(reportedNotch: nil, scale: 2), contour: contour, status: .seed,
-      scope: .device,
-      measurements: [Measurement(method: method, version: "0.1.0", date: "2026-11-07", contributor: "t")]
-    ).sealed()
+    try notchSeedProfile(key: key, id: id, method: method, sigma: sigma)
   }
 
   @Test func firstSaveHasNothingToKeep() throws {
@@ -103,49 +110,136 @@ import Testing
   }
 }
 
-@Suite(.serialized) struct PanelStorageTests {
-  private let key = ProfileKey(
-    modelIdentifier: "Test1,1", panelWidth: 3024, panelHeight: 1964, displayVendor: 1552, displayProduct: 41227)
-  private let other = ProfileKey(
-    modelIdentifier: "Test2,1", panelWidth: 3456, panelHeight: 2234, displayVendor: 1552, displayProduct: 41227)
-
-  private func withRoot<T>(_ body: () throws -> T) throws -> T {
-    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("measure-\(UUID().uuidString)")
-    Storage.rootOverride = dir
-    defer {
-      Storage.rootOverride = nil
-      try? FileManager.default.removeItem(at: dir)
+/// The hole seed: its own file beside the notch seed's, never read in its place. Part of StorageTests, whose tests run
+/// one at a time because they share the storage root.
+extension StorageTests {
+  /// A circle of radius 20 at (1512, 60), clockwise, as a hole seed.
+  private func holeSeed(id: String) throws -> Profile {
+    let n = 800
+    let contour = (0..<n).map { k -> ContourVertex in
+      let a = -Double.pi / 2 + 2 * Double.pi * Double(k) / Double(n)
+      return ContourVertex(x: 1512 + 20 * cos(a), y: 60 + 20 * sin(a), sigma: nil)
     }
-    return try body()
+    return try Profile(
+      id: id, key: key, fingerprint: Fingerprint(reportedNotch: nil, scale: 2), contour: contour, status: .seed,
+      scope: .device,
+      measurements: [Measurement(method: .handFit, version: "0.1.0", date: "2026-11-07", contributor: "t")],
+      cutout: .hole(.interior)
+    ).sealed()
   }
 
-  /// A description saved for one display comes back for it and for no other; a file that does not decode is refused
-  /// and nothing is written.
-  @Test func aPanelDescriptionRoundTripsPerDisplay() throws {
+  /// Writes a profile where NotchFit saves a hole fit: `<model>-<w>x<h>.hole.json`.
+  private func saveHole(_ p: Profile) throws {
+    try Storage.ensure()
+    try Data(try p.fileBytes()).write(to: Storage.seedURL(key, kind: .hole))
+  }
+
+  @Test func theHoleSeedIsReadFromItsOwnFile() throws {
     try withRoot {
-      let digest = "sha256:" + String(repeating: "ab", count: 32)
-      let text =
-        #"{"technology":"lcd","subpixelLayout":{"name":"rgb-stripe","verification":"photo","photoDigest":"\#(digest)"}}"#
-      let saved = try Storage.savePanel(Array(text.utf8), key: key)
-      #expect(Storage.loadPanel(key) == saved)
-      #expect(saved.subpixelLayout == PanelSubpixelLayout(name: "rgb-stripe", verification: .photo(digest: digest)))
-      #expect(Storage.loadPanel(other) == nil)
-      #expect(throws: NotchedError.self) { try Storage.savePanel(Array(#"{"technology":"crt"}"#.utf8), key: other) }
-      #expect(!FileManager.default.fileExists(atPath: Storage.panelURL(other).path))
-      #expect(throws: NotchedError.self) { try Storage.savePanel(Array("{}".utf8), key: key) }
-      #expect(Storage.loadPanel(key) == saved, "a refused file leaves the saved one")
+      let hole = try holeSeed(id: "hole")
+      try saveHole(hole)
+      #expect(Storage.seedURL(key, kind: .hole).lastPathComponent == "Test1,1-3024x1964.hole.json")
+      let problems = try validateProfile(bytes: try hole.fileBytes()).problems
+      #expect(problems.isEmpty, "\(problems)")
+      #expect(Storage.loadSeed(key, kind: .hole) == hole)
+      #expect(Storage.loadSeed(key) == nil, "the notch's file is empty")
+      #expect(Storage.seedRefusal(key, kind: .hole) == nil)
     }
   }
 
-  @Test func theReportLineStatesTheVerification() {
-    #expect(panelLine(nil).contains("choose a panel description"))
-    let none = PanelConstruction(
-      technology: .oled, subpixelLayout: PanelSubpixelLayout(name: "pentile", verification: .none))
-    #expect(panelLine(none) == "Panel: pentile, not verified by a photo")
-    let photo = PanelConstruction(
-      technology: .lcd,
-      subpixelLayout: PanelSubpixelLayout(
-        name: "rgb-stripe", verification: .photo(digest: "sha256:" + String(repeating: "cd", count: 32))))
-    #expect(panelLine(photo) == "Panel: rgb-stripe, verified by photo cdcdcdcdcdcd")
+  @Test func theNotchSeedFileIsUntouchedByAHoleSeed() throws {
+    try withRoot {
+      let notch = try notchSeedProfile(key: key, id: "notch")
+      try Storage.saveSeed(notch)
+      let before = try Data(contentsOf: Storage.seedURL(key))
+      try saveHole(try holeSeed(id: "hole"))
+      #expect(try Data(contentsOf: Storage.seedURL(key)) == before)
+      #expect(Storage.loadSeed(key)?.id == "notch" && Storage.loadSeed(key, kind: .hole)?.id == "hole")
+    }
+  }
+
+  @Test func aNotchInTheHoleFileIsRefused() throws {
+    try withRoot {
+      try Storage.ensure()
+      let notch = try notchSeedProfile(key: key, id: "notch")
+      try Data(try notch.fileBytes()).write(to: Storage.seedURL(key, kind: .hole))
+      #expect(Storage.loadSeed(key, kind: .hole) == nil)
+      #expect(Storage.seedRefusal(key, kind: .hole)?.contains("cutout kind notch") == true)
+    }
+  }
+
+  @Test func availableSeedKindsFollowTheFiles() throws {
+    #expect(Storage.availableSeedKinds(notch: true, hole: false) == [.notch])
+    #expect(Storage.availableSeedKinds(notch: true, hole: true) == [.notch, .hole])
+    #expect(Storage.availableSeedKinds(notch: false, hole: true) == [.hole])
+    try withRoot {
+      #expect(Storage.availableSeedKinds(key).isEmpty)
+      try saveHole(try holeSeed(id: "hole"))
+      #expect(Storage.availableSeedKinds(key) == [.hole])
+      try Storage.saveSeed(try notchSeedProfile(key: key, id: "notch"))
+      #expect(Storage.availableSeedKinds(key) == [.notch, .hole])
+    }
+  }
+
+  @MainActor @Test func aHoleSessionNamesTheHole() throws {
+    let plan = try samplePlan(
+      contour: try holeSeed(id: "h").polygon, panelWidth: 3024, panelHeight: 1964)
+    let v = try #require(plan.first { $0.task == .matching })
+    #expect(TaskRunner.cardText(for: v, hole: true).contains("the hole"))
+    #expect(!TaskRunner.cardText(for: v, hole: true).contains("notch"))
+    #expect(TaskRunner.hint(for: v, hole: true).contains("at the hole"))
+    #expect(TaskRunner.cardText(for: v).contains("notch"), "a notch session's text is unchanged")
+    let calibration = try #require(plan.first { $0.task == .matchingCalibration })
+    #expect(TaskRunner.hint(for: calibration, hole: true).contains("at the hole"))
+  }
+}
+
+/// Panel descriptions share the storage root too, so these run inside StorageTests' one-at-a-time order.
+extension StorageTests {
+  @Suite struct PanelStorageTests {
+    private let key = ProfileKey(
+      modelIdentifier: "Test1,1", panelWidth: 3024, panelHeight: 1964, displayVendor: 1552, displayProduct: 41227)
+    private let other = ProfileKey(
+      modelIdentifier: "Test2,1", panelWidth: 3456, panelHeight: 2234, displayVendor: 1552, displayProduct: 41227)
+
+    private func withRoot<T>(_ body: () throws -> T) throws -> T {
+      let dir = FileManager.default.temporaryDirectory.appendingPathComponent("measure-\(UUID().uuidString)")
+      Storage.rootOverride = dir
+      defer {
+        Storage.rootOverride = nil
+        try? FileManager.default.removeItem(at: dir)
+      }
+      return try body()
+    }
+
+    /// A description saved for one display comes back for it and for no other; a file that does not decode is refused
+    /// and nothing is written.
+    @Test func aPanelDescriptionRoundTripsPerDisplay() throws {
+      try withRoot {
+        let digest = "sha256:" + String(repeating: "ab", count: 32)
+        let text =
+          #"{"technology":"lcd","subpixelLayout":{"name":"rgb-stripe","verification":"photo","photoDigest":"\#(digest)"}}"#
+        let saved = try Storage.savePanel(Array(text.utf8), key: key)
+        #expect(Storage.loadPanel(key) == saved)
+        #expect(saved.subpixelLayout == PanelSubpixelLayout(name: "rgb-stripe", verification: .photo(digest: digest)))
+        #expect(Storage.loadPanel(other) == nil)
+        #expect(throws: NotchedError.self) { try Storage.savePanel(Array(#"{"technology":"crt"}"#.utf8), key: other) }
+        #expect(!FileManager.default.fileExists(atPath: Storage.panelURL(other).path))
+        #expect(throws: NotchedError.self) { try Storage.savePanel(Array("{}".utf8), key: key) }
+        #expect(Storage.loadPanel(key) == saved, "a refused file leaves the saved one")
+      }
+    }
+
+    @Test func theReportLineStatesTheVerification() {
+      #expect(panelLine(nil).contains("choose a panel description"))
+      let none = PanelConstruction(
+        technology: .oled, subpixelLayout: PanelSubpixelLayout(name: "pentile", verification: .none))
+      #expect(panelLine(none) == "Panel: pentile, not verified by a photo")
+      let photo = PanelConstruction(
+        technology: .lcd,
+        subpixelLayout: PanelSubpixelLayout(
+          name: "rgb-stripe", verification: .photo(digest: "sha256:" + String(repeating: "cd", count: 32))))
+      #expect(panelLine(photo) == "Panel: rgb-stripe, verified by photo cdcdcdcdcdcd")
+    }
   }
 }

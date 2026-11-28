@@ -23,9 +23,10 @@ enum Storage {
     }
   }
 
-  /// The seed file for a display.
-  static func seedURL(_ key: ProfileKey) -> URL {
-    seeds.appendingPathComponent("\(key.modelIdentifier)-\(key.panelWidth)x\(key.panelHeight).json")
+  /// The seed file of `kind` for a display: a notch's, or the separate file a hole fit is saved to. A display with
+  /// no cut-out has none, and the notch's is named.
+  static func seedURL(_ key: ProfileKey, kind: CutoutKind = .notch) -> URL {
+    seeds.appendingPathComponent(seedFileName(key, kind: kind) ?? seedFileName(key, kind: .notch)!)
   }
 
   /// The panel description file for a display.
@@ -64,18 +65,39 @@ enum Storage {
     return url
   }
 
-  /// The saved seed, when it is valid and a notch; `seedRefusal` says why a valid one is not returned.
-  static func loadSeed(_ key: ProfileKey) -> Profile? {
-    guard let p = try? loadProfile(atPath: seedURL(key).path), (try? requireNotchSeed(p)) != nil else { return nil }
+  /// Whether `p` can start a session from a seed of `kind`: a notch by `requireNotchSeed`, a hole when it is one.
+  private static func require(_ p: Profile, kind: CutoutKind) throws {
+    if kind == .notch { return try requireNotchSeed(p) }
+    let found = p.resolvedCutout.kind
+    guard found == kind else {
+      throw NotchedError(
+        .profile, "profile \(p.id) has cutout kind \(found.rawValue): this seed file holds a \(kind.rawValue)")
+    }
+  }
+
+  /// The saved seed of `kind`, when it is valid and of that kind; `seedRefusal` says why a valid one is not returned.
+  static func loadSeed(_ key: ProfileKey, kind: CutoutKind = .notch) -> Profile? {
+    guard let p = try? loadProfile(atPath: seedURL(key, kind: kind).path), (try? require(p, kind: kind)) != nil
+    else { return nil }
     return p
   }
 
-  /// Why a valid saved seed is refused (a hole or a none profile), or nil when there is none, it is invalid, or it is
-  /// accepted.
-  static func seedRefusal(_ key: ProfileKey) -> String? {
-    guard let p = try? loadProfile(atPath: seedURL(key).path) else { return nil }
-    do { try requireNotchSeed(p) } catch { return (error as? NotchedError)?.message ?? "\(error)" }
+  /// Why a valid saved seed of `kind` is refused (a hole in the notch's file, a none profile), or nil when there is
+  /// none, it is invalid, or it is accepted.
+  static func seedRefusal(_ key: ProfileKey, kind: CutoutKind = .notch) -> String? {
+    guard let p = try? loadProfile(atPath: seedURL(key, kind: kind).path) else { return nil }
+    do { try require(p, kind: kind) } catch { return (error as? NotchedError)?.message ?? "\(error)" }
     return nil
+  }
+
+  /// The kinds of seed a session can start from: the notch's when its file holds one, then the hole's.
+  static func availableSeedKinds(_ key: ProfileKey) -> [CutoutKind] {
+    availableSeedKinds(notch: loadSeed(key, kind: .notch) != nil, hole: loadSeed(key, kind: .hole) != nil)
+  }
+
+  /// The kinds offered, notch first, for which a seed exists.
+  static func availableSeedKinds(notch: Bool, hole: Bool) -> [CutoutKind] {
+    (notch ? [CutoutKind.notch] : []) + (hole ? [CutoutKind.hole] : [])
   }
 
   /// Session logs, newest first.

@@ -54,3 +54,15 @@ import Testing
     return try #require(report.profile)
   }
 }
+
+@Suite struct SeedFileNameTests {
+  private let key = ProfileKey(
+    modelIdentifier: "Mac17,2", panelWidth: 3024, panelHeight: 1964, displayVendor: 1552, displayProduct: 41227)
+
+  /// A hole's seed has a file of its own, so it never takes the place of a display's notch seed.
+  @Test func eachKindHasItsOwnFile() {
+    #expect(seedFileName(key, kind: .notch) == "Mac17,2-3024x1964.json")
+    #expect(seedFileName(key, kind: .hole) == "Mac17,2-3024x1964.hole.json")
+    #expect(seedFileName(key, kind: .noCutout) == nil, "a display with no cut-out has no seed")
+  }
+}

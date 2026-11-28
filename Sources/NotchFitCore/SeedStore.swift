@@ -10,7 +10,8 @@ public func measureSeedsDirectory(applicationSupport: URL) -> URL {
 
 /// The seed file's name for a display, as Notched Measure names it: `<model>-<width>x<height>.json`.
 public func seedFileName(_ key: ProfileKey) -> String {
-  "\(key.modelIdentifier)-\(key.panelWidth)x\(key.panelHeight).json"
+  // a notch always has a name
+  seedFileName(key, kind: .notch)!
 }
 
 /// The seed file for a display in `seeds`.
@@ -39,7 +40,7 @@ public func saveSeed(_ profile: Profile, in seeds: URL) throws -> URL {
 /// The file a hole fit is saved to, apart from the display's seed: `<model>-<width>x<height>.hole.json`. Notched
 /// Measure reads only `seedFileName`'s file, so a hole fit never becomes a display's seed.
 public func holeSeedFileName(_ key: ProfileKey) -> String {
-  "\(key.modelIdentifier)-\(key.panelWidth)x\(key.panelHeight).hole.json"
+  seedFileName(key, kind: .hole)!
 }
 
 /// The hole file for a display in `seeds`.

@@ -20,6 +20,13 @@ final class AppModel {
   var problem: String?
   var activity = Activity.idle
   var seed: Profile?
+  /// Which seed a session starts from: the display's notch seed, or its hole seed when it has one. Not kept between
+  /// launches: every launch starts on the notch seed, so a notched Mac never measures a hole by default.
+  var seedKind = CutoutKind.notch {
+    didSet { if seedKind != oldValue { refresh() } }
+  }
+  /// The kinds of seed saved for the display.
+  var availableSeedKinds: [CutoutKind] = []
   var logs: [URL] = []
   var selected: Set<URL> = []
   var report: ObserverReport?
@@ -95,13 +102,22 @@ final class AppModel {
     if !built.geometry.isNative {
       problem =
         "The built-in display runs at \(built.geometry.framebufferWidth)×\(built.geometry.framebufferHeight) px, not the panel's own \(built.key.panelWidth)×\(built.key.panelHeight). Choose its default size in System Settings > Displays: only there does each screen pixel sit on one panel pixel."
-    } else if built.fingerprint.reportedNotch == nil {
-      problem = "macOS reports no notch on the built-in display."
+    } else if built.fingerprint.reportedNotch == nil && seedKind == .notch {
+      problem =
+        "macOS reports no notch on the built-in display. A display with a hole is measured from a hole seed: choose it under Seed."
     } else if space == nil {
       problem = "The display's colour profile cannot be made linear, so stimuli cannot be drawn in linear light."
     }
-    seed = Storage.loadSeed(built.key)
-    if seed == nil, let refusal = Storage.seedRefusal(built.key) { message = "The saved seed is not used: \(refusal)." }
+    availableSeedKinds = Storage.availableSeedKinds(built.key)
+    // a hole seed that is gone (or never was) leaves the notch seed chosen
+    if seedKind == .hole && !availableSeedKinds.contains(.hole) {
+      seedKind = .notch
+      return
+    }
+    seed = Storage.loadSeed(built.key, kind: seedKind)
+    if seed == nil, let refusal = Storage.seedRefusal(built.key, kind: seedKind) {
+      message = "The saved seed is not used: \(refusal)."
+    }
   }
 
   var ready: Bool { problem == nil && facts != nil && screen != nil && space != nil }
@@ -110,7 +126,9 @@ final class AppModel {
 
   /// Runs the panel probe, starting from the reported rectangle with rounded corners, or from a Shot mask file.
   func startProbe(from shotMask: URL? = nil) {
-    guard ready, let f = facts, let screen, let space, let n = f.fingerprint.reportedNotch else { return }
+    guard seedKind == .notch, ready, let f = facts, let screen, let space, let n = f.fingerprint.reportedNotch else {
+      return
+    }
     var start: RowMask
     if let url = shotMask {
       guard let data = FileManager.default.contents(atPath: url.path) else {
@@ -170,7 +188,7 @@ final class AppModel {
 
   /// Uses a Shot mask file directly as the seed, without probing.
   func importSeed(_ url: URL) {
-    guard let f = facts else { return }
+    guard seedKind == .notch, let f = facts else { return }
     guard let data = FileManager.default.contents(atPath: url.path) else {
       message = "No file at \(url.path)."
       return

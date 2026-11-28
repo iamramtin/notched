@@ -110,6 +110,18 @@ struct MeasureTab: View {
         }
       }
       Section("Seed") {
+        if model.availableSeedKinds.contains(.hole) {
+          Picker("Seed", selection: $model.seedKind) {
+            Text("Notch").tag(CutoutKind.notch)
+            Text("Hole").tag(CutoutKind.hole)
+          }
+          .pickerStyle(.segmented)
+          .disabled(model.activity != .idle)
+          Text(
+            "Hole sessions are tested on simulated observers only; the app cannot tell whether this display has a hole."
+          )
+          .font(.caption)
+        }
         if let s = model.seed {
           Text(
             "Seed \(s.id): \(s.contour.count) vertices, from \(s.measurements.first?.method.rawValue ?? "unknown"). A seed starts a session; it is never presented as the outline."
@@ -120,13 +132,13 @@ struct MeasureTab: View {
           )
         }
         HStack {
-          Button("Run probe") { model.startProbe() }.disabled(!model.ready)
+          Button("Run probe") { model.startProbe() }.disabled(!model.ready || model.seedKind == .hole)
           Button("Probe from a Shot mask…") {
             if let url = askShotMask(model, action: "Probe") { model.startProbe(from: url) }
-          }.disabled(!model.ready)
+          }.disabled(!model.ready || model.seedKind == .hole)
           Button("Import a Shot mask as seed…") {
             if let url = askShotMask(model, action: "Import") { model.importSeed(url) }
-          }.disabled(model.facts == nil)
+          }.disabled(model.facts == nil || model.seedKind == .hole)
         }
       }
       Section("Session") {

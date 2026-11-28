@@ -16,17 +16,18 @@ enum TargetViewerAction: Equatable {
   case none
 }
 
-/// The viewer's state: which frame is on screen and whether the hint line shows. Pure, so the key handling is tested
+/// The viewer's state: which frame is on screen and whether the hint line shows (it starts hidden, so that its lit
+/// glyphs are not in a frame that is photographed). Pure, so the key handling is tested
 /// without a window.
 struct TargetViewerState: Equatable {
   /// The frame names, in the order the session photographs them.
   let names: [String]
   private(set) var index = 0
-  private(set) var hintVisible = true
+  private(set) var hintVisible = false
 
   init(names: [String]) { self.names = names }
 
-  /// → shows the next frame and ← the previous one, both stopping at the ends; H toggles the hint line; Esc closes.
+  /// → shows the next frame and ← the previous one, both stopping at the ends; H shows and hides the hint line; Esc closes.
   mutating func handle(_ key: RunnerKey) -> TargetViewerAction {
     switch key {
     case .right where index + 1 < names.count:

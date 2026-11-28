@@ -104,24 +104,41 @@ public struct TargetSpec: Equatable, Sendable {
   /// Reads `method`, `key`, `start`, `target` {"margin", "gap", "perSide", "fiducialSide"}, and `photometry` {"pitch",
   /// "margin"} of a session document; absent values take the defaults 24, 24, 4, 8, 4, and 12. Photos, phases, and the
   /// dark frame are not read. Throws a usage error when the method is not edge-integration or photometry, the key or
-  /// start is missing or invalid, or the pitch is below 1.
+  /// start is missing or invalid, `perSide`, `fiducialSide`, or the pitch is below 1, or a margin or the gap is
+  /// negative; the message names the field.
   public static func decode(_ v: JSONValue) throws -> TargetSpec {
+    try decodeProbed(v).spec
+  }
+
+  /// `decode`, with the throwaway profile that read the session's key and fingerprint, so a caller that needs the
+  /// fingerprint does not read them again.
+  static func decodeProbed(_ v: JSONValue) throws -> (spec: TargetSpec, probe: Profile) {
     func fail(_ what: String) -> NotchedError { NotchedError(.usage, "session: \(what)") }
     guard let o = v.objectValue else { throw fail("not an object") }
     guard let m = o["method"]?.stringValue, let method = MeasurementMethod(rawValue: m),
       method == .edgeIntegration || method == .photometry
     else { throw fail("method must be edge-integration or photometry") }
-    guard let key = o["key"], o["fingerprint"] != nil, let start = o["start"]?.stringValue else {
+    guard let key = o["key"], let fingerprint = o["fingerprint"], let start = o["start"]?.stringValue else {
       throw fail("key, fingerprint, and start are required")
     }
     let t = o["target"]?.objectValue ?? [:]
     let p = o["photometry"]?.objectValue ?? [:]
-    let pitch = p["pitch"]?.intValue ?? 4
-    guard pitch >= 1 else { throw fail("photometry pitch must be at least 1") }
-    return TargetSpec(
-      method: method, key: try sessionProbe(key: key, fingerprint: o["fingerprint"]!).key, start: start,
-      margin: t["margin"]?.intValue ?? 24, gap: t["gap"]?.intValue ?? 24, perSide: t["perSide"]?.intValue ?? 4,
-      fiducialSide: t["fiducialSide"]?.intValue ?? 8, pitch: pitch, photometryMargin: p["margin"]?.intValue ?? 12)
+    func atLeast(_ minimum: Int, _ field: String, _ value: JSONValue?, default fallback: Int) throws -> Int {
+      let n = value?.intValue ?? fallback
+      guard n >= minimum else { throw fail("\(field) must be at least \(minimum)") }
+      return n
+    }
+    let pitch = try atLeast(1, "photometry pitch", p["pitch"], default: 4)
+    let margin = try atLeast(0, "target margin", t["margin"], default: 24)
+    let gap = try atLeast(0, "target gap", t["gap"], default: 24)
+    let perSide = try atLeast(1, "target perSide", t["perSide"], default: 4)
+    let fiducialSide = try atLeast(1, "target fiducialSide", t["fiducialSide"], default: 8)
+    let photometryMargin = try atLeast(0, "photometry margin", p["margin"], default: 12)
+    let probe = try sessionProbe(key: key, fingerprint: fingerprint)
+    let spec = TargetSpec(
+      method: method, key: probe.key, start: start, margin: margin, gap: gap, perSide: perSide,
+      fiducialSide: fiducialSide, pitch: pitch, photometryMargin: photometryMargin)
+    return (spec, probe)
   }
 }
 
@@ -172,7 +189,7 @@ public struct TargetPlan: Equatable, Sendable {
 /// it are the frames reduction expects.
 ///
 /// Throws a profile error when `start` has no contour or is for another panel size than the session's key, and a usage
-/// error when fewer than three sides of the region have room for fiducials.
+/// error when fewer than three sides of the region have room for fiducials or the photometry area is empty.
 public func targetPlan(_ spec: TargetSpec, start: Profile) throws -> TargetPlan {
   try requireContour(start)
   guard start.key.panelWidth == spec.key.panelWidth, start.key.panelHeight == spec.key.panelHeight else {
@@ -191,10 +208,14 @@ public func targetPlan(_ spec: TargetSpec, start: Profile) throws -> TargetPlan 
   var frames = [TargetFrame(name: "edge.png", role: .edge, phase: nil)]
   var area: PixelRect?
   if spec.method == .photometry {
-    area = PixelRect(
+    let lit = PixelRect(
       x: region.x - spec.photometryMargin, y: region.y - spec.photometryMargin,
       width: region.width + 2 * spec.photometryMargin, height: region.height + 2 * spec.photometryMargin
     ).intersection(PixelRect(x: 0, y: 0, width: spec.key.panelWidth, height: spec.key.panelHeight))
+    guard !lit.isEmpty else {
+      throw NotchedError(.usage, "session: photometry margin \(spec.photometryMargin) leaves no lit area on the panel")
+    }
+    area = lit
     frames.append(TargetFrame(name: "dark.png", role: .dark, phase: nil))
     for phase in GridPhase.all(pitch: spec.pitch) {  // by row (dy), then column (dx): the order reduction reads
       frames.append(TargetFrame(name: "phase-\(phase.dx)-\(phase.dy).png", role: .phase, phase: phase))

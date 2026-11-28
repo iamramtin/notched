@@ -49,17 +49,12 @@ public struct Session: Sendable {
   public static func decode(_ v: JSONValue) throws -> Session {
     func fail(_ what: String) -> NotchedError { NotchedError(.usage, "session: \(what)") }
     guard let o = v.objectValue else { throw fail("not an object") }
-    let spec = try TargetSpec.decode(v)
+    let (spec, probe) = try TargetSpec.decodeProbed(v)
     guard let scopeText = o["scope"]?.stringValue, let scope = ProfileScope(rawValue: scopeText) else {
       throw fail("scope must be model or device")
     }
     guard let contributor = o["contributor"]?.stringValue, !contributor.isEmpty else { throw fail("contributor") }
     guard let date = o["date"]?.stringValue, date.count == 10 else { throw fail("date must be YYYY-MM-DD") }
-    // key and fingerprint in the profile's own JSON form, checked through a throwaway profile
-    guard let key = o["key"], let fingerprint = o["fingerprint"] else {
-      throw fail("key, fingerprint, and start are required")
-    }
-    let probe = try sessionProbe(key: key, fingerprint: fingerprint)
     let p = o["photometry"]?.objectValue ?? [:]
     var lens: RadialDistortion?
     if let l = o["lens"]?.objectValue {

@@ -16,6 +16,12 @@ public struct PlanCounts: Equatable, Sendable {
   public var perCorner = 9
   /// Matching points on each concave shoulder, when the contour has one.
   public var perShoulder = 4
+  /// A hole's closest point spacing, on its most curved arcs, px.
+  public var holeArcSpacing = 3.5
+  /// A hole's widest point spacing, on its straight stretches, px.
+  public var holeStraightSpacing = 15.0
+  /// The most sample points, calibration left out, a hole's plan holds: past it, every spacing is stretched.
+  public var holeMaxPoints = 64
   public init() {}
 }
 
@@ -36,8 +42,9 @@ func planSegment(_ s: CurveSegment) -> ContourSegment? {
   }
 }
 
-/// The sample plan for `contour` (closed, clockwise on screen, its top edge on the panel's border) on a panel
-/// `panelWidth`×`panelHeight`:
+/// The sample plan for `contour` (closed, clockwise on screen) on a panel `panelWidth`×`panelHeight`. A contour that
+/// does not meet the panel's top edge is a hole's, and `holeSamplePlan` plans it; the rest is for a notch, whose top
+/// edge lies on the panel's border:
 /// - each side: `perSide` points, by vernier and by matching;
 /// - the bottom: `bottomVernierPerEnd` points within `bottomVernierReach` px of each corner, by vernier and by
 ///   matching, and `bottomMiddle` points across the rest, by matching;
@@ -55,6 +62,9 @@ public func samplePlan(
   }
   let spacing = 0.2
   let stations = resampleClosed(contour, spacing: spacing)
+  if try splitAtTopEdge(stations, tolerance: 0.05).top == nil {
+    return try holeSamplePlan(contour: contour, panelWidth: panelWidth, panelHeight: panelHeight, counts: counts)
+  }
   let normals = outwardNormals(stations, span: 5)
   let shape = try ContourCurvature(stations, topTolerance: 0.05)
   let xs = stations.map(\.x)
@@ -159,8 +169,20 @@ public func samplePlan(
     }
   }
   // calibration near the panel's centre
-  let cx = (Double(panelWidth) / 2).rounded(.down)
-  let cy = (Double(panelHeight) / 2).rounded(.down)
+  plan += calibrationPoints(
+    vernier: vernierPoints,
+    anchor: Point(x: (Double(panelWidth) / 2).rounded(.down), y: (Double(panelHeight) / 2).rounded(.down)))
+  return plan
+}
+
+/// The calibration points about `anchor` (a whole-pixel position): one V0 point per vernier point, with its window
+/// geometry and gap and its virtual edge on a stripe boundary (±x normals) or a pixel boundary (±y), then the three
+/// M0 points. The V0 point of a vernier point with normal `n` lies where an edge at the nominal offset would show the
+/// known offset along `n`, for either sign of `n.dy`.
+func calibrationPoints(vernier vernierPoints: [SamplePoint], anchor: Point<PanelPixels>) -> [SamplePoint] {
+  let cx = anchor.x
+  let cy = anchor.y
+  var plan: [SamplePoint] = []
   let nominal = [5.0 / 16, -3.0 / 16, 2.0 / 16, -6.0 / 16]
   for (k, v) in vernierPoints.enumerated() {
     let n = v.normal
@@ -177,9 +199,9 @@ public func samplePlan(
     } else {
       // an edge along the stripes, on a pixel boundary
       let edge = cy + 60
-      let py = quantised(edge - nominal[k % nominal.count])
+      let py = quantised(edge - n.dy * nominal[k % nominal.count])
       point = Point(x: cx + Double(k % 4) * 16 - 24, y: py)
-      known = edge - py
+      known = (edge - py) * n.dy
     }
     plan.append(
       SamplePoint(

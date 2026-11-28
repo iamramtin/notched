@@ -33,11 +33,32 @@ public enum ContourSegment: String, Sendable, CaseIterable {
   case shoulderLeft = "shoulder-left"
   case shoulderRight = "shoulder-right"
   case calibration
+  // A hole's classes, named by the way a point's outward normal faces (straight edges and arcs apart). A hole has no
+  // sides, bottom, corners or shoulders: those presume a notch hanging from the top edge.
+  case holeTop = "hole-top"
+  case holeRight = "hole-right"
+  case holeBottom = "hole-bottom"
+  case holeLeft = "hole-left"
+  case holeArcTop = "hole-arc-top"
+  case holeArcRight = "hole-arc-right"
+  case holeArcBottom = "hole-arc-bottom"
+  case holeArcLeft = "hole-arc-left"
 
-  public var isStraight: Bool { self == .sideLeft || self == .sideRight || self == .bottom }
-  /// Whether the segment is a corner or a shoulder.
+  public var isStraight: Bool {
+    self == .sideLeft || self == .sideRight || self == .bottom || self == .holeTop || self == .holeRight
+      || self == .holeBottom || self == .holeLeft
+  }
+  /// Whether the segment is curved: a notch's corner or shoulder, or a hole's arc.
   public var isCurved: Bool {
     self == .cornerLeft || self == .cornerRight || self == .shoulderLeft || self == .shoulderRight
+      || self == .holeArcTop || self == .holeArcRight || self == .holeArcBottom || self == .holeArcLeft
+  }
+  /// Whether the segment belongs to a hole's closed contour.
+  public var isHole: Bool {
+    switch self {
+    case .holeTop, .holeRight, .holeBottom, .holeLeft, .holeArcTop, .holeArcRight, .holeArcBottom, .holeArcLeft: true
+    default: false
+    }
   }
 }
 
@@ -52,7 +73,8 @@ public struct SamplePoint: Equatable, Sendable {
   public let segment: ContourSegment
   /// The contour estimate at the point, quantised to 1/16 px.
   public let point: Point<PanelPixels>
-  /// Outward unit normal. Vernier points use an axis: ±x on the sides, +y on the bottom.
+  /// Outward unit normal. Vernier points use an axis: ±x on a notch's sides and a hole's vertical edges, +y on a
+  /// notch's bottom, ±y on a hole's horizontal edges.
   public let normal: Vector<PanelPixels>
   /// For M: the reference bar's centre, away from the cut-out.
   public let reference: Point<PanelPixels>?
@@ -286,7 +308,8 @@ public enum ObserverKey: String, Sendable, CaseIterable {
 
 /// The answer a key gives for a trial at `p`, or nil when the key does not answer this task:
 /// - vernier on a side: ← or → says the lower (rendered) boundary lies left or right of the edge above it;
-/// - vernier on the bottom: ↑ or ↓ says the rendered boundary beside the cut-out lies above or below the edge;
+/// - vernier on a horizontal edge (a notch's bottom, a hole's top or bottom): ↑ or ↓ says the rendered boundary beside
+///   the cut-out lies above or below the edge;
 /// - matching: ↑ says the outer bar (the reference) looks brighter, ↓ the inner bar (the test);
 /// - Space: "can't tell", for every task.
 public func answer(for key: ObserverKey, at p: SamplePoint) -> Answer? {
@@ -304,12 +327,23 @@ public func answer(for key: ObserverKey, at p: SamplePoint) -> Answer? {
   return key == .up ? .positive : .negative
 }
 
-/// What the observer is asked at `p`, in one line, shown while the trial is on screen.
-public func question(for p: SamplePoint) -> String {
+/// What the observer is asked at `p`, in one line, shown while the trial is on screen. `hole` words it for a hole
+/// session, calibration points included: the edge is then a hole's, and a vernier on a vertical edge may compare it
+/// with a boundary drawn above the hole, not only below it.
+public func question(for p: SamplePoint, hole: Bool = false) -> String {
+  let hole = hole || p.segment.isHole
   if p.task.isVernier {
-    return p.normal.dy == 0
-      ? "Is the LOWER edge further LEFT (←) or further RIGHT (→) than the edge above it?"
+    if p.normal.dy == 0 {
+      let above = hole && (p.testCentre?.y ?? p.point.y) < p.point.y
+      return above
+        ? "Is the UPPER edge further LEFT (←) or further RIGHT (→) than the edge below it?"
+        : "Is the LOWER edge further LEFT (←) or further RIGHT (→) than the edge above it?"
+    }
+    return hole
+      ? "Is the edge BESIDE the hole HIGHER (↑) or LOWER (↓) than the hole's edge?"
       : "Is the edge BESIDE the notch HIGHER (↑) or LOWER (↓) than the notch's bottom edge?"
   }
-  return "Which dot is BRIGHTER: the OUTER one (↑) or the INNER one, at the notch (↓)?"
+  return hole
+    ? "Which dot is BRIGHTER: the OUTER one (↑) or the INNER one, at the hole (↓)?"
+    : "Which dot is BRIGHTER: the OUTER one (↑) or the INNER one, at the notch (↓)?"
 }

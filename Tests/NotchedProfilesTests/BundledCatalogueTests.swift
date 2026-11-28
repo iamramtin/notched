@@ -28,36 +28,48 @@ private let hole: Cited<CutoutKind> = (.hole, holeSources)
 
 /// The 21 identifiers the findings report verified, in file order, with the values its sources state.
 private let pinnedRows: [Pinned] = [
-  Pinned(identifier: "MacBookAir10,1", identifierSource: air, panel: nil, kind: nil),
-  Pinned(identifier: "Mac14,2", identifierSource: air, panel: nil, kind: nil),
-  Pinned(identifier: "Mac15,12", identifierSource: air, panel: nil, kind: nil),
-  Pinned(identifier: "Mac16,12", identifierSource: air, panel: nil, kind: nil),
-  Pinned(identifier: "Mac17,3", identifierSource: air, panel: nil, kind: nil),
-  Pinned(identifier: "Mac14,15", identifierSource: air, panel: nil, kind: nil),
-  Pinned(identifier: "Mac15,13", identifierSource: air, panel: nil, kind: nil),
-  Pinned(identifier: "Mac16,13", identifierSource: air, panel: nil, kind: nil),
-  Pinned(identifier: "Mac17,4", identifierSource: air, panel: nil, kind: nil),
-  Pinned(identifier: "Mac16,1", identifierSource: pro, panel: nil, kind: nil),
+  Pinned(
+    identifier: "MacBookAir10,1", identifierSource: air, panel: ([2560, 1600], ["apple-support-111883"]), kind: nil),
+  Pinned(identifier: "Mac14,2", identifierSource: air, panel: ([2560, 1664], ["apple-support-111867"]), kind: nil),
+  Pinned(identifier: "Mac15,12", identifierSource: air, panel: ([2560, 1664], ["apple-support-118551"]), kind: nil),
+  Pinned(identifier: "Mac16,12", identifierSource: air, panel: ([2560, 1664], ["apple-support-122209"]), kind: nil),
+  Pinned(identifier: "Mac17,3", identifierSource: air, panel: ([2560, 1664], ["apple-support-126320"]), kind: nil),
+  Pinned(identifier: "Mac14,15", identifierSource: air, panel: ([2880, 1864], ["apple-support-111346"]), kind: nil),
+  Pinned(identifier: "Mac15,13", identifierSource: air, panel: ([2880, 1864], ["apple-support-118552"]), kind: nil),
+  Pinned(identifier: "Mac16,13", identifierSource: air, panel: ([2880, 1864], ["apple-support-122210"]), kind: nil),
+  Pinned(identifier: "Mac17,4", identifierSource: air, panel: ([2880, 1864], ["apple-support-126321"]), kind: nil),
+  Pinned(identifier: "Mac16,1", identifierSource: pro, panel: ([3024, 1964], ["apple-support-121552"]), kind: nil),
   Pinned(identifier: "Mac17,2", identifierSource: pro, panel: ([3024, 1964], mini), kind: nil),
   Pinned(identifier: "Mac17,7", identifierSource: pro, panel: ([3024, 1964], mini), kind: nil),
   Pinned(identifier: "Mac17,9", identifierSource: pro, panel: ([3024, 1964], mini), kind: nil),
   Pinned(identifier: "Mac17,6", identifierSource: pro, panel: ([3456, 2234], mini), kind: nil),
   Pinned(identifier: "Mac17,8", identifierSource: pro, panel: ([3456, 2234], mini), kind: nil),
-  Pinned(identifier: "Mac18,1", identifierSource: pro, panel: nil, kind: nil),
+  Pinned(identifier: "Mac18,1", identifierSource: pro, panel: ([3024, 1964], ["apple-support-148300"]), kind: nil),
   Pinned(identifier: "Mac17,11", identifierSource: pro, panel: proled14, kind: hole),
   Pinned(identifier: "Mac17,13", identifierSource: pro, panel: proled14, kind: hole),
   Pinned(identifier: "Mac17,10", identifierSource: pro, panel: proled16, kind: hole),
   Pinned(identifier: "Mac17,12", identifierSource: pro, panel: proled16, kind: hole),
-  Pinned(identifier: "Mac17,5", identifierSource: "ifixit-neo", panel: nil, kind: (.noCutout, ["ifixit-neo"])),
+  Pinned(
+    identifier: "Mac17,5", identifierSource: "ifixit-neo", panel: ([2408, 1506], ["apple-support-126322"]),
+    kind: (.noCutout, ["ifixit-neo"])),
 ]
 
-/// The sources as pinned: id, and `dated` as the findings report states it.
-private let pinnedSources: [(id: String, dated: String)] = [
-  ("apple-proled-specs", "about 14 November 2026"), ("apple-support-102869", "September 2026"),
-  ("apple-support-108052", "early November 2026"), ("appleinsider-review", "16 November 2026"),
-  ("heise-review", "6 November 2026"), ("ifixit-neo", "2026"), ("macrumors-miniled-oled", "late October 2026"),
-  ("macworld-touchscreen-guide", "11 November 2026"), ("sixcolors-review", "6 November 2026"),
-  ("toms-hardware-review", "6 November 2026"),
+/// The sources as pinned: id, `dated` as it was recorded, and the day read. The first ten were read on 2026-11-25 and
+/// dated as the findings report states them; the Apple pages were read on 2026-11-28, and their date is not recorded.
+private let pinnedSources: [(id: String, dated: String, read: String)] = [
+  ("apple-proled-specs", "about 14 November 2026", "2026-11-25"),
+  ("apple-support-102869", "September 2026", "2026-11-25"),
+  ("apple-support-108052", "early November 2026", "2026-11-25"),
+  ("apple-support-111346", "not recorded", "2026-11-28"), ("apple-support-111867", "not recorded", "2026-11-28"),
+  ("apple-support-111883", "not recorded", "2026-11-28"), ("apple-support-118551", "not recorded", "2026-11-28"),
+  ("apple-support-118552", "not recorded", "2026-11-28"), ("apple-support-121552", "not recorded", "2026-11-28"),
+  ("apple-support-122209", "not recorded", "2026-11-28"), ("apple-support-122210", "not recorded", "2026-11-28"),
+  ("apple-support-126320", "not recorded", "2026-11-28"), ("apple-support-126321", "not recorded", "2026-11-28"),
+  ("apple-support-126322", "not recorded", "2026-11-28"), ("apple-support-148300", "not recorded", "2026-11-28"),
+  ("appleinsider-review", "16 November 2026", "2026-11-25"), ("heise-review", "6 November 2026", "2026-11-25"),
+  ("ifixit-neo", "2026", "2026-11-25"), ("macrumors-miniled-oled", "late October 2026", "2026-11-25"),
+  ("macworld-touchscreen-guide", "11 November 2026", "2026-11-25"),
+  ("sixcolors-review", "6 November 2026", "2026-11-25"), ("toms-hardware-review", "6 November 2026", "2026-11-25"),
 ]
 
 @Suite struct BundledCatalogueTests {
@@ -76,18 +88,33 @@ private let pinnedSources: [(id: String, dated: String)] = [
       #expect(model.identifierSources == [pinned.identifierSource], "\(pinned.identifier) identifier sources")
       #expect(model.panel.map { [$0.width, $0.height] } == pinned.panel?.value, "\(pinned.identifier) panel")
       #expect(model.panel?.sources == pinned.panel?.sources, "\(pinned.identifier) panel sources")
+      // a quoted source carries the words of the value it is cited for
+      if let panel = model.panel {
+        for id in panel.sources {
+          if let quote = catalogue.source(id)?.quote {
+            #expect(
+              quote.hasPrefix("\(panel.width)-by-\(panel.height) native resolution"),
+              "\(pinned.identifier): the quote of \(id) does not state \(panel.width) x \(panel.height)")
+          }
+        }
+      }
       #expect(model.expectedCutout?.kind == pinned.kind?.value, "\(pinned.identifier) kind")
       #expect(model.expectedCutout?.sources == pinned.kind?.sources, "\(pinned.identifier) kind sources")
     }
   }
 
-  /// Every source is one of the pinned ones, read on the day the findings report was checked, dated as it states.
+  /// Every source is one of the pinned ones, with its dates; an Apple page also has its address and the words it is
+  /// cited for.
   @Test func everySourceIsPinnedWithItsDates() throws {
     let catalogue = try #require(validateModelCatalogue(bytes: try trackedBytes()).catalogue)
     #expect(catalogue.sources.map(\.id) == pinnedSources.map(\.id))
     for (source, pinned) in zip(catalogue.sources, pinnedSources) {
       #expect(source.dated == pinned.dated, "\(source.id) dated")
-      #expect(source.read == "2026-11-25", "\(source.id) read")
+      #expect(source.read == pinned.read, "\(source.id) read")
+      if source.id.hasPrefix("apple-support-1") && source.read == "2026-11-28" {
+        #expect(source.url == "https://support.apple.com/en-us/\(source.id.dropFirst("apple-support-".count))")
+        #expect(source.quote?.contains("native resolution") == true, "\(source.id) quote")
+      }
     }
   }
 

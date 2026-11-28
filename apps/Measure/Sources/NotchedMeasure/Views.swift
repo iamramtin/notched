@@ -174,7 +174,7 @@ struct MeasureTab: View {
       }
       Section("Camera target") {
         Text(
-          "Shows the frames of a camera session file full screen, one to one on the panel, to photograph for edge integration or photometry. → and ← change frames, H hides the hint line, Esc closes. Nothing is recorded and nothing is measured."
+          "Shows the frames of a camera session file full screen, one to one on the panel, to photograph for edge integration or photometry. → and ← change frames, H shows the hint line (keep it hidden for each shot), Esc closes. Nothing is recorded and nothing is measured."
         )
         .font(.caption)
         Button("Show camera target…") {

@@ -208,16 +208,7 @@ final class AppModel {
         return
       }
       let startURL = url.deletingLastPathComponent().appendingPathComponent(spec.start)
-      guard let startBytes = FileManager.default.contents(atPath: startURL.path) else {
-        message = "No start profile at \(startURL.path)."
-        return
-      }
-      let report = try validateProfile(bytes: [UInt8](startBytes))
-      guard report.problems.isEmpty else {
-        message = "The start profile is not valid: " + report.problems.joined(separator: "; ") + "."
-        return
-      }
-      let plan = try targetPlan(spec, start: try Profile.decode(try JSONValue.parse([UInt8](startBytes))))
+      let plan = try targetPlan(spec, start: try loadProfile(atPath: startURL.path))
       activity = .showingTarget
       targetViewer = TargetViewer(screen: screen, space: space, plan: plan, key: f.key) { [weak self] in
         self?.activity = .idle

@@ -86,6 +86,9 @@ public struct TargetSpec: Equatable, Sendable {
   /// Photometry: how far the lit area extends beyond the start contour's bounding box.
   public var photometryMargin: Int
 
+  /// The largest photometry pitch a session file may ask for: pitch squared frames are drawn.
+  public static let maxPitch = 16
+
   public init(
     method: MeasurementMethod, key: ProfileKey, start: String, margin: Int = 24, gap: Int = 24, perSide: Int = 4,
     fiducialSide: Int = 8, pitch: Int = 4, photometryMargin: Int = 12
@@ -104,8 +107,10 @@ public struct TargetSpec: Equatable, Sendable {
   /// Reads `method`, `key`, `start`, `target` {"margin", "gap", "perSide", "fiducialSide"}, and `photometry` {"pitch",
   /// "margin"} of a session document; absent values take the defaults 24, 24, 4, 8, 4, and 12. Photos, phases, and the
   /// dark frame are not read. Throws a usage error when the method is not edge-integration or photometry, the key or
-  /// start is missing or invalid, `perSide`, `fiducialSide`, or the pitch is below 1, or a margin or the gap is
-  /// negative; the message names the field.
+  /// start is missing or invalid, a present field is not an integer, `perSide`, `fiducialSide`, or the pitch is
+  /// below 1, a margin or the gap is negative, a margin or the gap is not below half the panel's shorter side,
+  /// `fiducialSide` exceeds that side, `perSide` times `fiducialSide` exceeds it, or the pitch exceeds `maxPitch`; the
+  /// message names the field and the limit.
   public static func decode(_ v: JSONValue) throws -> TargetSpec {
     try decodeProbed(v).spec
   }
@@ -123,18 +128,27 @@ public struct TargetSpec: Equatable, Sendable {
     }
     let t = o["target"]?.objectValue ?? [:]
     let p = o["photometry"]?.objectValue ?? [:]
-    func atLeast(_ minimum: Int, _ field: String, _ value: JSONValue?, default fallback: Int) throws -> Int {
-      let n = value?.intValue ?? fallback
-      guard n >= minimum else { throw fail("\(field) must be at least \(minimum)") }
+    let probe = try sessionProbe(key: key, fingerprint: fingerprint)
+    let shorter = min(probe.key.panelWidth, probe.key.panelHeight)
+    func integer(_ field: String, _ value: JSONValue?, default fallback: Int, min lower: Int, max upper: Int) throws
+      -> Int
+    {
+      guard let value else { return fallback }
+      guard let n = value.intValue else { throw fail("\(field) must be an integer") }
+      guard n >= lower else { throw fail("\(field) must be at least \(lower)") }
+      guard n <= upper else { throw fail("\(field) must be at most \(upper) on this panel") }
       return n
     }
-    let pitch = try atLeast(1, "photometry pitch", p["pitch"], default: 4)
-    let margin = try atLeast(0, "target margin", t["margin"], default: 24)
-    let gap = try atLeast(0, "target gap", t["gap"], default: 24)
-    let perSide = try atLeast(1, "target perSide", t["perSide"], default: 4)
-    let fiducialSide = try atLeast(1, "target fiducialSide", t["fiducialSide"], default: 8)
-    let photometryMargin = try atLeast(0, "photometry margin", p["margin"], default: 12)
-    let probe = try sessionProbe(key: key, fingerprint: fingerprint)
+    // Distances stay below half the panel's shorter side; the fiducial squares of one side must fit along the
+    // shorter side; the pitch is bounded by `maxPitch`. Every bound is tied to the panel, so no value can overflow or
+    // plan an unbounded number of frames.
+    let distance = (shorter - 1) / 2
+    let pitch = try integer("photometry pitch", p["pitch"], default: 4, min: 1, max: TargetSpec.maxPitch)
+    let margin = try integer("target margin", t["margin"], default: 24, min: 0, max: distance)
+    let gap = try integer("target gap", t["gap"], default: 24, min: 0, max: distance)
+    let fiducialSide = try integer("target fiducialSide", t["fiducialSide"], default: 8, min: 1, max: shorter)
+    let perSide = try integer("target perSide", t["perSide"], default: 4, min: 1, max: shorter / fiducialSide)
+    let photometryMargin = try integer("photometry margin", p["margin"], default: 12, min: 0, max: distance)
     let spec = TargetSpec(
       method: method, key: probe.key, start: start, margin: margin, gap: gap, perSide: perSide,
       fiducialSide: fiducialSide, pitch: pitch, photometryMargin: photometryMargin)

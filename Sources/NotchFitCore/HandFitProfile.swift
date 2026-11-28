@@ -20,8 +20,8 @@ extension HandFit {
     }
     let shape = shape
     return try handFitProfile(
-      contour: shape.contour(), cutout: nil, version: shape.isMirrored ? notchFitVersion : handFitVersion, key: key,
-      fingerprint: fingerprint, date: date, contributor: contributor)
+      contour: shape.contour(), cutout: nil, idSuffix: "", version: shape.isMirrored ? notchFitVersion : handFitVersion,
+      key: key, fingerprint: fingerprint, date: date, contributor: contributor)
   }
 }
 
@@ -34,18 +34,20 @@ extension HoleFit {
         .profile, "the fit is for a \(panelWidth)×\(panelHeight) panel, not \(key.panelWidth)×\(key.panelHeight)")
     }
     return try handFitProfile(
-      contour: outline(), cutout: .hole(.interior), version: handFitVersion, key: key, fingerprint: fingerprint,
-      date: date, contributor: contributor)
+      contour: outline(), cutout: .hole(.interior), idSuffix: "-hole", version: handFitVersion, key: key,
+      fingerprint: fingerprint, date: date, contributor: contributor)
   }
 }
 
-/// The profile both kinds of hand fit write: the contour rounded to thousandths, and the one hand-fit measurement.
+/// The profile both kinds of hand fit write: the contour rounded to thousandths, and the one hand-fit measurement. Its
+/// id is `<model>-<width>x<height>-hand-fit-<date>` plus `idSuffix`, so a notch and a hole fit of one day differ.
 private func handFitProfile(
-  contour: [Point<PanelPixels>], cutout: Cutout?, version: String, key: ProfileKey, fingerprint: Fingerprint,
+  contour: [Point<PanelPixels>], cutout: Cutout?, idSuffix: String, version: String, key: ProfileKey,
+  fingerprint: Fingerprint,
   date: String, contributor: String
 ) throws -> Profile {
   try Profile(
-    id: "\(key.modelIdentifier)-\(key.panelWidth)x\(key.panelHeight)-hand-fit-\(date)", key: key,
+    id: "\(key.modelIdentifier)-\(key.panelWidth)x\(key.panelHeight)-hand-fit-\(date)\(idSuffix)", key: key,
     fingerprint: fingerprint,
     contour: contour.map { ContourVertex(x: thousandths($0.x), y: thousandths($0.y), sigma: nil) }, status: .seed,
     scope: .device,
@@ -60,4 +62,4 @@ public func isValidHandle(_ handle: String) -> Bool {
   handle.range(of: #"^[A-Za-z0-9][A-Za-z0-9_-]{0,38}$"#, options: .regularExpression) != nil
 }
 
-private func thousandths(_ v: Double) -> Double { (v * 1000).rounded() / 1000 }
+func thousandths(_ v: Double) -> Double { (v * 1000).rounded() / 1000 }

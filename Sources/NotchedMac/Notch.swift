@@ -83,13 +83,14 @@ public struct Notch: Sendable {
       .appendingPathComponent("Notched Measure", isDirectory: true).appendingPathComponent("seeds", isDirectory: true)
   }
 
-  /// The valid profiles in `folder` that are current seeds: `<model>-<width>x<height>.previous.json` copies are left
-  /// out, since they are the seed a newer one replaced.
+  /// The valid profiles in `folder` that are current notch seeds: `<model>-<width>x<height>.previous.json` copies are
+  /// left out, since they are the seed a newer one replaced, and so is any profile whose cut-out is not a notch, such
+  /// as a `<model>-<width>x<height>.hole.json` hole fit, which is never the display's outline.
   public static func currentSeeds(in folder: URL) -> [Profile] {
     let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
     return names.sorted().filter { $0.hasSuffix(".json") && !$0.hasSuffix(".previous.json") }.compactMap {
       try? loadProfile(atPath: folder.appendingPathComponent($0).path)
-    }.filter { $0.status == .seed }
+    }.filter { $0.status == .seed && $0.resolvedCutout.kind == .notch }
   }
 
   /// The notch on the built-in display, from the profiles published with Notched and any valid profiles in

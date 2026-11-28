@@ -107,7 +107,8 @@ Build it signed (see Signing NotchFit), then on the built-in display at its defa
 | Depth | ↓ and ↑ | The dots on the bottom edge touch the housing at the same depth; the HUD's depth is the reported 64 px when snug |
 | Corners | Return, then → or ↑ ↓ | The dots follow the housing round each corner; too small leaves grey behind them, too large hides them; E makes the radii independent |
 | Shoulders | Return, then → from 0 px | 0 px is the minimum and the HUD says so; the outline gains grey wedges under the top edge as the radius grows |
-| Pointer | Hold the button near a side, the bottom, a lower corner, then beside the top of a side, in each stage | Only the current stage's value moves, snapped to a pixel, and both sides follow; hovering changes nothing |
+| Pointer | Hold the button near a side, the bottom, a lower corner, then beside the top of a side, in each stage | Only the current stage's value moves, snapped to a pixel, and while the sides are mirrored both follow; hovering changes nothing |
+| Sides apart | S in Width, Tab, then the arrows and a drag on each side; save and open it again | Only the focused side moves and the HUD names it; the reopened fit shows both sides as saved, and Backspace in Width returns each edge to where the fit started |
 | Blink | B | The dots blink, 0.4 s on and 0.4 s off |
 | Detail | In the review, D, then → | The corners grow squarer in 0.1 steps; the dots stay a continuous line round the curve and meet the side without a one-pixel jog; Return goes back to the review |
 | Review and save | Return to Review, then Return | The values, the file, and "seed" are listed; Return saves, and the toast shows at the bottom right |

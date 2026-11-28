@@ -35,12 +35,10 @@ Notched Measure makes a profile on the Mac being measured, with no camera ([`mea
 
 ## Camera methods
 
-Edge integration and occlusion photometry measure the edge from photographs of a target shown on the panel. The reduction is in `notched reduce`, but no shipped tool draws the target yet, so these steps need a target drawn to `targetLayout` in `NotchedCore` by other means.
+Edge integration and occlusion photometry measure the edge from photographs of a target shown on the panel. `notched target` draws the frames to photograph; `notched reduce` reads the photos of them. Both read one session file, so the frames are exactly the ones the reduction expects.
 
 1. Run `notched identify` on the Mac and note the key of the display to measure.
-2. Photograph the measurement target from a tripod, square to the panel, with focus and exposure locked and the white field below clipping.
-3. Convert the photos to 16-bit linear TIFF, or to PFM. JPEG and HEIC are refused because their tone curves and compression move edges.
-4. Write a session file beside the photos. Paths in it are relative to it:
+2. Write a session file beside the photos, with the photos' names chosen in advance. Paths in it are relative to it:
 
    ```json
    {
@@ -57,9 +55,26 @@ Edge integration and occlusion photometry measure the edge from photographs of a
    }
    ```
 
-   `start` names a profile of any status whose contour lies within a few pixels of the edge, such as a seed from the panel probe. `id` null derives one from the key and the evidence digest. For photometry, set `method` to `photometry` and add `phases` (one `{"dx", "dy", "photo"}` entry per grid phase), `dark`, and `photometry` (`{"pitch": 4, "margin": 12, "referenceClearance": 3}`). Keep one photo of the edge target from the same camera position in `photos`, for the homography.
+   `start` names a profile of any status whose contour lies within a few pixels of the edge, such as a seed from the panel probe or a hand fit; its key must have the session key's panel size. `id` null derives one from the key and the evidence digest. For photometry, set `method` to `photometry` and add `phases` (one `{"dx", "dy", "photo"}` entry per grid phase), `dark`, and `photometry` (`{"pitch": 4, "margin": 12, "referenceClearance": 3}`). Keep one photo of the edge target from the same camera position in `photos`, for the homography.
 
-5. Reduce and validate:
+3. Draw the frames:
+
+   ```sh
+   notched target session.json --out target --json
+   ```
+
+   Each frame is an 8-bit greyscale PNG at the panel's size, 255 lit and 0 dark, and the same session gives the same bytes. The command writes no profile and measures nothing. `--json` lists the layout (the lit field, the fiducial centres, the sides that carry them), the photometry area, and each file with its SHA-256.
+
+   | File | Shows | Session field |
+   | --- | --- | --- |
+   | `edge.png` | the lit field and its fiducials | each entry of `photos` (edge integration); the one entry of `photos` (photometry) |
+   | `dark.png` | nothing lit (photometry only) | `dark` |
+   | `phase-DX-DY.png` | one pixel in every `pitch` lit in each direction, inside the photometry area (photometry only) | the `phases` entry with that `dx` and `dy` |
+
+4. Show each frame one to one on the panel with Notched Measure: Measure tab, "Show camera target…", choose the session file. The display must run at its default size, so that each screen pixel sits on one panel pixel, and the session key must name that model and panel size. Turn off True Tone and automatic brightness first. The arrow keys move between frames, H hides the hint line (hide it before each shot, since it is lit), and Esc closes the viewer. The viewer records nothing and asks for no permission.
+5. Photograph each frame from a tripod, square to the panel, with focus and exposure locked and the white below clipping. For edge integration, take three or more photos of `edge.png` from different camera positions. For photometry, take `edge.png`, `dark.png`, and each phase from the same position without moving the camera. A photo must be upright within about 10 degrees and show every fiducial.
+6. Convert the photos to 16-bit linear TIFF, or to PFM. JPEG and HEIC are refused because their tone curves and compression move edges.
+7. Reduce and validate:
 
    ```sh
    notched reduce session.json --out profile.json --json
@@ -70,7 +85,9 @@ Edge integration and occlusion photometry measure the edge from photographs of a
    profile.json: valid, status measured
    ```
 
-6. Place the profile in `Sources/NotchedProfiles/Profiles/` and open a pull request with the command lines used. Never commit the evidence.
+8. Place the profile in `Sources/NotchedProfiles/Profiles/` and open a pull request with the command lines used. Never commit the evidence.
+
+The target frames are deterministic too: `notched target` run twice gives byte-identical files. The tests reduce synthetic photographs of the frames, with a known camera pose per photo, blur, and noise, and check the recovered outline against the housing drawn. No photograph of a real panel has been taken with the tool yet, so the display path is unverified: colour management, local dimming around the lit field, and brightness limiting are not modelled.
 
 Reduction is deterministic: the same evidence, session, and tool version give byte-identical profiles, whatever order the photos are listed in. A reviewer can re-run it from the evidence to check a profile. Profiles reduced before 0.3.0 name tool version 0.0.0.
 

@@ -126,16 +126,16 @@ Every result from a profile carries its status, and a `seed` stays a seed throug
 | `NotchFitCore` | macOS, Linux | The logic of a hand fit: parameters, pointer zones, dots, contour, and the seed profile |
 | `NotchedMac` | macOS | Display identification, what macOS reports (`ReportedGeometry.builtIn()`), and `Notch` |
 | `NotchedSwiftUI`, `NotchedAppKit` | macOS | `Shape`, `CGPath`, and `CAShapeLayer` adapters |
-| `notched` | macOS, Linux | The command line: `identify` (macOS only), `show`, `validate`, `reduce`, `export`, `design`, `transform`, `validate-shape`, `report` (macOS only), `compare`, and `coverage` (which catalogued models have profiles and records; the pixel raster is `export --format coverage`) |
+| `notched` | macOS, Linux | The command line: `identify` (macOS only), `show`, `validate`, `target` (draws the frames a camera session photographs), `reduce`, `export`, `design`, `transform`, `validate-shape`, `report` (macOS only), `compare`, and `coverage` (which catalogued models have profiles and records; the pixel raster is `export --format coverage`) |
 | `notched-mcp` | macOS, Linux | The same operations as an MCP server |
-| Notched Measure | macOS 15 | The measuring app, in `apps/Measure` |
+| Notched Measure | macOS 15 | The measuring app and camera target viewer, in `apps/Measure` |
 | NotchFit | macOS 13 | The hand-fit app, in `apps/NotchFit` |
 
 Every command takes `--json`, and none needs Screen Recording permission.
 
 ## What it doesn't do
 
-It doesn't capture the screen or ask for Screen Recording permission. It doesn't present a seed as the outline, and it doesn't fall back to the reported rectangle silently: `source` and `status` always say which one applies. It doesn't draw the target the camera methods need, so edge integration and photometry take a target drawn by other means ([`docs/contributing-profiles.md`](docs/contributing-profiles.md#camera-methods)).
+It doesn't capture the screen or ask for Screen Recording permission. It doesn't present a seed as the outline, and it doesn't fall back to the reported rectangle silently: `source` and `status` always say which one applies.
 
 ## FAQ
 

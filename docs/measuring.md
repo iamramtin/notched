@@ -2,6 +2,8 @@
 
 Notched Measure measures the cut-out of a Mac's built-in display (a notch, or a hole from a hole seed) with no camera: the observer judges stimuli on the panel itself, and the app reduces those judgements to a profile with stated bounds. A notch session is about 2,975 judgements and about 90 minutes; the trial counts of a hole's plans are under [A hole](#a-hole), with no duration.
 
+The camera methods, which draw a target for photographs instead of asking an observer, are described under [Camera methods](contributing-profiles.md#camera-methods).
+
 What a profile made this way says, and does not say, is set out under [Claims](#claims).
 
 ## Before a session

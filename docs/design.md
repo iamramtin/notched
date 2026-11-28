@@ -83,6 +83,8 @@ Results are in panel pixels (`Point<PanelPixels>`). Points, vectors, rectangles,
 
 The housing continues above the panel, so the operations work on the cut-out continued 64 px above the top edge (`extensionHeight`) and clip results to the panel. Inner offsets therefore run up to the panel's edge instead of closing below it, and must stay smaller than the extension. A hole is not continued: its region is the contour itself.
 
+An inward offset of a hole must stay under the hole's inscribed radius, the radius of the largest circle inside it (12 px for `vectors/schema-0.4/profile-synthetic-hole.json`). At or past it the offset contour would vanish or turn inside out, so `offset`, `offsets` and `ring` throw a `usage` error naming the offset and the cut-out, and `notched design --offsets=-20` on that profile exits 1 with the same message. The check covers every closed contour and no top-edge one, whose inward offsets are limited by the extension above. The radius is found to within 1e-9 px from below.
+
 ## Offsets
 
 `offset(_:method:)` grows the cut-out by a distance (shrinks it when negative). Two independent implementations:
@@ -108,7 +110,8 @@ The two methods agree within 0.05 px for offsets from −8 to +32 px on these sy
 - `freeRectangle(_:clearance:bandHeight:)` and `freeRectangle(_:clearance:band:)`: the largest rectangle that keeps `clearance` px from the cut-out, exact for the contour's polygon, or nil when there is no room. `freeRectangles(clearance:bandHeight:)` returns every side that has room.
   - A notch has `left`, `right` and `below`. `left` and `right` run from the panel's side to the cut-out within a band from the top edge (by default the cut-out's depth), and `below` spans the panel under it.
   - A hole has four. `above` spans the panel's width from the top edge to `clearance` above the hole. `left` and `right` cover the band from `clearance` above the hole to `clearance` below it, clamped to the panel, so the four rectangles meet along their seams. `below` starts `clearance` under the hole. The four corners round the hole are in none of them: the exact free region is the panel less `offset(clearance)`.
-  - `band` is a range of y values within the panel; `bandHeight` is the range from 0 to that height. The derivation record of `left` and `right` holds `bandHeight` (the band's lower end is `bandTop`, written only when it is not 0).
+  - `band` is a range of y values within the panel; `bandHeight` is the range from 0 to that height. The derivation record of `left` and `right` of a notch holds `bandHeight`. For a hole, or a band whose lower end is not 0, it holds `bandBottom`, the y of the band's lower end, and `bandTop`, written only when it is not 0; `band: bandTop...bandBottom` replays the rectangle.
+  - `left` and `right` are nil when the band misses the cut-out grown by `clearance`, such as a band wholly above or below a hole: nothing limits them there.
   - `ClearanceSide` has the case `above`, added after `below`: a `switch` over the enum outside this package needs a case for it. A notch never yields `above`.
 
 ## Morph families

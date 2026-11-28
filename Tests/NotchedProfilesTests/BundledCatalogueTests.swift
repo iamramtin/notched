@@ -21,9 +21,9 @@ private struct Pinned {
 private let air = "apple-support-102869"
 private let pro = "apple-support-108052"
 private let mini = ["macrumors-miniled-oled", "macworld-touchscreen-guide"]
-private let holeSources = ["heise-review", "sixcolors-review", "toms-hardware-review"]
-private let proled14: Cited<[Int]> = ([3024, 1986], ["apple-proled-specs"] + mini)
-private let proled16: Cited<[Int]> = ([3472, 2266], ["apple-proled-specs", "appleinsider-review"])
+private let holeSources = ["sixcolors-review"]
+private let proled14: Cited<[Int]> = ([3024, 1986], mini)
+private let proled16: Cited<[Int]> = ([3472, 2266], ["macworld-16-review"])
 private let hole: Cited<CutoutKind> = (.hole, holeSources)
 
 /// The 21 identifiers, in file order, with the values their cited sources state; the rows are pinned to the file.
@@ -54,12 +54,12 @@ private let pinnedRows: [Pinned] = [
     kind: nil),
 ]
 
-/// The sources as pinned: id, title, `dated` as the source gives it (nil where the page prints no date), and the day
-/// read. The first ten were read on 2026-11-25; the Apple pages were read on 2026-11-28.
+/// The sources as pinned: id, title, `dated` as the page prints it (nil where the page prints no date), and the day
+/// read. The Apple technical-specifications pages are pinned with the day they were first read, 2026-11-28; every
+/// other source was read on 2026-11-29.
 private let pinnedSources: [(id: String, title: String, dated: String?, read: String)] = [
-  ("apple-proled-specs", "PROLED XDR technical specifications", "about 14 November 2026", "2026-11-25"),
-  ("apple-support-102869", "Identify your MacBook Air model (102869)", "September 2026", "2026-11-25"),
-  ("apple-support-108052", "Identify your MacBook Pro model (108052)", "early November 2026", "2026-11-25"),
+  ("apple-support-102869", "Identify your MacBook Air model (102869)", "September 14, 2026", "2026-11-29"),
+  ("apple-support-108052", "Identify your MacBook Pro model (108052)", "November 05, 2026", "2026-11-29"),
   ("apple-support-111346", "MacBook Air (15-inch, M2, 2023) technical specifications (111346)", nil, "2026-11-28"),
   ("apple-support-111867", "MacBook Air (M2, 2022) technical specifications (111867)", nil, "2026-11-28"),
   ("apple-support-111883", "MacBook Air (M1, 2020) technical specifications (111883)", nil, "2026-11-28"),
@@ -72,13 +72,34 @@ private let pinnedSources: [(id: String, title: String, dated: String?, read: St
   ("apple-support-126321", "MacBook Air (15-inch, M5) technical specifications (126321)", nil, "2026-11-28"),
   ("apple-support-126322", "MacBook Neo technical specifications (126322)", nil, "2026-11-28"),
   ("apple-support-148300", "MacBook Pro (14-inch, M6) technical specifications (148300)", nil, "2026-11-28"),
-  ("appleinsider-review", "AppleInsider review", "16 November 2026", "2026-11-25"),
-  ("heise-review", "heise", "6 November 2026", "2026-11-25"),
-  ("ifixit-neo", "MacBook Neo device page", "2026", "2026-11-25"),
-  ("macrumors-miniled-oled", "Mini-LED vs OLED guide", "late October 2026", "2026-11-25"),
-  ("macworld-touchscreen-guide", "Touchscreen MacBook Pro guide", "11 November 2026", "2026-11-25"),
-  ("sixcolors-review", "Six Colors review", "6 November 2026", "2026-11-25"),
-  ("toms-hardware-review", "Tom's Hardware review", "6 November 2026", "2026-11-25"),
+  ("ifixit-neo", "MacBook Neo device page", nil, "2026-11-29"),
+  ("macrumors-miniled-oled", "Mini-LED vs OLED guide", "Thursday October 29, 2026 8:58 AM PDT", "2026-11-29"),
+  (
+    "macworld-16-review", "16-inch MacBook Pro with PROLED XDR Display review: Simply irresistible", "Nov 9, 2026",
+    "2026-11-29"
+  ),
+  ("macworld-touchscreen-guide", "Touchscreen MacBook Pro guide", "Updated Nov 10, 2026", "2026-11-29"),
+  ("sixcolors-review", "Six Colors review", "November 5, 2026 6:00 AM PT", "2026-11-29"),
+]
+
+/// The address of each source that is not an Apple technical-specifications page, and the quote it carries (nil where
+/// no single run of the page's text carries the cited values).
+private let pinnedAddresses: [String: (url: String, quote: String?)] = [
+  "apple-support-102869": ("https://support.apple.com/en-us/102869", nil),
+  "apple-support-108052": ("https://support.apple.com/en-us/108052", nil),
+  "ifixit-neo": ("https://www.ifixit.com/Device/MacBook_Neo", "A3404 EMC 8984 2026 Mac17,5 A18 Pro"),
+  "macrumors-miniled-oled": ("https://www.macrumors.com/guide/macbook-pro-mini-led-vs-oled/", nil),
+  "macworld-16-review": (
+    "https://www.macworld.com/article/3279129/touchscreen-macbook-pro-proled-display-review.html",
+    "16.3-inch tandem OLED; 3472-by-2266 native resolution at 254 pixels per inch"
+  ),
+  "macworld-touchscreen-guide": (
+    "https://www.macworld.com/article/2931833/touchscreen-macbook-pro-guide-design-processor-specs-release.html", nil
+  ),
+  "sixcolors-review": (
+    "https://sixcolors.com/post/2026/11/macbook-pro-with-proled-review-you-could-even-say-it-glows/",
+    "is now a small circular cut-out from the display."
+  ),
 ]
 
 @Suite struct BundledCatalogueTests {
@@ -102,7 +123,7 @@ private let pinnedSources: [(id: String, title: String, dated: String?, read: St
         for id in panel.sources {
           if let quote = catalogue.source(id)?.quote {
             #expect(
-              quote.hasPrefix("\(panel.width)-by-\(panel.height) native resolution"),
+              quote.contains("\(panel.width)-by-\(panel.height) native resolution"),
               "\(pinned.identifier): the quote of \(id) does not state \(panel.width) x \(panel.height)")
           }
         }
@@ -112,9 +133,9 @@ private let pinnedSources: [(id: String, title: String, dated: String?, read: St
     }
   }
 
-  /// Every source is one of the pinned ones, with its title and dates; an Apple technical-specifications page, whenever it was
-  /// read, also has its address and the words it is cited for. The two Apple identification pages and the PROLED
-  /// specifications carry neither.
+  /// Every source is one of the pinned ones, with its title, dates, and an `https` address; an Apple
+  /// technical-specifications page has its address derived from the id and the words it is cited for, and each other
+  /// source has the address and quote pinned in `pinnedAddresses`.
   @Test func everySourceIsPinnedWithItsDates() throws {
     let catalogue = try #require(validateModelCatalogue(bytes: try trackedBytes()).catalogue)
     #expect(catalogue.sources.map(\.id) == pinnedSources.map(\.id))
@@ -122,11 +143,27 @@ private let pinnedSources: [(id: String, title: String, dated: String?, read: St
       #expect(source.title == pinned.title, "\(source.id) title")
       #expect(source.dated == pinned.dated, "\(source.id) dated")
       #expect(source.read == pinned.read, "\(source.id) read")
-      if source.id.hasPrefix("apple-support-") && ![air, pro].contains(source.id) {
+      #expect(source.url.hasPrefix("https://"), "\(source.id) url")
+      if let address = pinnedAddresses[source.id] {
+        #expect(source.url == address.url, "\(source.id) url")
+        #expect(source.quote == address.quote, "\(source.id) quote")
+      } else {
         #expect(source.url == "https://support.apple.com/en-us/\(source.id.dropFirst("apple-support-".count))")
         #expect(source.quote?.contains("native resolution") == true, "\(source.id) quote")
       }
     }
+  }
+
+  /// A value stays only with a source: no model cites a source that was removed, and every panel and cut-out source
+  /// is defined.
+  @Test func noValueCitesARemovedSource() throws {
+    let catalogue = try #require(validateModelCatalogue(bytes: try trackedBytes()).catalogue)
+    let removed: Set = ["apple-proled-specs", "appleinsider-review", "heise-review", "toms-hardware-review"]
+    for model in catalogue.models {
+      let cited = Set(model.identifierSources + (model.panel?.sources ?? []) + (model.expectedCutout?.sources ?? []))
+      #expect(cited.isDisjoint(with: removed), "\(model.modelIdentifier) cites a removed source")
+    }
+    #expect(catalogue.sources.allSatisfy { !removed.contains($0.id) })
   }
 
   /// The resource bundle holds exactly the tracked file.

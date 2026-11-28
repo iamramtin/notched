@@ -15,7 +15,8 @@ private let scaledRecordPath = packageRoot.appendingPathComponent(
 
 private func source(_ id: String) -> ModelCatalogue.Source {
   ModelCatalogue.Source(
-    id: id, publisher: "P", title: "T", dated: "2026", read: "2026-11-25", supports: "test")
+    id: id, publisher: "P", title: "T", dated: "2026", read: "2026-11-25", supports: "test",
+    url: "https://example.org/\(id)")
 }
 
 /// A catalogue of test models: `Test1,1` with the seed vector's panel (3024 x 1964) and expected kind `hole`, `Test2,1`

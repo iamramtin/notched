@@ -165,6 +165,24 @@ private let reportedPanelRect = Rect<PanelPixels>(x: 1328, y: 0, width: 368, hei
     #expect(Notch.currentSeeds(in: folder).map(\.id) == [seed.id])
   }
 
+  /// A profile whose cut-out is a hole is never a notch outline, from any source: not as a measured profile, not as an
+  /// allowed seed, and not as `Notch.seed`; a notch profile beside it still gives the outline.
+  @Test func aHoleProfileIsNeverANotchOutline() throws {
+    var hole = try loadProfile(
+      atPath: packageRoot.appendingPathComponent("vectors/schema-0.4/profile-synthetic-hole.json").path)
+    hole.key = display().key
+    let holeSeed = try hole.sealed()
+    let holeMeasured = try promoted(hole, to: .measured, id: "hole-measured")
+    #expect(holeSeed.resolvedCutout.kind == .hole && holeMeasured.resolvedCutout.kind == .hole)
+    let alone = try #require(Notch(display: display(), profiles: [holeMeasured, holeSeed], allowSeed: true))
+    #expect(alone.source == .reportedGeometry && alone.status == .reported)
+    #expect(alone.profile == nil && alone.seed == nil)
+    #expect(alone.bounds == reportedPanelRect)
+    let measured = try promoted(try syntheticSeed(), to: .measured, id: "synthetic-measured")
+    let both = try #require(Notch(display: display(), profiles: [holeMeasured, measured], allowSeed: true))
+    #expect(both.profile?.id == measured.id)
+  }
+
   @Test func noProfileGivesTheReportedRectangle() throws {
     let notch = try #require(Notch(display: display(), profiles: []))
     #expect(notch.status == .reported)

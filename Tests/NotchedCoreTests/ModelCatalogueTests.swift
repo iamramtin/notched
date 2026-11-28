@@ -9,7 +9,8 @@ private func catalogueDocument() throws -> JSONValue {
     {
       "schema": "model-catalogue/1",
       "sources": [
-        {"id": "a-source", "publisher": "P", "title": "T", "dated": "2026", "read": "2026-11-25", "supports": "ids"},
+        {"id": "a-source", "publisher": "P", "title": "T", "dated": "2026", "read": "2026-11-25", "supports": "ids",
+         "url": "https://example.org/a"},
         {"id": "b-source", "publisher": "P", "title": "T2", "dated": "2026", "read": "2026-11-25", "supports": "panels",
          "url": "https://example.org/b", "reference": "page 2", "quote": "3024-by-1964"}
       ],
@@ -67,9 +68,12 @@ private func schemaFileText() throws -> String {
     #expect(validateModelCatalogue(bytes: bytes).catalogue == catalogue)
     #expect(!problems(editing(base, ["sources", "0", "dated"], to: .null)).isEmpty)
     let markdown = ModelCoverage(catalogue: catalogue, catalogueDigest: "sha256:0", profiles: [], records: []).markdown
-    #expect(markdown.contains("1. P, T. Cited for: ids. Read 2026-11-25.\n"), Comment(rawValue: markdown))
     #expect(
-      markdown.contains("2. P, T2. Cited for: panels. Where: page 2. Dated 2026. Read 2026-11-25."),
+      markdown.contains("1. P, T. Cited for: ids. Read 2026-11-25. <https://example.org/a>.\n"),
+      Comment(rawValue: markdown))
+    #expect(
+      markdown.contains(
+        "2. P, T2. Cited for: panels. Where: page 2. Dated 2026. Read 2026-11-25. <https://example.org/b>."),
       Comment(rawValue: markdown))
   }
 
@@ -97,6 +101,9 @@ private func schemaFileText() throws -> String {
     refused(["models", "0", "extra"], to: .string("x"), "unknown model key")
     refused(["sources", "0", "read"], to: .string("2026-11"), "read without a day")
     refused(["sources", "1", "url"], to: .string("http://example.org"), "url without https")
+    refused(["sources", "0", "url"], to: nil, "source without a url")
+    refused(["sources", "1", "url"], to: .null, "source with a null url")
+    refused(["sources", "1", "url"], to: .string(""), "source with an empty url")
     refused(["models", "0", "modelIdentifier"], to: .string("Mac-1"), "identifier of no Mac shape")
   }
 
@@ -134,7 +141,7 @@ private func schemaFileText() throws -> String {
         (base["sources"]?.arrayValue ?? []) + [
           .object([
             "id": .string("c-source"), "publisher": .string("P"), "title": .string("T3"), "dated": .string("2026"),
-            "read": .string("2026-11-25"), "supports": .string("x"),
+            "read": .string("2026-11-25"), "supports": .string("x"), "url": .string("https://example.org/c"),
           ])
         ]))
     #expect(hasRule("unused-source", unusedSources), "\(problems(unusedSources))")
@@ -224,6 +231,17 @@ private func schemaFileText() throws -> String {
 
   @Test func catalogueSchemaLoads() throws {
     _ = try JSONSchema(try JSONValue.parse(try schemaFileText()))
+  }
+
+  /// The schema itself, not the decoder behind it, requires a source's `url`.
+  @Test func theSchemaRequiresASourceUrl() throws {
+    let schema = try JSONSchema(try JSONValue.parse(try schemaFileText()))
+    let base = try catalogueDocument()
+    #expect(try schema.validate(base).isEmpty)
+    for index in ["0", "1"] {
+      let violations = try schema.validate(editing(base, ["sources", index, "url"], to: nil))
+      #expect(!violations.isEmpty, "source \(index) without a url was accepted by the schema")
+    }
   }
 
   @Test func embeddedCopyEqualsTheFile() throws {

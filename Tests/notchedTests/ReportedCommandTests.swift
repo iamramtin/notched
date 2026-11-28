@@ -3,10 +3,6 @@ import NotchedCore
 import NotchedTestSupport
 import Testing
 
-#if canImport(CoreGraphics)
-  import CoreGraphics
-#endif
-
 private final class Marker {}
 
 private func binary() throws -> URL {
@@ -53,18 +49,6 @@ private func scratch() throws -> URL {
   try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
   return dir
 }
-
-/// Whether a built-in display is active. A CI virtual machine has none: `report` is then a `display` error.
-private let hasBuiltIn: Bool = {
-  #if os(macOS)
-    var ids = [CGDirectDisplayID](repeating: 0, count: 32)
-    var count: UInt32 = 0
-    guard CGGetActiveDisplayList(32, &ids, &count) == .success else { return false }
-    return ids.prefix(Int(count)).contains { CGDisplayIsBuiltin($0) != 0 }
-  #else
-    return false
-  #endif
-}()
 
 @Suite struct ReportedCommandTests {
   // MARK: compare
@@ -164,14 +148,14 @@ private let hasBuiltIn: Bool = {
 
   // MARK: report
 
-  @Test(.enabled(if: !hasBuiltIn, "without a built-in display the command is a display error"))
+  @Test(.enabled(if: !hasActiveBuiltInDisplay, "without a built-in display the command is a display error"))
   func reportWithoutABuiltInDisplayIsADisplayError() throws {
     let r = try run(["report", "--json"])
     #expect(r.status == 1)
     #expect(try JSONValue.parse(r.stdout)["error"] == .string("display"))
   }
 
-  @Test(.enabled(if: hasBuiltIn, "needs an active built-in display"))
+  @Test(.enabled(if: hasActiveBuiltInDisplay, "needs an active built-in display"))
   func reportIsDeterministicAndPrivate() throws {
     let text = try run(["report"])
     #expect(text.status == 0, "\(text.stderr)")
@@ -206,12 +190,7 @@ private let hasBuiltIn: Bool = {
     for output in [compared.stdout, compared.stderr] { #expect(privateFieldsFound(in: output) == []) }
   }
 
-  @Test(.enabled(if: hasBuiltIn, "needs an active built-in display"))
-  func compareOutputsAreFreeOfPrivateFields() throws {
-    let dir = try scratch()
-    defer { try? FileManager.default.removeItem(at: dir) }
-    let file = dir.appendingPathComponent("record.json")
-    #expect(try run(["report", "--out", file.path]).status == 0)
+  @Test func compareOutputsAreFreeOfPrivateFields() throws {
     for args in [
       ["compare", seedVector, "--record", nativeRecord], ["compare", seedVector, "--record", scaledRecord, "--json"],
     ] {

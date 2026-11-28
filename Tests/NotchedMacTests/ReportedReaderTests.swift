@@ -9,16 +9,6 @@ import Testing
 private let packageRoot = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
   .deletingLastPathComponent()
 
-/// The active built-in display, or nil.
-private func builtInID() -> CGDirectDisplayID? {
-  var ids = [CGDirectDisplayID](repeating: 0, count: 32)
-  var count: UInt32 = 0
-  guard CGGetActiveDisplayList(32, &ids, &count) == .success else { return nil }
-  return ids.prefix(Int(count)).first { CGDisplayIsBuiltin($0) != 0 }
-}
-
-private let hasBuiltIn = builtInID() != nil
-
 /// Synthetic inputs of a built-in 3024×1964 panel at its native mode (a 184×32 pt notch at x 664 pt) or the scaled
 /// 2268×1473 px mode (138×24 pt at x 498 pt). Not what a device reported.
 private func synthetic(scaled: Bool) -> ReportedInputs {
@@ -38,9 +28,9 @@ private func synthetic(scaled: Bool) -> ReportedInputs {
   /// A record per mode the display lists, built without switching to it: the panel key never moves, ids follow the
   /// mode, and the active mode is the same before and after.
   @MainActor
-  @Test(.enabled(if: hasBuiltIn, "needs an active built-in display"))
+  @Test(.enabled(if: hasActiveBuiltInDisplay, "needs an active built-in display"))
   func everyListedModeKeepsThePanelKey() throws {
-    let id = try #require(builtInID())
+    let id = try #require(activeBuiltInDisplayID())
     let before = try #require(CGDisplayCopyDisplayMode(id))
     let active = try #require(captureReportedInputs(id))
     let activeRecord = try ReportedGeometry(active)
@@ -117,7 +107,7 @@ private func synthetic(scaled: Bool) -> ReportedInputs {
     let h = 982.0
     return DisplayReading(
       isBuiltIn: true, modelIdentifier: "Test1,1", displayVendor: 1552, displayProduct: 41227, osVersion: "0.0",
-      osBuild: "0A0", pixelWidth: 2268, pixelHeight: 1473, pointWidth: 1134, pointHeight: 736.5, originX: 0,
+      osBuild: "0A0", pixelWidth: 3024, pixelHeight: 1964, pointWidth: w, pointHeight: h, originX: 0,
       refreshRate: 60, nativePanel: native ? (3024, 1964) : nil,
       screen: screen
         ? DisplayReading.Screen(
@@ -148,14 +138,14 @@ private func synthetic(scaled: Bool) -> ReportedInputs {
   /// mode, and the bounds, scale and no notch for a missing screen.
   @Test func factsStandInForWhatMacOSDidNotReport() {
     let noNative = reading(native: false).factsInputs()
-    #expect(noNative.key.panelWidth == 2268 && noNative.key.panelHeight == 1473)
+    #expect(noNative.key.panelWidth == 3024 && noNative.key.panelHeight == 1964)
     let noScreen = reading(screen: false).factsInputs()
-    #expect(noScreen.backingScale == 2268.0 / 1134 && noScreen.safeAreaInsets.top == 0)
+    #expect(noScreen.backingScale == 3024.0 / 1512 && noScreen.safeAreaInsets.top == 0)
     #expect(noScreen.reportedNotch == nil)
   }
 
   @MainActor
-  @Test(.enabled(if: hasBuiltIn, "needs an active built-in display"))
+  @Test(.enabled(if: hasActiveBuiltInDisplay, "needs an active built-in display"))
   func theLiveNotchMatchesTheLiveRecord() throws {
     let record = try ReportedGeometry.builtIn()
     #expect(validateReportedGeometry(record.json).ok)
@@ -172,7 +162,7 @@ private func synthetic(scaled: Bool) -> ReportedInputs {
 
   /// No private value in the record, in either of its forms.
   @MainActor
-  @Test(.enabled(if: hasBuiltIn, "needs an active built-in display"))
+  @Test(.enabled(if: hasActiveBuiltInDisplay, "needs an active built-in display"))
   func noPrivateFieldInTheLiveRecord() throws {
     let record = try ReportedGeometry.builtIn()
     let pretty = String(decoding: try record.fileBytes(), as: UTF8.self)

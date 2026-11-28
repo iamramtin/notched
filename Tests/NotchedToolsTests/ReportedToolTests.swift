@@ -4,22 +4,6 @@ import NotchedTestSupport
 import NotchedTools
 import Testing
 
-#if canImport(CoreGraphics)
-  import CoreGraphics
-#endif
-
-/// Whether a built-in display is active. A CI virtual machine has none: the tool is then a `display` error.
-private let hasBuiltIn: Bool = {
-  #if os(macOS)
-    var ids = [CGDirectDisplayID](repeating: 0, count: 32)
-    var count: UInt32 = 0
-    guard CGGetActiveDisplayList(32, &ids, &count) == .success else { return false }
-    return ids.prefix(Int(count)).contains { CGDisplayIsBuiltin($0) != 0 }
-  #else
-    return false
-  #endif
-}()
-
 @Suite struct ReportedToolTests {
   func started() throws -> MCPServer {
     var s = MCPServer(profileDirectories: [])
@@ -41,7 +25,7 @@ private let hasBuiltIn: Bool = {
 
   /// On the main actor: the reader asserts that it runs there, as the command line and the server's loop do.
   @MainActor
-  @Test(.enabled(if: hasBuiltIn, "needs an active built-in display"))
+  @Test(.enabled(if: hasActiveBuiltInDisplay, "needs an active built-in display"))
   func theResultIsTheOperationsDocumentAndHoldsNothingPrivate() throws {
     var s = try started()
     let r = try tool(&s, "get_reported_geometry", "{}")["result"]
@@ -59,7 +43,7 @@ private let hasBuiltIn: Bool = {
 
   /// On the main actor, as the reader requires: off it the reader traps, display or not.
   @MainActor
-  @Test(.enabled(if: !hasBuiltIn, "without a built-in display the tool is a display error"))
+  @Test(.enabled(if: !hasActiveBuiltInDisplay, "without a built-in display the tool is a display error"))
   func withoutABuiltInDisplayTheToolIsADisplayError() throws {
     var s = try started()
     let r = try tool(&s, "get_reported_geometry", "{}")["result"]

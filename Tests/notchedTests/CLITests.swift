@@ -327,10 +327,8 @@ private func scratch() throws -> URL {
         ]
       ),
     ]
-    #if os(macOS)
-      // the live record: the same document from both sides
-      calls.append(("get_reported_geometry", "{}", ["report", "--json"]))
-    #endif
+    // the live record: the same document from both sides, when a built-in display is active to report
+    if hasActiveBuiltInDisplay { calls.append(("get_reported_geometry", "{}", ["report", "--json"])) }
     #if canImport(ImageIO)
       calls.append(
         (
@@ -352,6 +350,8 @@ private func scratch() throws -> URL {
           ]
         ))
     #endif
+    // the gate decides whether the live record is compared, not whether the test passes
+    #expect(calls.contains { $0.tool == "get_reported_geometry" } == hasActiveBuiltInDisplay)
     var lines = [#"{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}"#]
     for (i, c) in calls.enumerated() {
       lines.append(

@@ -276,11 +276,18 @@ public struct ReviewContext: Equatable, Sendable {
   /// The seed file, as shown: `~/Library/Application Support/Notched Measure/seeds/Mac17,2-3024x1964.json`.
   public var seedPath: String
   public var previousName: String
+  /// The hole file, as shown, beside the seed: `.../Mac17,2-3024x1964.hole.json`.
+  public var holePath: String
+  public var holePreviousName: String
 
-  public init(display: String, seedPath: String, previousName: String) {
+  public init(
+    display: String, seedPath: String, previousName: String, holePath: String = "", holePreviousName: String = ""
+  ) {
     self.display = display
     self.seedPath = seedPath
     self.previousName = previousName
+    self.holePath = holePath
+    self.holePreviousName = holePreviousName
   }
 }
 

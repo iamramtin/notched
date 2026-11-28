@@ -40,18 +40,19 @@ final class CanvasView: NSView {
     picture.contentsScale = window?.backingScaleFactor ?? 2
   }
 
-  /// Redraws for `fit`; `dotsVisible` is the blink's phase and `target` the value the marks stand by.
-  func update(fit: HandFit, dotsVisible: Bool, target: Target?) {
+  /// Redraws for what `session` is fitting; `dotsVisible` is the blink's phase. The marks stand by the value the next
+  /// key moves, and are gone in the review.
+  func update(session: FitSession, dotsVisible: Bool) {
     let band = layout.bandRect
-    let rgba = fit.raster(window: band, apronDistance: layout.apronPixels, dotsVisible: dotsVisible)
+    let rgba = session.raster(window: band, apronDistance: layout.apronPixels, dotsVisible: dotsVisible)
     CATransaction.begin()
     CATransaction.setDisableActions(true)
     picture.contents = makeImage(rgba: rgba, width: band.width, height: band.height)
     picture.contentsScale = window?.backingScaleFactor ?? CGFloat(layout.scale)
     for l in markLayers { l.removeFromSuperlayer() }
     markLayers = []
-    if let target {
-      for m in fit.marks(for: target) {
+    if session.stage != .review {
+      for m in session.marks {
         let l = CAShapeLayer()
         let gap = FitLayout.markGap
         let centre = CGPoint(

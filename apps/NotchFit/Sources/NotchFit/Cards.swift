@@ -83,12 +83,19 @@ struct CardButtonStyle: ButtonStyle {
 struct SavedToast: Equatable {
   var model: String
   var width: Int
+  /// A notch's depth, or a hole's height.
   var depth: Int
+  /// Whether a hole was saved, to its own file apart from the seed.
+  var hole = false
 
-  var title: String { "Seed saved" }
-  var detail: String { "\(model) · hand fit · \(width) × \(depth) px" }
+  var title: String { hole ? "Hole fit saved" : "Seed saved" }
+  var tag: String { hole ? "Hole" : "Seed" }
+  var detail: String { "\(model) · hand fit\(hole ? ", hole" : "") · \(width) × \(depth) px" }
+  var note: String { hole ? Self.holeNote : Self.note }
   static let note =
     "Below measured and not shown as the outline. A Notched Measure session started from it measures the edge and reports its error."
+  static let holeNote =
+    "Saved beside the seeds as its own file, never as the display's seed. Notched Measure does not read it."
 }
 
 /// A Mimeo-style toast: a card at the bottom right of the display, a tag, the detail, a note, and two actions.
@@ -104,7 +111,7 @@ struct ToastCard: View {
       VStack(alignment: .leading, spacing: 3) {
         Text(toast.title).font(.system(size: 12.5, weight: .semibold)).padding(.trailing, 18)
         HStack(spacing: 6) {
-          Text("Seed").font(.system(size: 10.5, weight: .semibold)).foregroundStyle(
+          Text(toast.tag).font(.system(size: 10.5, weight: .semibold)).foregroundStyle(
             Color(red: 0.70, green: 0.43, blue: 0.07)
           )
           .padding(.horizontal, 6).padding(.vertical, 1)
@@ -112,11 +119,13 @@ struct ToastCard: View {
           Text(toast.detail).font(.system(size: 11.5)).foregroundStyle(.secondary).monospacedDigit()
         }
       }
-      Text(SavedToast.note).font(.system(size: 11.5)).foregroundStyle(.secondary)
+      Text(toast.note).font(.system(size: 11.5)).foregroundStyle(.secondary)
         .fixedSize(horizontal: false, vertical: true)
       HStack(spacing: 6) {
-        Button("Open in Notched Measure", action: openMeasure).buttonStyle(ToastButtonStyle(primary: true))
-        Button("Show in Finder", action: showInFinder).buttonStyle(ToastButtonStyle(primary: false))
+        if !toast.hole {
+          Button("Open in Notched Measure", action: openMeasure).buttonStyle(ToastButtonStyle(primary: true))
+        }
+        Button("Show in Finder", action: showInFinder).buttonStyle(ToastButtonStyle(primary: toast.hole))
       }
     }
     .padding(EdgeInsets(top: 12, leading: 12, bottom: 14, trailing: 12))

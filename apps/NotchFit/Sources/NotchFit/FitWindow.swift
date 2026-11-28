@@ -102,8 +102,7 @@ final class FitWindowController {
 
   func redraw() {
     let s = model.session
-    canvas.update(
-      fit: s.fit, dotsVisible: model.dotsVisible || !s.blinking, target: s.stage == .review ? nil : s.target)
+    canvas.update(session: s, dotsVisible: model.dotsVisible || !s.blinking)
     if s.blinking, blinkTimer == nil {
       blinkTimer = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: true) { [weak self] _ in
         MainActor.assumeIsolated { self?.model.dotsVisible.toggle() }
@@ -155,11 +154,14 @@ final class FitWindowController {
     case 36, 76: return .lock
     case 51, 117: return .back
     case 53: return .escape
+    case 48: return .nextSide
     default:
       switch event.charactersIgnoringModifiers?.lowercased() {
       case "e": return .toggleCorners
       case "b": return .blink
       case "d": return .refine
+      case "s": return .sides
+      case "h": return .mode
       default: return .other
       }
     }

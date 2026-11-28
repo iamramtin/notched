@@ -220,13 +220,13 @@ extension StorageTests {
         let text =
           #"{"technology":"lcd","subpixelLayout":{"name":"rgb-stripe","verification":"photo","photoDigest":"\#(digest)"}}"#
         let saved = try Storage.savePanel(Array(text.utf8), key: key)
-        #expect(Storage.loadPanel(key) == saved)
+        #expect(try Storage.loadPanel(key) == saved)
         #expect(saved.subpixelLayout == PanelSubpixelLayout(name: "rgb-stripe", verification: .photo(digest: digest)))
-        #expect(Storage.loadPanel(other) == nil)
+        #expect(try Storage.loadPanel(other) == nil)
         #expect(throws: NotchedError.self) { try Storage.savePanel(Array(#"{"technology":"crt"}"#.utf8), key: other) }
         #expect(!FileManager.default.fileExists(atPath: Storage.panelURL(other).path))
         #expect(throws: NotchedError.self) { try Storage.savePanel(Array("{}".utf8), key: key) }
-        #expect(Storage.loadPanel(key) == saved, "a refused file leaves the saved one")
+        #expect(try Storage.loadPanel(key) == saved, "a refused file leaves the saved one")
       }
     }
 

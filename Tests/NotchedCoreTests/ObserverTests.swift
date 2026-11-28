@@ -858,7 +858,14 @@ func vertexTally(_ p: Profile) -> [String: (inside: Int, total: Int)] {
     #expect(p.evidenceDigest != Self.log.digest)
     #expect(
       p.evidenceDigest
-        == (try evidenceDigest(items: [Self.log.digest, Self.photo].map { Array($0.utf8) }, parameters: .null)))
+        == (try evidenceDigest(
+          items: [Array(Self.log.digest.utf8)],
+          parameters: .object([
+            "technology": .string("lcd"),
+            "subpixelLayout": .object([
+              "name": .string("rgb-stripe"), "verification": .string("photo"), "photoDigest": .string(Self.photo),
+            ]),
+          ]))))
     let unverified = try #require(try reduceObserverLogs([Self.log]).profile)
     #expect(unverified.id != p.id && unverified.evidenceDigest == Self.log.digest)
   }

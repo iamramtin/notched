@@ -35,6 +35,8 @@ final class AppModel {
   var reportURLs: [URL] = []
   /// The panel description the report was reduced with; nil when the display has none.
   var reportPanel: PanelConstruction?
+  /// Why the display's saved panel description was not used for the report; nil when it was, or there is none.
+  var reportPanelProblem: String?
   var reducing = false
   var message: String?
   /// The live estimate between blocks.
@@ -257,7 +259,7 @@ final class AppModel {
   private func blockEnded(next: Int) {
     activity = .betweenBlocks(next: next)
     guard let url = sessionLog else { return }
-    reduceInBackground([url]) { [weak self] report, _, _ in self?.estimate = report }
+    reduceInBackground([url]) { [weak self] result in self?.estimate = result.report }
   }
 
   private func sessionFinished() {
@@ -275,20 +277,36 @@ final class AppModel {
   func reduceSelected() {
     let urls = Array(selected).sorted { $0.lastPathComponent < $1.lastPathComponent }
     guard !urls.isEmpty else { return }
-    reportURLs = urls
-    reduceInBackground(urls) { [weak self] report, logs, panel in
-      self?.report = report
-      self?.reportLogs = logs
-      self?.reportPanel = panel
+    reduceForReport(urls)
+  }
+
+  /// Reduces `urls` and shows the result as the report. `reportURLs` changes with the report and its logs, when the
+  /// reduction completes, so a panel saved while a reduction runs applies to the report on screen, not to the one
+  /// pending.
+  private func reduceForReport(_ urls: [URL]) {
+    reduceInBackground(urls) { [weak self] result in
+      self?.reportURLs = urls
+      self?.report = result.report
+      self?.reportLogs = result.logs
+      self?.reportPanel = result.panel
+      self?.reportPanelProblem = result.panelProblem
     }
   }
 
-  private func reduceInBackground(
-    _ urls: [URL], done: @escaping @MainActor (ObserverReport?, [TrialLog], PanelConstruction?) -> Void
-  ) {
+  /// What a background reduction produced. `panelProblem` says why the display's saved panel description, which no
+  /// longer decodes, was left out of the reduction.
+  private struct Reduced {
+    var report: ObserverReport?
+    var logs: [TrialLog]
+    var panel: PanelConstruction?
+    var panelProblem: String?
+  }
+
+  private func reduceInBackground(_ urls: [URL], done: @escaping @MainActor (Reduced) -> Void) {
     reducing = true
     Task.detached {
-      var result: (ObserverReport?, [TrialLog], PanelConstruction?, String?) = (nil, [], nil, nil)
+      var result = Reduced(report: nil, logs: [], panel: nil, panelProblem: nil)
+      var failure: String?
       do {
         let logs = try urls.map { url -> TrialLog in
           guard let data = FileManager.default.contents(atPath: url.path) else {
@@ -297,16 +315,20 @@ final class AppModel {
           return try TrialLog.parse([UInt8](data))
         }
         // the display's saved panel description, whichever logs are chosen
-        let panel = logs.first.flatMap { Storage.loadPanel($0.header.key) }
-        result = (try reduceObserverLogs(logs, panel: panel), logs, panel, nil)
+        var panel: PanelConstruction?
+        var problem: String?
+        do { panel = try logs.first.flatMap { try Storage.loadPanel($0.header.key) } } catch { problem = "\(error)" }
+        result = Reduced(
+          report: try reduceObserverLogs(logs, panel: panel), logs: logs, panel: panel, panelProblem: problem)
       } catch {
-        result.3 = "\(error)"
+        failure = "\(error)"
       }
       let r = result
+      let failed = failure
       await MainActor.run {
         self.reducing = false
-        if let m = r.3 { self.message = "Reduction failed: \(m)" }
-        done(r.0, r.1, r.2)
+        if let m = failed { self.message = "Reduction failed: \(m)" }
+        done(r)
       }
     }
   }
@@ -332,11 +354,7 @@ final class AppModel {
     do {
       try Storage.savePanel([UInt8](data), key: key)
       // the logs the report came from, not the current selection, which may be another display's
-      reduceInBackground(reportURLs) { [weak self] report, logs, panel in
-        self?.report = report
-        self?.reportLogs = logs
-        self?.reportPanel = panel
-      }
+      reduceForReport(reportURLs)
     } catch {
       message = "Not a panel description: \(error)"
     }

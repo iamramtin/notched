@@ -203,8 +203,10 @@ struct ReportTab: View {
   }
 }
 
-/// The report's line about the panel description: the layout and its photo, or how to give one.
-func panelLine(_ panel: PanelConstruction?) -> String {
+/// The report's line about the panel description: the layout and its photo, how to give one, or why the saved one was
+/// not used.
+func panelLine(_ panel: PanelConstruction?, problem: String? = nil) -> String {
+  if let problem { return "Panel: the saved description was not used (\(problem)); choose another to lift the cap" }
   guard let layout = panel?.subpixelLayout else {
     return "Panel: no layout stated; choose a panel description to lift the cap"
   }
@@ -228,7 +230,7 @@ struct ReportView: View {
         ForEach(report.statusCaps, id: \.reason.rawValue) { cap in
           Text("Capped at \(cap.status.rawValue): \(cap.reason.rawValue). \(cap.detail)").foregroundStyle(.orange)
         }
-        Text(panelLine(model.reportPanel))
+        Text(panelLine(model.reportPanel, problem: model.reportPanelProblem))
         Text("Instrument verification: none (observer method)")
         if let w = report.summary.width { Text("Width \(fmt(w.value)) px, 95% \(fmt(w.lower)) to \(fmt(w.upper))") }
         if let c = report.summary.centre {

@@ -44,10 +44,11 @@ enum Storage {
     return panel
   }
 
-  /// The saved panel description for a display; nil when there is none or it no longer decodes.
-  static func loadPanel(_ key: ProfileKey) -> PanelConstruction? {
+  /// The saved panel description for a display; nil when there is none. A saved file that no longer decodes throws its
+  /// `.file` error, so a caller can say so instead of reporting that no layout is stated.
+  static func loadPanel(_ key: ProfileKey) throws -> PanelConstruction? {
     guard let data = FileManager.default.contents(atPath: panelURL(key).path) else { return nil }
-    return try? PanelConstruction.decodeFile([UInt8](data))
+    return try PanelConstruction.decodeFile([UInt8](data))
   }
 
   /// Saves the seed, keeping the one it replaces as `<display>.previous.json`, one generation deep.

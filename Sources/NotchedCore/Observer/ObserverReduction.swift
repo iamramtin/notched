@@ -945,8 +945,9 @@ public func chiSquareTail(_ x: Double, dof k: Int) -> Double {
 /// more on different dates give `corroborated` when the two tasks agree on the straight edges within their combined
 /// intervals in every session and every observer may corroborate. The status is held at `seed`, with a named reason in
 /// `statusCaps`, for a simulated log and unless `panel` states a subpixel layout that a photo verified and that every
-/// log assumed (`observerStatusCaps`). A panel description is carried into the profile (schema 0.4); a photo's digest
-/// joins the evidence digest, so reductions of the same logs with and without it never share an id.
+/// log assumed (`observerStatusCaps`). A panel description is carried into the profile (schema 0.4) and its block joins
+/// the evidence digest, so reductions of the same logs with different panel descriptions, or with and without one,
+/// never share an id.
 public func reduceObserverLogs(
   _ logs: [TrialLog], panel: PanelConstruction? = nil, options o: ObserverReductionOptions = ObserverReductionOptions()
 ) throws
@@ -1076,12 +1077,12 @@ public func reduceObserverLogs(
   }
   var profile: Profile?
   if !blocked {
-    var photoDigests: [String] = []
-    if case .photo(let digest)? = panel?.subpixelLayout?.verification { photoDigests = [digest] }
+    // the panel block (layout name, verification, photo digest) is a parameter of the digest, so one set of logs
+    // under two layout names, or with and without a verification, gives two ids
     let evidence =
-      logs.count == 1 && photoDigests.isEmpty
+      logs.count == 1 && panel == nil
       ? first.digest
-      : try evidenceDigest(items: (logs.map(\.digest) + photoDigests).map { Array($0.utf8) }, parameters: .null)
+      : try evidenceDigest(items: logs.map { Array($0.digest.utf8) }, parameters: panel?.json ?? .null)
     // each log's tool version, and where this library's differs, its own: the same log reduced by another library
     // version gives other bounds, so the profile names both
     let measurements = logs.flatMap { l in

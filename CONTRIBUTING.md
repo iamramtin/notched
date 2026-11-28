@@ -40,7 +40,7 @@ tar xzf notched-0.4.0.tar.gz
 (cd notched-0.4.0/release-assets && shasum -a 256 -c SHA256SUMS)
 ```
 
-Run locally so far: both workflow files parsed as YAML; actionlint 1.7.12, in its Docker image, reported nothing; the action pins were compared with the tags on GitHub; the lint and release-assets commands of the Linux jobs ran in `swift:6.0.3`; the release files, the staged archive contents, and the archive bytes were produced on macOS, and the archive came out the same on a second run. The Linux test suite did not compile in `swift:6.0.3` in the last run (a type-check timeout in `ModelCoverageMarkdown.swift` and `try` inside `#expect` in several test files).
+Run locally so far: both workflow files parsed as YAML; actionlint 1.7.12, in its Docker image, reported nothing; the action pins were compared with the tags on GitHub; the Linux job commands ran in `swift:6.0.3` (the lint, the release-assets steps, and `swift test -c release`, which passed 736 tests); the release files, the staged archive contents, and the archive bytes were produced on macOS, and the archive came out the same on a second run.
 
 Not run: the workflows on GitHub, the artifact uploads and downloads, `gh release create` and `gh release upload`. The Xcode 16.4 path on `macos-15` was chosen from the runner image's list of installed versions and was not checked on a runner.
 

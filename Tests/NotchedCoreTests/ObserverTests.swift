@@ -1,6 +1,6 @@
 // The observer engine against a simulated observer: fits, staircase, plan, stimuli, log, reduction, and the checks.
 import Foundation
-import NotchedCore
+@_spi(Testing) import NotchedCore
 import Testing
 
 /// Errors of one reduced session against the truth, by quantity, px.

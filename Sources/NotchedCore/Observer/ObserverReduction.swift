@@ -441,7 +441,7 @@ func taskAgreement(_ estimates: [PointEstimate]) -> (chi2: Double, dof: Int, p: 
 
 /// The estimates the contour uses: vernier where there is a vernier point, matching everywhere else (corners,
 /// shoulders, and the bottom's middle).
-public func contourEstimates(_ e: [PointEstimate]) -> [PointEstimate] {
+@_spi(Testing) public func contourEstimates(_ e: [PointEstimate]) -> [PointEstimate] {
   let paired = Set(e.filter { $0.point.task == .vernier }.map { "M-" + $0.point.id.dropFirst(2) })
   return e.filter { p in
     guard p.inRange else { return false }
@@ -474,7 +474,9 @@ func gapSpread(_ v: [(gap: Double, sigma: Double)]) -> (Double, Double) {
 /// moves the shape onto the measurements. Between sample points the shape comes from the start, corrected by the
 /// interpolated offsets. The top border run is rebuilt along the border. A vertex's sigma is its 95% half-width over
 /// 1.96, from `vertexHalfWidths`.
-public func measuredContour(start: [Point<PanelPixels>], estimates: [PointEstimate], panelWidth: Int, panelHeight: Int)
+@_spi(Testing) public func measuredContour(
+  start: [Point<PanelPixels>], estimates: [PointEstimate], panelWidth: Int, panelHeight: Int
+)
   throws
   -> (vertices: [ContourVertex], curved: [Bool])
 {
@@ -545,7 +547,7 @@ public func measuredContour(start: [Point<PanelPixels>], estimates: [PointEstima
 /// short to segment), a vertex is widened when either sample point beside it along the arc (`pointArcs`, ascending;
 /// the end point alone beyond the ends) is a corner or shoulder point (`pointCurved`). Vertices without an arc
 /// position (`vertexArcs` nil, the top border) are never widened.
-public func widenedVertices(
+@_spi(Testing) public func widenedVertices(
   contour: [Point<PanelPixels>], vertexArcs: [Double?], pointArcs: [Double], pointCurved: [Bool]
 ) -> [Bool] {
   if let shape = try? ContourCurvature(contour, topTolerance: 0.05) {

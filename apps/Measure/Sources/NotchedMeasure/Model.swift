@@ -24,6 +24,8 @@ final class AppModel {
   var selected: Set<URL> = []
   var report: ObserverReport?
   var reportLogs: [TrialLog] = []
+  /// The panel description the report was reduced with; nil when the display has none.
+  var reportPanel: PanelConstruction?
   var reducing = false
   var message: String?
   /// The live estimate between blocks.
@@ -235,7 +237,7 @@ final class AppModel {
   private func blockEnded(next: Int) {
     activity = .betweenBlocks(next: next)
     guard let url = sessionLog else { return }
-    reduceInBackground([url]) { [weak self] report, _ in self?.estimate = report }
+    reduceInBackground([url]) { [weak self] report, _, _ in self?.estimate = report }
   }
 
   private func sessionFinished() {
@@ -253,16 +255,19 @@ final class AppModel {
   func reduceSelected() {
     let urls = Array(selected).sorted { $0.lastPathComponent < $1.lastPathComponent }
     guard !urls.isEmpty else { return }
-    reduceInBackground(urls) { [weak self] report, logs in
+    reduceInBackground(urls) { [weak self] report, logs, panel in
       self?.report = report
       self?.reportLogs = logs
+      self?.reportPanel = panel
     }
   }
 
-  private func reduceInBackground(_ urls: [URL], done: @escaping @MainActor (ObserverReport?, [TrialLog]) -> Void) {
+  private func reduceInBackground(
+    _ urls: [URL], done: @escaping @MainActor (ObserverReport?, [TrialLog], PanelConstruction?) -> Void
+  ) {
     reducing = true
     Task.detached {
-      var result: (ObserverReport?, [TrialLog], String?) = (nil, [], nil)
+      var result: (ObserverReport?, [TrialLog], PanelConstruction?, String?) = (nil, [], nil, nil)
       do {
         let logs = try urls.map { url -> TrialLog in
           guard let data = FileManager.default.contents(atPath: url.path) else {
@@ -270,15 +275,17 @@ final class AppModel {
           }
           return try TrialLog.parse([UInt8](data))
         }
-        result = (try reduceObserverLogs(logs), logs, nil)
+        // the display's saved panel description, whichever logs are chosen
+        let panel = logs.first.flatMap { Storage.loadPanel($0.header.key) }
+        result = (try reduceObserverLogs(logs, panel: panel), logs, panel, nil)
       } catch {
-        result.2 = "\(error)"
+        result.3 = "\(error)"
       }
       let r = result
       await MainActor.run {
         self.reducing = false
-        if let m = r.2 { self.message = "Reduction failed: \(m)" }
-        done(r.0, r.1)
+        if let m = r.3 { self.message = "Reduction failed: \(m)" }
+        done(r.0, r.1, r.2)
       }
     }
   }
@@ -289,6 +296,23 @@ final class AppModel {
     guard panel.runModal() == .OK, let url = panel.url else { return }
     do { try Data(try profile.fileBytes()).write(to: url, options: .atomic) } catch {
       message = "Could not save: \(error)"
+    }
+  }
+
+  /// Stores a panel description file for the display of the reported sessions and reduces them again with it.
+  func choosePanel() {
+    guard let key = reportLogs.first?.header.key else { return }
+    let panel = NSOpenPanel()
+    panel.allowedContentTypes = [.json]
+    panel.message = "A panel description: technology and subpixel layout, with how the layout was verified"
+    guard panel.runModal() == .OK, let url = panel.url, let data = FileManager.default.contents(atPath: url.path) else {
+      return
+    }
+    do {
+      try Storage.savePanel([UInt8](data), key: key)
+      reduceSelected()
+    } catch {
+      message = "Not a panel description: \(error)"
     }
   }
 

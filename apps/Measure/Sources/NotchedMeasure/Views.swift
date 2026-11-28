@@ -191,6 +191,17 @@ struct ReportTab: View {
   }
 }
 
+/// The report's line about the panel description: the layout and its photo, or how to give one.
+func panelLine(_ panel: PanelConstruction?) -> String {
+  guard let layout = panel?.subpixelLayout else {
+    return "Panel: no layout stated; choose a panel description to lift the cap"
+  }
+  switch layout.verification {
+  case .none: return "Panel: \(layout.name), not verified by a photo"
+  case .photo(let digest): return "Panel: \(layout.name), verified by photo \(digest.dropFirst(7).prefix(12))"
+  }
+}
+
 struct ReportView: View {
   let model: AppModel
   let report: ObserverReport
@@ -202,6 +213,10 @@ struct ReportView: View {
         Text(
           "Status: \(report.profile?.status.rawValue ?? "none") (the evidence supports \(report.eligibleStatus.rawValue))"
         ).bold()
+        ForEach(report.statusCaps, id: \.reason.rawValue) { cap in
+          Text("Capped at \(cap.status.rawValue): \(cap.reason.rawValue). \(cap.detail)").foregroundStyle(.orange)
+        }
+        Text(panelLine(model.reportPanel))
         Text("Instrument verification: none (observer method)")
         if let w = report.summary.width { Text("Width \(fmt(w.value)) px, 95% \(fmt(w.lower)) to \(fmt(w.upper))") }
         if let c = report.summary.centre {
@@ -227,6 +242,7 @@ struct ReportView: View {
             c.passed ? Color.primary : Color.red)
         }
         HStack {
+          Button("Panel description…") { model.choosePanel() }
           if let p = report.profile { Button("Export profile…") { model.export(profile: p) } }
         }
       }

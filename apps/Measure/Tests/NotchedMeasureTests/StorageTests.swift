@@ -102,3 +102,50 @@ import Testing
     }
   }
 }
+
+@Suite(.serialized) struct PanelStorageTests {
+  private let key = ProfileKey(
+    modelIdentifier: "Test1,1", panelWidth: 3024, panelHeight: 1964, displayVendor: 1552, displayProduct: 41227)
+  private let other = ProfileKey(
+    modelIdentifier: "Test2,1", panelWidth: 3456, panelHeight: 2234, displayVendor: 1552, displayProduct: 41227)
+
+  private func withRoot<T>(_ body: () throws -> T) throws -> T {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("measure-\(UUID().uuidString)")
+    Storage.rootOverride = dir
+    defer {
+      Storage.rootOverride = nil
+      try? FileManager.default.removeItem(at: dir)
+    }
+    return try body()
+  }
+
+  /// A description saved for one display comes back for it and for no other; a file that does not decode is refused
+  /// and nothing is written.
+  @Test func aPanelDescriptionRoundTripsPerDisplay() throws {
+    try withRoot {
+      let digest = "sha256:" + String(repeating: "ab", count: 32)
+      let text =
+        #"{"technology":"lcd","subpixelLayout":{"name":"rgb-stripe","verification":"photo","photoDigest":"\#(digest)"}}"#
+      let saved = try Storage.savePanel(Array(text.utf8), key: key)
+      #expect(Storage.loadPanel(key) == saved)
+      #expect(saved.subpixelLayout == PanelSubpixelLayout(name: "rgb-stripe", verification: .photo(digest: digest)))
+      #expect(Storage.loadPanel(other) == nil)
+      #expect(throws: NotchedError.self) { try Storage.savePanel(Array(#"{"technology":"crt"}"#.utf8), key: other) }
+      #expect(!FileManager.default.fileExists(atPath: Storage.panelURL(other).path))
+      #expect(throws: NotchedError.self) { try Storage.savePanel(Array("{}".utf8), key: key) }
+      #expect(Storage.loadPanel(key) == saved, "a refused file leaves the saved one")
+    }
+  }
+
+  @Test func theReportLineStatesTheVerification() {
+    #expect(panelLine(nil).contains("choose a panel description"))
+    let none = PanelConstruction(
+      technology: .oled, subpixelLayout: PanelSubpixelLayout(name: "pentile", verification: .none))
+    #expect(panelLine(none) == "Panel: pentile, not verified by a photo")
+    let photo = PanelConstruction(
+      technology: .lcd,
+      subpixelLayout: PanelSubpixelLayout(
+        name: "rgb-stripe", verification: .photo(digest: "sha256:" + String(repeating: "cd", count: 32))))
+    #expect(panelLine(photo) == "Panel: rgb-stripe, verified by photo cdcdcdcdcdcd")
+  }
+}

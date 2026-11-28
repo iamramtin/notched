@@ -1,4 +1,5 @@
-// Where the app keeps its work: Application Support/Notched Measure, with seed profiles and session trial logs.
+// Where the app keeps its work: Application Support/Notched Measure, with seed profiles, session trial logs, and the
+// panel descriptions that say whether a photo verified a display's subpixel layout.
 // Logs are appended after every trial, so an interrupted session keeps every answer given.
 import Foundation
 import NotchedCore
@@ -14,14 +15,38 @@ enum Storage {
   }
   static var seeds: URL { root.appendingPathComponent("seeds", isDirectory: true) }
   static var sessions: URL { root.appendingPathComponent("sessions", isDirectory: true) }
+  static var panels: URL { root.appendingPathComponent("panels", isDirectory: true) }
 
   static func ensure() throws {
-    for d in [seeds, sessions] { try FileManager.default.createDirectory(at: d, withIntermediateDirectories: true) }
+    for d in [seeds, sessions, panels] {
+      try FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+    }
   }
 
   /// The seed file for a display.
   static func seedURL(_ key: ProfileKey) -> URL {
     seeds.appendingPathComponent("\(key.modelIdentifier)-\(key.panelWidth)x\(key.panelHeight).json")
+  }
+
+  /// The panel description file for a display.
+  static func panelURL(_ key: ProfileKey) -> URL {
+    panels.appendingPathComponent("\(key.modelIdentifier)-\(key.panelWidth)x\(key.panelHeight).json")
+  }
+
+  /// Saves a panel description for a display after decoding it; a file that does not decode is refused and nothing is
+  /// written. Returns what it decoded.
+  @discardableResult
+  static func savePanel(_ bytes: [UInt8], key: ProfileKey) throws -> PanelConstruction {
+    let panel = try PanelConstruction.decodeFile(bytes)
+    try ensure()
+    try Data(bytes).write(to: panelURL(key), options: .atomic)
+    return panel
+  }
+
+  /// The saved panel description for a display; nil when there is none or it no longer decodes.
+  static func loadPanel(_ key: ProfileKey) -> PanelConstruction? {
+    guard let data = FileManager.default.contents(atPath: panelURL(key).path) else { return nil }
+    return try? PanelConstruction.decodeFile([UInt8](data))
   }
 
   /// Saves the seed, keeping the one it replaces as `<display>.previous.json`, one generation deep.

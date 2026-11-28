@@ -7,7 +7,7 @@ All notable changes to Notched are listed here, newest first. The format follows
 ### Added
 
 - **Schema 0.4.** A profile can state its cut-out kind (`cutout`: `notch`, `hole`, or `none`, with an attachment) and describe its `panel`, including the subpixel layout and how it was verified. The default writer stays at schema 0.3, so profiles that need neither keep their bytes and still validate. New test vectors are under `vectors/schema-0.4/`.
-- **Reported geometry.** A record of what macOS reports for a display, in one mode on one OS build, as a data product separate from a profile. `notched report` writes one, `notched compare` compares two, and the MCP server gains the `get_reported_geometry` tool. A record never raises a profile's status.
+- **Reported geometry.** A record of what macOS reports for a display, in one mode on one OS build, as a data product separate from a profile. `notched report` writes one, `notched compare` compares a profile's bounds with a record, edge by edge, and the MCP server gains the `get_reported_geometry` tool. A record never raises a profile's status.
 - **Model catalogue and `coverage`.** A catalogue of Mac models with sourced panel sizes, bundled with the profiles. `notched coverage` shows which models have profiles and records, counting distinct OS builds and modes.
 - **NotchFit.** Fits a hole, a circle or a stadium, and sets the two sides of a notch apart. Mode and sides switch from the keys.
 - **Interior-contour design tools.** `HoleModel` (circle and stadium), free rectangles that ring an interior cut-out on four sides, and fits of the two shapes to a contour. `ClearanceSide` gains `.above`.
@@ -26,14 +26,22 @@ Each change below alters what an existing caller sees.
 - **MCP arguments.** An argument of the wrong type, and a `null` argument, is a usage error naming the argument. `geometry: null` no longer means the geometry is absent.
 - **Panel pixels.** A display or geometry given in `panel-px` is refused.
 - **`--display`.** A `--display` option that a command ignores is a usage error and exits 2.
-- **Row-mask names.** The environment variable that names a row-mask file is now `NOTCHED_ROW_MASK`, and the earlier variable is no longer read. `RowMask.decodeJSON` and `RowMask.encodeJSON` replace the two earlier functions, and Notched Measure's stored key for the row-mask file is renamed. No aliases remain.
+- **Row-mask names.** The environment variable that names a row-mask file is now `NOTCHED_ROW_MASK`, and the earlier variable is no longer read. Only the tests read it. `RowMask.decodeJSON` and `RowMask.encodeJSON` replace the two earlier functions, and Notched Measure's stored key for the row-mask file is renamed: a path saved under the old key is not carried over. No aliases remain.
 - **`ClearanceSide`.** The public enum gains `.above`, so an exhaustive `switch` outside the module needs the new case.
 - **Reported-profile fallback.** `Notch` no longer builds a profile from the rectangle macOS reports. Without a measured profile or an allowed seed, `Notch.source` is `reportedGeometry`, `profile` is nil, and `status` is `reported`.
 - **Observer profiles.** A profile above `seed` made by an observer method needs a photo-verified `rgb-stripe` or `bgr-stripe` layout. Locally stored measured observer profiles without one stop validating (`observer-layout-unverified`) and drop out of lookups. No published profile is affected.
+- **Status markers.** `validated` needs an `instrumentVerification` of `artefact` (`validated-needs-artefact`). A camera profile is `corroborated` only from two camera sessions on different dates or from both camera methods (`corroborated-camera-independence`). Locally stored profiles that passed in 0.3.0 can stop validating and drop out of lookups.
+- **Observer reduction.** Re-reducing an observer log gives wider vertex bounds and a new digest. The profile gains a measurement that names the version of the reducing library beside the log's tool version.
+- **Observer log format.** A format 2 observer log without a subpixel layout is refused. Format 1 logs are still read as evenly lit.
+- **Palette PNGs.** A palette PNG with no colour chunks is reported as untagged (`assumedSRGB` true, where it was false).
 - **Profile ids.** A profile reduced with a panel description includes the panel block in the evidence its id is derived from, so the id differs from the one without a panel.
+- **Coverage raster.** The raster of `export --format coverage` and `coverage-png`, and the MCP `get_coverage` result, uses the coverage a profile lists in place of the contour's exact area, and its derivation gains `measuredPixels`. Output for such a profile differs from 0.3.0. No published profile lists coverage.
 - **Raster modes.** `--mode` for `coverage` and `coverage-png` is limited to 16384 px a side, and larger is a usage error.
 - **`--offset`.** Refused with the raster formats (`coverage`, `coverage-png`, `rows`).
 
 ### Known limits
 
-The pull request that released 0.4.0 lists them under Known issues.
+- **Hole fit precision.** A circle fitted to a measured hole lands 0.25 to 0.32 px from the true centre in simulated sessions, short of the 0.15 px the plan set. A stadium meets it.
+- **Corner widening.** Observer vertex bounds on corners and shoulders are widened by a factor of 5, calibrated on seeded sessions and not derived from a model, so bounds on well-started corners are wider than needed.
+- **Hardware.** Hole measurement, the camera target on a panel, and the path without a display have not been checked on real hardware.
+- **Workflows.** `ci.yml` and `release.yml` have not been run on GitHub.

@@ -18,14 +18,22 @@ public enum ReleaseAssets {
   /// Why a profile with no cut-out has no outline or picture.
   static let noneReason = "cutout kind none: no contour"
 
+  /// Whether a file of a folder is a profile file: a `.json` file other than a digests file, and not a dot-file
+  /// (Finder writes `.DS_Store`). The release command reads its source folder and `check` reads a written set by this
+  /// one rule.
+  public static func isProfileSource(_ name: String) -> Bool {
+    !name.hasPrefix(".") && name.hasSuffix(".json") && !name.hasSuffix(".digests.json")
+  }
+
   /// What the set of `sources` (a file name and the file's bytes each) holds: per profile `<id>.json` (the source
   /// bytes), and, unless its cut-out kind is none, `<id>.svg` (the bytes of `export --format svg`) and
   /// `<id>.coverage.png` (the bytes of `export --format coverage-png`); `<id>.digests.json`; and `SHA256SUMS` over
   /// every other file. Sorted by name, `SHA256SUMS` last.
   ///
-  /// - Throws: `profile` naming the file when a source is not a valid profile, is not in canonical form, repeats
-  ///   another's id, or writes a file whose name matches another's without regard to case (profile ids `x` and
-  ///   `x.digests` both make `x.digests.json`), or when `sources` is empty. Nothing is built then.
+  /// - Throws: `profile` naming the file when a source is not a valid profile, is not in canonical form, has an id
+  ///   ending in `.digests` (its digests file would be read as a profile file), repeats another's id, or writes a file
+  ///   whose name matches another's without regard to case (ids `x` and `X`), or when `sources` is empty. Nothing is
+  ///   built then.
   public static func build(_ sources: [(name: String, bytes: [UInt8])]) throws -> [ReleaseFile] {
     guard !sources.isEmpty else { throw NotchedError(.profile, "no profile files to release") }
     var files: [ReleaseFile] = []
@@ -41,6 +49,12 @@ public enum ReleaseAssets {
         throw NotchedError(
           .profile,
           "\(source.name) is not in canonical form: its bytes differ from the profile's canonical serialisation")
+      }
+      guard !p.id.hasSuffix(".digests") else {
+        throw NotchedError(
+          .profile,
+          "\(source.name) has the profile id \(p.id), which ends in .digests: its digests file would be read as a profile file"
+        )
       }
       if let first = firstWithID[p.id] {
         throw NotchedError(.profile, "\(source.name) and \(first) have the same profile id \(p.id)")
@@ -66,14 +80,14 @@ public enum ReleaseAssets {
   }
 
   /// The problems of a written set, `files` mapping each file name to its bytes: each is `<file>: <sentence>`; none
-  /// when the set is what `build` makes from its profile files. The profile files (`*.json` other than digests files)
+  /// when the set is what `build` makes from its profile files. The profile files (see `isProfileSource`)
   /// are rebuilt and every file is compared byte for byte, so a changed, missing, or extra file is named. A set made
   /// by another library version differs in the files that record it (`.svg`, `.digests.json`, `SHA256SUMS`).
   ///
   /// A profile file replaced by another valid canonical profile is a different release, not a damaged one, and is not
   /// reported.
   public static func check(_ files: [String: [UInt8]]) -> [String] {
-    let sources = files.keys.filter { $0.hasSuffix(".json") && !$0.hasSuffix(".digests.json") }.sorted().map {
+    let sources = files.keys.filter(isProfileSource).sorted().map {
       (name: $0, bytes: files[$0]!)
     }
     guard !sources.isEmpty else { return ["\(checksumsName): the set holds no profile file"] }

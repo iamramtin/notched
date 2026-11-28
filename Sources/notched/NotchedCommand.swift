@@ -490,7 +490,7 @@ struct Export: ParsableCommand {
       framebuffer, 0 uncovered and 255 covered; with --json it prints the derivation, size, and sha256 instead. svg
       writes the SVG document, svg-path the path data, and points JSON loops; with --json each prints one JSON object
       with the derivation record, as the MCP server's export_path does.
-      Negative offsets need the --name=value form: --offset=-4.
+      --offset is for svg, svg-path, and points only. Negative offsets need the --name=value form: --offset=-4.
       """)
 
   enum Format: String, ExpressibleByArgument, CaseIterable {
@@ -503,7 +503,9 @@ struct Export: ParsableCommand {
   @Argument(help: "A profile file.") var profile: String
   @Option(help: "coverage, coverage-png, rows, svg, svg-path, or points.") var format: Format
   @Option(
-    help: "The framebuffer size for coverage and coverage-png, such as 3024x1964; the panel's own size when omitted.")
+    help:
+      "The framebuffer size for coverage and coverage-png, such as 3024x1964, at most 16384 px a side; the panel's own size when omitted."
+  )
   var mode: String?
   @Option(help: "For svg, svg-path, and points: grow the outline by this many px (shrink when negative).") var offset:
     Double?
@@ -511,6 +513,9 @@ struct Export: ParsableCommand {
   @Option(name: .shortAndLong, help: "Where to write; standard output when omitted.") var out: String?
 
   func run() throws {
+    if offset != nil, [.coverage, .coveragePNG, .rows].contains(format) {
+      throw NotchedError(.usage, "--offset applies to svg, svg-path, and points, not \(format.rawValue)")
+    }
     let p = try loadValidProfile(profile)
     switch format {
     case .coverage, .coveragePNG:
@@ -555,7 +560,7 @@ struct ReleaseAssetsCommand: ParsableCommand {
     discussion: """
       --out DIR writes, for each profile in --profiles DIR (the published profiles when omitted), its JSON, an SVG \
       outline, a coverage PNG, and a digests file, then SHA256SUMS over all of them. A profile with cut-out kind none \
-      gets the JSON and the digests file only. DIR is created when absent and must be empty (dot-files do not count). The same input gives the \
+      gets the JSON and the digests file only. The profile folder's dot-files and *.digests.json files are skipped. DIR is created when absent and must be empty (dot-files do not count). The same input gives the \
       same bytes. --check DIR rebuilds the set from the profile files in DIR and compares every file byte for byte; it \
       names each file that differs, is missing, or is extra; dot-files are ignored. Exactly one of --out and --check is needed.
       """)
@@ -581,12 +586,18 @@ struct ReleaseAssetsCommand: ParsableCommand {
     let fm = FileManager.default
     var isDirectory: ObjCBool = false
     if fm.fileExists(atPath: out, isDirectory: &isDirectory) {
-      guard isDirectory.boolValue else { throw NotchedError(.usage, "--out \(out) is a file, not a folder") }
-      guard try fm.contentsOfDirectory(atPath: out).filter({ !$0.hasPrefix(".") }).isEmpty else {
+      guard isDirectory.boolValue else { throw NotchedError(.file, "--out \(out) is a file, not a folder") }
+      guard let present = try? fm.contentsOfDirectory(atPath: out) else {
+        throw NotchedError(.file, "cannot read the folder \(out)")
+      }
+      guard present.filter({ !$0.hasPrefix(".") }).isEmpty else {
         throw NotchedError(.usage, "--out \(out) is not empty: a release set is written into an empty folder")
       }
     }
-    let names = try fm.contentsOfDirectory(atPath: source).filter { $0.hasSuffix(".json") }.sorted {
+    guard let present = try? fm.contentsOfDirectory(atPath: source) else {
+      throw NotchedError(.file, "cannot read the folder \(source)")
+    }
+    let names = present.filter(ReleaseAssets.isProfileSource).sorted {
       Array($0.utf8).lexicographicallyPrecedes(Array($1.utf8))
     }
     let sources = try names.map { (name: $0, bytes: try readFile((source as NSString).appendingPathComponent($0))) }
@@ -604,11 +615,9 @@ struct ReleaseAssetsCommand: ParsableCommand {
       throw NotchedError(.file, "cannot create \(out): \(error.localizedDescription)")
     }
     for f in files { try writeOutput(f.bytes, to: (out as NSString).appendingPathComponent(f.name)) }
-    let back = try ReleaseAssetsCommand.read(out)
-    let after = ReleaseAssets.check(back)
-    guard after.isEmpty, back == built else {
-      throw NotchedError(
-        .file, "the files written to \(out) do not read back as built: " + after.joined(separator: "; "))
+    // the set was checked above, so equality with what was built is the whole read-back check
+    guard try ReleaseAssetsCommand.read(out) == built else {
+      throw NotchedError(.file, "the files written to \(out) do not read back as built")
     }
     let report = try ReleaseAssets.report(of: files)
     if json {

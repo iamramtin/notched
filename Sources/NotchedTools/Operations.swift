@@ -286,6 +286,7 @@ public enum Operations {
   /// The coverage raster for a display mode (the panel's own size when nil).
   public static func coverage(_ p: Profile, mode: DisplayMode?) throws -> JSONValue {
     let m = mode ?? DisplayMode(width: p.key.panelWidth, height: p.key.panelHeight)
+    try requireRasterSize(m)
     let r = try coverageRaster(p, mode: m)
     var o: [String: JSONValue] = [
       "ok": .bool(true), "derivation": r.derivation.json, "native": .bool(r.native),
@@ -301,7 +302,18 @@ public enum Operations {
 
   /// The coverage of a display mode (the panel's own size when nil) as a greyscale PNG.
   public static func coveragePNG(_ p: Profile, mode: DisplayMode?) throws -> CoveragePNG {
-    try NotchedCore.coveragePNG(p, mode: mode ?? DisplayMode(width: p.key.panelWidth, height: p.key.panelHeight))
+    let m = mode ?? DisplayMode(width: p.key.panelWidth, height: p.key.panelHeight)
+    try requireRasterSize(m)
+    return try NotchedCore.coveragePNG(p, mode: m)
+  }
+
+  /// The largest width or height of a framebuffer a raster output allocates, in px.
+  public static let maxRasterSide = 16384
+
+  private static func requireRasterSize(_ mode: DisplayMode) throws {
+    guard mode.width <= maxRasterSide, mode.height <= maxRasterSide else {
+      throw NotchedError(.usage, "display mode \(mode): a side is over the limit of \(maxRasterSide) px")
+    }
   }
 
   /// The JSON document describing a coverage PNG: its derivation, size, and the digest of its bytes.

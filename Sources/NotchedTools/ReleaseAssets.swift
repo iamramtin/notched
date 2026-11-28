@@ -24,11 +24,13 @@ public enum ReleaseAssets {
   /// every other file. Sorted by name, `SHA256SUMS` last.
   ///
   /// - Throws: `profile` naming the file when a source is not a valid profile, is not in canonical form, repeats
-  ///   another's id, or when `sources` is empty.
+  ///   another's id, or writes a file whose name matches another's without regard to case (profile ids `x` and
+  ///   `x.digests` both make `x.digests.json`), or when `sources` is empty. Nothing is built then.
   public static func build(_ sources: [(name: String, bytes: [UInt8])]) throws -> [ReleaseFile] {
     guard !sources.isEmpty else { throw NotchedError(.profile, "no profile files to release") }
     var files: [ReleaseFile] = []
     var firstWithID: [String: String] = [:]
+    var writer: [String: (source: String, file: String)] = [:]  // case-folded output name -> who writes it
     for source in sources {
       let report = try validateProfile(bytes: source.bytes)
       guard report.ok, let p = report.profile else {
@@ -44,7 +46,18 @@ public enum ReleaseAssets {
         throw NotchedError(.profile, "\(source.name) and \(first) have the same profile id \(p.id)")
       }
       firstWithID[p.id] = source.name
-      files += try set(for: p, bytes: source.bytes)
+      let made = try set(for: p, bytes: source.bytes)
+      for file in made {
+        let folded = file.name.lowercased()
+        if let other = writer[folded] {
+          throw NotchedError(
+            .profile,
+            "\(source.name) and \(other.source) write files whose names match without regard to case: "
+              + "\(file.name) and \(other.file)")
+        }
+        writer[folded] = (source.name, file.name)
+      }
+      files += made
     }
     files.sort { Array($0.name.utf8).lexicographicallyPrecedes(Array($1.name.utf8)) }
     let sums = files.map { SHA256.hash($0.bytes).hex + "  " + $0.name + "\n" }.joined()

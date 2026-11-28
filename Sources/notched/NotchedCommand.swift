@@ -555,9 +555,9 @@ struct ReleaseAssetsCommand: ParsableCommand {
     discussion: """
       --out DIR writes, for each profile in --profiles DIR (the published profiles when omitted), its JSON, an SVG \
       outline, a coverage PNG, and a digests file, then SHA256SUMS over all of them. A profile with cut-out kind none \
-      gets the JSON and the digests file only. DIR is created when absent and must be empty. The same input gives the \
+      gets the JSON and the digests file only. DIR is created when absent and must be empty (dot-files do not count). The same input gives the \
       same bytes. --check DIR rebuilds the set from the profile files in DIR and compares every file byte for byte; it \
-      names each file that differs, is missing, or is extra. Exactly one of --out and --check is needed.
+      names each file that differs, is missing, or is extra; dot-files are ignored. Exactly one of --out and --check is needed.
       """)
 
   @Option(help: "Write the release files here; the folder is created when absent and must be empty.") var out: String?
@@ -582,7 +582,7 @@ struct ReleaseAssetsCommand: ParsableCommand {
     var isDirectory: ObjCBool = false
     if fm.fileExists(atPath: out, isDirectory: &isDirectory) {
       guard isDirectory.boolValue else { throw NotchedError(.usage, "--out \(out) is a file, not a folder") }
-      guard try fm.contentsOfDirectory(atPath: out).isEmpty else {
+      guard try fm.contentsOfDirectory(atPath: out).filter({ !$0.hasPrefix(".") }).isEmpty else {
         throw NotchedError(.usage, "--out \(out) is not empty: a release set is written into an empty folder")
       }
     }
@@ -646,13 +646,16 @@ struct ReleaseAssetsCommand: ParsableCommand {
     return folder
   }
 
-  /// Every file of `folder` by name; a sub-folder is an error (a release set is flat).
+  /// Every file of `folder` by name, except dot-files (Finder writes `.DS_Store`); a sub-folder is an error (a
+  /// release set is flat).
   static func read(_ folder: String) throws -> [String: [UInt8]] {
     guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder) else {
       throw NotchedError(.file, "cannot read the folder \(folder)")
     }
     var files: [String: [UInt8]] = [:]
-    for name in names { files[name] = try readFile((folder as NSString).appendingPathComponent(name)) }
+    for name in names where !name.hasPrefix(".") {
+      files[name] = try readFile((folder as NSString).appendingPathComponent(name))
+    }
     return files
   }
 }

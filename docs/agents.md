@@ -61,7 +61,7 @@ Build it with the package (`swift build -c release`); the binary is `.build/rele
 notched-mcp [--profiles DIR]...
 ```
 
-`--profiles` names directories of profile files, such as Mimeo's `~/Library/Application Support/Mimeo/profiles`, searched with the profiles published with Notched. Tools take a `profile` argument, either a file path or a profile id among those; without one they use the built-in display's most trusted profile among them. With no profile for the display yet, pass `profile` as the path to `vectors/profile-synthetic-seed.json` to try the tools.
+`--profiles` names directories of profile files, searched with the profiles published with Notched. Tools take a `profile` argument, either a file path or a profile id among those; without one they use the built-in display's most trusted profile among them. With no profile for the display yet, pass `profile` as the path to `vectors/profile-synthetic-seed.json` to try the tools.
 
 To check the server answers:
 

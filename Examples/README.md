@@ -25,7 +25,7 @@ The whole program is `Notch.builtIn()` for the outline, `notch.ring(6, 14)` for 
 
 ## mask-png
 
-Draws the notch into a PNG of the whole built-in display, as the panel shows it: each pixel is darkened by the fraction of it the notch covers, from the profile's coverage raster for the image's size, so partly covered pixels along the edge are blended rather than cut. The blend is the one Mimeo uses, `c × (255 − a) / 255` for each colour channel, where `a` is the coverage as 8-bit alpha.
+Draws the notch into a PNG of the whole built-in display, as the panel shows it: each pixel is darkened by the fraction of it the notch covers, from the profile's coverage raster for the image's size, so partly covered pixels along the edge are blended rather than cut. The blend is `c × (255 − a) / 255` for each colour channel, where `a` is the coverage as 8-bit alpha.
 
 ```sh
 swift run -c release mask-png Screenshot.png --profile profile.json

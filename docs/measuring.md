@@ -144,7 +144,7 @@ The Report tab reduces one session, or sessions from different days together, an
 
 Panel description… in the Report tab stores a panel description file for the display and reduces the sessions of the current report again with it; every later reduction of that display's sessions uses it.
 
-Export the profile, and the trial logs as its evidence. The logs are text and hold no personal data beyond the handle. To use the profile in Mimeo, put it in `~/Library/Application Support/Mimeo/profiles` (Mimeo's menu: Open Profiles Folder); to publish it, see [`contributing-profiles.md`](contributing-profiles.md).
+Export the profile, and the trial logs as its evidence. The logs are text and hold no personal data beyond the handle. To use the profile, pass its folder with `--profiles` or its file as `profile` ([`agents.md`](agents.md)); to publish it, see [`contributing-profiles.md`](contributing-profiles.md).
 
 The app keeps its own files in `~/Library/Application Support/Notched Measure`: the seed as `seeds/<model>-<width>x<height>.json`, a hole fit beside it as `seeds/<model>-<width>x<height>.hole.json`, with the probe's answers beside them, each session's trial log as `sessions/<date>-<n>.jsonl`, and a panel description as `panels/<model>-<width>x<height>.json`. `notched reduce` reduces those logs too, so a profile can be made again from them without the app:
 

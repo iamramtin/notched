@@ -145,10 +145,6 @@ It doesn't capture the screen or ask for Screen Recording permission. It doesn't
 
 **What size is the MacBook notch?** macOS gives a safe-area height and the two menu bar areas beside the notch, a rectangle of 185 × 32 points on a 3024 × 1964 panel. Only a measured profile gives the real outline in pixels, with an error.
 
-## Related
-
-[Mimeo](https://github.com/iamramtin/mimeo) is a macOS screenshot and screen recording app that uses Notched profiles to save a copy of each capture with the notch drawn in.
-
 ## More
 
 - [`docs/definition.md`](docs/definition.md): what a profile measures, its coordinates, and its error figures.

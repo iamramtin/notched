@@ -209,20 +209,11 @@ public struct HoleFit: Equatable, Sendable {
   /// The pixels outside the hole with a 4-neighbour inside it: the ring one pixel out from the edge.
   public var outerRing: Set<PanelPixel> {
     let model = model
-    func inside(_ column: Int, _ row: Int) -> Bool {
-      model.contains(Point(x: Double(column) + 0.5, y: Double(row) + 0.5))
-    }
-    var ring = Set<PanelPixel>()
     let box = model.bounds
-    for row in max(0, Int(box.minY.rounded(.down)) - 1)...min(panelHeight - 1, Int(box.maxY.rounded(.up)) + 1) {
-      for column in max(0, Int(box.minX.rounded(.down)) - 1)...min(panelWidth - 1, Int(box.maxX.rounded(.up)) + 1) {
-        guard !inside(column, row) else { continue }
-        if inside(column - 1, row) || inside(column + 1, row) || inside(column, row - 1) || inside(column, row + 1) {
-          ring.insert(PanelPixel(column: column, row: row))
-        }
-      }
-    }
-    return ring
+    return ring(
+      columns: max(0, Int(box.minX.rounded(.down)) - 1)...min(panelWidth - 1, Int(box.maxX.rounded(.up)) + 1),
+      rows: max(0, Int(box.minY.rounded(.down)) - 1)...min(panelHeight - 1, Int(box.maxY.rounded(.up)) + 1)
+    ) { model.contains(Point(x: Double($0) + 0.5, y: Double($1) + 0.5)) }
   }
 
   /// The dots, ordered clockwise along the outline from its start (the top of a circle): every pixel of the ring.

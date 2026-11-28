@@ -177,10 +177,13 @@ func targetSession(
     }
   }
 
-  /// A count below 1 or a distance below 0 is a usage error naming the field, from `TargetSpec` and from `Session`,
-  /// instead of a trap in the layout; 0 is accepted where the bound is 0.
+  /// A count below 1, a distance below 0, a value above its panel-relative cap (or the pitch cap), and a value that is
+  /// not an integer are usage errors naming the field, from `TargetSpec` and from `Session`, instead of a trap in the
+  /// layout; 0 is accepted where the bound is 0, and the caps themselves are accepted.
   @Test func outOfRangeTargetFieldsAreUsageErrors() throws {
     let start = try rigStart()
+    let shorter = min(start.key.panelWidth, start.key.panelHeight)
+    let distance = (shorter - 1) / 2
     let cases: [(field: String, bad: JSONValue)] = [
       ("target perSide", targetSession(start, target: ["perSide": .integer(-1)])),
       ("target perSide", targetSession(start, target: ["perSide": .integer(0)])),
@@ -188,6 +191,25 @@ func targetSession(
       ("target margin", targetSession(start, target: ["margin": .integer(-1)])),
       ("target gap", targetSession(start, target: ["gap": .integer(-1)])),
       ("photometry margin", targetSession(start, photometry: ["margin": .integer(-500)])),
+      // above the cap, tied to the panel (a trap before)
+      ("target margin", targetSession(start, target: ["margin": .integer(1 << 62)])),
+      ("target margin", targetSession(start, target: ["margin": .integer(distance + 1)])),
+      ("target gap", targetSession(start, target: ["gap": .integer(1 << 62)])),
+      ("target gap", targetSession(start, target: ["gap": .integer(distance + 1)])),
+      ("photometry margin", targetSession(start, photometry: ["margin": .integer(1 << 62)])),
+      ("photometry margin", targetSession(start, photometry: ["margin": .integer(distance + 1)])),
+      ("target fiducialSide", targetSession(start, target: ["fiducialSide": .integer(shorter + 1)])),
+      ("target perSide", targetSession(start, target: ["perSide": .integer(4_000_000_000_000)])),
+      ("target perSide", targetSession(start, target: ["perSide": .integer(shorter / 8 + 1)])),
+      ("photometry pitch", targetSession(start, photometry: ["pitch": .integer(TargetSpec.maxPitch + 1)])),
+      ("photometry pitch", targetSession(start, photometry: ["pitch": .integer(4000)])),
+      // present but not an integer: an error, not the default
+      ("target margin", targetSession(start, target: ["margin": .string("30")])),
+      ("target gap", targetSession(start, target: ["gap": .number(30.5)])),
+      ("target perSide", targetSession(start, target: ["perSide": .bool(true)])),
+      ("target fiducialSide", targetSession(start, target: ["fiducialSide": .string("8")])),
+      ("photometry margin", targetSession(start, photometry: ["margin": .number(1.5)])),
+      ("photometry pitch", targetSession(start, photometry: ["pitch": .string("4")])),
     ]
     for (field, bad) in cases {
       for decode in [{ _ = try TargetSpec.decode(bad) }, { _ = try Session.decode(bad) }] {
@@ -204,6 +226,14 @@ func targetSession(
         start,
         target: ["margin": .integer(0), "gap": .integer(0), "perSide": .integer(1), "fiducialSide": .integer(1)],
         photometry: ["margin": .integer(0)]))
+    let shortest = max(1, shorter / 8)
+    _ = try TargetSpec.decode(
+      targetSession(
+        start,
+        target: [
+          "margin": .integer(distance), "gap": .integer(distance), "perSide": .integer(shortest),
+          "fiducialSide": .integer(8),
+        ], photometry: ["margin": .integer(distance), "pitch": .integer(TargetSpec.maxPitch)]))
   }
 
   /// A photometry margin that leaves no lit area on the panel is refused by the plan, not drawn as black frames.
@@ -222,8 +252,14 @@ func targetSession(
   /// Three sides must have room: a region along the whole top of a short panel has none beside it.
   @Test func tooFewSidesAreRefused() throws {
     let start = try rigStart()
-    let spec = try TargetSpec.decode(targetSession(start, target: ["margin": .integer(300)]))
-    #expect(throws: NotchedError.self) { try targetPlan(spec, start: start) }
+    let cap = (min(start.key.panelWidth, start.key.panelHeight) - 1) / 2
+    let spec = try TargetSpec.decode(targetSession(start, target: ["margin": .integer(cap), "gap": .integer(cap)]))
+    do {
+      _ = try targetPlan(spec, start: start)
+      Issue.record("targetPlan did not throw")
+    } catch let e as NotchedError {
+      #expect(e.code == .usage && e.message.contains("sides of the region"), "\(e)")
+    }
   }
 
   /// The published Mac17,2 hand-fit seed at its real size: the frames are pinned, and building them twice gives the

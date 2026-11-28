@@ -1011,9 +1011,15 @@ private let imageIO: Bool = {
     #expect(r.status == 1 && code(r) == "profile", "\(r.stdout)")
     // a region with fewer than three sides of room
     try writeSession(
-      in: dir, method: "edge-integration", extra: ["target": .object(["margin": .integer(300)])])
+      in: dir, method: "edge-integration",
+      extra: [
+        "target": .object([
+          "margin": .integer(Self.panelHeight / 2 - 1), "gap": .integer(Self.panelHeight / 2 - 1),
+        ])
+      ])
     r = try runCLI(["target", session, "--out", out, "--json"])
-    #expect(r.status == 2 && code(r) == "usage", "\(r.stdout)")
+    #expect(
+      r.status == 2 && code(r) == "usage" && r.stdout.contains("sides of the region"), "\(r.status) \(r.stdout)")
     // fields out of range: a usage error naming the field, never a trap
     for (field, extra) in [
       ("target perSide", ["target": JSONValue.object(["perSide": .integer(-1)])]),
@@ -1021,6 +1027,14 @@ private let imageIO: Bool = {
       ("target margin", ["target": .object(["margin": .integer(-1)])]),
       ("target gap", ["target": .object(["gap": .integer(-1)])]),
       ("photometry margin", ["photometry": .object(["margin": .integer(-500)])]),
+      ("target margin", ["target": .object(["margin": .integer(1 << 62)])]),
+      ("target gap", ["target": .object(["gap": .integer(1 << 62)])]),
+      ("photometry margin", ["photometry": .object(["margin": .integer(1 << 62)])]),
+      ("target fiducialSide", ["target": .object(["fiducialSide": .integer(1 << 40)])]),
+      ("target perSide", ["target": .object(["perSide": .integer(4_000_000_000_000)])]),
+      ("photometry pitch", ["photometry": .object(["pitch": .integer(4000)])]),
+      ("target margin", ["target": .object(["margin": .string("30")])]),
+      ("photometry margin", ["photometry": .object(["margin": .number(12.5)])]),
     ] {
       try writeSession(in: dir, method: "photometry", extra: extra)
       r = try runCLI(["target", session, "--out", out, "--json"])

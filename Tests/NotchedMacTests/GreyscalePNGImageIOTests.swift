@@ -48,7 +48,7 @@ import Testing
       fingerprint: Fingerprint(reportedNotch: nil, scale: 2),
       contour: outline.map { ContourVertex(x: $0.x, y: $0.y, sigma: 1) }, status: .seed, scope: .device
     ).sealed()
-    let spec = try TargetSpec(
+    let spec = TargetSpec(
       method: .photometry, key: start.key, start: "start.json", margin: 6, gap: 6, perSide: 3, fiducialSide: 5,
       pitch: 4,
       photometryMargin: 8)

@@ -179,4 +179,40 @@ import Testing
     #expect(twice?.code == .profile && twice?.message == "b.json and a.json have the same profile id synthetic-seed")
     #expect(refusal([])?.code == .profile)
   }
+
+  /// The seed profile under another id, sealed again: the id and the digest are the only differences.
+  static func seed(withID id: String) -> [UInt8] {
+    var p = try! Profile.decode(JSONValue.parse(seedBytes))
+    p.id = id
+    return try! p.sealed().fileBytes()
+  }
+
+  /// Two profiles whose files would share a name, exactly or apart from case, are refused before any set is built:
+  /// ids `x` and `x.digests` both make `x.digests.json`, and ids `x` and `X` make names equal on a case-insensitive
+  /// folder.
+  @Test func buildRefusesOutputNamesThatClash() throws {
+    func refusal(_ sources: [(name: String, bytes: [UInt8])]) -> NotchedError? {
+      do { _ = try ReleaseAssets.build(sources) } catch let e as NotchedError { return e } catch { return nil }
+      return nil
+    }
+    #expect(Self.seed(withID: "x") != Self.seedBytes)
+    #expect((try? ReleaseAssets.build([("x.json", Self.seed(withID: "x"))])) != nil)
+    #expect((try? ReleaseAssets.build([("x.digests.json", Self.seed(withID: "x.digests"))])) != nil)
+    let exact = refusal([("a.json", Self.seed(withID: "x")), ("b.json", Self.seed(withID: "x.digests"))])
+    #expect(exact?.code == .profile, "\(String(describing: exact))")
+    #expect(
+      exact?.message
+        == "b.json and a.json write files whose names match without regard to case: x.digests.json and x.digests.json",
+      "\(String(describing: exact?.message))")
+    let folded = refusal([("a.json", Self.seed(withID: "x")), ("b.json", Self.seed(withID: "X"))])
+    #expect(folded?.code == .profile, "\(String(describing: folded))")
+    #expect(
+      folded?.message
+        == "b.json and a.json write files whose names match without regard to case: X.json and x.json",
+      "\(String(describing: folded?.message))")
+    #expect(refusal([("a.json", Self.seed(withID: "y")), ("b.json", Self.seed(withID: "Y"))])?.code == .profile)
+    // distinct names are not refused
+    #expect(
+      (try? ReleaseAssets.build([("a.json", Self.seed(withID: "x")), ("b.json", Self.seed(withID: "y"))])) != nil)
+  }
 }

@@ -1212,6 +1212,13 @@ private func readFileBytes(_ path: String) throws -> [UInt8] {
     return folder
   }
 
+  /// The seed vector under another id, sealed again.
+  private func seed(withID id: String) throws -> [UInt8] {
+    var p = try Profile.decode(JSONValue.parse(try readFileBytes(seedVector)))
+    p.id = id
+    return try p.sealed().fileBytes()
+  }
+
   private func files(_ dir: URL) throws -> [String: [UInt8]] {
     var out: [String: [UInt8]] = [:]
     for name in try FileManager.default.contentsOfDirectory(atPath: dir.path) {
@@ -1244,6 +1251,18 @@ private func readFileBytes(_ path: String) throws -> [UInt8] {
     let p2 = try runCLI(["release-assets", "--out", dir.appendingPathComponent("p2").path])
     #expect(p1.status == 0 && p2.status == 0, "\(p1.stderr + p2.stderr)")
     #expect(try files(dir.appendingPathComponent("p1")) == (try files(dir.appendingPathComponent("p2"))))
+    // no written file holds the output path, the profiles path, the home folder, or the host name
+    let secrets = [
+      dir.path, folder.path, NSHomeDirectory(), ProcessInfo.processInfo.hostName,
+      dir.resolvingSymlinksInPath().path,
+    ].filter { !$0.isEmpty && $0 != "/" }
+    for folderName in ["a", "p1"] {
+      for (name, bytes) in try files(dir.appendingPathComponent(folderName)) {
+        for secret in secrets {
+          #expect(Data(bytes).range(of: Data(secret.utf8)) == nil, "\(folderName)/\(name) holds \(secret)")
+        }
+      }
+    }
   }
 
   /// With no --profiles the set is one per profile file the module publishes.
@@ -1300,6 +1319,21 @@ private func readFileBytes(_ path: String) throws -> [UInt8] {
     let bad = try runCLI(["release-assets", "--out", dir.path + "/y", "--profiles", folder.path])
     #expect(bad.status == 1 && bad.stderr.contains("bad.json is not a valid profile"), "\(bad.stderr)")
     #expect(!FileManager.default.fileExists(atPath: dir.path + "/y"))
+    // output names that clash stop the run before anything is written: exit 1, `profile`, both files named
+    let clash = dir.appendingPathComponent("clash")
+    try FileManager.default.createDirectory(at: clash, withIntermediateDirectories: true)
+    try Data(try seed(withID: "x")).write(to: clash.appendingPathComponent("a.json"))
+    try Data(try seed(withID: "x.digests")).write(to: clash.appendingPathComponent("b.json"))
+    let exact = try runCLI(["release-assets", "--out", dir.path + "/c1", "--profiles", clash.path])
+    #expect(
+      exact.status == 1 && exact.stderr.contains("b.json and a.json write files whose names match"), "\(exact.stderr)")
+    let exactJSON = try runCLI(["release-assets", "--out", dir.path + "/c1", "--profiles", clash.path, "--json"])
+    #expect(exactJSON.status == 1 && exactJSON.stdout.contains("\"error\":\"profile\""), "\(exactJSON.stdout)")
+    #expect(!FileManager.default.fileExists(atPath: dir.path + "/c1"))
+    try Data(try seed(withID: "X")).write(to: clash.appendingPathComponent("b.json"))
+    let folded = try runCLI(["release-assets", "--out", dir.path + "/c2", "--profiles", clash.path])
+    #expect(folded.status == 1 && folded.stderr.contains("X.json and x.json"), "\(folded.stderr)")
+    #expect(!FileManager.default.fileExists(atPath: dir.path + "/c2"))
     // no profile file
     let none = dir.appendingPathComponent("none")
     try FileManager.default.createDirectory(at: none, withIntermediateDirectories: true)
@@ -1325,6 +1359,26 @@ private func readFileBytes(_ path: String) throws -> [UInt8] {
     #expect(bad.status == 1 && bad.stderr.contains("synthetic-seed.coverage.png: differs"), "\(bad.stderr)")
     let json = try JSONValue.parse(Array(try runCLI(["release-assets", "--check", out.path, "--json"]).stdout.utf8))
     #expect(json["ok"] == .bool(false) && json["problems"]?.arrayValue?.count == 1)
+  }
+
+  /// A dot-file such as Finder's `.DS_Store` neither makes a folder non-empty for `--out` nor fails `--check`; it is
+  /// never written into the set and never listed.
+  @Test func dotFilesAreIgnored() throws {
+    let dir = try scratch()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let out = dir.appendingPathComponent("o")
+    try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+    try Data("x".utf8).write(to: out.appendingPathComponent(".DS_Store"))
+    let run = try runCLI(["release-assets", "--out", out.path, "--profiles", try profileFolder(in: dir).path])
+    #expect(run.status == 0, "\(run.stderr)")
+    let check = try runCLI(["release-assets", "--check", out.path])
+    #expect(check.status == 0, "\(check.stderr)")
+    try Data("y".utf8).write(to: out.appendingPathComponent(".hidden"))
+    #expect(try runCLI(["release-assets", "--check", out.path]).status == 0)
+    // a visible stray file still fails
+    try Data("z".utf8).write(to: out.appendingPathComponent("stray.txt"))
+    let stray = try runCLI(["release-assets", "--check", out.path])
+    #expect(stray.status == 1 && stray.stderr.contains("stray.txt: not part of the set"), "\(stray.stderr)")
   }
 
   /// `shasum -a 256 -c SHA256SUMS` in the folder passes: the checksum file needs no Notched to read.

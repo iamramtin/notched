@@ -123,7 +123,12 @@ private func problems(_ document: JSONValue) -> [String] { validateReportedGeome
   /// Records written on real hardware are fixtures, not published records: they pin that a real OS build, refresh
   /// rate, and visible frame pass the schema and survive a decode and encode unchanged.
   @Test func hardwareRecordValidates() throws {
-    let urls = Bundle.module.urls(forResourcesWithExtension: "json", subdirectory: "Resources/hardware-records") ?? []
+    let readme = try #require(
+      Bundle.module.url(forResource: "README", withExtension: "md", subdirectory: "Resources/hardware-records"))
+    let folder = readme.deletingLastPathComponent()
+    let urls = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+      .filter { $0.pathExtension == "json" }
+      .sorted { $0.lastPathComponent < $1.lastPathComponent }
     #expect(urls.map(\.lastPathComponent) == ["reported-Mac15,13-2880x1864-25F84-2880x1864-1440x932-60hz.json"])
     for url in urls {
       let name = url.lastPathComponent

@@ -55,7 +55,7 @@ Edge integration and occlusion photometry measure the edge from photographs of a
    }
    ```
 
-   `start` names a profile of any status whose contour lies within a few pixels of the edge, such as a seed from the panel probe or a hand fit; its key must have the session key's panel size. `id` null derives one from the key and the evidence digest. For photometry, set `method` to `photometry` and add `phases` (one `{"dx", "dy", "photo"}` entry per grid phase), `dark`, and `photometry` (`{"pitch": 4, "margin": 12, "referenceClearance": 3}`). Keep one photo of the edge target from the same camera position in `photos`, for the homography.
+   `start` names a profile of any status whose contour lies within a few pixels of the edge, such as a seed from the panel probe or a hand fit; its key must have the session key's panel size. `id` null derives one from the key and the evidence digest. For photometry, set `method` to `photometry` and add `phases` (one `{"dx", "dy", "photo"}` entry per grid phase), `dark`, and `photometry` (`{"pitch": 4, "margin": 12, "referenceClearance": 3}`). Keep one photo of the edge target from the same camera position in `photos`, for the homography. Target and photometry fields must be integers: `margin`, `gap` and `photometry.margin` at least 0 and below half the panel's shorter side, `fiducialSide` from 1 to that side, `perSide` from 1 with `perSide` times `fiducialSide` at most that side, `pitch` from 1 to 16. Anything else is a usage error naming the field.
 
 3. Draw the frames:
 

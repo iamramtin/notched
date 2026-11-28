@@ -119,14 +119,15 @@ import Testing
     let hole = try sides(try Shapes.holeContour(Shapes.circleHole), clearance: 4)
     let left = try #require(hole[.left])
     guard case .number(let top)? = left.derivation.parameters["bandTop"],
-      case .number(let height)? = left.derivation.parameters["bandHeight"]
+      case .number(let height)? = left.derivation.parameters["bandBottom"]
     else {
       Issue.record("no band in \(left.derivation.parameters)")
       return
     }
     #expect(abs(top - left.rect.minY) < 1e-9 && abs(height - left.rect.maxY) < 1e-9)
     #expect(
-      hole[.below]!.derivation.parameters["bandTop"] == nil && hole[.above]!.derivation.parameters["bandHeight"] == nil)
+      hole[.below]!.derivation.parameters["bandTop"] == nil && hole[.above]!.derivation.parameters["bandBottom"] == nil)
+    #expect(left.derivation.parameters["bandHeight"] == nil)
     let notch = try Shapes.contour(Shapes.shouldered).freeRectangle(.left, clearance: 4)!
     #expect(notch.derivation.parameters["bandTop"] == nil)
   }

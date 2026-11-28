@@ -42,7 +42,8 @@ extension NotchContour {
   /// The cut-out's depth: how far it reaches below the panel's top edge, px.
   public var depth: Double { curve.map(\.y).max() ?? 0 }
 
-  /// The free rectangle on `side`, or nil when there is no room.
+  /// The free rectangle on `side`, or nil when there is no room. `left` and `right` are also nil when the band misses
+  /// the cut-out grown by the clearance, since nothing then limits them.
   /// - Parameters:
   ///   - clearance: the distance to keep from the cut-out, px.
   ///   - bandHeight: for `left` and `right`, the band's height from the panel's top edge; by default the depth for a
@@ -86,13 +87,13 @@ extension NotchContour {
     switch side {
     case .left:
       let x = reach(clearance: clearance, from: band.lowerBound, to: band.upperBound, mirrored: false)
-      guard x > panel.minX else { return nil }
+      guard x.isFinite, x > panel.minX else { return nil }
       rect = Rect(
         x: panel.minX, y: band.lowerBound, width: min(x, panel.maxX) - panel.minX,
         height: band.upperBound - band.lowerBound)
     case .right:
       let x = -reach(clearance: clearance, from: band.lowerBound, to: band.upperBound, mirrored: true)
-      guard x < panel.maxX else { return nil }
+      guard x.isFinite, x < panel.maxX else { return nil }
       let x0 = max(x, panel.minX)
       rect = Rect(
         x: x0, y: band.lowerBound, width: panel.maxX - x0, height: band.upperBound - band.lowerBound)
@@ -107,7 +108,13 @@ extension NotchContour {
     }
     var p: [String: JSONValue] = ["side": .string(side.rawValue), "clearance": .number(clearance)]
     if side == .left || side == .right {
-      p["bandHeight"] = .number(band.upperBound)
+      // a band that starts below the panel's top edge states its bottom, not a height: `bandHeight` stays the band's
+      // extent from y = 0, so a record never names the bottom y as a height
+      if isClosed || band.lowerBound != 0 {
+        p["bandBottom"] = .number(band.upperBound)
+      } else {
+        p["bandHeight"] = .number(band.upperBound)
+      }
       if band.lowerBound != 0 { p["bandTop"] = .number(band.lowerBound) }
     }
     return FreeRectangle(

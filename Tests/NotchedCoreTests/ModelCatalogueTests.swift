@@ -172,25 +172,67 @@ private func schemaFileText() throws -> String {
 
   // MARK: the catalogue stays out of geometry
 
-  /// Only the catalogue code, its bundle accessor, the operation, and the command name the catalogue types: no code
-  /// that composites, selects, designs, or fits an outline reads a catalogue, so an expected kind cannot reach geometry.
+  /// The text of a file with the declarations that may name the catalogue cut out: each runs from its first line to the
+  /// first later line that is exactly its closing brace.
+  private func cuttingOut(_ declarations: [(start: String, close: String)], from text: String) -> (
+    rest: String, cut: Int
+  ) {
+    var lines = text.components(separatedBy: "\n")
+    var cut = 0
+    for declaration in declarations {
+      guard let first = lines.firstIndex(where: { $0.contains(declaration.start) }),
+        let last = lines[first...].firstIndex(of: declaration.close)
+      else { continue }
+      lines.removeSubrange(first...last)
+      cut += 1
+    }
+    return (lines.joined(separator: "\n"), cut)
+  }
+
+  /// Only the catalogue code, its bundle accessor, the coverage operation, and the coverage and validate commands name
+  /// the catalogue types: no code that composites, selects, designs, or fits an outline reads a catalogue, so an
+  /// expected kind cannot reach geometry. The two files that also hold export, design, and compare are scanned with
+  /// those declarations cut out, and the apps are scanned whole.
   @Test func catalogueStaysOutOfGeometry() throws {
-    let sources = packageRoot.appendingPathComponent("Sources")
-    let allowed: Set<String> = [
-      "NotchedCore/Catalogue", "NotchedProfiles/BundledCatalogue.swift", "NotchedTools/Operations.swift",
-      "notched/NotchedCommand.swift",
-    ]
     let words = ["ModelCatalogue", "BundledCatalogue", "ModelCoverage"]
-    let enumerator = try #require(FileManager.default.enumerator(atPath: sources.path))
+    let wholeFiles: Set<String> = ["NotchedCore/Catalogue", "NotchedProfiles/BundledCatalogue.swift"]
+    let partly: [String: [(start: String, close: String)]] = [
+      "NotchedTools/Operations.swift": [("public static func modelCoverage(", "  }")],
+      "notched/NotchedCommand.swift": [
+        ("struct Validate: ParsableCommand", "}"), ("struct Coverage: ParsableCommand", "}"),
+      ],
+    ]
     var scanned = 0
     var offenders: [String] = []
-    for case let relative as String in enumerator where relative.hasSuffix(".swift") {
+    func scan(_ text: String, named name: String) {
       scanned += 1
-      if allowed.contains(where: { relative == $0 || relative.hasPrefix($0 + "/") }) { continue }
-      let text = try String(contentsOf: sources.appendingPathComponent(relative), encoding: .utf8)
-      if words.contains(where: text.contains) { offenders.append(relative) }
+      if words.contains(where: text.contains) { offenders.append(name) }
+    }
+
+    let sources = packageRoot.appendingPathComponent("Sources")
+    let enumerator = try #require(FileManager.default.enumerator(atPath: sources.path))
+    for case let relative as String in enumerator where relative.hasSuffix(".swift") {
+      if wholeFiles.contains(where: { relative == $0 || relative.hasPrefix($0 + "/") }) { continue }
+      var text = try String(contentsOf: sources.appendingPathComponent(relative), encoding: .utf8)
+      if let declarations = partly[relative] {
+        let result = cuttingOut(declarations, from: text)
+        #expect(result.cut == declarations.count, "\(relative): a declaration to cut out was not found")
+        text = result.rest
+      }
+      scan(text, named: relative)
     }
     #expect(scanned > 50, "the scan found only \(scanned) files")
+
+    let apps = packageRoot.appendingPathComponent("apps")
+    let appFiles = try #require(
+      FileManager.default.enumerator(
+        at: apps, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]))
+    var appScanned = 0
+    for case let file as URL in appFiles where file.pathExtension == "swift" {
+      appScanned += 1
+      scan(try String(contentsOf: file, encoding: .utf8), named: "apps/" + file.lastPathComponent)
+    }
+    #expect(appScanned > 10, "the scan found only \(appScanned) app files")
     #expect(offenders.isEmpty, "\(offenders)")
   }
 }

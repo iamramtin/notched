@@ -26,7 +26,7 @@ private let proled14: Cited<[Int]> = ([3024, 1986], ["apple-proled-specs"] + min
 private let proled16: Cited<[Int]> = ([3472, 2266], ["apple-proled-specs", "appleinsider-review"])
 private let hole: Cited<CutoutKind> = (.hole, holeSources)
 
-/// The 21 identifiers the findings report verified, in file order, with the values its sources state.
+/// The 21 identifiers, in file order, with the values their cited sources state; the rows are pinned to the file.
 private let pinnedRows: [Pinned] = [
   Pinned(
     identifier: "MacBookAir10,1", identifierSource: air, panel: ([2560, 1600], ["apple-support-111883"]), kind: nil),
@@ -54,8 +54,8 @@ private let pinnedRows: [Pinned] = [
     kind: (.noCutout, ["ifixit-neo"])),
 ]
 
-/// The sources as pinned: id, `dated` as it was recorded, and the day read. The first ten were read on 2026-11-25 and
-/// dated as the findings report states them; the Apple pages were read on 2026-11-28, and their date is not recorded.
+/// The sources as pinned: id, `dated` as it was recorded, and the day read. The first ten were read on 2026-11-25; the
+/// Apple pages were read on 2026-11-28, and their date is not recorded.
 private let pinnedSources: [(id: String, dated: String, read: String)] = [
   ("apple-proled-specs", "about 14 November 2026", "2026-11-25"),
   ("apple-support-102869", "September 2026", "2026-11-25"),
@@ -103,15 +103,16 @@ private let pinnedSources: [(id: String, dated: String, read: String)] = [
     }
   }
 
-  /// Every source is one of the pinned ones, with its dates; an Apple page also has its address and the words it is
-  /// cited for.
+  /// Every source is one of the pinned ones, with its dates; an Apple technical-specifications page, whenever it was
+  /// read, also has its address and the words it is cited for. The two Apple identification pages and the PROLED
+  /// specifications carry neither.
   @Test func everySourceIsPinnedWithItsDates() throws {
     let catalogue = try #require(validateModelCatalogue(bytes: try trackedBytes()).catalogue)
     #expect(catalogue.sources.map(\.id) == pinnedSources.map(\.id))
     for (source, pinned) in zip(catalogue.sources, pinnedSources) {
       #expect(source.dated == pinned.dated, "\(source.id) dated")
       #expect(source.read == pinned.read, "\(source.id) read")
-      if source.id.hasPrefix("apple-support-1") && source.read == "2026-11-28" {
+      if source.id.hasPrefix("apple-support-") && ![air, pro].contains(source.id) {
         #expect(source.url == "https://support.apple.com/en-us/\(source.id.dropFirst("apple-support-".count))")
         #expect(source.quote?.contains("native resolution") == true, "\(source.id) quote")
       }

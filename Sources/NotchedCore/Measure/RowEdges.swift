@@ -1,4 +1,4 @@
-// Row-wise edge measurement from photos of a target (Shot's camera method). The target is a white field above and
+// Row-wise edge measurement from photos of a target. The target is a white field above and
 // around the cut-out's lower part, with fiducials, white squares at known panel positions, in two lines below it.
 // The fiducials give a homography from panel pixels to photo pixels; along each panel row the photo's brightness is
 // integrated across the edge, which places the edge to a fraction of a pixel under symmetric blur.

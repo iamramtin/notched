@@ -1,4 +1,4 @@
-// Shot's measurement and mask checks, each assertion kept, against the ported code.
+// Row-mask measurement and mask checks carried over from the original implementation, each assertion kept, against the ported code.
 import Foundation
 import NotchedCore
 import Testing
@@ -110,7 +110,7 @@ import Testing
   }
 
   @Test func survivesSavingAndLoading() throws {
-    #expect(RowMask.decodeShot(try tinyMask.shotJSON()) == tinyMask)
+    #expect(RowMask.decodeJSON(try tinyMask.encodeJSON()) == tinyMask)
   }
 }
 
@@ -171,9 +171,9 @@ import Testing
     #expect(!r.ok && r.reasons.contains { $0.contains("quarter") })
   }
 
-  @Test(.enabled(if: savedShotMask != nil, "set NOTCHED_SHOT_MASK to a Shot mask file"))
+  @Test(.enabled(if: savedRowMask != nil, "set NOTCHED_ROW_MASK to a row-mask file"))
   func savedMac17x2MaskPasses() throws {
-    let saved = try #require(savedShotMask)
+    let saved = try #require(savedRowMask)
     let r = checkMask(saved, reported: reportedNotchOnMac17, panelWidth: 3024, panelHeight: 1964)
     #expect(r.ok, "\(r.reasons)")
     #expect(seedProblems(saved).isEmpty, "\(seedProblems(saved))")
@@ -400,9 +400,9 @@ import Testing
     #expect(mirrored)
   }
 
-  @Test(.enabled(if: savedShotMask != nil, "set NOTCHED_SHOT_MASK to a Shot mask file"))
+  @Test(.enabled(if: savedRowMask != nil, "set NOTCHED_ROW_MASK to a row-mask file"))
   func savedMaskMatchesAlphaAndConservesArea() throws {
-    let saved = try #require(savedShotMask)
+    let saved = try #require(savedRowMask)
     let native = framebufferMask(saved, width: saved.panelWidth, height: saved.panelHeight)
     #expect(native?.alpha == maskAlpha(saved, bounds: maskBounds(saved)!) && native?.exact == true)
     for (w, h) in [(3456, 2234), (2560, 1664), (1800, 1169), (6048, 3928)] {
@@ -416,7 +416,7 @@ import Testing
 
 @Suite struct ConfidenceTests {
   func decodedWithoutConfidence(_ source: String) -> RowMask? {
-    RowMask.decodeShot(
+    RowMask.decodeJSON(
       Array(
         #"{"model": "Test1,1", "panelWidth": 40, "panelHeight": 30, "rows": [[10, 30]], "source": "\#(source)", "updated": "", "version": 1}"#
           .utf8))
@@ -434,17 +434,17 @@ import Testing
     var recorded = tinyMask
     recorded.confidence = "camera"
     #expect(maskConfidence(recorded) == "camera")
-    #expect(RowMask.decodeShot(try recorded.shotJSON())?.confidence == "camera")
+    #expect(RowMask.decodeJSON(try recorded.encodeJSON())?.confidence == "camera")
   }
 
   @Test func noConfidenceWritesNoField() throws {
     #expect(maskConfidence(tinyMask) == "approximate")
-    #expect(!String(decoding: try tinyMask.shotJSON(), as: UTF8.self).contains("confidence"))
+    #expect(!String(decoding: try tinyMask.encodeJSON(), as: UTF8.self).contains("confidence"))
   }
 
-  @Test(.enabled(if: savedShotMask != nil, "set NOTCHED_SHOT_MASK to a Shot mask file"))
+  @Test(.enabled(if: savedRowMask != nil, "set NOTCHED_ROW_MASK to a row-mask file"))
   func savedMaskIsEye() throws {
-    #expect(maskConfidence(try #require(savedShotMask)) == "eye")
+    #expect(maskConfidence(try #require(savedRowMask)) == "eye")
   }
 }
 
@@ -473,9 +473,9 @@ import Testing
 
   @Test func straightMaskHasNoCorner() { #expect(notchDiagnostics(straightMask()) == nil) }
 
-  @Test(.enabled(if: savedShotMask != nil, "set NOTCHED_SHOT_MASK to a Shot mask file"))
+  @Test(.enabled(if: savedRowMask != nil, "set NOTCHED_ROW_MASK to a row-mask file"))
   func savedMaskCorners() throws {
-    let saved = try #require(savedShotMask)
+    let saved = try #require(savedRowMask)
     let d = try #require(notchDiagnostics(saved))
     #expect(d.monotonic)
     #expect(d.left.radius > 0 && d.right.radius > 0)

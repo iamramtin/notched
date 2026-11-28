@@ -288,7 +288,7 @@ import Testing
     let expected = maskAlpha(mask, bounds: box)
     let worst = zip(raster, expected).map { abs($0 * 255 - Double($1)) }.max()!
     #expect(worst <= 0.5 + 1e-6, "worst \(worst) of 255")
-    // Shot's area resampling spreads a partial row's coverage over the whole row's height, so compare scaled modes
+    // Row-mask area resampling spreads a partial row's coverage over the whole row's height, so compare scaled modes
     // on whole rows only; partialRowIsTheTopOfTheRow pins the geometric reading
     let whole = RowMask(
       model: mask.model, panelWidth: mask.panelWidth, panelHeight: mask.panelHeight,

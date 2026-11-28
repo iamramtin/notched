@@ -98,7 +98,7 @@ struct SavedToast: Equatable {
     "Saved beside the seeds as its own file, never as the display's seed. Notched Measure does not read it."
 }
 
-/// A Mimeo-style toast: a card at the bottom right of the display, a tag, the detail, a note, and two actions.
+/// A toast: a card at the bottom right of the display, a tag, the detail, a note, and two actions.
 struct ToastCard: View {
   let toast: SavedToast
   var openMeasure: () -> Void = {}

@@ -11,7 +11,7 @@ public enum FitColour {
   public static let apron: [UInt8] = [0, 0, 0, 255]
   /// The dots, #f6c27a.
   public static let dot: [UInt8] = [0xf6, 0xc2, 0x7a, 255]
-  /// The target marks, Mimeo's gold #e8962e.
+  /// The target marks, gold #e8962e.
   public static let mark: [UInt8] = [0xe8, 0x96, 0x2e, 255]
 }
 

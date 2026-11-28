@@ -120,12 +120,12 @@ enum Storage {
   }
 
   /// The failure shown when a session cannot start from a seed of `kind`, with what can be done about it: a notch seed
-  /// is made again by the probe or from a Shot mask, a hole seed by saving another hole fit to `holeFile`.
+  /// is made again by the probe or from a row-mask file, a hole seed by saving another hole fit to `holeFile`.
   static func sessionStartMessage(reason: String, kind: CutoutKind, holeFile: String) -> String {
     let advice =
       kind == .hole
       ? "Save a new hole fit to `\(holeFile)`."
-      : "Probe again, or use Probe from a Shot mask to make a new one."
+      : "Probe again, or use Probe from a row-mask file to make a new one."
     return "The session could not start: \(reason).\n\nThe seed decides where the session measures. \(advice)"
   }
 

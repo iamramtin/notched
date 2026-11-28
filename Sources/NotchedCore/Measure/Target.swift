@@ -282,7 +282,7 @@ public func targetLevels(_ frame: TargetFrame, plan: TargetPlan, panelWidth: Int
   return levels
 }
 
-/// The layout's fiducials in a photo, in the layout's order. Bright regions are found as Shot's method does (the
+/// The layout's fiducials in a photo, in the layout's order. Bright regions are found first (the
 /// field is the largest and is dropped; fiducials are those within half to twice the median area of the rest), then
 /// matched to the layout by position: both point sets are normalised per axis by their mean and spread, and each
 /// layout point takes the nearest unclaimed photo point. The match is accepted only when it is one to one and a

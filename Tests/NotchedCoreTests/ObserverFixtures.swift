@@ -22,7 +22,7 @@ enum ObserverRig {
       source: "truth", updated: "")
   }()
 
-  /// The start: the reported rectangle with circular corners of radius 16 (as Shot approximated it), refined by the
+  /// The start: the reported rectangle with circular corners of radius 16 (the original approximation), refined by the
   /// panel probe answered by a simulated eye, then traced through the probed rows. Within half a pixel per row.
   static let start: [Point<PanelPixels>] = {
     let rough = circleCornerMask(

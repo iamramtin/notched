@@ -133,11 +133,11 @@ struct MeasureTab: View {
         }
         HStack {
           Button("Run probe") { model.startProbe() }.disabled(!model.ready || model.seedKind == .hole)
-          Button("Probe from a Shot mask…") {
-            if let url = askShotMask(model, action: "Probe") { model.startProbe(from: url) }
+          Button("Probe from a row-mask file…") {
+            if let url = askMaskFile(model, action: "Probe") { model.startProbe(from: url) }
           }.disabled(!model.ready || model.seedKind == .hole)
-          Button("Import a Shot mask as seed…") {
-            if let url = askShotMask(model, action: "Import") { model.importSeed(url) }
+          Button("Import a row-mask file as seed…") {
+            if let url = askMaskFile(model, action: "Import") { model.importSeed(url) }
           }.disabled(model.facts == nil || model.seedKind == .hole)
         }
       }
@@ -174,7 +174,7 @@ struct MeasureTab: View {
       }
       Section("Camera target") {
         Text(
-          "Shows the frames of a camera session file full screen, one to one on the panel, to photograph for edge integration or photometry. → and ← change frames, H shows the hint line (keep it hidden for each shot), Esc closes. Nothing is recorded and nothing is measured."
+          "Shows the frames of a camera session file full screen, one to one on the panel, to photograph for edge integration or photometry. → and ← change frames, H shows the hint line (keep it hidden for each photo), Esc closes. Nothing is recorded and nothing is measured."
         )
         .font(.caption)
         Button("Show camera target…") {
@@ -375,16 +375,16 @@ struct Fit {
 
 func fmt(_ v: Double) -> String { String(format: "%.3f", v) }
 
-/// Asks for a Shot mask file by its path, typed or pasted (`~` allowed), with Finder as the other way; the last
+/// Asks for a row-mask file by its path, typed or pasted (`~` allowed), with Finder as the other way; the last
 /// path is offered again. Returns nil when cancelled.
 @MainActor
-func askShotMask(_ model: AppModel, action: String) -> URL? {
+func askMaskFile(_ model: AppModel, action: String) -> URL? {
   let alert = NSAlert()
-  alert.messageText = "Shot mask file"
-  alert.informativeText = "Type or paste the mask's path, such as ~/.config/shot/notch/Mac17,2-3024x1964.json."
+  alert.messageText = "Row-mask file"
+  alert.informativeText = "Type or paste the file's path, such as ~/masks/Mac17,2-3024x1964.json."
   let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 420, height: 24))
-  field.stringValue = model.shotMaskPath
-  field.placeholderString = "~/.config/shot/notch/Mac17,2-3024x1964.json"
+  field.stringValue = model.maskFilePath
+  field.placeholderString = "~/masks/Mac17,2-3024x1964.json"
   field.lineBreakMode = .byTruncatingMiddle
   alert.accessoryView = field
   alert.addButton(withTitle: action)
@@ -393,12 +393,12 @@ func askShotMask(_ model: AppModel, action: String) -> URL? {
   alert.window.initialFirstResponder = field
   switch alert.runModal() {
   case .alertFirstButtonReturn:
-    model.shotMaskPath = field.stringValue
-    guard let url = model.shotMaskURL else { return nil }
+    model.maskFilePath = field.stringValue
+    guard let url = model.maskFileURL else { return nil }
     return url
   case .alertThirdButtonReturn:
     guard let url = openFile() else { return nil }
-    model.shotMaskPath = url.path
+    model.maskFilePath = url.path
     return url
   default:
     return nil
@@ -409,7 +409,7 @@ func askShotMask(_ model: AppModel, action: String) -> URL? {
 func openFile() -> URL? {
   let panel = NSOpenPanel()
   panel.allowedContentTypes = [.json]
-  // Shot keeps its masks under ~/.config, which the panel hides otherwise
+  // Row-mask files often sit in hidden folders such as ~/.config, which the panel hides otherwise
   panel.showsHiddenFiles = true
   return panel.runModal() == .OK ? panel.url : nil
 }

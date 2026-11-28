@@ -1,7 +1,7 @@
 // Typed errors that surface as stable codes in JSON output.
 
-/// The codes every Notched and Mimeo tool reports in `--json` output. `capture`, `encoder`, and `unreachable` (no
-/// app to carry out the request) come only from Mimeo.
+/// The codes every Notched tool reports in `--json` output. Notched's own tools never report `capture`, `encoder`, or
+/// `unreachable` (no app to carry out the request); they are for programs built on NotchedCore that capture the screen.
 public enum ErrorCode: String, Sendable, CaseIterable {
   case permission, display, profile, capture, encoder, file, timeout, usage, unreachable
 }

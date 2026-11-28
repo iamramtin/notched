@@ -205,7 +205,7 @@ private func session(replaces: Bool = false) -> FitSession {
     try snapshot(image, "notchfit-card-\(edge.tag.replacingOccurrences(of: " ", with: "-")).png")
   }
 
-  @Test @MainActor func theToastIsTheMimeoCard() throws {
+  @Test @MainActor func theToastIsTheSavedCard() throws {
     let toast = SavedToast(model: "Mac17,2", width: 368, depth: 64)
     #expect(toast.detail == "Mac17,2 · hand fit · 368 × 64 px")
     let image = try render(ToastCard(toast: toast))

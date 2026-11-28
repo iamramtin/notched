@@ -50,14 +50,14 @@ final class AppModel {
   var handle: String {
     didSet { UserDefaults.standard.set(handle, forKey: "handle") }
   }
-  /// A Shot mask file's path as typed, `~` allowed.
-  var shotMaskPath: String {
-    didSet { UserDefaults.standard.set(shotMaskPath, forKey: "shotMaskPath") }
+  /// A row-mask file's path as typed, `~` allowed.
+  var maskFilePath: String {
+    didSet { UserDefaults.standard.set(maskFilePath, forKey: "maskFilePath") }
   }
 
-  /// The typed Shot mask path as a file URL, or nil when empty.
-  var shotMaskURL: URL? {
-    let p = shotMaskPath.trimmingCharacters(in: .whitespacesAndNewlines)
+  /// The typed row-mask file path as a file URL, or nil when empty.
+  var maskFileURL: URL? {
+    let p = maskFilePath.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !p.isEmpty else { return nil }
     return URL(fileURLWithPath: (p as NSString).expandingTildeInPath)
   }
@@ -70,7 +70,7 @@ final class AppModel {
   init() {
     glass = UserDefaults.standard.string(forKey: "glass").flatMap(CoverGlass.init(rawValue:))
     handle = UserDefaults.standard.string(forKey: "handle") ?? ""
-    shotMaskPath = UserDefaults.standard.string(forKey: "shotMaskPath") ?? ""
+    maskFilePath = UserDefaults.standard.string(forKey: "maskFilePath") ?? ""
     refresh()
   }
 
@@ -131,21 +131,23 @@ final class AppModel {
 
   // MARK: seed
 
-  /// Runs the panel probe, starting from the reported rectangle with rounded corners, or from a Shot mask file.
-  func startProbe(from shotMask: URL? = nil) {
+  /// Runs the panel probe, starting from the reported rectangle with rounded corners, or from a row-mask file.
+  func startProbe(from maskFile: URL? = nil) {
     guard seedKind == .notch, ready, let f = facts, let screen, let space, let n = f.fingerprint.reportedNotch else {
       return
     }
     var start: RowMask
-    if let url = shotMask {
+    if let url = maskFile {
       guard let data = FileManager.default.contents(atPath: url.path) else {
         message = "No file at \(url.path)."
         return
       }
-      guard let m = RowMask.decodeShot([UInt8](data)), m.panelWidth == f.key.panelWidth,
+      guard let m = RowMask.decodeJSON([UInt8](data)), m.panelWidth == f.key.panelWidth,
         m.panelHeight == f.key.panelHeight
       else {
-        message = "\(url.lastPathComponent) is not a Shot mask for this \(f.key.panelWidth)×\(f.key.panelHeight) panel."
+        message =
+          "\(url.lastPathComponent) is not a row-mask file for this "
+          + "\(f.key.panelWidth)×\(f.key.panelHeight) panel."
         return
       }
       start = m
@@ -174,7 +176,7 @@ final class AppModel {
       guard problems.isEmpty else {
         self.message =
           "No seed saved: " + problems.joined(separator: "; ")
-          + ".\n\nProbe again, or use Probe from a Shot mask to start from a closer outline." + kept
+          + ".\n\nProbe again, or use Probe from a row-mask file to start from a closer outline." + kept
         return
       }
       do {
@@ -221,15 +223,15 @@ final class AppModel {
     }
   }
 
-  /// Uses a Shot mask file directly as the seed, without probing.
+  /// Uses a row-mask file directly as the seed, without probing.
   func importSeed(_ url: URL) {
     guard seedKind == .notch, let f = facts else { return }
     guard let data = FileManager.default.contents(atPath: url.path) else {
       message = "No file at \(url.path)."
       return
     }
-    guard let m = RowMask.decodeShot([UInt8](data)) else {
-      message = "\(url.lastPathComponent) is not a Shot mask."
+    guard let m = RowMask.decodeJSON([UInt8](data)) else {
+      message = "\(url.lastPathComponent) is not a row-mask file."
       return
     }
     guard m.panelWidth == f.key.panelWidth, m.panelHeight == f.key.panelHeight else {

@@ -352,7 +352,7 @@ private func scratch() throws -> URL {
 }
 
 /// The MCP server's tools and the command line's --json give the same documents, byte for byte.
-@Suite struct AgentInterfaceTests {
+@Suite struct ProgramInterfaceTests {
   private func mcpBinary() throws -> URL {
     let url = try binary().deletingLastPathComponent().appendingPathComponent("notched-mcp")
     try #require(FileManager.default.isExecutableFile(atPath: url.path), "no notched-mcp at \(url.path)")

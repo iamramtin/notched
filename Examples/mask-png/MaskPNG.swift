@@ -44,7 +44,7 @@ struct MaskPNG: ParsableCommand {
     let alpha = raster.alpha.bytes
     for y in b.y..<b.maxY {
       for x in b.x..<b.maxX {
-        // black over each channel by the 8-bit coverage a, as Mimeo draws it: c·(255 − a) / 255, rounded
+        // black over each channel by the 8-bit coverage a: c·(255 − a) / 255, rounded
         let a = Int(alpha[(y - b.y) * b.width + x - b.x])
         let o = (y * w + x) * 4
         for c in o..<(o + 3) { pixels[c] = UInt8((Int(pixels[c]) * (255 - a) + 127) / 255) }

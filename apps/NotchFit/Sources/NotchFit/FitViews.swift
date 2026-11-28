@@ -5,7 +5,7 @@ import NotchedCore
 import SwiftUI
 
 enum Palette {
-  /// Mimeo's gold, #e8962e.
+  /// Gold, #e8962e.
   static let gold = Color(.sRGB, red: 0xe8 / 255, green: 0x96 / 255, blue: 0x2e / 255)
   /// The dots' colour, #f6c27a.
   static let ring = Color(.sRGB, red: 0xf6 / 255, green: 0xc2 / 255, blue: 0x7a / 255)

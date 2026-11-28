@@ -208,10 +208,11 @@ extension StorageTests {
     let file = "Test1,1-3024x1964.hole.json"
     let notch = Storage.sessionStartMessage(reason: "r", kind: .notch, holeFile: file)
     #expect(
-      notch.contains("Probe again") && notch.contains("Shot mask") && notch.hasPrefix("The session could not start: r.")
+      notch.contains("Probe again") && notch.contains("row-mask file")
+        && notch.hasPrefix("The session could not start: r.")
     )
     let hole = Storage.sessionStartMessage(reason: "r", kind: .hole, holeFile: file)
-    #expect(hole.contains(file) && !hole.contains("Probe") && !hole.contains("Shot"))
+    #expect(hole.contains(file) && !hole.contains("Probe") && !hole.contains("row-mask"))
     #expect(hole.hasPrefix("The session could not start: r."))
   }
 

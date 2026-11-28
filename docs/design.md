@@ -121,6 +121,14 @@ Fits describe a contour; nothing in the library derives geometry from one, and t
 
 Each reports `maxDeviation`, the symmetric Hausdorff distance to the contour off the top edge.
 
+## Hole shapes
+
+`HoleModel` describes a closed rounded opening inside the panel as a function of a few numbers: `.circle(centre:radius:)`, or `.stadium(centre:halfLength:radius:angle:)`, two semicircles of `radius` joined by straight sides, with `halfLength` running from `centre` to each semicircle's centre along `angle` (radians, y down, from +x towards +y; 0 is horizontal, pi/2 vertical). A stadium of half-length 0 is a circle, which `.circle` states.
+
+- `area`, `bounds`, and `distance(to:)` (signed: negative inside) are exact; `contains(_:)` is `distance(to:) <= 0`.
+- `outline(step:)` is a closed polygon, clockwise as seen on the panel, no vertex repeated, neighbours at most `step` px apart (0.2 by default), with every vertex on the shape and every chord within `HoleModel.outlineTolerance` (0.001 px) of it.
+- `validated()` and `outline(step:)` throw a `profile` error for a radius or half-length that is not above 0, a value that is not finite, or a `step` that is not above 0.
+
 ## Adapters
 
 | Adapter | Module | Input |

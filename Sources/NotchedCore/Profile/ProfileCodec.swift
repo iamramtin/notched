@@ -224,7 +224,7 @@ extension PanelConstruction {
 
   /// Reads a panel description file: exactly the `panel` block of a profile (`technology`, and optionally
   /// `subpixelLayout` with `name`, `verification`, and `photoDigest`). A file that is not JSON, names a key the block
-  /// does not have, or has a photo digest that is not `sha256:` and 64 lowercase hex digits is a `.file` error.
+  /// does not have, has a layout name outside `^[a-z0-9][a-z0-9-]{0,63}$`, or has a photo digest that is not `sha256:` and 64 lowercase hex digits is a `.file` error.
   public static func decodeFile(_ bytes: [UInt8]) throws -> PanelConstruction {
     func fail(_ what: String) -> NotchedError { NotchedError(.file, "panel description: \(what)") }
     let v: JSONValue
@@ -237,6 +237,11 @@ extension PanelConstruction {
       guard let o = layout.objectValue else { throw fail("subpixelLayout is not an object") }
       if let key = o.keys.sorted().first(where: { !["name", "verification", "photoDigest"].contains($0) }) {
         throw fail("unknown key subpixelLayout.\(key)")
+      }
+      if let name = o["name"]?.stringValue,
+        name.range(of: "^[a-z0-9][a-z0-9-]{0,63}$", options: .regularExpression) == nil
+      {
+        throw fail("subpixelLayout.name is not lowercase letters, digits and hyphens, 1 to 64 characters")
       }
       if let digest = o["photoDigest"]?.stringValue {
         let hex = digest.dropFirst(7)

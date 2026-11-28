@@ -51,12 +51,15 @@ func observerStatusCaps(_ logs: [TrialLog], panel: PanelConstruction?) -> [Statu
       ))
     return caps
   }
-  let assumed = Set(logs.map { $0.header.subpixels.panelLayoutName ?? "uniform" })
-  if assumed != [layout.name] {
+  let assumed = Set(logs.map(\.header.subpixels.panelLayoutName))
+  if !(["rgb-stripe", "bgr-stripe"].contains(layout.name) && assumed == [layout.name]) {
+    let names = assumed.map { $0 ?? "no named layout" }.sorted().joined(separator: ", ")
     caps.append(
       StatusCap(
         reason: .subpixelLayoutMismatch, status: .seed,
-        detail: "the logs assume \(assumed.sorted().joined(separator: ", ")), the photo verifies \(layout.name)"))
+        detail:
+          "the logs assume \(names), the photo verifies \(layout.name); only rgb-stripe and bgr-stripe can lift the cap"
+      ))
   }
   return caps
 }

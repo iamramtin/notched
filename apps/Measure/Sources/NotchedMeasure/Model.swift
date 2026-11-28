@@ -24,6 +24,8 @@ final class AppModel {
   var selected: Set<URL> = []
   var report: ObserverReport?
   var reportLogs: [TrialLog] = []
+  /// The log files `report` was reduced from.
+  var reportURLs: [URL] = []
   /// The panel description the report was reduced with; nil when the display has none.
   var reportPanel: PanelConstruction?
   var reducing = false
@@ -255,6 +257,7 @@ final class AppModel {
   func reduceSelected() {
     let urls = Array(selected).sorted { $0.lastPathComponent < $1.lastPathComponent }
     guard !urls.isEmpty else { return }
+    reportURLs = urls
     reduceInBackground(urls) { [weak self] report, logs, panel in
       self?.report = report
       self?.reportLogs = logs
@@ -310,7 +313,12 @@ final class AppModel {
     }
     do {
       try Storage.savePanel([UInt8](data), key: key)
-      reduceSelected()
+      // the logs the report came from, not the current selection, which may be another display's
+      reduceInBackground(reportURLs) { [weak self] report, logs, panel in
+        self?.report = report
+        self?.reportLogs = logs
+        self?.reportPanel = panel
+      }
     } catch {
       message = "Not a panel description: \(error)"
     }

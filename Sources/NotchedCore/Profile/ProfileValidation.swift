@@ -130,10 +130,14 @@ public func semanticProblems(_ p: Profile) -> [String] {
   }
   if p.status > .seed && !observerMethods.isEmpty {
     var verified = false
-    if case .photo? = p.panel?.subpixelLayout?.verification { verified = true }
+    if case .photo? = p.panel?.subpixelLayout?.verification,
+      ["rgb-stripe", "bgr-stripe"].contains(p.panel?.subpixelLayout?.name)
+    {
+      verified = true
+    }
     if !verified {
       out.append(
-        "observer-layout-unverified: status \(p.status.rawValue) by an observer method needs a panel subpixel layout verified by a photo"
+        "observer-layout-unverified: status \(p.status.rawValue) by an observer method needs a panel subpixel layout, rgb-stripe or bgr-stripe, verified by a photo"
       )
     }
   }

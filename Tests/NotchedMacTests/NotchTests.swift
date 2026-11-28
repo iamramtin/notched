@@ -149,6 +149,22 @@ private let reportedPanelRect = Rect<PanelPixels>(x: 1328, y: 0, width: 368, hei
     #expect(Notch.currentSeeds(in: folder.appendingPathComponent("missing")).isEmpty)
   }
 
+  /// A hole fit saved beside the seed is a seed-status profile for the same display, and it is never the display's
+  /// notch seed: not in `currentSeeds`, so neither `Notch.seed` nor the outline can take it.
+  @Test func currentSeedsLeaveHoleFitsOut() throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("seeds-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let seed = try syntheticSeed()
+    try Data(try seed.fileBytes()).write(to: folder.appendingPathComponent("Test1,1-3024x1964.json"))
+    let hole = try loadProfile(
+      atPath: packageRoot.appendingPathComponent("vectors/schema-0.4/profile-synthetic-hole.json").path)
+    #expect(hole.status == .seed && hole.resolvedCutout.kind == .hole)
+    try Data(try hole.fileBytes()).write(to: folder.appendingPathComponent("Test1,1-3024x1964.hole.json"))
+    try Data(try hole.fileBytes()).write(to: folder.appendingPathComponent("Test1,1-3024x1964.hole.previous.json"))
+    #expect(Notch.currentSeeds(in: folder).map(\.id) == [seed.id])
+  }
+
   @Test func noProfileGivesTheReportedRectangle() throws {
     let notch = try #require(Notch(display: display(), profiles: []))
     #expect(notch.status == .reported)

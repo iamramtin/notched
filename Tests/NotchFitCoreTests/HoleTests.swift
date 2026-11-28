@@ -89,6 +89,16 @@ struct HoleBoxSize: CustomTestStringConvertible {
     #expect(text.contains("\"kind\": \"hole\"") && text.contains("\"attachment\": \"interior\""))
   }
 
+  /// A notch fit and a hole fit made on one day never share an id; the notch fit's id is the one the first release
+  /// wrote.
+  @Test func theHoleIdDiffersFromTheNotchIdOfTheSameDay() throws {
+    let hole = try holeProfile(hole(1500, 28, 24, 24))
+    let notch = try fit(corner: 20).profile(
+      key: testKey, fingerprint: testFingerprint, date: "2026-11-07", contributor: "iamramtin")
+    #expect(hole.id == "Mac17,2-3024x1964-hand-fit-2026-11-07-hole")
+    #expect(notch.id == "Mac17,2-3024x1964-hand-fit-2026-11-07")
+  }
+
   @Test func aHoleStatedInSchema03IsRefused() throws {
     var old = try holeProfile(hole(1500, 28, 24, 24))
     old.schema = "0.3"

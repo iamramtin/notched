@@ -79,6 +79,54 @@ private struct LopsidedHousing {
     #expect(p.measurements.first?.version == "0.1.0")
   }
 
+  private func saved(_ f: HandFit) throws -> Profile {
+    let bytes = try f.profile(key: testKey, fingerprint: testFingerprint, date: "2026-11-07", contributor: "x")
+      .fileBytes()
+    return try #require(try validateProfile(bytes: bytes).profile)
+  }
+
+  /// Saved apart, read back from the file's bytes, reopened: both sides, the depth, and the squareness are the saved
+  /// ones, so a second save writes the same bytes.
+  @Test(arguments: [2.0, 3.5, 6.0]) func anApartSeedReopensWithBothSidesAsSaved(_ exponent: Double) throws {
+    let original = lopsided(exponent: exponent)
+    let seed = try saved(original)
+    let reopened = try #require(HandFit.start(from: seed))
+    #expect(reopened.sides == .apart)
+    #expect(reopened.values(of: .left) == original.values(of: .left))
+    #expect(reopened.values(of: .right) == original.values(of: .right))
+    #expect(reopened.depth == original.depth && reopened.exponent == original.exponent)
+    #expect(reopened == original)
+    #expect(try saved(reopened).fileBytes() == seed.fileBytes())
+  }
+
+  @Test func anApartSeedWithCircularCornersAndNoShoulderReopensAsSaved() throws {
+    var f = HandFit(panelWidth: 3024, panelHeight: 1964, halfWidth: 190, depth: 60)
+    f.split()
+    f.setEdge(.left, x: 1330)
+    f.setCircularCorner(14, side: .left)
+    f.setCircularCorner(22, side: .right)
+    f.setShoulder(0, side: .left)
+    f.setShoulder(0, side: .right)
+    let reopened = try #require(HandFit.start(from: try saved(f)))
+    #expect(reopened == f)
+    #expect(reopened.circular)
+  }
+
+  @Test func anApartSeedWithOneSquareCornerReopensAsSaved() throws {
+    var f = lopsided()
+    f.setCornerX(0, side: .left)
+    f.setCornerY(0, side: .left)
+    let reopened = try #require(HandFit.start(from: try saved(f)))
+    #expect(reopened.values(of: .left) == f.values(of: .left) && reopened.values(of: .right) == f.values(of: .right))
+    #expect(try saved(reopened).fileBytes() == saved(f).fileBytes())
+  }
+
+  /// A contour NotchFit did not draw is not rebuilt apart: the mirrored fit of the seed's model is what starts.
+  @Test func aSeedNotchFitDidNotDrawStartsMirrored() throws {
+    let f = try #require(HandFit.start(from: try syntheticSeed()))
+    #expect(f.sides == .mirrored)
+  }
+
   @Test(arguments: [2.0, 3.5]) func lopsidedContourIsValidAndExact(_ exponent: Double) {
     let f = lopsided(exponent: exponent)
     let contour = f.shape.contour()

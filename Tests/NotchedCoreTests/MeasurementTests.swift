@@ -391,7 +391,7 @@ let medianSpreadFactorForTests = (Double.pi / 2).squareRoot()
   }
 
   /// Rendered sessions of three photos, each from another pose: the contour's vertices lie within 1.96 sigma of the
-  /// truth at least 90% of the time, straight and corner vertices separately.
+  /// truth at least 94% of the time, straight and corner vertices separately.
   @Test func renderedSessionsKeepTheirVerticesWithinTheirBounds() throws {
     var inside = [false: 0, true: 0]
     var total = [false: 0, true: 0]

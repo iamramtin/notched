@@ -407,6 +407,41 @@ func p95(_ v: [Double]) -> Double { percentile95(v.map(abs)) ?? .nan }
     #expect(widened == 0, "\(widened) of \(straight) straight vertices exceed the largest point bound \(largest)")
   }
 
+  /// A point inserted between a widened vertex and a straight one takes the larger sigma, so it carries the widened
+  /// bound; its flag must say so. No vertex carrying a bound above the largest point bound counts as straight.
+  @Test func noVertexCarryingAWidenedBoundCountsAsStraight() throws {
+    let log = try ObserverRig.log(seed: 3)
+    let r = try reduceObserverLogs([log])
+    let (vertices, curved) = try measuredContour(
+      start: log.header.start, estimates: contourEstimates(r.estimates), panelWidth: log.header.key.panelWidth,
+      panelHeight: log.header.key.panelHeight)
+    let largest = try #require(r.estimates.filter(\.inRange).map(\.boundSigma).max())
+    #expect(vertices.count == curved.count)
+    var widened = 0
+    var unflagged = 0
+    for (v, isCurved) in zip(vertices, curved) where (v.sigma ?? 0) > 0 {
+      if (v.sigma ?? 0) > largest + 1e-9 {
+        widened += 1
+        if !isCurved { unflagged += 1 }
+      }
+    }
+    #expect(widened > 0, "no vertex carries a widened bound")
+    #expect(unflagged == 0, "\(unflagged) of \(widened) vertices above the largest point bound count as straight")
+  }
+
+  /// When the contour's curvature cannot be computed (fewer than four vertices), a vertex is widened when either
+  /// sample point beside it along the arc is a corner or shoulder point, never left unwidened.
+  @Test func widenedVerticesFallBackToTheNeighbouringPoints() {
+    let contour = (0..<3).map { Point<PanelPixels>(x: Double($0), y: 1) }
+    let flags = widenedVertices(
+      contour: contour, vertexArcs: [1.0, 2.5, nil], pointArcs: [0, 2, 3, 4], pointCurved: [false, true, false, false])
+    // 1.0 lies between points 0 and 2 (one curved); 2.5 between points 2 and 3 (one curved); nil is a border vertex
+    #expect(flags == [true, true, false])
+    let none = widenedVertices(
+      contour: contour, vertexArcs: [3.5, 5.0], pointArcs: [0, 2, 3, 4], pointCurved: [false, true, false, false])
+    #expect(none == [false, false])
+  }
+
   /// Pooling sessions keeps the larger half of each session's interval: a layout-made asymmetric interval is not
   /// narrowed to its mean. A pooled point's bound is the standard error of the sigma-weighted mean, taking each
   /// session's larger half as its standard error: sqrt(sum w²b²) / sum w. Where the sessions' bound-to-sigma ratios

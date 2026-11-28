@@ -77,7 +77,7 @@ Reduction is deterministic: the same evidence, session, and tool version give by
 
 Notched Measure keeps the seeds it makes in `~/Library/Application Support/Notched Measure/seeds`. A seed may also be copied to `profiles/local/`, which version control ignores. A seed is published only when a display has no measured profile, as a stand-in for one unit, and a measured profile replaces it. `Notch` never gives a published seed as the outline unless the caller passes `allowSeed`.
 
-A hand fit made with NotchFit is a seed: method `hand-fit`, status `seed`, no measured error. `notched validate` refuses it at any higher status. Only a Notched Measure session or a camera reduction can make a profile `measured`.
+A hand fit made with NotchFit is a seed: method `hand-fit`, status `seed`, no measured error. `notched validate` refuses it at any higher status. Only a Notched Measure session or a camera reduction can make a profile `measured`. A hole fit made with NotchFit is a seed too, at schema 0.4 with `cutout` hole and attachment interior. It is saved to its own file, `<model>-<width>x<height>.hole.json`, and never as the display's seed.
 
 ## Model catalogue rows
 

@@ -194,7 +194,7 @@ A notch is the cut-out of kind `notch`, attached to the top edge. A hole is a cl
 | `design` offsets and rings | yes | yes |
 | `design` free rectangles | yes | no: the left and right bands run from the top edge down, and the lower one starts below the cut-out |
 | `design --fit` | yes, one corner radius and one shoulder radius for both sides | no: refused, the model needs a contour that meets the top edge |
-| NotchFit | yes, mirrored about the panel's centre, one value for both sides | no |
+| NotchFit | yes, sides mirrored about the panel's centre or set apart | yes, a circle or a stadium; not checked on real hardware |
 | Notched Measure probe, sample plan, `reduce` | yes; not assumed mirrored, symmetry is only reported | no: refused, a measurement session starts from a notch |
 | `transform` | points only | points only |
 

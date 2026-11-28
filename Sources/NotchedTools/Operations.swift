@@ -13,6 +13,9 @@ import NotchedProfiles
 public enum Operations {
   // MARK: profiles
 
+  /// The folder of the profiles published with Notched; nil when the resource bundle is not found.
+  public static var publishedProfilesFolder: String? { BundledProfiles.directory?.path }
+
   /// A profile file, validated; a profile error lists its problems when it is not valid.
   public static func loadProfile(_ path: String) throws -> Profile { try NotchedCore.loadProfile(atPath: path) }
 

@@ -1180,3 +1180,159 @@ private func readFileBytes(_ path: String) throws -> [UInt8] {
     #expect(SHA256.hash(Array(text.utf8)).hex == "54e0cd33052d37e0081c1b691c8cabfa1a2feee03281f708d943d9c7d0f91abe")
   }
 }
+
+/// `release-assets` through the built binary.
+@Suite struct ReleaseAssetsCommandTests {
+  private static let vectors = packageRoot.appendingPathComponent("vectors/schema-0.4")
+
+  /// A folder holding copies of the seed, hole, and none vectors.
+  private func profileFolder(in dir: URL) throws -> URL {
+    let folder = dir.appendingPathComponent("profiles")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    for source in [
+      URL(fileURLWithPath: seedVector), Self.vectors.appendingPathComponent("profile-synthetic-hole.json"),
+      Self.vectors.appendingPathComponent("profile-synthetic-none.json"),
+    ] {
+      try FileManager.default.copyItem(at: source, to: folder.appendingPathComponent(source.lastPathComponent))
+    }
+    return folder
+  }
+
+  private func files(_ dir: URL) throws -> [String: [UInt8]] {
+    var out: [String: [UInt8]] = [:]
+    for name in try FileManager.default.contentsOfDirectory(atPath: dir.path) {
+      out[name] = try readFileBytes(dir.appendingPathComponent(name).path)
+    }
+    return out
+  }
+
+  /// Two runs, one into a new folder and one into an existing empty folder, write the same names and bytes, for the
+  /// given folder and for the published profiles.
+  @Test func twoRunsAreByteIdentical() throws {
+    let dir = try scratch()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let folder = try profileFolder(in: dir)
+    let empty = dir.appendingPathComponent("b")
+    try FileManager.default.createDirectory(at: empty, withIntermediateDirectories: true)
+    let first = try runCLI(["release-assets", "--out", dir.appendingPathComponent("a").path, "--profiles", folder.path])
+    let second = try runCLI(["release-assets", "--out", empty.path, "--profiles", folder.path])
+    #expect(first.status == 0 && second.status == 0, "\(first.stderr + second.stderr)")
+    let a = try files(dir.appendingPathComponent("a"))
+    #expect(a == (try files(empty)))
+    #expect(a.count == 4 + 4 + 2 + 1, "\(a.keys.sorted())")
+    #expect(first.stdout == second.stdout)
+    #expect(
+      first.stdout
+        == "synthetic-hole: 4 files\nsynthetic-none: cutout kind none: profile JSON and digests only (no outline)\nsynthetic-seed: 4 files\n",
+      "\(first.stdout)")
+    // the published profiles, twice
+    let p1 = try runCLI(["release-assets", "--out", dir.appendingPathComponent("p1").path])
+    let p2 = try runCLI(["release-assets", "--out", dir.appendingPathComponent("p2").path])
+    #expect(p1.status == 0 && p2.status == 0, "\(p1.stderr + p2.stderr)")
+    #expect(try files(dir.appendingPathComponent("p1")) == (try files(dir.appendingPathComponent("p2"))))
+  }
+
+  /// With no --profiles the set is one per profile file the module publishes.
+  @Test func defaultSourceIsThePublishedProfiles() throws {
+    let dir = try scratch()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let run = try runCLI(["release-assets", "--out", dir.appendingPathComponent("o").path, "--json"])
+    #expect(run.status == 0, "\(run.stderr)")
+    let published = packageRoot.appendingPathComponent("Sources/NotchedProfiles/Profiles")
+    let ids = try FileManager.default.contentsOfDirectory(atPath: published.path).filter { $0.hasSuffix(".json") }
+      .map { String($0.dropLast(5)) }.sorted()
+    #expect(!ids.isEmpty)
+    let doc = try JSONValue.parse(Array(run.stdout.utf8))
+    #expect(doc["ok"] == .bool(true))
+    #expect(doc["profiles"]?.arrayValue?.compactMap { $0["id"]?.stringValue } == ids)
+    let written = try files(dir.appendingPathComponent("o"))
+    for id in ids {
+      #expect(written[id + ".json"] == (try readFileBytes(published.appendingPathComponent(id + ".json").path)))
+    }
+  }
+
+  /// The coverage picture of a release is the picture `export --format coverage-png` prints, and the outline is
+  /// `export --format svg`.
+  @Test func assetsEqualTheExportCommands() throws {
+    let dir = try scratch()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let run = try runCLI(["release-assets", "--out", dir.path + "/o", "--profiles", try profileFolder(in: dir).path])
+    #expect(run.status == 0, "\(run.stderr)")
+    let written = try files(dir.appendingPathComponent("o"))
+    let png = try runCLIBytes(["export", seedVector, "--format", "coverage-png"])
+    #expect(written["synthetic-seed.coverage.png"] == png.data)
+    let svg = try runCLIBytes(["export", seedVector, "--format", "svg"])
+    #expect(written["synthetic-seed.svg"] == svg.data)
+  }
+
+  @Test func refusals() throws {
+    let dir = try scratch()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let folder = try profileFolder(in: dir)
+    // a folder with files in it is never written into
+    let full = dir.appendingPathComponent("full")
+    try FileManager.default.createDirectory(at: full, withIntermediateDirectories: true)
+    try Data("old".utf8).write(to: full.appendingPathComponent("stale.txt"))
+    let used = try runCLI(["release-assets", "--out", full.path, "--profiles", folder.path])
+    #expect(used.status == 2 && used.stderr.contains("is not empty"), "\(used.stderr)")
+    #expect(try files(full).keys.sorted() == ["stale.txt"])
+    // --out and --check together, and neither
+    let both = try runCLI(["release-assets", "--out", dir.path + "/x", "--check", dir.path])
+    #expect(both.status == 2 && both.stderr.contains("exactly one"), "\(both.stderr)")
+    #expect(try runCLI(["release-assets"]).status == 2)
+    #expect(try runCLI(["release-assets", "--check", dir.path, "--profiles", folder.path]).status == 2)
+    // an invalid file stops the run before anything is written
+    try Data("{}".utf8).write(to: folder.appendingPathComponent("bad.json"))
+    let bad = try runCLI(["release-assets", "--out", dir.path + "/y", "--profiles", folder.path])
+    #expect(bad.status == 1 && bad.stderr.contains("bad.json is not a valid profile"), "\(bad.stderr)")
+    #expect(!FileManager.default.fileExists(atPath: dir.path + "/y"))
+    // no profile file
+    let none = dir.appendingPathComponent("none")
+    try FileManager.default.createDirectory(at: none, withIntermediateDirectories: true)
+    let empty = try runCLI(["release-assets", "--out", dir.path + "/z", "--profiles", none.path, "--json"])
+    #expect(empty.status == 1 && empty.stdout.contains("\"error\":\"profile\""), "\(empty.stdout)")
+  }
+
+  /// A written set passes; a changed file fails with exit 1 and its name, whether or not the hashes follow it.
+  @Test func checkPassesAWrittenSetAndFailsAChangedOne() throws {
+    let dir = try scratch()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let out = dir.appendingPathComponent("o")
+    #expect(
+      try runCLI(["release-assets", "--out", out.path, "--profiles", try profileFolder(in: dir).path]).status == 0)
+    let ok = try runCLI(["release-assets", "--check", out.path])
+    #expect(ok.status == 0 && ok.stdout.hasPrefix("ok: "), "\(ok.stdout)")
+    #expect(
+      try runCLI(["release-assets", "--check", out.path, "--json"]).stdout == #"{"ok":true,"problems":[]}"# + "\n")
+    var png = try readFileBytes(out.appendingPathComponent("synthetic-seed.coverage.png").path)
+    png[png.count - 20] ^= 1
+    try Data(png).write(to: out.appendingPathComponent("synthetic-seed.coverage.png"))
+    let bad = try runCLI(["release-assets", "--check", out.path])
+    #expect(bad.status == 1 && bad.stderr.contains("synthetic-seed.coverage.png: differs"), "\(bad.stderr)")
+    let json = try JSONValue.parse(Array(try runCLI(["release-assets", "--check", out.path, "--json"]).stdout.utf8))
+    #expect(json["ok"] == .bool(false) && json["problems"]?.arrayValue?.count == 1)
+  }
+
+  /// `shasum -a 256 -c SHA256SUMS` in the folder passes: the checksum file needs no Notched to read.
+  @Test func shasumAcceptsTheChecksumFile() throws {
+    let shasum = "/usr/bin/shasum"
+    guard FileManager.default.isExecutableFile(atPath: shasum) else { return }
+    let dir = try scratch()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let out = dir.appendingPathComponent("o")
+    #expect(
+      try runCLI(["release-assets", "--out", out.path, "--profiles", try profileFolder(in: dir).path]).status == 0)
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: shasum)
+    process.arguments = ["-a", "256", "-c", "SHA256SUMS"]
+    process.currentDirectoryURL = out
+    let pipe = Pipe()
+    process.standardOutput = pipe
+    process.standardError = pipe
+    try process.run()
+    let text = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+    process.waitUntilExit()
+    #expect(process.terminationStatus == 0, "\(text)")
+    #expect(text.split(separator: "\n").filter { $0.hasSuffix(": OK") }.count == 10, "\(text)")
+  }
+}

@@ -22,8 +22,9 @@ struct NotchedCommand: ParsableCommand {
     abstract: "Measured display cut-out geometry: profiles, validation, reduction, and export; and what macOS reports.",
     version: Notched.version,
     subcommands: [
-      Identify.self, Show.self, Validate.self, Target.self, Reduce.self, Export.self, Design.self, TransformPoints.self,
-      ValidateShape.self, Report.self, Compare.self, Coverage.self,
+      Identify.self, Show.self, Validate.self, Target.self, Reduce.self, Export.self, ReleaseAssetsCommand.self,
+      Design.self,
+      TransformPoints.self, ValidateShape.self, Report.self, Compare.self, Coverage.self,
     ])
 
   /// Runs the command; parse errors exit 2, failures 1.
@@ -544,6 +545,115 @@ struct Export: ParsableCommand {
         try writeOutput(Array((doc["data"]?.stringValue ?? "").utf8) + (format == .svgPath ? [0x0a] : []), to: out)
       }
     }
+  }
+}
+
+struct ReleaseAssetsCommand: ParsableCommand {
+  static let configuration = CommandConfiguration(
+    commandName: "release-assets",
+    abstract: "Write the release files of every published profile, or check a written set.",
+    discussion: """
+      --out DIR writes, for each profile in --profiles DIR (the published profiles when omitted), its JSON, an SVG \
+      outline, a coverage PNG, and a digests file, then SHA256SUMS over all of them. A profile with cut-out kind none \
+      gets the JSON and the digests file only. DIR is created when absent and must be empty. The same input gives the \
+      same bytes. --check DIR rebuilds the set from the profile files in DIR and compares every file byte for byte; it \
+      names each file that differs, is missing, or is extra. Exactly one of --out and --check is needed.
+      """)
+
+  @Option(help: "Write the release files here; the folder is created when absent and must be empty.") var out: String?
+  @Option(help: "Check the set written in this folder.") var check: String?
+  @Option(help: "The profile folder to release from; the published profiles when omitted. Not with --check.")
+  var profiles: String?
+  @Flag(help: "Print one JSON object.") var json = false
+
+  func run() throws {
+    switch (out, check) {
+    case (let out?, nil): try write(to: out)
+    case (nil, let check?):
+      guard profiles == nil else { throw NotchedError(.usage, "--profiles applies to --out, not --check") }
+      try verify(check)
+    default: throw NotchedError(.usage, "release-assets needs exactly one of --out DIR and --check DIR")
+    }
+  }
+
+  private func write(to out: String) throws {
+    let source = try profileSource()
+    let fm = FileManager.default
+    var isDirectory: ObjCBool = false
+    if fm.fileExists(atPath: out, isDirectory: &isDirectory) {
+      guard isDirectory.boolValue else { throw NotchedError(.usage, "--out \(out) is a file, not a folder") }
+      guard try fm.contentsOfDirectory(atPath: out).isEmpty else {
+        throw NotchedError(.usage, "--out \(out) is not empty: a release set is written into an empty folder")
+      }
+    }
+    let names = try fm.contentsOfDirectory(atPath: source).filter { $0.hasSuffix(".json") }.sorted {
+      Array($0.utf8).lexicographicallyPrecedes(Array($1.utf8))
+    }
+    let sources = try names.map { (name: $0, bytes: try readFile((source as NSString).appendingPathComponent($0))) }
+    guard !sources.isEmpty else { throw NotchedError(.profile, "no profile .json files in \(source)") }
+    // everything is built and checked in memory before the first byte is written
+    let files = try ReleaseAssets.build(sources)
+    let built = Dictionary(uniqueKeysWithValues: files.map { ($0.name, $0.bytes) })
+    let problems = ReleaseAssets.check(built)
+    guard problems.isEmpty else {
+      throw NotchedError(.file, "the built set fails its own check: " + problems.joined(separator: "; "))
+    }
+    do {
+      try fm.createDirectory(atPath: out, withIntermediateDirectories: true)
+    } catch {
+      throw NotchedError(.file, "cannot create \(out): \(error.localizedDescription)")
+    }
+    for f in files { try writeOutput(f.bytes, to: (out as NSString).appendingPathComponent(f.name)) }
+    let back = try ReleaseAssetsCommand.read(out)
+    let after = ReleaseAssets.check(back)
+    guard after.isEmpty, back == built else {
+      throw NotchedError(
+        .file, "the files written to \(out) do not read back as built: " + after.joined(separator: "; "))
+    }
+    let report = try ReleaseAssets.report(of: files)
+    if json {
+      printJSON(.object(["ok": .bool(true), "out": .string(out), "profiles": .array(report)]))
+      return
+    }
+    for r in report {
+      let id = r["id"]?.stringValue ?? ""
+      if (r["omitted"]?.arrayValue ?? []).isEmpty {
+        print("\(id): \(r["files"]?.arrayValue?.count ?? 0) files")
+      } else {
+        print("\(id): cutout kind none: profile JSON and digests only (no outline)")
+      }
+    }
+  }
+
+  private func verify(_ folder: String) throws {
+    let problems = ReleaseAssets.check(try ReleaseAssetsCommand.read(folder))
+    if json {
+      printJSON(.object(["ok": .bool(problems.isEmpty), "problems": .array(problems.map(JSONValue.string))]))
+    } else if problems.isEmpty {
+      print("ok: \(folder) holds a complete, unchanged release set")
+    } else {
+      FileHandle.standardError.write(Data(problems.map { "notched: \($0)\n" }.joined().utf8))
+    }
+    if !problems.isEmpty { throw ExitCode(1) }
+  }
+
+  /// The profile folder: the one named, or the published profiles' folder.
+  private func profileSource() throws -> String {
+    if let profiles { return profiles }
+    guard let folder = Operations.publishedProfilesFolder else {
+      throw NotchedError(.file, "the published profiles bundle is not found; give --profiles DIR")
+    }
+    return folder
+  }
+
+  /// Every file of `folder` by name; a sub-folder is an error (a release set is flat).
+  static func read(_ folder: String) throws -> [String: [UInt8]] {
+    guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder) else {
+      throw NotchedError(.file, "cannot read the folder \(folder)")
+    }
+    var files: [String: [UInt8]] = [:]
+    for name in names { files[name] = try readFile((folder as NSString).appendingPathComponent(name)) }
+    return files
   }
 }
 

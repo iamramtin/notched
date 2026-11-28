@@ -48,5 +48,6 @@ Each change below alters what an existing caller sees.
 - **Hole fit precision.** A circle fitted to a measured hole lands 0.25 to 0.32 px from the true centre in simulated sessions. A stadium lands up to 0.072 px.
 - **Corner widening.** Observer vertex bounds on corners and shoulders are widened by a factor of 5, the smallest factor at which at least 95% of corner vertices held the true outline in seeded sessions, and not derived from a model.
 - **Hardware.** Hole measurement and the camera target on a panel have not been checked on real hardware.
+- **Hole displays that report no notch.** NotchFit, the Measure probe and `Notch` need a display on which macOS reports a notch, so a hole display that reports none cannot be fitted, measured or given an outline by `Notch.builtIn()`. Whether macOS reports one on the catalogued hole displays has not been checked.
 - **No display.** The `display` error of `notched report` and `get_reported_geometry` on a Mac with no active built-in display is not checked on such a Mac.
 - **Workflows.** `ci.yml` and `release.yml` have not been run on GitHub.

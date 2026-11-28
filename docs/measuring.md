@@ -65,6 +65,8 @@ The stripe layout the app assumes is RGB stripes with a black matrix around each
 
 A hole is a closed contour inside the panel, a circle or a stadium. NotchFit saves a hole fit as `seeds/<model>-<width>x<height>.hole.json`, a file of its own: it is never the display's notch seed. Notched Measure shows a Seed picker, Notch or Hole, only when that file holds a valid hole seed, and every launch starts on Notch. The probe and the row-mask file import work from the top edge and stay notch-only. The app cannot tell whether a display has a hole; choosing Hole on a notched Mac measures a hole that is not there.
 
+A hole display that reports no notch cannot be fitted or measured yet. NotchFit refuses a built-in display unless macOS reports a notch on it, so no hole seed is written there, and the Measure probe is notch-only. `Notch` returns nil for a display that reports no notch, so `Notch.builtIn()` gives no outline on it. Whether macOS reports a notch on the catalogued hole displays (the rows whose expected kind is `hole`) has not been checked.
+
 The sample plan treats a contour that meets no part of the panel's top edge as a hole's:
 
 - Points lie round the whole contour, within 0.05 px of it at 1/16 px, in classes named by the way each point's outward normal faces: `hole-top`, `hole-right`, `hole-bottom` and `hole-left` on straight edges, `hole-arc-top` and so on on arcs. A corner or shoulder run, or a contour that is one run all the way round, counts as an arc.

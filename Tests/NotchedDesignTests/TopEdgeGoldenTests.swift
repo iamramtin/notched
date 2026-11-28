@@ -1,0 +1,90 @@
+// Golden file for the design library on top-edge contours: free rectangles, fits and distances for every synthetic
+// shape, as numbers in shortest round-trip text, so equal text is equal bits. They pin what existed before interior
+// contours were handled. Exact on macOS; elsewhere numbers may differ in the last bits of the C library's functions,
+// so other platforms compare within 1e-9. Regenerate with NOTCHED_WRITE_GOLDEN=1 and review the diff.
+import Foundation
+import NotchedCore
+import NotchedDesign
+import NotchedTestSupport
+import Testing
+
+private let goldenFile = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent(
+  "Golden/design-shapes.json")
+
+private func text(_ d: Double) -> String { "\(d)" }
+
+private func lines(for shape: String, _ points: [Point<PanelPixels>]) throws -> [String] {
+  let c = try Shapes.contour(points)
+  var out: [String] = []
+  func rect(_ r: Rect<PanelPixels>) -> String { [r.x, r.y, r.width, r.height].map(text).joined(separator: ",") }
+  for clearance in [0.0, 2, 4, 16] {
+    for band in [nil, 32.0, 64.0] {
+      for side in ClearanceSide.allCases {
+        let label = "\(shape) free \(side.rawValue) c=\(text(clearance)) band=\(band.map(text) ?? "nil")"
+        guard let r = try c.freeRectangle(side, clearance: clearance, bandHeight: band) else {
+          out.append("\(label) none")
+          continue
+        }
+        let params = r.derivation.parameters.keys.sorted().map { k in
+          "\(k)=\(String(decoding: (try? r.derivation.parameters[k]!.canonicalCompact()) ?? [], as: UTF8.self))"
+        }
+        out.append("\(label) rect=\(rect(r.rect)) op=\(r.derivation.operation) \(params.joined(separator: " "))")
+      }
+    }
+  }
+  for kind in ModelFit.Kind.allCases {
+    let f = try c.fitModel(kind)
+    let m = f.model
+    out.append(
+      "\(shape) fit \(kind.rawValue) model=\([m.left, m.right, m.depth, m.cornerRadius, m.exponent, m.shoulderRadius].map(text).joined(separator: ",")) max=\(text(f.maxDeviation)) rms=\(text(f.rms))"
+    )
+  }
+  let b = try c.fitBezier()
+  out.append("\(shape) bezier curves=\(b.curves.count) max=\(text(b.maxDeviation))")
+  var rng = SplitMix64(seed: 99)
+  for _ in 0..<50 {
+    let p = Point<PanelPixels>(
+      x: 1100 + 900 * Double(rng.next() % 10_000) / 10_000, y: -20 + 160 * Double(rng.next() % 10_000) / 10_000)
+    let r = c.distance(to: p)
+    out.append(
+      "\(shape) distance \(text(p.x)),\(text(p.y)) d=\(text(r.distance)) nearest=\(text(r.nearest.x)),\(text(r.nearest.y))"
+    )
+  }
+  return out
+}
+
+private func numbersMatch(_ a: String, _ b: String) -> Bool {
+  let separators = CharacterSet(charactersIn: " ,=")
+  let x = a.components(separatedBy: separators)
+  let y = b.components(separatedBy: separators)
+  guard x.count == y.count else { return false }
+  return zip(x, y).allSatisfy { p, q in
+    if p == q { return true }
+    guard let u = Double(p), let v = Double(q) else { return false }
+    return abs(u - v) <= 1e-9
+  }
+}
+
+@Suite struct DesignGoldenTests {
+  @Test func topEdgeResultsMatchTheGoldenFile() throws {
+    var all: [String] = []
+    for (name, points) in Shapes.all { all += try lines(for: name, points) }
+    let body =
+      "[\n" + all.map { "  \"\($0.replacingOccurrences(of: "\"", with: "\\\""))\"" }.joined(separator: ",\n") + "\n]\n"
+    if ProcessInfo.processInfo.environment["NOTCHED_WRITE_GOLDEN"] == "1" {
+      try FileManager.default.createDirectory(
+        at: goldenFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+      try body.write(to: goldenFile, atomically: true, encoding: .utf8)
+      return
+    }
+    let expected = try String(contentsOf: goldenFile, encoding: .utf8)
+    #if os(macOS)
+      #expect(body == expected)
+    #else
+      let a = body.split(separator: "\n").map(String.init)
+      let e = expected.split(separator: "\n").map(String.init)
+      #expect(a.count == e.count)
+      for (p, q) in zip(a, e) { #expect(numbersMatch(p, q), "\(p)") }
+    #endif
+  }
+}

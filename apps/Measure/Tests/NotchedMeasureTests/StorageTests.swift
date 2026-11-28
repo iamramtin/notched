@@ -230,6 +230,27 @@ extension StorageTests {
       }
     }
 
+    /// A saved file that no longer decodes is reported, not read as "no layout stated"; no file is nil.
+    @Test func aSavedDescriptionThatDoesNotDecodeIsReported() throws {
+      try withRoot {
+        try Storage.ensure()
+        try Data(#"{"technology":"crt"}"#.utf8).write(to: Storage.panelURL(key))
+        do {
+          _ = try Storage.loadPanel(key)
+          Issue.record("loaded an undecodable file")
+        } catch let e as NotchedError {
+          #expect(e.code == .file && e.message.hasPrefix("panel description: "))
+        }
+        #expect(try Storage.loadPanel(other) == nil)
+      }
+    }
+
+    @Test func theReportLineNamesAProblemWithTheSavedDescription() {
+      let line = panelLine(nil, problem: "panel description: has an unknown technology")
+      #expect(line.contains("not used") && line.contains("unknown technology"))
+      #expect(!line.contains("no layout stated"))
+    }
+
     @Test func theReportLineStatesTheVerification() {
       #expect(panelLine(nil).contains("choose a panel description"))
       let none = PanelConstruction(

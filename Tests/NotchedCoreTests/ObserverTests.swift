@@ -870,6 +870,27 @@ func vertexTally(_ p: Profile) -> [String: (inside: Int, total: Int)] {
     #expect(unverified.id != p.id && unverified.evidenceDigest == Self.log.digest)
   }
 
+  /// The panel block is part of the evidence digest: the same logs and photo under another layout name, or without
+  /// the verification, are another profile.
+  @Test func panelDescriptionIsPartOfTheEvidenceIdentity() throws {
+    let photo = SubpixelVerification.photo(digest: Self.photo)
+    let variants: [PanelConstruction?] = [
+      nil, PanelConstruction(technology: .lcd), Self.panel("rgb-stripe", verification: .none),
+      Self.panel("rgb-stripe", verification: photo), Self.panel("bgr-stripe", verification: photo),
+      Self.panel("bgr-stripe", verification: .none),
+    ]
+    let profiles = try variants.map { try #require(try reduceObserverLogs([Self.log], panel: $0).profile) }
+    #expect(Set(profiles.compactMap(\.evidenceDigest)).count == variants.count)
+    #expect(Set(profiles.map(\.id)).count == variants.count)
+    #expect(profiles[0].evidenceDigest == Self.log.digest, "no panel keeps the log's digest")
+    let a = try ObserverRig.log(seed: 21, date: "2026-11-03", simulated: false)
+    let b = try ObserverRig.log(seed: 22, date: "2026-11-05", simulated: false)
+    #expect(
+      try reduceObserverLogs([a, b]).profile?.evidenceDigest
+        == (try evidenceDigest(items: [a, b].map { Array($0.digest.utf8) }, parameters: .null)),
+      "no panel keeps the digest of a corroborated reduction")
+  }
+
   @Test func mismatchedLayoutCapsAtSeed() throws {
     for name in ["bgr-stripe", "pentile", "uniform"] {
       let r = try reduceObserverLogs([Self.log], panel: Self.panel(name, verification: .photo(digest: Self.photo)))
@@ -954,8 +975,13 @@ func vertexTally(_ p: Profile) -> [String: (inside: Int, total: Int)] {
       #"{"technology":"crt"}"#, "not json",
     ]
     for text in bad {
-      #expect(throws: NotchedError.self, "\(text)") { try decode(text) }
-      do { _ = try decode(text) } catch let e as NotchedError { #expect(e.code == .file, "\(text)") }
+      do {
+        _ = try decode(text)
+        Issue.record("accepted: \(text)")
+      } catch let e as NotchedError {
+        #expect(e.code == .file, "\(text)")
+        #expect(e.message.hasPrefix("panel description: "), "\(text)")
+      }
     }
   }
 }

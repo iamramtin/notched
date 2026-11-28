@@ -35,6 +35,10 @@ public enum ContourSegment: String, Sendable, CaseIterable {
   case calibration
 
   public var isStraight: Bool { self == .sideLeft || self == .sideRight || self == .bottom }
+  /// Whether the segment is a corner or a shoulder.
+  public var isCurved: Bool {
+    self == .cornerLeft || self == .cornerRight || self == .shoulderLeft || self == .shoulderRight
+  }
 }
 
 /// The background and surround level for matching trials: mid-grey keeps local dimming similar at the test and the

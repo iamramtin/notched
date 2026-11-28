@@ -441,7 +441,7 @@ func taskAgreement(_ estimates: [PointEstimate]) -> (chi2: Double, dof: Int, p: 
 
 /// The estimates the contour uses: vernier where there is a vernier point, matching everywhere else (corners,
 /// shoulders, and the bottom's middle).
-func contourEstimates(_ e: [PointEstimate]) -> [PointEstimate] {
+public func contourEstimates(_ e: [PointEstimate]) -> [PointEstimate] {
   let paired = Set(e.filter { $0.point.task == .vernier }.map { "M-" + $0.point.id.dropFirst(2) })
   return e.filter { p in
     guard p.inRange else { return false }
@@ -474,8 +474,9 @@ func gapSpread(_ v: [(gap: Double, sigma: Double)]) -> (Double, Double) {
 /// moves the shape onto the measurements. Between sample points the shape comes from the start, corrected by the
 /// interpolated offsets. The top border run is rebuilt along the border. A vertex's sigma is its 95% half-width over
 /// 1.96, from `vertexHalfWidths`.
-func measuredContour(start: [Point<PanelPixels>], estimates: [PointEstimate], panelWidth: Int, panelHeight: Int) throws
-  -> [ContourVertex]
+public func measuredContour(start: [Point<PanelPixels>], estimates: [PointEstimate], panelWidth: Int, panelHeight: Int)
+  throws
+  -> (vertices: [ContourVertex], curved: [Bool])
 {
   let raw = resampleClosed(start, spacing: 0.2)
   let border = raw.map { $0.y < 0.05 }
@@ -500,11 +501,11 @@ func measuredContour(start: [Point<PanelPixels>], estimates: [PointEstimate], pa
     if k > 0 { s += stations[i].distance(to: stations[order[k - 1]]) }
     arc[i] = s
   }
-  var obs: [(s: Double, offset: Double, sigma: Double, boundSigma: Double)] = []
+  var obs: [(s: Double, offset: Double, sigma: Double, boundSigma: Double, curved: Bool)] = []
   for e in estimates {
     let q = e.point.point + e.point.normal * e.offset
     let i = order.min { stations[$0].distance(to: q) < stations[$1].distance(to: q) }!
-    obs.append((arc[i]!, (q - stations[i]).dot(normals[i]), e.sigma, e.boundSigma))
+    obs.append((arc[i]!, (q - stations[i]).dot(normals[i]), e.sigma, e.boundSigma, e.point.segment.isCurved))
   }
   obs.sort { $0.s < $1.s }
   guard obs.count >= 3 else { throw NotchedError(.profile, "too few sample points for a contour") }
@@ -525,13 +526,39 @@ func measuredContour(start: [Point<PanelPixels>], estimates: [PointEstimate], pa
   }
   let rebuilt = rebuildBorderRuns(moved, panelWidth: Double(panelWidth), panelHeight: Double(panelHeight))
   // a vertex is widened by its own segment kind: on a corner or shoulder of the rebuilt contour
-  let curved = curvedVertices(rebuilt.map(\.point))
+  let curved = widenedVertices(
+    contour: rebuilt.map(\.point), vertexArcs: rebuilt.indices.map { border[$0] ? nil : arc[$0] },
+    pointArcs: obs.map(\.s), pointCurved: obs.map(\.curved))
   let vertices = rebuilt.indices.map { i in
     ContourVertex(
       x: rebuilt[i].point.x, y: rebuilt[i].point.y,
       sigma: border[i] ? 0 : widths(arc[i]!) / 1.96 * (curved[i] ? curvedVertexInflation : 1))
   }
-  return subdivide(vertices, corners: vertices.map { _ in false }, measured: vertices.map { ($0.sigma ?? 0) > 0 }).0
+  // the widening flags go through `subdivide`, so a point inserted next to a widened vertex, which takes its larger
+  // sigma, is flagged with it
+  let split = subdivide(vertices, corners: curved, measured: vertices.map { ($0.sigma ?? 0) > 0 })
+  return (split.0, split.1)
+}
+
+/// Which vertices of the rebuilt contour take the `curvedVertexInflation` widening. By the contour's own curvature
+/// (a corner or shoulder by `ContourCurvature`'s definition) when it can be computed. When it cannot (a contour too
+/// short to segment), a vertex is widened when either sample point beside it along the arc (`pointArcs`, ascending;
+/// the end point alone beyond the ends) is a corner or shoulder point (`pointCurved`). Vertices without an arc
+/// position (`vertexArcs` nil, the top border) are never widened.
+public func widenedVertices(
+  contour: [Point<PanelPixels>], vertexArcs: [Double?], pointArcs: [Double], pointCurved: [Bool]
+) -> [Bool] {
+  if let shape = try? ContourCurvature(contour, topTolerance: 0.05) {
+    return shape.vertexSegments.map { $0?.kind.isCurved ?? false }
+  }
+  let n = pointArcs.count
+  return vertexArcs.map { arc in
+    guard let s = arc, n > 0 else { return false }
+    if s <= pointArcs[0] { return pointCurved[0] }
+    if s >= pointArcs[n - 1] { return pointCurved[n - 1] }
+    let j = pointArcs.firstIndex { $0 >= s }!
+    return pointCurved[j - 1] || pointCurved[j]
+  }
 }
 
 /// How much a vertex on a corner or shoulder (by the rebuilt contour's own curvature) widens its bound over its
@@ -764,7 +791,7 @@ public func reduceObserverLogs(_ logs: [TrialLog], options o: ObserverReductionO
       }
     }
   let key = first.header.key
-  let vertices = try measuredContour(
+  let (vertices, curvedFlags) = try measuredContour(
     start: first.header.start, estimates: contourEstimates(pooled), panelWidth: key.panelWidth,
     panelHeight: key.panelHeight)
   let polygon = vertices.map(\.point)
@@ -843,7 +870,6 @@ public func reduceObserverLogs(_ logs: [TrialLog], options o: ObserverReductionO
   if logs.count >= 2 && dates.count >= 2 && agreeEverywhere && canCorroborate { eligible = .corroborated }
   let status: ProfileStatus = simulated ? .seed : eligible
   let blocked = checks.contains { $0.blocking && !$0.passed }
-  let curvedFlags = curvedVertices(polygon)
   let measuredIndices = vertices.indices.filter { (vertices[$0].sigma ?? 0) > 0 }
   let straight = measuredIndices.filter { !curvedFlags[$0] }.map { 1.96 * (vertices[$0].sigma ?? 0) }
   let curved = measuredIndices.filter { curvedFlags[$0] }.map { 1.96 * (vertices[$0].sigma ?? 0) }

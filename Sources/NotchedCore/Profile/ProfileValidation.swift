@@ -30,8 +30,8 @@ public let maximumContourSpacing = 0.25
 ///   for it;
 /// - `corroborated` and above by camera methods needs sessions on two or more dates, or both camera methods
 ///   (`corroborated-camera-independence`); by observer methods, both tasks on two or more dates;
-/// - a status above `seed` by an observer method needs a panel subpixel layout verified by a photo
-///   (`observer-layout-unverified`);
+/// - a status above `seed` by an observer method needs a panel subpixel layout named `rgb-stripe` or `bgr-stripe` and
+///   verified by a photo (`observer-layout-unverified`);
 /// - `validated` needs `instrumentVerification` `artefact` (`validated-needs-artefact`).
 public func validateProfile(_ document: JSONValue) throws -> ProfileReport {
   let schema = try JSONSchema(try JSONValue.parse(profileSchemaText))

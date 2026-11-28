@@ -944,10 +944,10 @@ public func chiSquareTail(_ x: Double, dof k: Int) -> Double {
 /// Reduces one or more trial logs of the same display to a profile and its report. One log gives `measured`; two or
 /// more on different dates give `corroborated` when the two tasks agree on the straight edges within their combined
 /// intervals in every session and every observer may corroborate. The status is held at `seed`, with a named reason in
-/// `statusCaps`, for a simulated log and unless `panel` states a subpixel layout that a photo verified and that every
-/// log assumed (`observerStatusCaps`). A panel description is carried into the profile (schema 0.4) and its block joins
-/// the evidence digest, so reductions of the same logs with different panel descriptions, or with and without one,
-/// never share an id.
+/// `statusCaps`, for a simulated log and unless `panel` states a subpixel layout, `rgb-stripe` or `bgr-stripe`, that a
+/// photo verified and that every log assumed (`observerStatusCaps`). A panel description is carried
+/// into the profile (schema 0.4) and its block joins the evidence digest, so reductions of the same logs with different
+/// panel descriptions, or with and without one, never share an id.
 public func reduceObserverLogs(
   _ logs: [TrialLog], panel: PanelConstruction? = nil, options o: ObserverReductionOptions = ObserverReductionOptions()
 ) throws

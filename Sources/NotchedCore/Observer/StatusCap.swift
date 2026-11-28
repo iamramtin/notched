@@ -8,7 +8,8 @@ public enum StatusCapReason: String, Sendable, CaseIterable {
   case simulatedObserver = "simulated-observer"
   /// No photo verified the panel's subpixel layout, or no panel description was given.
   case subpixelLayoutUnverified = "subpixel-layout-unverified"
-  /// The layout a photo verified differs from the layout the logs assumed.
+  /// The layout a photo verified is not `rgb-stripe` or `bgr-stripe`, or differs from the layout the logs assumed (a
+  /// log with no named layout never matches).
   case subpixelLayoutMismatch = "subpixel-layout-mismatch"
 }
 
@@ -34,7 +35,8 @@ public struct StatusCap: Equatable, Sendable {
 /// - A simulated log caps at `seed`.
 /// - Without a panel description whose subpixel layout a photo verified, the cap is `seed`: a wrong stripe order moves
 ///   side edges by a systematic amount that calibration cannot see (docs/measuring.md, Subpixel layout).
-/// - A photo-verified layout whose name differs from the layout any log assumed caps at `seed` too.
+/// - A photo-verified layout caps at `seed` too unless it is named `rgb-stripe` or `bgr-stripe` and is the layout every
+///   log assumed; a log with no named layout (an evenly lit pixel, or format 1) always caps.
 func observerStatusCaps(_ logs: [TrialLog], panel: PanelConstruction?) -> [StatusCap] {
   var caps: [StatusCap] = []
   if logs.contains(where: { $0.header.simulated }) {

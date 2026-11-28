@@ -31,17 +31,22 @@ Each change below alters what an existing caller sees.
 - **Reported-profile fallback.** `Notch` no longer builds a profile from the rectangle macOS reports. Without a measured profile or an allowed seed, `Notch.source` is `reportedGeometry`, `profile` is nil, and `status` is `reported`.
 - **Observer profiles.** A profile above `seed` made by an observer method needs a photo-verified `rgb-stripe` or `bgr-stripe` layout. Locally stored measured observer profiles without one stop validating (`observer-layout-unverified`) and drop out of lookups. No published profile is affected.
 - **Status markers.** `validated` needs an `instrumentVerification` of `artefact` (`validated-needs-artefact`). A camera profile is `corroborated` only from two camera sessions on different dates or from both camera methods (`corroborated-camera-independence`). Locally stored profiles that passed in 0.3.0 can stop validating and drop out of lookups.
-- **Observer reduction.** Re-reducing an observer log gives wider vertex bounds and a new digest. The profile gains a measurement that names the version of the reducing library beside the log's tool version.
+- **Observer reduction.** Re-reducing an observer log gives wider vertex bounds and a new digest. When the reducing library's version differs from the log's tool version, the profile also lists a measurement for each observer method under the library's version.
+- **Camera reduction.** A camera vertex's bound uses Student's t for the degrees of freedom of the photos, so re-reducing existing photos gives wider bounds and a new digest.
 - **Observer log format.** A format 2 observer log without a subpixel layout is refused. Format 1 logs are still read as evenly lit.
 - **Palette PNGs.** A palette PNG with no colour chunks is reported as untagged (`assumedSRGB` true, where it was false).
 - **Profile ids.** A profile reduced with a panel description includes the panel block in the evidence its id is derived from, so the id differs from the one without a panel.
 - **Coverage raster.** The raster of `export --format coverage` and `coverage-png`, and the MCP `get_coverage` result, uses the coverage a profile lists in place of the contour's exact area, and its derivation gains `measuredPixels`. Output for such a profile differs from 0.3.0. No published profile lists coverage.
 - **Raster modes.** `--mode` for `coverage` and `coverage-png` is limited to 16384 px a side, and larger is a usage error.
 - **`--offset`.** Refused with the raster formats (`coverage`, `coverage-png`, `rows`).
+- **Picture alpha.** `validate-shape --image` reads a picture with straight alpha, so colour under a low alpha is kept and a trace can differ from 0.3.0.
+- **`referenceClearance`.** A camera session's `photometry.referenceClearance` that is present and not a number is a usage error. 0.3.0 used 3.
+- **Write errors.** A failed `--out` write reports `cannot write PATH` with the path as given, without the system's reason.
 
 ### Known limits
 
-- **Hole fit precision.** A circle fitted to a measured hole lands 0.25 to 0.32 px from the true centre in simulated sessions, short of the 0.15 px the plan set. A stadium meets it.
-- **Corner widening.** Observer vertex bounds on corners and shoulders are widened by a factor of 5, calibrated on seeded sessions and not derived from a model, so bounds on well-started corners are wider than needed.
-- **Hardware.** Hole measurement, the camera target on a panel, and the path without a display have not been checked on real hardware.
+- **Hole fit precision.** A circle fitted to a measured hole lands 0.25 to 0.32 px from the true centre in simulated sessions. A stadium lands up to 0.072 px.
+- **Corner widening.** Observer vertex bounds on corners and shoulders are widened by a factor of 5, the smallest factor at which at least 95% of corner vertices held the true outline in seeded sessions, and not derived from a model.
+- **Hardware.** Hole measurement and the camera target on a panel have not been checked on real hardware.
+- **No display.** The `display` error of `notched report` and `get_reported_geometry` on a Mac with no active built-in display is not checked on such a Mac.
 - **Workflows.** `ci.yml` and `release.yml` have not been run on GitHub.

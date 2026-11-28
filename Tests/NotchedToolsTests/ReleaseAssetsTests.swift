@@ -192,9 +192,8 @@ import Testing
     return try! p.sealed().fileBytes()
   }
 
-  /// Two profiles whose files would share a name, exactly or apart from case, are refused before any set is built:
-  /// ids `x` and `x.digests` both make `x.digests.json`, and ids `x` and `X` make names equal on a case-insensitive
-  /// folder.
+  /// Two profiles whose files would share a name apart from case are refused before any set is built: ids `x` and
+  /// `X` make names equal on a case-insensitive folder.
   @Test func buildRefusesOutputNamesThatClash() throws {
     func refusal(_ sources: [(name: String, bytes: [UInt8])]) -> NotchedError? {
       do { _ = try ReleaseAssets.build(sources) } catch let e as NotchedError { return e } catch { return nil }
@@ -202,13 +201,6 @@ import Testing
     }
     #expect(Self.seed(withID: "x") != Self.seedBytes)
     #expect((try? ReleaseAssets.build([("x.json", Self.seed(withID: "x"))])) != nil)
-    #expect((try? ReleaseAssets.build([("x.digests.json", Self.seed(withID: "x.digests"))])) != nil)
-    let exact = refusal([("a.json", Self.seed(withID: "x")), ("b.json", Self.seed(withID: "x.digests"))])
-    #expect(exact?.code == .profile, "\(String(describing: exact))")
-    #expect(
-      exact?.message
-        == "b.json and a.json write files whose names match without regard to case: x.digests.json and x.digests.json",
-      "\(String(describing: exact?.message))")
     let folded = refusal([("a.json", Self.seed(withID: "x")), ("b.json", Self.seed(withID: "X"))])
     #expect(folded?.code == .profile, "\(String(describing: folded))")
     #expect(
@@ -219,5 +211,43 @@ import Testing
     // distinct names are not refused
     #expect(
       (try? ReleaseAssets.build([("a.json", Self.seed(withID: "x")), ("b.json", Self.seed(withID: "y"))])) != nil)
+  }
+
+  /// An id ending in `.digests` is refused, naming its file, alone or beside another profile: its digests file
+  /// would be read as a profile file, so its set could never be checked.
+  @Test func buildRefusesAnIDEndingInDigests() throws {
+    func refusal(_ sources: [(name: String, bytes: [UInt8])]) -> NotchedError? {
+      do { _ = try ReleaseAssets.build(sources) } catch let e as NotchedError { return e } catch { return nil }
+      return nil
+    }
+    for id in ["x.digests", "a.b.digests"] {
+      let alone = refusal([("odd.json", Self.seed(withID: id))])
+      #expect(alone?.code == .profile && alone?.message.hasPrefix("odd.json has the profile id \(id)") == true)
+    }
+    let beside = refusal([("a.json", Self.seed(withID: "x")), ("b.json", Self.seed(withID: "x.digests"))])
+    #expect(beside?.code == .profile && beside?.message.hasPrefix("b.json has the profile id x.digests") == true)
+    // an id that merely contains the word is fine
+    #expect((try? ReleaseAssets.build([("a.json", Self.seed(withID: "digests"))])) != nil)
+  }
+
+  /// One rule says which files are profile files: not dot-files, not digests files, only `.json`.
+  @Test func profileSourceRule() {
+    #expect(ReleaseAssets.isProfileSource("synthetic-seed.json"))
+    #expect(!ReleaseAssets.isProfileSource(".junk.json"))
+    #expect(!ReleaseAssets.isProfileSource("x.digests.json"))
+    #expect(!ReleaseAssets.isProfileSource("SHA256SUMS"))
+    #expect(!ReleaseAssets.isProfileSource("x.svg"))
+    #expect(ReleaseAssets.isProfileSource("digests.json"))
+  }
+
+  /// `check` leaves out a dot-file named like a profile file instead of rebuilding it as one.
+  @Test func checkSkipsDotFilesAsSources() throws {
+    var set = Dictionary(
+      uniqueKeysWithValues: try ReleaseAssets.build([("synthetic-seed.json", Self.seedBytes)]).map {
+        ($0.name, $0.bytes)
+      })
+    #expect(ReleaseAssets.check(set).isEmpty)
+    set[".junk.json"] = Array("not a profile".utf8)
+    #expect(ReleaseAssets.check(set) == [".junk.json: not part of the set its profile files make"])
   }
 }

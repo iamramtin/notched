@@ -1181,6 +1181,30 @@ private func readFileBytes(_ path: String) throws -> [UInt8] {
     #expect(bad.status == 2, "\(bad.stderr)")
   }
 
+  /// A side over 16384 px is a usage error naming the limit, for both raster formats, before anything is allocated.
+  @Test func modeIsCappedPerSide() throws {
+    for format in ["coverage", "coverage-png"] {
+      for mode in ["16385x10", "10x16385", "4611686018427387904x4"] {
+        let run = try runCLI(["export", seedVector, "--format", format, "--mode", mode, "--json"])
+        #expect(run.status == 2, "\(format) \(mode): \(run.stdout) \(run.stderr)")
+        #expect(run.stdout.contains("\"error\":\"usage\"") && run.stdout.contains("16384"), "\(run.stdout)")
+      }
+    }
+    let atLimit = try runCLI(["export", seedVector, "--format", "coverage-png", "--mode", "16384x1", "--json"])
+    #expect(atLimit.status == 0, "\(atLimit.stdout) \(atLimit.stderr)")
+  }
+
+  /// `--offset` belongs to svg, svg-path, and points; the raster formats and rows refuse it.
+  @Test func offsetWithARasterFormatIsAUsageError() throws {
+    for format in ["coverage", "coverage-png", "rows"] {
+      let run = try runCLI(["export", seedVector, "--format", format, "--offset", "5", "--json"])
+      #expect(run.status == 2, "\(format): \(run.stdout) \(run.stderr)")
+      #expect(run.stdout.contains("\"error\":\"usage\"") && run.stdout.contains("--offset"), "\(run.stdout)")
+    }
+    let fine = try runCLI(["export", seedVector, "--format", "svg-path", "--offset", "5"])
+    #expect(fine.status == 0, "\(fine.stderr)")
+  }
+
   @Test func noneProfileIsRefused() throws {
     let none = packageRoot.appendingPathComponent("vectors/schema-0.4/profile-synthetic-none.json").path
     let run = try runCLI(["export", none, "--format", "coverage-png"])
@@ -1329,9 +1353,9 @@ private func readFileBytes(_ path: String) throws -> [UInt8] {
     try FileManager.default.createDirectory(at: clash, withIntermediateDirectories: true)
     try Data(try seed(withID: "x")).write(to: clash.appendingPathComponent("a.json"))
     try Data(try seed(withID: "x.digests")).write(to: clash.appendingPathComponent("b.json"))
+    // an id ending in .digests is refused, naming its file, before anything is written
     let exact = try runCLI(["release-assets", "--out", dir.path + "/c1", "--profiles", clash.path])
-    #expect(
-      exact.status == 1 && exact.stderr.contains("b.json and a.json write files whose names match"), "\(exact.stderr)")
+    #expect(exact.status == 1 && exact.stderr.contains("b.json has the profile id x.digests"), "\(exact.stderr)")
     let exactJSON = try runCLI(["release-assets", "--out", dir.path + "/c1", "--profiles", clash.path, "--json"])
     #expect(exactJSON.status == 1 && exactJSON.stdout.contains("\"error\":\"profile\""), "\(exactJSON.stdout)")
     #expect(!FileManager.default.fileExists(atPath: dir.path + "/c1"))
@@ -1344,6 +1368,51 @@ private func readFileBytes(_ path: String) throws -> [UInt8] {
     try FileManager.default.createDirectory(at: none, withIntermediateDirectories: true)
     let empty = try runCLI(["release-assets", "--out", dir.path + "/z", "--profiles", none.path, "--json"])
     #expect(empty.status == 1 && empty.stdout.contains("\"error\":\"profile\""), "\(empty.stdout)")
+  }
+
+  /// A missing or unreadable `--profiles` folder, and an `--out` that is a file, are `file` errors with the tool's own
+  /// message naming the folder: exit 1, the same for `--check`.
+  @Test func unreadableFoldersAreFileErrors() throws {
+    let dir = try scratch()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let missing = dir.appendingPathComponent("nope").path
+    let aFile = dir.appendingPathComponent("plain.txt")
+    try Data("x".utf8).write(to: aFile)
+    let out = dir.appendingPathComponent("o").path
+    for source in [missing, aFile.path] {
+      let run = try runCLI(["release-assets", "--out", out, "--profiles", source, "--json"])
+      let doc = try JSONValue.parse(Array(run.stdout.utf8))
+      #expect(run.status == 1, "\(run.stdout) \(run.stderr)")
+      #expect(doc["error"] == .string("file") && doc["ok"] == .bool(false), "\(run.stdout)")
+      #expect(doc["message"] == .string("cannot read the folder \(source)"), "\(run.stdout)")
+      let plain = try runCLI(["release-assets", "--out", out, "--profiles", source])
+      #expect(plain.status == 1 && plain.stderr.contains("cannot read the folder \(source)"), "\(plain.stderr)")
+    }
+    #expect(!FileManager.default.fileExists(atPath: out))
+    // an --out that is a file
+    let folder = try profileFolder(in: dir)
+    let asFile = try runCLI(["release-assets", "--out", aFile.path, "--profiles", folder.path, "--json"])
+    #expect(asFile.status == 1 && asFile.stdout.contains("\"error\":\"file\""), "\(asFile.stdout)")
+    #expect(asFile.stdout.contains("is a file, not a folder"), "\(asFile.stdout)")
+    // --check of a missing folder is the same contract
+    let check = try runCLI(["release-assets", "--check", missing, "--json"])
+    #expect(check.status == 1 && check.stdout.contains("\"error\":\"file\""), "\(check.stdout)")
+  }
+
+  /// The profile folder is read by the rule `--check` uses: a dot-file or a digests file in it is not a profile file.
+  @Test func profileFolderSkipsDotFilesAndDigestsFiles() throws {
+    let dir = try scratch()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let folder = try profileFolder(in: dir)
+    try Data("junk".utf8).write(to: folder.appendingPathComponent(".junk.json"))
+    try Data("junk".utf8).write(to: folder.appendingPathComponent("stale.digests.json"))
+    let out = dir.appendingPathComponent("o")
+    let run = try runCLI(["release-assets", "--out", out.path, "--profiles", folder.path])
+    #expect(run.status == 0, "\(run.stderr)")
+    let written = try files(out).keys
+    #expect(!written.contains { $0.hasPrefix(".") || $0 == "stale.digests.json" })
+    let check = try runCLI(["release-assets", "--check", out.path])
+    #expect(check.status == 0, "\(check.stderr)")
   }
 
   /// A written set passes; a changed file fails with exit 1 and its name, whether or not the hashes follow it.

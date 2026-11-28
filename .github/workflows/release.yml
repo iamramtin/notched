@@ -64,18 +64,18 @@ jobs:
       - run: swift --version
       - run: swift test -c release
       - name: Build
-        run: swift build -c release --product notched
+        run: swift build -c release --product notched --product notched-mcp
       - name: Release assets
         run: |
           swift run -c release notched release-assets --out release-assets
           swift run -c release notched release-assets --check release-assets
           cd release-assets && shasum -a 256 -c SHA256SUMS
-      # The binary finds the profiles through Notched_NotchedProfiles.bundle in its own folder, so both ship together.
+      # The binaries find the profiles through Notched_NotchedProfiles.bundle in their own folder, so all three ship together.
       - name: Stage the archive contents
         run: |
           bin=$(swift build -c release --show-bin-path)
           mkdir "notched-$TAG"
-          cp "$bin/notched" "notched-$TAG/"
+          cp "$bin/notched" "$bin/notched-mcp" "notched-$TAG/"
           cp -R "$bin/Notched_NotchedProfiles.bundle" "notched-$TAG/"
           cp -R release-assets "notched-$TAG/release-assets"
           # the staged binary, with only its own folder to look in, must write the same files as the build did
@@ -132,8 +132,8 @@ jobs:
           tar -xpf stage/stage.tar -C out
           # fixed order, times, owners and compression header: the same files give the same bytes
           tar -C out --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner --format=gnu \
-            --mode='u+rw,go+r,go-w' -cf - "notched-$TAG" | gzip -n -9 > "notched-$TAG.tar.gz"
-          sha256sum "notched-$TAG.tar.gz" > SHA256SUMS
+            --mode='u+rw,go+r,go-w' -cf - "notched-$TAG" | gzip -n -9 > "notched-$TAG-macos-arm64.tar.gz"
+          sha256sum "notched-$TAG-macos-arm64.tar.gz" > SHA256SUMS
           cat SHA256SUMS
       - name: Draft release
         run: |
@@ -143,9 +143,9 @@ jobs:
           else
             gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "$TAG" --notes ""
           fi
-          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber "notched-$TAG.tar.gz" SHA256SUMS
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber "notched-$TAG-macos-arm64.tar.gz" SHA256SUMS
       - name: Uploaded names
         run: |
-          printf '%s\n' SHA256SUMS "notched-$TAG.tar.gz" | sort > want
+          printf '%s\n' SHA256SUMS "notched-$TAG-macos-arm64.tar.gz" | sort > want
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets -q '.assets[].name' | sort > got
           diff want got

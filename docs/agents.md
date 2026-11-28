@@ -55,7 +55,7 @@ notched transform --from panel-px --to global-pt --geometry 3024x1964,3024x1964,
 
 ## MCP server
 
-Build it with the package (`swift build -c release`); the binary is `.build/release/notched-mcp`, a separate program from `notched`: `notched mcp` is not a subcommand.
+Take `notched-mcp` from a release archive (macOS on Apple silicon; [Releasing](../CONTRIBUTING.md#releasing)), or build it with the package (`swift build -c release`), which writes `.build/release/notched-mcp`. It is a separate program from `notched`: `notched mcp` is not a subcommand.
 
 ```sh
 notched-mcp [--profiles DIR]...

@@ -16,7 +16,7 @@ All notable changes to Notched are listed here, newest first. The format follows
 - **`notched target`.** Draws the camera target a session expects.
 - **`notched export --format coverage-png`.** Writes a profile's coverage as a deterministic greyscale PNG.
 - **`notched release-assets`.** Writes the files a release of the published profiles carries (JSON, SVG outline, coverage PNG, and a digests file per profile, with a `SHA256SUMS`) and checks a written set with `--check`.
-- **CI and release workflows.** `ci.yml` lints, tests, and compares the release files built on Linux and macOS. `release.yml` runs on a tag and attaches one archive and `SHA256SUMS` to a draft release.
+- **CI and release workflows.** `ci.yml` lints, tests, and compares the release files built on Linux and macOS. `release.yml` runs on a tag and attaches one archive and `SHA256SUMS` to a draft release. The archive is named for its platform (`notched-0.4.0-macos-arm64.tar.gz`) and holds `notched` and `notched-mcp`, neither notarised; the quarantine step is in [`docs/contributing-profiles.md`](docs/contributing-profiles.md#report-a-display).
 - **Contribution kit.** `CONTRIBUTING.md`, `SECURITY.md`, issue forms for bugs, profiles, and records, and a pull request template.
 
 ### Changed

@@ -24,7 +24,7 @@ Not verified on hardware: the hole hand fit (the contour is checked against the 
 
 Rung 1 needs a Mac with a built-in display and the `notched` program. The default display size is not required: a record is made for the mode the display is in.
 
-1. Get `notched`: unpack a release archive (see [Releasing](../CONTRIBUTING.md#releasing); the archive holds `notched` and `Notched_NotchedProfiles.bundle`, which stay together), or build it from a checkout with `swift build -c release`, which writes `.build/release/notched`. Run it as `.build/release/notched`, or add its folder to `PATH`; the steps below write `notched`.
+1. Get `notched`: unpack a release archive (see [Releasing](../CONTRIBUTING.md#releasing); the archive is for macOS on Apple silicon and holds `notched`, `notched-mcp` and `Notched_NotchedProfiles.bundle`, which stay together), or build it from a checkout with `swift build -c release`, which writes `.build/release/notched`. Run it as `.build/release/notched`, or add its folder to `PATH`; the steps below write `notched`. The release binaries are not notarised, so macOS can refuse to open files from a downloaded archive. Removing the quarantine mark from the extracted binaries is the user's own decision: `xattr -d com.apple.quarantine notched notched-mcp` does it, and prints `No such xattr` for a file that was not marked.
 2. Check that the built-in display is listed, with the Mac's model identifier:
 
    ```sh

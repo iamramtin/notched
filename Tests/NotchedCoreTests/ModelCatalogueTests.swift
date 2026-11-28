@@ -155,6 +155,46 @@ private func schemaFileText() throws -> String {
     #expect(hasRule("sources-unsorted", repeated), "\(problems(repeated))")
   }
 
+  /// The `sources` array itself is in byte order of id, each id once; the rule names `sources`, not a model's list.
+  @Test func theSourcesArrayMustBeSorted() throws {
+    let base = try catalogueDocument()
+    let sources = base["sources"]?.arrayValue ?? []
+    let swapped = editing(base, ["sources"], to: .array(sources.reversed()))
+    let named = problems(swapped).filter { $0.hasPrefix("sources-unsorted: sources is not") }
+    #expect(named.count == 1, "\(problems(swapped))")
+    #expect(problems(base).isEmpty)
+  }
+
+  /// A line break in a name or in any source text field is a schema violation; the same text on one line is accepted.
+  @Test func textFieldsRefuseLineBreaks() throws {
+    let base = try catalogueDocument()
+    let fields: [[String]] = [
+      ["models", "0", "name"], ["sources", "1", "publisher"], ["sources", "1", "title"], ["sources", "1", "dated"],
+      ["sources", "1", "supports"], ["sources", "1", "reference"], ["sources", "1", "quote"],
+    ]
+    for path in fields {
+      #expect(problems(editing(base, path, to: .string("one line"))).isEmpty, "\(path) one line")
+      for text in ["two\nlines", "two\rlines", "two\r\nlines", "\n"] {
+        #expect(!problems(editing(base, path, to: .string(text))).isEmpty, "\(path) accepted \(text.debugDescription)")
+      }
+    }
+  }
+
+  /// The Markdown never splits a row or a source line, even for a catalogue that skipped the schema.
+  @Test func markdownKeepsEachRowOnOneLine() throws {
+    var document = try catalogueDocument()
+    document = editing(document, ["models", "0", "name"], to: .string("One\nTwo\r\nThree|Four"))
+    document = editing(document, ["sources", "1", "quote"], to: .string("a\nb"))
+    let catalogue = try ModelCatalogue.decode(document)
+    let markdown = ModelCoverage(catalogue: catalogue, catalogueDigest: "sha256:0", profiles: [], records: []).markdown
+    #expect(!markdown.contains("\r"))
+    #expect(markdown.contains("| One Two Three\\|Four |"), Comment(rawValue: markdown))
+    #expect(markdown.contains("Quote: \u{201C}a b\u{201D}."), Comment(rawValue: markdown))
+    #expect(markdown.hasPrefix("# Model coverage\n"))
+    #expect(
+      markdown.contains("`notched coverage --markdown --records records`"), "the header names the reproducing command")
+  }
+
   @Test func bytesThatAreNotTheCanonicalFormAreNamed() throws {
     let catalogue = try #require(validateModelCatalogue(try catalogueDocument()).catalogue)
     let compact = try catalogue.json.canonicalCompact()
@@ -214,7 +254,7 @@ private func schemaFileText() throws -> String {
   /// expected kind cannot reach geometry. The two files that also hold export, design, and compare are scanned with
   /// those declarations cut out, and the apps are scanned whole.
   @Test func catalogueStaysOutOfGeometry() throws {
-    let words = ["ModelCatalogue", "BundledCatalogue", "ModelCoverage"]
+    let words = ["ModelCatalogue", "BundledCatalogue", "ModelCoverage", "modelCoverage(", "modelCatalogue(bytes:"]
     let wholeFiles: Set<String> = ["NotchedCore/Catalogue", "NotchedProfiles/BundledCatalogue.swift"]
     let partly: [String: [(start: String, close: String)]] = [
       "NotchedTools/Operations.swift": [("public static func modelCoverage(", "  }")],

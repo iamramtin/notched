@@ -51,7 +51,7 @@ private let pinnedRows: [Pinned] = [
   Pinned(identifier: "Mac17,12", identifierSource: pro, panel: proled16, kind: hole),
   Pinned(
     identifier: "Mac17,5", identifierSource: "ifixit-neo", panel: ([2408, 1506], ["apple-support-126322"]),
-    kind: (.noCutout, ["ifixit-neo"])),
+    kind: nil),
 ]
 
 /// The sources as pinned: id, title, `dated` as the source gives it (nil where the page prints no date), and the day

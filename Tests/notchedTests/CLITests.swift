@@ -1090,7 +1090,8 @@ private let imageIO: Bool = {
     // none of the failures left a frame, and without --json the message goes to standard error
     #expect(!FileManager.default.fileExists(atPath: out))
     r = try runCLI(["target", session, "--out", session + "/frames"])
-    #expect(r.status == 1 && r.stdout.isEmpty && r.stderr.hasPrefix("notched: cannot create"), "\(r.stderr)")
+    #expect(r.status == 1 && r.stdout.isEmpty)
+    #expect(r.stderr == "notched: cannot create \(session)/frames\n", "\(r.stderr)")
     // no --out
     #expect(try runCLI(["target", session]).status == 2)
   }
@@ -1383,6 +1384,11 @@ private func readFileBytes(_ path: String) throws -> [UInt8] {
     #expect(both.status == 2 && both.stderr.contains("exactly one"), "\(both.stderr)")
     #expect(try runCLI(["release-assets"]).status == 2)
     #expect(try runCLI(["release-assets", "--check", dir.path, "--profiles", folder.path]).status == 2)
+    // an --out that cannot be made names the folder as written, with no system reason
+    let blocker = dir.appendingPathComponent("blocker")
+    try Data("x".utf8).write(to: blocker)
+    let under = try runCLI(["release-assets", "--out", blocker.path + "/o", "--profiles", folder.path])
+    #expect(under.status == 1 && under.stderr == "notched: cannot create \(blocker.path)/o\n", "\(under.stderr)")
     // an invalid file stops the run before anything is written
     try Data("{}".utf8).write(to: folder.appendingPathComponent("bad.json"))
     let bad = try runCLI(["release-assets", "--out", dir.path + "/y", "--profiles", folder.path])
@@ -1410,8 +1416,8 @@ private func readFileBytes(_ path: String) throws -> [UInt8] {
     #expect(empty.status == 1 && empty.stdout.contains("\"error\":\"profile\""), "\(empty.stdout)")
   }
 
-  /// A missing or unreadable `--profiles` folder, an unreadable `--out` folder, and an `--out` that is a file, are `file` errors with the tool's own
-  /// message naming the folder: exit 1, the same for `--check`.
+  /// A missing or unreadable `--profiles` folder, an unreadable `--out` folder, and an `--out` that is a file, are
+  /// `file` errors with the tool's own message naming the folder: exit 1, the same for `--check`.
   @Test func unreadableFoldersAreFileErrors() throws {
     let dir = try scratch()
     defer { try? FileManager.default.removeItem(at: dir) }
@@ -1529,11 +1535,26 @@ private func readFileBytes(_ path: String) throws -> [UInt8] {
   }
 }
 
-/// The commands the contribution and review guides show name real subcommands and real flags.
+/// The commands the contribution and review guides, the issue forms, and the pull request template show name real
+/// subcommands and real flags.
 @Suite struct GuideCommandTests {
-  private static let guides = ["docs/contributing-profiles.md", "docs/reviewing-profiles.md"]
+  private static let texts = [
+    "docs/contributing-profiles.md", "docs/reviewing-profiles.md", ".github/pull_request_template.md",
+    ".github/ISSUE_TEMPLATE/bug_report.yml", ".github/ISSUE_TEMPLATE/profile.yml",
+    ".github/ISSUE_TEMPLATE/submit-profile.yml", ".github/ISSUE_TEMPLATE/submit-record.yml",
+  ]
 
-  /// The `notched ...` lines of the fenced `sh` blocks: subcommand, then flags, up to a pipe or redirect.
+  /// The subcommand and flags of one `notched ...` command, up to a pipe or redirect.
+  private static func command(_ text: String) -> (sub: String, flags: [String])? {
+    let words = text.split(separator: " ").map(String.init)
+    guard words.first == "notched" else { return nil }
+    let end = words.firstIndex { $0 == "|" || $0 == ">" } ?? words.count
+    let used = words[1..<end]
+    guard let sub = used.first else { return nil }
+    return (sub, used.filter { $0.hasPrefix("--") })
+  }
+
+  /// The `notched ...` commands of the fenced `sh` blocks and of the inline code spans: subcommand, then flags.
   private static func commands(in text: String) -> [(sub: String, flags: [String])] {
     var found: [(sub: String, flags: [String])] = []
     var fence: String?
@@ -1543,12 +1564,14 @@ private func readFileBytes(_ path: String) throws -> [UInt8] {
         fence = fence == nil ? String(trimmed.dropFirst(3)) : nil
         continue
       }
-      guard fence == "sh", trimmed.hasPrefix("notched ") else { continue }
-      let words = trimmed.split(separator: " ").map(String.init)
-      let end = words.firstIndex { $0 == "|" || $0 == ">" } ?? words.count
-      let used = words[1..<end]
-      guard let sub = used.first else { continue }
-      found.append((sub, used.filter { $0.hasPrefix("--") }))
+      if fence == "sh" {
+        if let one = command(trimmed) { found.append(one) }
+      } else if fence == nil {
+        let parts = line.split(separator: "`", omittingEmptySubsequences: false)
+        for span in parts.indices.dropFirst().filter({ $0 % 2 == 1 && $0 < parts.count - 1 }) {
+          if let one = command(parts[span].trimmingCharacters(in: .whitespaces)) { found.append(one) }
+        }
+      }
     }
     return found
   }
@@ -1564,20 +1587,26 @@ private func readFileBytes(_ path: String) throws -> [UInt8] {
 
   @Test func guideCommandsExist() throws {
     let root = try runCLI(["--help"]).stdout
+    let rootFlags = Self.flags(in: root)
     var seen = 0
-    for guide in Self.guides {
-      let text = try String(contentsOf: packageRoot.appendingPathComponent(guide), encoding: .utf8)
+    for path in Self.texts {
+      let text = try String(contentsOf: packageRoot.appendingPathComponent(path), encoding: .utf8)
       for (sub, used) in Self.commands(in: text) {
         seen += 1
+        if sub.hasPrefix("--") {
+          #expect(rootFlags.contains(sub), "\(path): `notched` has no \(sub)")
+          continue
+        }
         let listed = root.contains("\n  \(sub) ")
-        #expect(listed, "\(guide): no subcommand \(sub)")
+        #expect(listed, "\(path): no subcommand \(sub)")
         guard listed else { continue }
-        let known = Self.flags(in: try runCLI(["help", sub]).stdout)
+        let help = try runCLI(["help", sub]).stdout
+        let known = Self.flags(in: help)
         for flag in used {
-          #expect(known.contains(flag), "\(guide): `notched \(sub)` has no \(flag)")
+          #expect(known.contains(flag), "\(path): `notched \(sub)` has no \(flag)")
         }
       }
     }
-    #expect(seen >= 10, "only \(seen) commands found in the guides")
+    #expect(seen >= 40, "only \(seen) commands found")
   }
 }

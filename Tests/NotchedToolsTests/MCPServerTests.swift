@@ -306,7 +306,8 @@ func tool(_ server: inout MCPServer, _ name: String, _ arguments: String, id: In
     #expect(r?["isError"] == .bool(true), "\(String(describing: r))")
     #expect(r?["structuredContent"]?["error"]?.stringValue == "usage")
     #expect(r?["structuredContent"]?["message"]?.stringValue?.contains("\(Operations.maxRasterSide)") == true)
-    let listed = try #require(try call(&s, #"{"jsonrpc":"2.0","id":3,"method":"tools/list"}"#))
+    let response = try call(&s, #"{"jsonrpc":"2.0","id":3,"method":"tools/list"}"#)
+    let listed = try #require(response)
     let tools = try #require(listed["result"]?["tools"]?.arrayValue)
     let coverage = try #require(tools.first { $0["name"]?.stringValue == "get_coverage" })
     let described = coverage["inputSchema"]?["properties"]?["display_mode"]?["description"]?.stringValue

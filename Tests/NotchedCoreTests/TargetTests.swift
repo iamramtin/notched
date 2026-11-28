@@ -268,9 +268,12 @@ func targetSession(
       document["photos"] = .array([.string("e")])
       return try Session.decode(.object(document))
     }
-    #expect(try session(nil).referenceClearance == 3)
-    #expect(try session(.number(2.5)).referenceClearance == 2.5)
-    #expect(try session(.integer(4)).referenceClearance == 4)
+    let absent = try session(nil)
+    let decimal = try session(.number(2.5))
+    let whole = try session(.integer(4))
+    #expect(absent.referenceClearance == 3)
+    #expect(decimal.referenceClearance == 2.5)
+    #expect(whole.referenceClearance == 4)
     for bad: JSONValue in [.string("x"), .bool(true), .null, .array([])] {
       do {
         _ = try session(bad)

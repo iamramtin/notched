@@ -587,5 +587,8 @@ private func inside(_ p: Point<PanelPixels>, _ polygon: [Point<PanelPixels>]) ->
     #expect(!unread.hud.detail.contains("reported width"), "\(unread.hud.detail)")
     let plain = FitSession(reported: reported, start: mirrored, replacesSeed: true, seedUnread: false)
     #expect(plain.hud.detail.hasPrefix("start: reported width, recentred"), "\(plain.hud.detail)")
+    let seeded = FitSession(reported: reported, start: mirrored, replacesSeed: true, startedFromSeed: true)
+    #expect(seeded.hud.detail.hasPrefix("start: the saved seed · edges"), "\(seeded.hud.detail)")
+    #expect(!seeded.hud.detail.contains("reported width"), "\(seeded.hud.detail)")
   }
 }

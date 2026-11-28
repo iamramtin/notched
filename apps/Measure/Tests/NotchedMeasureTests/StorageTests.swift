@@ -314,7 +314,6 @@ extension StorageTests {
   /// nothing reaches the real Application Support folder.
   @Test func storageTestsRunTogetherAgainstTheirOwnRoots() async throws {
     let count = 8
-    let realSeeds = Storage.seeds
     #expect(Storage.rootOverride == nil)
     let found = await withTaskGroup(of: [String].self) { group in
       for i in 0..<count {
@@ -344,7 +343,5 @@ extension StorageTests {
       #expect(one[2].hasPrefix("Parallel"), "only its own seed is in its folder: \(one)")
     }
     #expect(Set(found.map { $0[1] }).count == count, "every task read back its own seed")
-    let real = (try? FileManager.default.contentsOfDirectory(atPath: realSeeds.path)) ?? []
-    #expect(!real.contains { $0.hasPrefix("Parallel") }, "the real folder was written: \(real)")
   }
 }

@@ -217,10 +217,6 @@
       }
     },
     {
-      "expectedCutout": {
-        "kind": "none",
-        "sources": ["ifixit-neo"]
-      },
       "identifierSources": ["ifixit-neo"],
       "modelIdentifier": "Mac17,5",
       "name": "MacBook Neo (A18 Pro)",

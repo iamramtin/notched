@@ -233,6 +233,25 @@ struct SessionEstimates {
   var lapses: [Double]
 }
 
+/// The vernier points of a notch's two sides or a hole's two vertical edges, paired left with right. A hole's edges run
+/// in opposite directions round the contour, so each edge's points are put in order of y and the k-th left point pairs
+/// with the k-th right one: a pair then lies at one height, and its width is the horizontal distance between the
+/// edges even when they are tilted. A notch's sides keep their contour order, which its pinned digests rest on.
+@_spi(Testing) public func pairSidePoints(_ estimates: [PointEstimate]) -> [(left: PointEstimate, right: PointEstimate)]
+{
+  func side(_ segment: ContourSegment) -> [PointEstimate] {
+    estimates.filter { $0.point.task == .vernier && $0.point.segment == segment }
+  }
+  func byY(_ pts: [PointEstimate]) -> [PointEstimate] {
+    pts.enumerated().sorted { a, b in
+      (a.element.point.point.y, a.offset) < (b.element.point.point.y, b.offset)
+    }.map(\.element)
+  }
+  let notch = zip(side(.sideLeft), side(.sideRight)).map { (left: $0, right: $1) }
+  let hole = zip(byY(side(.holeLeft)), byY(side(.holeRight))).map { (left: $0, right: $1) }
+  return notch + hole
+}
+
 func estimateSession(_ log: TrialLog, options o: ObserverReductionOptions) -> SessionEstimates {
   let lapses = lapseByBlock(log)
   let rejected = Set(lapses.indices.filter { lapses[$0] > o.rejectLapse }.map { $0 + 1 })
@@ -369,13 +388,10 @@ func estimateSession(_ log: TrialLog, options o: ObserverReductionOptions) -> Se
         upper: e.offset + half, inRange: e.inRange)
     }
   }
-  // width and centre from paired vernier side points (a hole's vertical edges too, which run in opposite directions
-  // round the contour: its sides are parallel, so any pairing gives the width)
-  let left = estimates.filter { $0.point.task == .vernier && [.sideLeft, .holeLeft].contains($0.point.segment) }
-  let right = estimates.filter { $0.point.task == .vernier && [.sideRight, .holeRight].contains($0.point.segment) }
+  // width and centre from paired vernier side points (a hole's vertical edges too)
   var width: Interval?
   var centre: Interval?
-  let pairs = zip(left, right).filter { $0.0.inRange && $0.1.inRange }
+  let pairs = pairSidePoints(estimates).filter { $0.left.inRange && $0.right.inRange }
   if !pairs.isEmpty {
     var ws: [(Double, Double)] = []
     var cs: [(Double, Double)] = []
@@ -573,11 +589,11 @@ func startIsHole(_ start: [Point<PanelPixels>]) -> Bool {
   !meetsTopEdge(resampleClosed(start, spacing: 0.2))
 }
 
-/// The measured contour of a hole: the start contour is closed and meets no panel border, so it has no top run to rebuild
-/// and no ends. As for a notch, the start is smoothed along its arc (a moving average over ±2 px, here wrapping
+/// The measured contour of a hole: the start contour is closed and meets no panel border, so it has no top run to
+/// rebuild and no ends. As for a notch, the start is smoothed along its arc (a moving average over ±2 px, here wrapping
 /// without shrinking), each measured point gives an offset along its normal, and a smoothing spline of the offsets
-/// moves the shape onto them; the spline is periodic in the contour's length, so nothing marks where the arc starts.
-/// A vertex's sigma is its 95% half-width over 1.96 from the points beside it round the contour, the last and the first
+/// moves the shape onto them; the spline is periodic in the contour's length, so nothing marks where the arc starts. A
+/// vertex's sigma is its 95% half-width over 1.96 from the points beside it round the contour, the last and the first
 /// being neighbours, widened by `curvedVertexInflation` on a corner, a shoulder or an arc. Every vertex is measured.
 func measuredHoleContour(
   start: [Point<PanelPixels>], estimates: [PointEstimate], panelWidth: Int, panelHeight: Int
@@ -679,8 +695,8 @@ func vertexHalfWidths(arcs: [Double], boundSigmas: [Double]) -> (Double) -> Doub
 /// second differences. λ is chosen so the weighted sum of squared residuals along each point's normal equals the number
 /// of points (each about one standard error from the curve), within the range available. Pentadiagonal, solved in
 /// linear time. With `period`, the curve repeats every `period` in the parameter: the knots wrap, the second
-/// differences run round the seam, and the system is solved by `solveCyclicBanded`; there are `max(8, round(period / h))`
-/// knots and the parameters are taken modulo the period.
+/// differences run round the seam, and the system is solved by `solveCyclicBanded`; there are
+/// `max(8, round(period / h))` knots and the parameters are taken modulo the period.
 func smoothingCurve(
   _ t: [Double], _ p: [Point<PanelPixels>], normals: [Vector<PanelPixels>], weights w: [Double], knotSpacing h: Double,
   period: Double? = nil

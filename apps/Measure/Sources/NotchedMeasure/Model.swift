@@ -273,7 +273,8 @@ final class AppModel {
         // the stripe layout is assumed, not read from the panel: recorded so a corrected one can re-reduce the log
         colourProfile: space.name, subpixels: .assumed,
         key: f.key, fingerprint: f.fingerprint, start: seed.polygon,
-        plan: try samplePlan(contour: seed.polygon, panelWidth: f.key.panelWidth, panelHeight: f.key.panelHeight),
+        plan: try samplePlan(
+          contour: seed.polygon, panelWidth: f.key.panelWidth, panelHeight: f.key.panelHeight, seedKind: seedKind),
         seed: rng.next())
       let run = try ObserverRun(header: header)
       let url = Storage.newSessionURL(date: header.date)

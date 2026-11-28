@@ -146,7 +146,8 @@ struct MeasureTab: View {
         case .betweenBlocks(let next):
           Text("Block \(next - 1) done. Rest the eyes, then continue with block \(next).")
           if let e = model.estimate {
-            EstimateView(report: e, reported: reportedPixels).frame(height: 220)
+            EstimateView(report: e, reported: drawsNotchFacts(kind: e.profile?.cutout?.kind) ? reportedPixels : nil)
+              .frame(height: 220)
           } else if model.reducing {
             ProgressView("Updating the estimate")
           }
@@ -248,9 +249,7 @@ struct ReportView: View {
         Text("Instrument verification: none (observer method)")
         if let w = report.summary.width { Text("Width \(fmt(w.value)) px, 95% \(fmt(w.lower)) to \(fmt(w.upper))") }
         if let c = report.summary.centre {
-          Text(
-            "Centre \(fmt(c.value)) px, 95% \(fmt(c.lower)) to \(fmt(c.upper)); centred on the panel: p \(fmt(report.centred.p))"
-          )
+          Text(centreLine(c, centredP: report.centred.p, kind: report.profile?.cutout?.kind))
         }
         Text("Bounds per segment (95%)").font(.headline)
         ForEach(report.segmentBounds, id: \.segment.rawValue.hashValue) { b in
@@ -299,6 +298,16 @@ struct InspectorTab: View {
       Spacer()
     }
   }
+}
+
+/// Whether a report of a cut-out of this kind states notch facts: the reported notch rectangle to draw, and a centring
+/// on the panel. A hole has neither.
+func drawsNotchFacts(kind: CutoutKind?) -> Bool { kind != .hole }
+
+/// The report's centre line: for a notch, with its p-value for being centred on the panel; for a hole, the centre alone.
+func centreLine(_ c: Interval, centredP: Double, kind: CutoutKind?) -> String {
+  let centre = "Centre \(fmt(c.value)) px, 95% \(fmt(c.lower)) to \(fmt(c.upper))"
+  return drawsNotchFacts(kind: kind) ? centre + "; centred on the panel: p \(fmt(centredP))" : centre
 }
 
 /// The measured points with their 95% intervals along the normal, the contour, and the reported rectangle.

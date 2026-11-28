@@ -35,3 +35,35 @@ public func saveSeed(_ profile: Profile, in seeds: URL) throws -> URL {
   try writeKeepingPrevious(try profile.fileBytes(), to: url)
   return url
 }
+
+/// The file a hole fit is saved to, apart from the display's seed: `<model>-<width>x<height>.hole.json`. Notched
+/// Measure reads only `seedFileName`'s file, so a hole fit never becomes a display's seed.
+public func holeSeedFileName(_ key: ProfileKey) -> String {
+  "\(key.modelIdentifier)-\(key.panelWidth)x\(key.panelHeight).hole.json"
+}
+
+/// The hole file for a display in `seeds`.
+public func holeSeedURL(_ key: ProfileKey, in seeds: URL) -> URL {
+  seeds.appendingPathComponent(holeSeedFileName(key))
+}
+
+/// The valid hole file saved for the display, or nil when there is none or the file does not validate.
+public func existingHoleSeed(_ key: ProfileKey, in seeds: URL) -> Profile? {
+  try? loadProfile(atPath: holeSeedURL(key, in: seeds).path)
+}
+
+/// Whether a file stands where saving a hole fit for the display would write, valid or not.
+public func holeSeedFileExists(_ key: ProfileKey, in seeds: URL) -> Bool {
+  FileManager.default.fileExists(atPath: holeSeedURL(key, in: seeds).path)
+}
+
+/// Writes the profile as the display's hole file, creating the folder, and keeping the file it replaces as
+/// `<model>-<width>x<height>.hole.previous.json`, one generation deep. Never touches the display's seed. Returns the
+/// file written.
+@discardableResult
+public func saveHoleSeed(_ profile: Profile, in seeds: URL) throws -> URL {
+  let url = holeSeedURL(profile.key, in: seeds)
+  try FileManager.default.createDirectory(at: seeds, withIntermediateDirectories: true)
+  try writeKeepingPrevious(try profile.fileBytes(), to: url)
+  return url
+}

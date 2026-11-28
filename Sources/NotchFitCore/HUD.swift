@@ -66,14 +66,17 @@ private func squareness(_ e: Double) -> String { String(format: "%.1f", e) }
 
 extension FitSession {
   public var hud: HUDContent {
-    let stages = Stage.allCases.map { s in
+    let sequence = Stage.sequence(for: kind)
+    let position = sequence.firstIndex(of: stage) ?? 0
+    let stages = sequence.enumerated().map { index, s in
       StageStep(
-        number: s.rawValue + 1, title: s.title,
-        state: s.rawValue < stage.rawValue ? .done : (s == stage ? .current : .upcoming))
+        number: index + 1, title: s.title,
+        state: index < position ? .done : (index == position ? .current : .upcoming))
     }
     var content = HUDContent(
       stages: stages, target: "", value: "", detail: "", chips: [], step: "1 px", pointerHint: "", keys: [],
       caption: trustCaption, notice: nil)
+    if kind == .hole { return holeHUD(content) }
     let f = fit
     let apart = f.sides == .apart
     let own = f.values(of: side)
@@ -149,6 +152,8 @@ extension FitSession {
         KeyHint(keys: "⏎", action: "save"), KeyHint(keys: "D", action: "detail"), KeyHint(keys: "⌫", action: "back"),
         KeyHint(keys: "esc", action: "cancel"),
       ]
+    case .place, .size:
+      break
     case .detail:
       content.target = "Corner squareness, both"
       content.value = squareness(f.exponent)
@@ -164,6 +169,7 @@ extension FitSession {
         KeyHint(keys: "esc", action: "cancel"),
       ]
     }
+    if stage == .box { content.keys.append(KeyHint(keys: "H", action: "hole")) }
     if [.box, .corners, .shoulders].contains(stage) {
       if apart {
         content.keys += [KeyHint(keys: "S", action: "mirror"), KeyHint(keys: "⇥", action: "other side")]
@@ -181,6 +187,85 @@ extension FitSession {
         "A seed for this display is saved. ⏎ again replaces it; the old one is kept as the previous seed."
     }
     return content
+  }
+}
+
+extension FitSession {
+  /// The HUD while a hole is fitted: Place, Size, and Review.
+  fileprivate func holeHUD(_ base: HUDContent) -> HUDContent {
+    var content = base
+    let h = hole
+    let r = min(h.width, h.height) / 2
+    let shape =
+      h.width == h.height
+      ? "circle, radius \(px(r))" : "stadium, radius \(px(r)), straight \(px(abs(h.width - h.height)))"
+    switch stage {
+    case .place:
+      content.target = "Position"
+      content.value = "x \(Int(h.left)) · y \(Int(h.top))"
+      content.detail = "box x \(Int(h.left)) to \(Int(h.right)) · y \(Int(h.top)) to \(Int(h.bottom)) · \(shape)"
+      content.pointerHint = "Pointer on or near the hole · drag moves it, keys refine"
+      content.chips = [
+        HUDChip(title: "Place", selected: true),
+        HUDChip(title: "Size \(Int(h.width)) × \(Int(h.height))", selected: false),
+      ]
+      content.keys = [
+        KeyHint(keys: "← → ↑ ↓", action: "move"), KeyHint(keys: "⇧", action: "4 px"),
+        KeyHint(keys: "⏎", action: "lock"),
+        KeyHint(keys: "⌫", action: "reset"), KeyHint(keys: "H", action: "notch"), KeyHint(keys: "B", action: "blink"),
+        KeyHint(keys: "esc", action: "cancel"),
+      ]
+    case .size:
+      let height = holeTarget == .edge(.bottom)
+      content.target = height ? "Height" : "Width"
+      content.value = "\(Int(h.width)) × \(Int(h.height)) px"
+      content.detail = shape
+      content.pointerHint = "Pointer near an edge · drag sets that edge, keys refine"
+      content.chips = [
+        HUDChip(title: "Circle", selected: h.circle), HUDChip(title: "Stadium", selected: !h.circle),
+      ]
+      content.keys = [
+        KeyHint(keys: "← →", action: "width"), KeyHint(keys: "↑ ↓", action: "height"),
+        KeyHint(keys: "E", action: h.circle ? "stadium" : "circle"), KeyHint(keys: "⇧", action: "4 px"),
+        KeyHint(keys: "⏎", action: "lock"), KeyHint(keys: "⌫", action: "back"), KeyHint(keys: "B", action: "blink"),
+        KeyHint(keys: "esc", action: "cancel"),
+      ]
+    default:
+      content.target = "Review"
+      content.keys = [
+        KeyHint(keys: "⏎", action: "save"), KeyHint(keys: "⌫", action: "back"), KeyHint(keys: "esc", action: "cancel"),
+      ]
+    }
+    if confirmingCancel {
+      content.notice = "Close without saving? esc again closes · any other key resumes"
+    } else if confirmingReplace {
+      content.notice =
+        "A hole fit for this display is saved. ⏎ again replaces it; the old one is kept as the previous file. It is not the display's seed."
+    }
+    return content
+  }
+
+  /// The rows of the Review screen for a hole.
+  fileprivate var holeReviewRows: [ReviewRow] {
+    let h = hole
+    let r = min(h.width, h.height) / 2
+    return [
+      ReviewRow(
+        label: "Centre", value: "x \(String(format: "%g", h.centre.x)) · y \(String(format: "%g", h.centre.y))",
+        detail: "of the box, panel px"),
+      ReviewRow(
+        label: "Box", value: "\(Int(h.width)) × \(Int(h.height)) px",
+        detail: "x \(Int(h.left)) to \(Int(h.right)) · y \(Int(h.top)) to \(Int(h.bottom))"),
+      ReviewRow(
+        label: "Shape", value: h.width == h.height ? "circle" : "stadium",
+        detail: h.width == h.height
+          ? "radius \(px(r))"
+          : "radius \(px(r)), straight \(px(abs(h.width - h.height))), "
+            + (h.width > h.height ? "horizontal" : "vertical")),
+      ReviewRow(
+        label: "Reported", value: px(reported.width),
+        detail: "the notch macOS reports, for scale; a hole fit does not use it"),
+    ]
   }
 }
 
@@ -215,6 +300,7 @@ public struct ReviewRow: Equatable, Sendable {
 extension FitSession {
   /// The rows of the Review screen: the fit's values, and what it started from and what macOS reports.
   public var reviewRows: [ReviewRow] {
+    if kind == .hole { return holeReviewRows }
     let f = fit
     let apart = f.sides == .apart
     var rows = [
@@ -260,6 +346,13 @@ extension FitSession {
     ]
     return rows
   }
+
+  /// The line under a hole's rows: what the file is, where it goes, and what it is not.
+  public static let holeReviewStatus =
+    "seed · method hand-fit, schema 0.4, cut-out hole · no measured error · saved apart from the display's seed, which it never replaces · not checked on a real display with a hole."
+
+  /// The line under the rows of what is being fitted.
+  public var reviewStatusLine: String { kind == .hole ? Self.holeReviewStatus : Self.reviewStatus }
 
   /// The line under the rows: what the file is, and what it is not.
   public static let reviewStatus =

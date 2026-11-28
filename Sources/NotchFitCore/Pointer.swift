@@ -3,11 +3,16 @@
 import Foundation
 import NotchedCore
 
-/// The three steps of a hand fit, then the review.
+/// The steps of a hand fit, then the review. A notch is fitted in `box`, `corners`, and `shoulders`; a hole in `place`
+/// and `size`. `review` closes both.
 public enum Stage: Int, CaseIterable, Sendable {
   case box, corners, shoulders, review
   /// Optional, after the review: the corners' squareness.
   case detail
+  /// A hole: where the box lies.
+  case place
+  /// A hole: how large the box is.
+  case size
 
   public var title: String {
     switch self {
@@ -16,6 +21,16 @@ public enum Stage: Int, CaseIterable, Sendable {
     case .shoulders: "Shoulders"
     case .review: "Review"
     case .detail: "Detail"
+    case .place: "Place"
+    case .size: "Size"
+    }
+  }
+
+  /// The stages a fit of `kind` goes through, in order.
+  public static func sequence(for kind: FitKind) -> [Stage] {
+    switch kind {
+    case .notch: [.box, .corners, .shoulders, .review, .detail]
+    case .hole: [.place, .size, .review]
     }
   }
 }
@@ -77,7 +92,7 @@ extension HandFit {
       let reach = max(shoulder, zoneReach)
       guard dx >= halfWidth, dx <= halfWidth + reach, y >= 0, y <= reach else { return nil }
       return .shoulder
-    case .review, .detail:
+    case .review, .detail, .place, .size:
       return nil
     }
   }

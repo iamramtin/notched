@@ -4,7 +4,9 @@ import NotchedCore
 
 extension HandFit {
   /// A sealed seed profile for this fit: status `seed`, scope `device`, one `hand-fit` measurement, no sigma, error,
-  /// parallax, evidence, or observer, alignment and instrument verification `none`. Never a probe or a row mask.
+  /// parallax, evidence, or observer, alignment and instrument verification `none`. Never a probe or a row mask. It
+  /// is schema 0.3 with no cut-out statement, and records `notchFitVersion` when the sides are mirrored (what the
+  /// first release drew) and `handFitVersion` when they differ.
   ///
   /// - Parameters:
   ///   - key: the display the fit is for.
@@ -16,19 +18,40 @@ extension HandFit {
       throw NotchedError(
         .profile, "the fit is for a \(panelWidth)×\(panelHeight) panel, not \(key.panelWidth)×\(key.panelHeight)")
     }
-    let contour = shape.contour().map {
-      ContourVertex(x: thousandths($0.x), y: thousandths($0.y), sigma: nil)
-    }
-    return try Profile(
-      id: "\(key.modelIdentifier)-\(key.panelWidth)x\(key.panelHeight)-hand-fit-\(date)", key: key,
-      fingerprint: fingerprint, contour: contour, status: .seed, scope: .device,
-      measurements: [
-        Measurement(
-          method: .handFit, version: shape.isMirrored ? notchFitVersion : handFitVersion, date: date,
-          contributor: contributor)
-      ]
-    ).sealed()
+    let shape = shape
+    return try handFitProfile(
+      contour: shape.contour(), cutout: nil, version: shape.isMirrored ? notchFitVersion : handFitVersion, key: key,
+      fingerprint: fingerprint, date: date, contributor: contributor)
   }
+}
+
+extension HoleFit {
+  /// A sealed seed profile for this hole: schema 0.4 with `cutout` hole and attachment interior, otherwise as a notch
+  /// fit's: status `seed`, scope `device`, one `hand-fit` measurement of version `handFitVersion`.
+  public func profile(key: ProfileKey, fingerprint: Fingerprint, date: String, contributor: String) throws -> Profile {
+    guard key.panelWidth == panelWidth, key.panelHeight == panelHeight else {
+      throw NotchedError(
+        .profile, "the fit is for a \(panelWidth)×\(panelHeight) panel, not \(key.panelWidth)×\(key.panelHeight)")
+    }
+    return try handFitProfile(
+      contour: outline(), cutout: .hole(.interior), version: handFitVersion, key: key, fingerprint: fingerprint,
+      date: date, contributor: contributor)
+  }
+}
+
+/// The profile both kinds of hand fit write: the contour rounded to thousandths, and the one hand-fit measurement.
+private func handFitProfile(
+  contour: [Point<PanelPixels>], cutout: Cutout?, version: String, key: ProfileKey, fingerprint: Fingerprint,
+  date: String, contributor: String
+) throws -> Profile {
+  try Profile(
+    id: "\(key.modelIdentifier)-\(key.panelWidth)x\(key.panelHeight)-hand-fit-\(date)", key: key,
+    fingerprint: fingerprint,
+    contour: contour.map { ContourVertex(x: thousandths($0.x), y: thousandths($0.y), sigma: nil) }, status: .seed,
+    scope: .device,
+    measurements: [Measurement(method: .handFit, version: version, date: date, contributor: contributor)],
+    cutout: cutout
+  ).sealed()
 }
 
 /// Whether `handle` is a valid contributor handle: letters, digits, `-` and `_`, starting with a letter or digit, at

@@ -29,7 +29,7 @@ import Testing
       atPath: packageRoot.appendingPathComponent("vectors/reported-geometry-1/record-synthetic-native.json").path)
     let lines = Operations.reportText(record).split(separator: "\n").map(String.init)
     #expect(lines.contains("mode: 3024×1964 px, 1512×982 pt, backing scale 2, native, 60 Hz"), "\(lines)")
-    #expect(lines.contains("reported rectangle: 368×64 px at (1328, 0)"), "\(lines)")
+    #expect(lines.contains("reported rectangle: 368×64 panel px at (1328, 0)"), "\(lines)")
     #expect(!lines.contains { $0.hasPrefix("cut-out rectangle") })
   }
 

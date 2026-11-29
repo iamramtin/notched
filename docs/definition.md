@@ -63,7 +63,7 @@ Reported geometry is what macOS says about a display, in one mode, on one OS bui
 | `visibleFrame` | rectangle, points | `NSScreen.visibleFrame`; it follows the Dock and menu bar settings, so two setups of one Mac can differ |
 | `safeAreaInsets` | `top`, `left`, `bottom`, `right`, points | `NSScreen.safeAreaInsets` |
 | `auxiliaryTopLeftArea`, `auxiliaryTopRightArea` | rectangles, points; null on a display that reports no notch | `NSScreen.auxiliaryTopLeftArea`, `auxiliaryTopRightArea` |
-| `cutoutRectangle` | the notch rectangle the frame, the top inset, and the areas imply, in panel pixels, cut to the panel; null when macOS reports none | derived |
+| `cutoutRectangle` | the notch rectangle the frame, the top inset, and the areas imply, in panel pixels, cut to the panel; null when macOS reports none; the derivation is below | derived |
 | `libraryVersion` | `Notched.version` when the record was made | |
 | `digest` | `sha256:` and 64 hex digits | below |
 
@@ -80,6 +80,8 @@ The digest is the SHA-256 of the compact canonical JSON of the record without `d
 | `id-mismatch` | `id` is not the id the fields give |
 | `rectangle-mismatch` | `cutoutRectangle` is not the rectangle the frame, insets, and areas give, to 0.001 px |
 | `digest-mismatch` | the digest does not match the content |
+
+`cutoutRectangle` derives from the other fields in two steps. In points, from the display's top-left, the notch starts at x = the `auxiliaryTopLeftArea` width, y = 0, with width = the `frame` width minus the widths of both areas and height = `safeAreaInsets.top`; there is no notch (`cutoutRectangle` is null) when either area is null, the top inset is not above 0, or the width is not above 0. In panel pixels, x and width are scaled by `panelWidth` over `mode.pointWidth`, y and height by `panelHeight` over `mode.pointHeight`, each edge is cut to the panel, and every edge and size is rounded to 0.001. For the synthetic native record, areas 664 pt wide on each side, a 32 pt top inset, and a 1512 × 982 pt frame on a 3024 × 1964 px panel give 184 × 32 pt at (664, 0), which is 368 × 64 px at (1328, 0). A record whose mode, frame, areas, or insets changed needs this rectangle recomputed, or `notched validate` reports `rectangle-mismatch`.
 
 A record holds no serial number, host name, user name, home or other path, machine identifier, or date. A command that makes one reads the display's mode and properties and never changes the mode. A record of this Mac is made by running `notched report`.
 
@@ -322,7 +324,15 @@ Derived geometry is a pure function of a profile and never changes it. Each resu
 | `coverage-raster/1` | Exact area coverage of every framebuffer pixel the contour touches, for one display mode, with listed measured coverage in place of the contour's at those pixels; the derivation's `measuredPixels` counts them |
 | `row-spans/1` | Per panel row, the covered span's mean left and right edges and the fraction of the row's height covered, from the contour alone |
 | `svg-path/1` | The contour as SVG path data in panel pixels at 0.001 px |
+| `offset-polygon/1` | The outline offset by a distance (0 when none is given), as polygon loops in panel pixels, worked on the cut-out continued 64 px above the top edge and cut to the panel. The parameters are `distance`, `extension` (64), `smoothing` (6), and `tolerance` (0.001) |
 | `coverage-png/1` | The coverage raster as an 8-bit greyscale PNG the size of the framebuffer: each pixel is the coverage times 255, rounded, and 0 outside the raster's bounds. The value is data, not a colour; the file is untagged and has no text or time chunks. The parameters are `framebufferWidth` and `framebufferHeight` |
+
+`export` records one of two operations for an outline, and its flags choose which:
+
+- `svg-path/1`: `--format svg` as text, with no `--offset` and no `--json`. The document carries the derivation in a `<metadata>` element, writes `viewBox`, `width`, and `height` as whole numbers, and its path is the contour's own points, including points along the straight edges. For the synthetic seed the path starts `M 1328.000 0.000 L 1328.250 0.000`.
+- `offset-polygon/1`: every other outline output. That is `--format svg` with `--offset` (`--offset 0` too) or with `--json`, `--format svg-path` as text or with `--json` (the text is the path data alone), `--format points`, and the MCP `export_path` for all three formats. The offset method runs even at distance 0, so the path is not the contour's own points: for the synthetic seed it starts `M 1696.000 0.000 L 1696.000 0.250`. An SVG document from this operation has no `<metadata>`, and its `viewBox`, `width`, and `height` have three decimals.
+
+`svg-path/1` is therefore reached only through the text form of `--format svg`, and the `svgPathSHA256` of the [test vectors](../vectors/README.md#digests-in-the-expected-files) and the `<id>.svg` of the release assets are that form.
 
 The 8-bit alpha form of a raster rounds each value to the nearest 1/255, an error of at most 0.5/255, which the API reports with it.
 
@@ -350,15 +360,15 @@ The files are flat, one set per profile, named by the profile's id:
 | File | Holds |
 | --- | --- |
 | `<id>.json` | The profile, byte for byte as given |
-| `<id>.svg` | The outline: the bytes of `notched export <id>.json --format svg` |
+| `<id>.svg` | The outline: the bytes of `notched export <id>.json --format svg` as text, with no `--offset` and no `--json` (operation `svg-path/1`) |
 | `<id>.coverage.png` | The coverage at the panel's own size: the bytes of `notched export <id>.json --format coverage-png` |
-| `<id>.digests.json` | The profile's id, digest, schema, status, and `authoritative`, and for each other file its kind, size, and SHA-256, and for the outline and the picture their derivation (the profile's own entry has none) |
+| `<id>.digests.json` | The profile's id, digest, schema, status, and `authoritative`, and for each other file its kind, `bytes` (the size), and SHA-256, and for the outline and the picture their derivation (the profile's own entry has none) |
 | `SHA256SUMS` | One line `<hex>  <file>` per file except itself, sorted by file name bytes: `shasum -a 256 -c SHA256SUMS` in the folder checks every file |
 
-The digests file is in the canonical pretty form, in format `notched-release-digests/1`. Each `sha256` is the hash of the file's bytes; `profile.digest` is the profile's own content digest, which is a different value. A profile of cut-out kind `none` is refused, so no release set holds one and `omitted` is empty.
+The digests file is in the canonical pretty form, in format `notched-release-digests/1`. Its keys are `assets`, `format`, `omitted`, and `profile`. `profile` has `authoritative`, `digest`, `id`, `schema`, and `status`. Each `assets` entry, in file name order and without the digests file and `SHA256SUMS`, has `bytes`, `file`, `kind` (`profile`, `outline-svg`, or `coverage-png`), and `sha256`, and the outline and the picture also have `derivation`. Each `sha256` is the hash of the file's bytes; `profile.digest` is the profile's own content digest, which is a different value. A profile of cut-out kind `none` is refused, so no release set holds one and `omitted` is empty.
 
 The same profile files give the same bytes on every run. The `.svg` and `.digests.json` files record the library version in their derivation, so a set made by another version differs in those files and in `SHA256SUMS`. The coverage PNG is written by Notched's own encoder (one fixed-Huffman deflate block, no ancillary chunks), so its bytes do not depend on the platform's image library. The coverage is computed in floating point, so a PNG byte could differ between platforms only where a value falls on a rounding edge of 1/255; a test in the suite pins the seed's PNG digest on every platform that runs it.
 
-`notched release-assets --check DIR` rebuilds the set from the profile files in `DIR` and compares every file byte for byte. Dot-files in `DIR` are ignored. It names each file that differs, is missing, or is not part of the set, and exits 1; recomputing the digests file and `SHA256SUMS` after changing a picture or an outline does not hide the change. A profile file replaced by another valid profile in canonical form is a different release, and passes. With `--json` both commands print one JSON object: `{"ok", "out", "profiles"}` for `--out`, where each profile lists its `id`, `digest`, `status`, `authoritative`, `files`, and `omitted`; `{"ok", "problems"}` for `--check`. Exit 0 ok, 1 failed (an invalid profile, a failed check, or a `file` error: a `--profiles` or `--check` folder that is missing or unreadable, an unreadable `--out` folder, or an `--out` that is a file, each refused with a message naming the folder), 2 usage (a non-empty `--out`, both or neither of `--out` and `--check`, `--profiles` with `--check`).
+`notched release-assets --check DIR` rebuilds the set from the profile files in `DIR` and compares every file byte for byte. Dot-files in `DIR` are ignored. It names each file that differs, is missing, or is not part of the set, and exits 1; recomputing the digests file and `SHA256SUMS` after changing a picture or an outline does not hide the change. A profile file replaced by another valid profile in canonical form is a different release, and passes. Without `--json`, `--out` prints `ID: N files` for each profile, and `--check` prints `ok: DIR holds a complete, unchanged release set` on success. A failed check prints one line per problem on standard error as `notched: FILE: differs from the file built from the profile (77734 bytes, expected 77727)`, or `notched: FILE: missing`; `DIR` and the `out` of the JSON are as the caller wrote them. With `--json` both commands print one JSON object: `{"ok", "out", "profiles"}` for `--out`, where each profile lists its `id`, `digest`, `status`, `authoritative`, `files`, and `omitted`; `{"ok", "problems"}` for `--check`. Exit 0 ok, 1 failed (an invalid profile, a failed check, or a `file` error: a `--profiles` or `--check` folder that is missing or unreadable, an unreadable `--out` folder, or an `--out` that is a file, each refused with a message naming the folder), 2 usage (a non-empty `--out`, both or neither of `--out` and `--check`, `--profiles` with `--check`).
 
 The published profiles come from `Notched_NotchedProfiles.bundle` (`Notched_NotchedProfiles.resources` on Linux). An installed `notched` finds the bundle beside the executable, so a release that ships the executable ships the bundle in the same folder; a `notched` copied alone has no published profiles, and `release-assets` then exits 1 with `file` and asks for `--profiles DIR`.

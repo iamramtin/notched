@@ -31,7 +31,15 @@ fit two-radius: left 1328.001, right 1695.999, depth 64.002, corner 19.990 (n 2.
 fit bezier: 88 curves, max deviation 0.050 px
 ```
 
-The vector is a whole-pixel staircase, so the smooth models miss its steps by half a pixel; the Bézier curves follow them. Negative offsets need the `--offsets=-4,8` form. `--json` prints the same as one object, with derivation records.
+The vector is a whole-pixel staircase, so the smooth models miss its steps by half a pixel; the Bézier curves follow them. Negative offsets need the `--offsets=-4,8` form. `--json` prints the same as one object, with derivation records. Its keys:
+
+- Always: `authoritative`, `digest`, `freeRectangles`, `length`, `offsets`, `ok`, `profile` (the profile's id), `residual`, `segments`, and `status`.
+- `ring` with `--ring`, `union` with `--disc`, and `fits` with `--fit`.
+- `residual`: `{"max", "rms"}`, the spline residual in px. `segments`: one `{"name", "from", "to", "meanCurvature", "peakCurvature"}` per segment, as the text lines show. `length` is a number in px.
+- `offsets`: one `{"distance", "area", "maxDeviation", "agreement", "derivation"}` per offset. `maxDeviation` is `{"polygon", "distanceField"}`, the deviation of each method, and `agreement` is the distance within which the methods agree. `derivation` is the polygon method's record.
+- `freeRectangles`: one `{"side", "rect"}` each, with `rect` as `{"x", "y", "width", "height"}`.
+- `ring`: `{"area", "maxDeviation", "derivation"}`. `union`: `{"loops", "area", "maxDeviation", "derivation"}`.
+- `fits`: one `{"kind", "maxDeviation", "rms", "model"}` per fitted model, with the model's parameters under `model` (the superellipse and two-radius fits have `cornerRadius`, `depth`, `exponent`, `left`, `right`, and `shoulderRadius`), and `{"kind": "bezier", "curves", "maxDeviation"}` for the Bézier fit. A hole's kinds are `circle`, `stadium`, and `bezier`.
 
 In code:
 

@@ -64,7 +64,9 @@ jobs:
       - run: swift --version
       - run: swift test -c release
       - name: Build
-        run: swift build -c release --product notched --product notched-mcp
+        run: |
+          swift build -c release --product notched
+          swift build -c release --product notched-mcp
       - name: Release assets
         run: |
           swift run -c release notched release-assets --out release-assets

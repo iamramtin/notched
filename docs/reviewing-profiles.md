@@ -4,6 +4,8 @@ What a reviewer checks before a profile or a reported record is merged. Reductio
 
 Run each check from the repository root with a built `notched` (`swift build -c release`, then `.build/release/notched` on the path). FILE is the submitted profile or record.
 
+Checks 7 and 8 need the checkout. With a `notched` from a release archive, check 7 reads the published profiles from `Notched_NotchedProfiles.bundle/Profiles` beside the executable instead of `Sources/NotchedProfiles/Profiles`, which does not exist there and gives exit 1 with `cannot read`; the bundle's `Profiles` folder also holds a `README.md`, which `release-assets` ignores.
+
 1. **Validate.**
 
    ```sh
@@ -27,6 +29,8 @@ Run each check from the repository root with a built `notched` (`swift build -c 
    cmp again.json FILE
    ```
 
+   No sample evidence ships with Notched, so this check cannot be rehearsed from `vectors/`: it has no trial log, panel description, session file, or photo.
+
    For a camera profile, `notched reduce session.json --out again.json`; the start profile is read from the path in the session file's `start`, relative to the session file. With the same tool version, `cmp` prints nothing. With another version, `evidenceDigest` must still equal the submitted one; `digest` may differ, and the review states the version used. A mismatch of `evidenceDigest` means the evidence is not the evidence of the profile. For a panel description, `shasum -a 256 photo` equals the `panel.subpixelLayout.photoDigest` of the profile; the photo shows the stripe order the layout names.
 
 4. **Provenance.** The key equals the contributor's `notched identify` output. The method matches the kind of evidence. The measurement dates equal the dates of the logs or photos, and the contributor equals the logs' handle. The status matches the rung: above `seed` by an observer method needs a photo-verified panel description, `corroborated` needs two dates or both camera methods, `validated` needs `instrumentVerification` `artefact`. A seed is accepted only for a key that has no measured profile.
@@ -47,7 +51,7 @@ Run each check from the repository root with a built `notched` (`swift build -c 
    notched release-assets --out "$(mktemp -d)/assets" --profiles Sources/NotchedProfiles/Profiles
    ```
 
-   Expected: exit 0.
+   Expected: exit 0. From a release archive, pass `--profiles` the path of `Notched_NotchedProfiles.bundle/Profiles` instead.
 
 8. **Immutability.** Only additions touch published data:
 

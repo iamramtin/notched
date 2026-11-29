@@ -20,6 +20,8 @@ Each rung needs more equipment and time than the one before, and gives a stronge
 
 Not verified on hardware: the hole hand fit (the contour is checked against the shape the box describes, not against a real hole), the camera methods on a real panel (colour management, local dimming around the lit field, and brightness limiting are not modelled), and the subpixel layout (the photo's digest proves a photo existed, not what it shows). A reviewer may ask for the evidence behind any of them.
 
+No sample evidence ships with Notched. `vectors/` holds no trial log, panel description, session file, or photo, so `reduce` (rungs 3 to 5) can be tried only on evidence from a Notched Measure session or a camera. Without the photos, `notched reduce session.json` exits 1 with `file` and `cannot read edge-1.tiff`, naming the first photo.
+
 ## Report a display
 
 Rung 1 needs a Mac with a built-in display and the `notched` program. The default display size is not required: a record is made for the mode the display is in.
@@ -136,13 +138,13 @@ This is rung 5. Edge integration and occlusion photometry measure the edge from 
    notched target session.json --out target --json
    ```
 
-   Each frame is an 8-bit greyscale PNG at the panel's size, 255 lit and 0 dark, and the same session gives the same bytes. The command writes no profile and measures nothing. `--json` lists the layout (the lit field, the fiducial centres, the sides that carry them), the photometry area, and each file with its SHA-256.
+   Each frame is an 8-bit greyscale PNG at the panel's size, 255 lit and 0 dark, and the same session gives the same bytes. The command writes no profile and measures nothing. For photometry it draws every grid phase, whatever `phases` lists: `pitch` 4 with two `phases` entries still gives 16 `phase-DX-DY.png` files, 18 frames with `edge.png` and `dark.png`, and `--json` lists all 18. `reduce` needs a photo for each phase, and a session with fewer entries is refused with exit 2 and `session: photometry needs one photo for each of the 16 phases`. `--json` lists the layout (the lit field, the fiducial centres, the sides that carry them), the photometry area, and each file with its SHA-256.
 
    | File | Shows | Session field |
    | --- | --- | --- |
    | `edge.png` | the lit field and its fiducials | each entry of `photos` (edge integration); the one entry of `photos` (photometry) |
    | `dark.png` | nothing lit (photometry only) | `dark` |
-   | `phase-DX-DY.png` | one pixel in every `pitch` lit in each direction, inside the photometry area (photometry only) | the `phases` entry with that `dx` and `dy` |
+   | `phase-DX-DY.png` | one pixel in every `pitch` lit in each direction, inside the photometry area (photometry only); one file for each of the `pitch` × `pitch` grid phases | the photo of the `phases` entry with that `dx` and `dy` |
 
 4. Show each frame one to one on the panel with Notched Measure: Measure tab, "Show camera target…", choose the session file. The display must run at its default size, so that each screen pixel sits on one panel pixel, and the session key must name that model and panel size. Turn off True Tone and automatic brightness first. The arrow keys move between frames, H shows the hint line, which starts hidden (keep it hidden for each photo, since it is lit), and Esc closes the viewer. The viewer records nothing and asks for no permission.
 5. Photograph each frame from a tripod, square to the panel, with focus and exposure locked and the white below clipping. For edge integration, take three or more photos of `edge.png` from different camera positions. For photometry, take `edge.png`, `dark.png`, and each phase from the same position without moving the camera. A photo must be upright within about 10 degrees and show every fiducial.
@@ -177,7 +179,7 @@ A profile never contains a serial number, a host name, a file path, a real name,
 
 ## Submit
 
-A record goes in as a pull request that adds `records/<id>.json`, or through the "Submit a reported record" issue form for a contributor without git: the maintainer commits the pasted bytes and validates them again. A profile goes in as a pull request that adds one file to `Sources/NotchedProfiles/Profiles/`; the "Submit a profile" issue form opens the review for a contributor without git, and the maintainer opens the pull request. A profile is too large for the issue body, which GitHub limits to 65,536 characters (the published hand fit is 215,085 bytes), so the form takes the file as an attachment (renamed to end in `.txt`, or zipped) or a link to a gist, and the digest from the first line of `notched show FILE`. The maintainer runs `notched show` on the downloaded file and compares the digest. The pull request template carries the checklist.
+A record goes in as a pull request that adds `records/<id>.json`, or through the "Submit a reported record" issue form for a contributor without git: the maintainer commits the pasted bytes and validates them again. A profile goes in as a pull request that adds one file to `Sources/NotchedProfiles/Profiles/`; the "Submit a profile" issue form opens the review for a contributor without git, and the maintainer opens the pull request. A profile is too large for the issue body, which GitHub limits to 65,536 characters (the published hand fit is 215,085 bytes), so the form takes the file as an attachment (renamed to end in `.txt`, or zipped) or a link to a gist, and the digest from the first line of `notched show FILE`. The maintainer runs `notched show` on the downloaded file and compares the digest. The pull request template carries the checklist. A question about a profile that fails validation, or about a measuring session that went wrong, goes in the "Profile or measurement question" issue form.
 
 Before opening either:
 
@@ -200,4 +202,6 @@ A row of [`models.json`](../Sources/NotchedProfiles/Catalogue/models.json) is a 
 1. Add the source under `sources`: publisher, title, `read` as the day it was read, what it `supports`, `dated` as the source gives it when the page prints a date (leave it out otherwise), `url` (required), and `quote` when one run of the page's text carries the value; check the quote against the page as served. List sources in id order; `notched validate` reports `sources-unsorted` otherwise.
 2. Add the model with its `identifierSources`. Add `panel` or `expectedCutout` only when a cited source states the value; otherwise leave the key out, and the table shows `not sourced`. Source id lists are sorted.
 3. Write the file in [canonical form](definition.md#model-catalogue) (sorted keys, two-space indent, arrays and objects of scalars on one line, one final newline) and check it with `notched validate Sources/NotchedProfiles/Catalogue/models.json`. The expected kind is documentary: it never replaces a measured outline.
+
+   The path in step 3 needs a checkout of the repository: with a release archive the command exits 1 with `cannot read`. The archive holds the same file as `Notched_NotchedProfiles.bundle/Catalogue/models.json`, beside `notched`, and `notched validate` accepts that path. For profiles, `notched release-assets --profiles Notched_NotchedProfiles.bundle/Profiles` works the same way; that folder also holds a `README.md`, which `release-assets` ignores.
 4. Regenerate the table from the repository root: `notched coverage --markdown --records records > docs/coverage.md`. The same step is needed after adding a profile or a record, since the table lists both; a test fails when `docs/coverage.md` differs from the command's output.

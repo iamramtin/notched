@@ -52,7 +52,7 @@ notched export vectors/profile-synthetic-seed.json --format svg-path --offset 8
 M 1704.000 0.000 L 1704.000 0.250 L 1704.000 0.500 L 1704.000 0.750 L 1704.000 1.000 …
 ```
 
-The path is in panel pixels, y down, one line long. `--format svg` writes a whole SVG document, and `--out FILE` writes to a file.
+The path is in panel pixels, y down, one line long. `--format svg` writes a whole SVG document, and `--out FILE` writes to a file. [`definition.md`](definition.md#derived-geometry) says which operation each form records.
 
 ## How much room is there beside the notch, and how do offsets change its area?
 
@@ -178,7 +178,7 @@ notched validate Sources/NotchedProfiles/Catalogue/models.json
 Sources/NotchedProfiles/Catalogue/models.json: valid catalogue, 21 models
 ```
 
-The same check names the problem that breaks a rule the schema cannot express, such as `unknown-source` or `not-canonical`. A catalogue file of any other name is used with `notched coverage --catalogue FILE`.
+The same check names the problem that breaks a rule the schema cannot express, such as `unknown-source` or `not-canonical`. A catalogue file of any other name is used with `notched coverage --catalogue FILE`. The path is relative to a checkout of the repository; from a release archive the file is `Notched_NotchedProfiles.bundle/Catalogue/models.json`, beside `notched`.
 
 ## The same from Swift
 

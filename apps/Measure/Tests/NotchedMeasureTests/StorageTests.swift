@@ -316,7 +316,8 @@ extension StorageTests {
 /// The storage root is bound per test, so the suites that use it can run together without sharing a folder.
 extension StorageTests {
   /// Many tasks each save a seed under their own temporary root at the same time: each reads back only its own, and
-  /// nothing reaches the real Application Support folder.
+  /// none of their `Parallel` seeds reaches the real Application Support folder. This looks for this test's own names
+  /// only; a check of the whole folder runs outside the test process, before it starts and after it exits.
   @Test func storageTestsRunTogetherAgainstTheirOwnRoots() async throws {
     let count = 8
     #expect(Storage.rootOverride == nil)
@@ -348,5 +349,10 @@ extension StorageTests {
       #expect(one[2].hasPrefix("Parallel"), "only its own seed is in its folder: \(one)")
     }
     #expect(Set(found.map { $0[1] }).count == count, "every task read back its own seed")
+    let realSeeds = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+      .appendingPathComponent("Notched Measure/seeds", isDirectory: true)
+    let leaked = ((try? FileManager.default.contentsOfDirectory(atPath: realSeeds.path)) ?? [])
+      .filter { $0.hasPrefix("Parallel") }
+    #expect(leaked.isEmpty, "seeds reached the real folder: \(leaked)")
   }
 }

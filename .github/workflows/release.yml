@@ -51,7 +51,7 @@ jobs:
   assets-macos:
     name: Release assets and stage (macOS)
     needs: check
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 45
     env:
       TAG: ${{ github.ref_name }}
@@ -59,9 +59,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Select Xcode
-        run: sudo xcode-select -s /Applications/Xcode_16.4.app
       - run: swift --version
+      - run: xcodebuild -version
       - run: swift test -c release
       - name: Build
         run: |

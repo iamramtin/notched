@@ -54,15 +54,14 @@ jobs:
 
   macos:
     name: macOS (all modules, apps, examples)
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Select Xcode
-        run: sudo xcode-select -s /Applications/Xcode_16.4.app
       - run: swift --version
+      - run: xcodebuild -version
       - run: swift test -c release
       - name: Build and test the examples
         run: swift test --package-path Examples -c release
@@ -76,6 +75,8 @@ jobs:
         run: |
           swift build
           swift test
+      - name: No test wrote to the Notched Measure folder
+        run: test ! -e "$HOME/Library/Application Support/Notched Measure"
       - name: Release assets
         run: |
           swift run -c release notched release-assets --out release-assets

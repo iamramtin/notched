@@ -317,7 +317,7 @@ extension StorageTests {
 extension StorageTests {
   /// Many tasks each save a seed under their own temporary root at the same time: each reads back only its own, and
   /// none of their `Parallel` seeds reaches the real Application Support folder. This looks for this test's own names
-  /// only; a check of the whole folder runs outside the test process, before it starts and after it exits.
+  /// only; in CI, a step after the tests fails if the Notched Measure folder exists.
   @Test func storageTestsRunTogetherAgainstTheirOwnRoots() async throws {
     let count = 8
     #expect(Storage.rootOverride == nil)

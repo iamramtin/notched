@@ -76,6 +76,7 @@ jobs:
           swift build
           swift test
       - name: No test wrote to the Notched Measure folder
+        if: ${{ !cancelled() }}
         run: test ! -e "$HOME/Library/Application Support/Notched Measure"
       - name: Release assets
         run: |

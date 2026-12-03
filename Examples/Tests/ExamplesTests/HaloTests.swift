@@ -138,3 +138,40 @@ private func measured() throws -> Profile { try promoted(try syntheticSeed(), to
         """)
   }
 }
+
+/// Pictures for the documentation, written only when `NOTCHED_DOC_IMAGES` names a folder: the ring round a simulated
+/// housing, once from the outline that matches it and once from an outline moved 4 px to the left.
+@Suite(
+  .enabled(
+    if: ProcessInfo.processInfo.environment["NOTCHED_DOC_IMAGES"] != nil,
+    "set NOTCHED_DOC_IMAGES to write the documentation's pictures"))
+struct HaloDocImageTests {
+  @MainActor
+  private func render(housing: Notch, ring: Notch) throws -> CGImage {
+    let window = housing.screenRect(padding: haloPadding)
+    let drawn = try ring.ring(6, 14)
+    let view = ZStack {
+      Color(white: 0.12)
+      DesignShape(housing.outline, frame: housing.frame(padding: haloPadding)).fill(Color.black)
+      HaloView(notch: housing, ring: drawn)
+    }
+    .frame(width: window.width, height: window.height)
+    .environment(\.colorScheme, .dark)
+    let renderer = ImageRenderer(content: view)
+    renderer.scale = 4
+    return try #require(renderer.cgImage)
+  }
+
+  @Test @MainActor func writesTheEvenAndTheUnevenRing() throws {
+    let folder = URL(fileURLWithPath: try #require(ProcessInfo.processInfo.environment["NOTCHED_DOC_IMAGES"]))
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let matching = try #require(Notch(display: display(), profiles: [try measured()]))
+    var moved = try measured()
+    moved.contour = moved.contour.map { ContourVertex(x: $0.x - 4, y: $0.y, sigma: $0.sigma) }
+    let off = try #require(Notch(display: display(), profiles: [try moved.sealed()]))
+    for (name, ring) in [("halo-even.png", matching), ("halo-uneven.png", off)] {
+      let image = try render(housing: matching, ring: ring)
+      try writePNG(image, to: folder.appendingPathComponent(name))
+    }
+  }
+}

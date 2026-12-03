@@ -1,3 +1,4 @@
+import AppKit
 import CoreGraphics
 import Foundation
 import ImageIO
@@ -83,6 +84,25 @@ struct DocImageTests {
     return try #require(renderer.cgImage)
   }
 
+  /// `view` drawn by AppKit into a bitmap with the CPU, in a window that is never shown. ImageRenderer's pixels for the
+  /// cards differ by one here and there from one process to the next; this path gives the same bytes every time.
+  @MainActor
+  private func renderOnTheCPU<V: View>(_ view: V) throws -> CGImage {
+    _ = NSApplication.shared
+    let host = NSHostingView(
+      rootView: view.padding(20).transaction {
+        $0.animation = nil
+        $0.disablesAnimations = true
+      })
+    host.frame = CGRect(origin: .zero, size: host.fittingSize)
+    let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
+    window.contentView = host
+    host.layoutSubtreeIfNeeded()
+    let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+    host.cacheDisplay(in: host.bounds, to: rep)
+    return try #require(rep.cgImage)
+  }
+
   /// All the pictures in one test, in a fixed order: tests run in any order, and the order the views are first drawn in
   /// can change a pixel here and there.
   @Test @MainActor func writesThePictures() throws {
@@ -96,14 +116,14 @@ struct DocImageTests {
     for (stage, name) in [
       (Stage.box, "notchfit-hud.png"), (.corners, "notchfit-corners.png"), (.detail, "notchfit-detail.png"),
     ] {
-      try writeDocImage(try render(HUDCard(hud: cards.staged(stage).hud)), name)
+      try writeDocImage(try renderOnTheCPU(HUDCard(hud: cards.staged(stage).hud)), name)
     }
     let review = cards.staged(.review)
     let context = ReviewContext(
       display: "Built-in Retina Display · Mac17,2 · 1512 × 982 pt (default size)",
       seedPath: "~/Library/Application Support/Notched Measure/seeds/Mac17,2-3024x1964.json",
       previousName: "Mac17,2-3024x1964.previous.json")
-    try writeDocImage(try render(ReviewCard(session: review, context: context)), "notchfit-review.png")
+    try writeDocImage(try renderOnTheCPU(ReviewCard(session: review, context: context)), "notchfit-review.png")
   }
 
   /// One fixed housing and three fits against it: a pixel too big, snug, and a pixel too small.

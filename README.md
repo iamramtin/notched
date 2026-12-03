@@ -67,7 +67,7 @@ xattr -dr com.apple.quarantine notched-0.4.0
 
 Then link `notched` and `notched-mcp` from `notched-0.4.0/` as above. The folder keeps the profiles bundle beside them.
 
-### Your machine
+### This machine
 
 ```sh
 notched identify
@@ -109,7 +109,7 @@ The output is the Mac's own, so it differs from one model to the next. The field
 
 `notched help` lists every command, and `notched help report` shows one command's options.
 
-### Your notch against its profile
+### This notch against its profile
 
 `notched identify` lists under a display each published profile for it, most trusted first. On a Mac with a published profile, `notched compare` sets that profile's box against the rectangle this Mac reports, edge by edge, in panel pixels:
 
@@ -127,9 +127,9 @@ notched compare Mac17,2-3024x1964-hand-fit-2026-11-07
 notched: profile Mac17,2-3024x1964-hand-fit-2026-11-07 is for model Mac17,2, panel 3024×1964, vendor 1552, product 41052; record reported-Mac15,13-2880x1864-25F84-2880x1864-1440x932-60hz is for model Mac15,13, panel 2880×1864, vendor 1552, product 41045
 ```
 
-The command exits with status 2 in that case. With a matching profile it prints the difference per edge, profile minus record, and exits 0 whatever the figures are. [`docs/recipes.md`](docs/recipes.md#how-does-a-profile-compare-with-what-macos-reports) shows the output with a synthetic pair, where every difference is +0.000. A real pair does not give zeros: macOS reports a rectangle in points, a hand fit is set by eye in whole panel pixels, and the rectangle has square corners where the housing's are rounded, so the profile's edges are not expected to equal the rectangle's, and the figures are never a pass mark. [`docs/checking.md`](docs/checking.md#your-notch-against-its-profile) reads each figure. [`docs/checking.md`](docs/checking.md#on-a-mac-with-no-profile-yet) covers a Mac with no profile.
+The command exits with status 2 in that case. With a matching profile it prints the difference per edge, profile minus record, and exits 0 whatever the figures are. [`docs/recipes.md`](docs/recipes.md#how-does-a-profile-compare-with-what-macos-reports) shows the output with a synthetic pair, where every difference is +0.000. A real pair does not give zeros: macOS reports a rectangle in points, a hand fit is set by eye in whole panel pixels, and the rectangle has square corners where the housing's are rounded, so the profile's edges are not expected to equal the rectangle's, and the figures are never a pass mark. [`docs/checking.md`](docs/checking.md#this-notch-against-its-profile) reads each figure. [`docs/checking.md`](docs/checking.md#on-a-mac-with-no-profile-yet) covers a Mac with no profile.
 
-### See the outline on your screen
+### See the outline on screen
 
 NotchFit draws a dotted outline over the notch, and NotchHalo draws a ring round it. Both need the notch's display at its default size. NotchFit is signed with a certificate made once, which [`docs/checking.md`](docs/checking.md#one-time-setup) walks through. With a built, signed NotchFit:
 

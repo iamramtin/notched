@@ -1,4 +1,4 @@
-# Check a profile on your Mac
+# Check a profile on this Mac
 
 For someone who has just installed Notched and wants to know how far to trust its outline on their own Mac. The page walks from a one-time signing certificate to a dotted outline and a ring drawn over the notch, and says what each misfit means. It also covers a Mac that has no profile yet, and a Mac that has no notch.
 
@@ -40,7 +40,7 @@ All three apply to NotchFit and to Notched Measure, in System Settings > Display
 - **True Tone off.** True Tone shifts the screen's colours with the room's light, which changes the colour of the dots and of the grey between them.
 - **Automatic brightness off.** A brightness that changes during a check changes how visible the housing's edge is.
 
-## Your machine
+## This machine
 
 ```sh
 notched identify
@@ -50,9 +50,9 @@ notched identify
 Built-in Retina Display (1, main): Mac15,13, panel 2880×1864, vendor 1552, product 41045, mode 2880×1864, reported rectangle 156.0×28.0 pt at (642.0, 0.0)
 ```
 
-Under the display line, each published profile for the Mac is listed with its status, most trusted first. This Mac has none. On a Mac17,2, the 14-inch MacBook Pro (M5), the published seed is listed as `  profile Mac17,2-3024x1964-hand-fit-2026-11-07: seed (not authoritative)`. `notched report` prints what macOS reports in full, and the [README](../README.md#your-machine) describes the fields.
+Under the display line, each published profile for the Mac is listed with its status, most trusted first. This Mac has none. On a Mac17,2, the 14-inch MacBook Pro (M5), the published seed is listed as `  profile Mac17,2-3024x1964-hand-fit-2026-11-07: seed (not authoritative)`. `notched report` prints what macOS reports in full, and the [README](../README.md#this-machine) describes the fields.
 
-## Your notch against its profile
+## This notch against its profile
 
 ```sh
 notched compare Mac17,2-3024x1964-hand-fit-2026-11-07
@@ -106,7 +106,7 @@ The picture is simulated, not a photograph. A good fit shows dots touching the h
 
 ![Simulated: NotchHalo's ring round the same housing, drawn from an outline moved 4 px to the left, with a narrower gap on the left and a wider one on the right](images/halo-uneven.png)
 
-## What these checks cannot tell you
+## What these checks cannot show
 
 The screen's corners are not part of a profile, so neither check says anything about them. A visual check is not a measurement: it never changes a profile's status, and a seed stays a seed however well the dots sit. [Measuring](measuring.md) covers what raises a status.
 

@@ -137,7 +137,7 @@ struct DocImageTests {
     let row = HStack(alignment: .top, spacing: 24) {
       HousingPicture(housing: snug, fit: wide, caption: "1 px too big: grey shows")
       HousingPicture(housing: snug, fit: snug, caption: "Snug: dots touch the housing")
-      HousingPicture(housing: snug, fit: small, caption: "1 px too small: dots hidden")
+      HousingPicture(housing: snug, fit: small, caption: "1 px too small: side dots hidden")
     }
     .padding(12)
     .background(Color(white: 0.12))

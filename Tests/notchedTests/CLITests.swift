@@ -1547,11 +1547,12 @@ private func readFileBytes(_ path: String) throws -> [UInt8] {
   }
 }
 
-/// The commands the contribution and review guides, the issue forms, and the pull request template show name real
+/// The commands the README, the checking, contribution, and review guides, the issue forms, and the pull request template show name real
 /// subcommands and real flags.
 @Suite struct GuideCommandTests {
   private static let texts = [
-    "docs/contributing-profiles.md", "docs/reviewing-profiles.md", ".github/pull_request_template.md",
+    "README.md", "docs/checking.md", "docs/contributing-profiles.md", "docs/reviewing-profiles.md",
+    ".github/pull_request_template.md",
     ".github/ISSUE_TEMPLATE/bug_report.yml", ".github/ISSUE_TEMPLATE/profile.yml",
     ".github/ISSUE_TEMPLATE/submit-profile.yml", ".github/ISSUE_TEMPLATE/submit-record.yml",
   ]
@@ -1562,7 +1563,12 @@ private func readFileBytes(_ path: String) throws -> [UInt8] {
     guard words.first == "notched" else { return nil }
     let end = words.firstIndex { $0 == "|" || $0 == ">" } ?? words.count
     let used = words[1..<end]
-    guard let sub = used.first else { return nil }
+    guard var sub = used.first else { return nil }
+    // `notched help SUB` names SUB; a bare `notched help` is the overview and names nothing to check
+    if sub == "help" {
+      guard let named = used.dropFirst().first, !named.hasPrefix("-") else { return nil }
+      sub = named
+    }
     return (sub, used.filter { $0.hasPrefix("--") })
   }
 

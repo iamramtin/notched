@@ -1,6 +1,6 @@
 # Recipes
 
-The command line, one question at a time. Each output below is real: `identify` from a MacBook Pro with a 3024 × 1964 panel, and the rest from the synthetic test profile in `vectors/`, which describes no real display. Build the command line with `swift build -c release` and run it as `.build/release/notched`, or put that folder on the path. Every command also takes `--json`.
+The command line, one question at a time. For anyone who has `notched` installed ([README](../README.md#install)) and wants one command's output. Each output below is real: `identify` is from a MacBook Air 15-inch (M3) with a 2880 × 1864 panel, so it differs from one Mac to the next, and the rest are from the synthetic test profile in `vectors/`, which describes no real display. Every command also takes `--json`.
 
 ## Does this Mac have a notch, and is there a profile for it?
 
@@ -9,10 +9,10 @@ notched identify
 ```
 
 ```
-Built-in Retina Display (1, main): Mac17,2, panel 3024×1964, vendor 1552, product 41052, mode 3024×1964, reported rectangle 185.0×32.0 pt at (665.0, 0.0)
+Built-in Retina Display (1, main): Mac15,13, panel 2880×1864, vendor 1552, product 41045, mode 2880×1864, reported rectangle 156.0×28.0 pt at (642.0, 0.0)
 ```
 
-The reported rectangle is the one macOS gives. Under each display come the published profiles for it, most trusted first, and with `--profiles DIR` those in a folder too; none is published for that Mac yet, so none is listed.
+The reported rectangle is the one macOS gives. Under each display come the published profiles for it, most trusted first, and with `--profiles DIR` those in a folder too; none is published for this Mac, so none is listed. On a 14-inch MacBook Pro (M5), a second line names the published seed: `  profile Mac17,2-3024x1964-hand-fit-2026-11-07: seed (not authoritative)`.
 
 ## Is this profile valid, and how far can it be trusted?
 

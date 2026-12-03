@@ -54,41 +54,21 @@ tar xzf notched-0.4.0-macos-arm64.tar.gz
 
 Not run: the workflows on GitHub, the artifact uploads and downloads, `gh release create` and `gh release upload`. The macOS jobs use the `macos-26` image's default Xcode, read from the image's list of installed versions and not checked on a runner. No macOS job builds with Xcode 16 or Swift 6.0; Swift 6.0 is exercised only by the Linux `swift:6.0.3` job, on the portable modules.
 
-## Signing Notched Measure
+## Signing the apps
 
-`apps/Measure/scripts/build-app.sh` signs the app with a stable identity and the Hardened Runtime. It never signs ad hoc: an ad-hoc signature changes with every build, and macOS keys its per-app settings to the signature. The app needs no permissions: it draws on the screen and reads display facts, and never captures the screen.
-
-Use an Apple Development certificate if there is one. Otherwise create a self-signed one:
-
-1. Open Keychain Access, then Keychain Access > Certificate Assistant > Create a Certificate.
-2. Name it (for example `Notched Development`), choose Identity Type "Self-Signed Root" and Certificate Type "Code Signing", and create it.
-3. Check that it is listed:
-
-   ```sh
-   security find-identity -v -p codesigning
-   ```
-
-Then build and open the app:
+`apps/Measure/scripts/build-app.sh` and `apps/NotchFit/scripts/build-app.sh` sign each app with a stable identity from `NOTCHED_SIGN_IDENTITY` and the Hardened Runtime, and never ad hoc. The identity is a certificate made once; [`docs/checking.md`](docs/checking.md#one-time-setup) walks through making and checking it. Both apps need no permissions, and neither captures the screen. Build and open each from its folder:
 
 ```sh
-cd apps/Measure
-NOTCHED_SIGN_IDENTITY="Notched Development" sh scripts/build-app.sh
-open "build/Notched Measure.app"
+(cd apps/Measure && NOTCHED_SIGN_IDENTITY="Notched Development" sh scripts/build-app.sh)
+open "apps/Measure/build/Notched Measure.app"
 ```
-
-The script refuses to run without `NOTCHED_SIGN_IDENTITY`.
-
-## Signing NotchFit
-
-`apps/NotchFit/scripts/build-app.sh` signs NotchFit exactly as Notched Measure is signed: a stable identity from `NOTCHED_SIGN_IDENTITY`, the Hardened Runtime, never ad hoc. It needs no permissions: it draws over the notch, reads display facts, and writes one file under `~/Library/Application Support/Notched Measure/seeds`. It asks once for a handle, which it remembers; `--handle NAME` sets it without asking.
 
 ```sh
-cd apps/NotchFit
-NOTCHED_SIGN_IDENTITY="Notched Development" sh scripts/build-app.sh
-open "build/NotchFit.app"
+(cd apps/NotchFit && NOTCHED_SIGN_IDENTITY="Notched Development" sh scripts/build-app.sh)
+open "apps/NotchFit/build/NotchFit.app"
 ```
 
-`--seeds DIR` reads and writes seeds in `DIR` instead, for trying it out: `open build/NotchFit.app --args --seeds /tmp/seeds`.
+Each script refuses to run without `NOTCHED_SIGN_IDENTITY`. NotchFit writes one file under `~/Library/Application Support/Notched Measure/seeds`, and asks once for a handle, which it remembers; `--handle NAME` sets it without asking. `--seeds DIR` reads and writes seeds in `DIR` instead, for trying it out: `open build/NotchFit.app --args --seeds "$(mktemp -d)"`.
 
 ## Checks on hardware
 
@@ -110,7 +90,7 @@ The checks below need a Mac with a notch.
 
 ### Measure app
 
-Build it signed (see Signing Notched Measure), then on the built-in display at its default size:
+Build it signed (see [Signing the apps](#signing-the-apps)), then on the built-in display at its default size:
 
 | Check | How | Expected |
 | --- | --- | --- |
@@ -134,7 +114,7 @@ Build it signed (see Signing Notched Measure), then on the built-in display at i
 
 ### NotchFit app
 
-Build it signed (see Signing NotchFit), then on the built-in display at its default size, with True Tone off:
+Build it signed (see [Signing the apps](#signing-the-apps)), then on the built-in display at its default size, with True Tone off:
 
 | Check | How | Expected |
 | --- | --- | --- |

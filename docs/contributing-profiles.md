@@ -26,7 +26,7 @@ No sample evidence ships with Notched. `vectors/` holds no trial log, panel desc
 
 Rung 1 needs a Mac with a built-in display and the `notched` program. The default display size is not required: a record is made for the mode the display is in.
 
-1. Get `notched`: unpack a release archive (see [Releasing](../CONTRIBUTING.md#releasing); the archive is for macOS on Apple silicon and holds `notched`, `notched-mcp` and `Notched_NotchedProfiles.bundle`, which stay together), or build it from a checkout with `swift build -c release`, which writes `.build/release/notched`. Run it as `.build/release/notched`, or add its folder to `PATH`; the steps below write `notched`. The release binaries are not notarised, so macOS can refuse to open files from a downloaded archive. Removing the quarantine mark from the extracted binaries is the user's own decision: `xattr -d com.apple.quarantine notched notched-mcp` does it, and prints `No such xattr` for a file that was not marked.
+1. Get `notched` and put it on the `PATH`, from a checkout or a release archive, as the [README's install step](../README.md#install) shows. The steps below write `notched`.
 2. Check that the built-in display is listed, with the Mac's model identifier:
 
    ```sh
@@ -59,7 +59,7 @@ One record is kept per mode and OS build. Switch the display to another mode in 
 
 ## Hand fit
 
-Rung 2 makes a seed with NotchFit, which draws a dotted outline over the notch and sets it against the housing by eye. Build and sign it ([Signing NotchFit](../CONTRIBUTING.md#signing-notchfit)), then follow [`demo.md`](demo.md), with the details in [`measuring.md`](measuring.md#the-seed). NotchFit asks once for a handle and saves the seed as `seeds/<model>-<width>x<height>.json` under `~/Library/Application Support/Notched Measure`, or a hole fit as `seeds/<model>-<width>x<height>.hole.json`.
+Rung 2 makes a seed with NotchFit, which draws a dotted outline over the notch and sets it against the housing by eye. Build and sign it ([Signing the apps](../CONTRIBUTING.md#signing-the-apps)), then follow [`checking.md`](checking.md#on-a-mac-with-no-profile-yet), with the details in [`measuring.md`](measuring.md#the-seed). NotchFit asks once for a handle and saves the seed as `seeds/<model>-<width>x<height>.json` under `~/Library/Application Support/Notched Measure`, or a hole fit as `seeds/<model>-<width>x<height>.hole.json`.
 
 ```sh
 notched validate seed.json

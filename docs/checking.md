@@ -20,6 +20,8 @@ Use an Apple Development certificate if there is one. Otherwise create a self-si
 
    The listing has a numbered line with the certificate's hash and `"Notched Development"` in quotes, and ends with the number of valid identities found.
 
+### Build NotchFit
+
 Build NotchFit with the certificate's name:
 
 ```sh
@@ -30,7 +32,16 @@ Build NotchFit with the certificate's name:
 built build/NotchFit.app
 ```
 
-The script refuses to run without `NOTCHED_SIGN_IDENTITY`. Notched Measure builds the same way from `apps/Measure`, and opens as `build/Notched Measure.app`.
+The script refuses to run without `NOTCHED_SIGN_IDENTITY`.
+
+### Build Notched Measure
+
+Notched Measure builds the same way, from `apps/Measure`, and opens as `build/Notched Measure.app`:
+
+```sh
+(cd apps/Measure && NOTCHED_SIGN_IDENTITY="Notched Development" sh scripts/build-app.sh)
+open "apps/Measure/build/Notched Measure.app"
+```
 
 ## Display conditions
 
@@ -60,13 +71,13 @@ notched compare Mac17,2-3024x1964-hand-fit-2026-11-07
 
 On a Mac17,2 the command reads the Mac's own record and the profile, and prints the difference for each edge: `left`, `top`, `right`, `bottom`, `width`, and `height`. Each is the profile's edge minus the record's, in panel pixels, with x to the right and y down. A positive `right` means the profile reaches further right than the rectangle macOS reports, and a positive `bottom` means it reaches lower. [Recipes](recipes.md#how-does-a-profile-compare-with-what-macos-reports) shows the full output.
 
-On a Mac of another panel the command refuses and exits 2. This Mac prints:
+On a Mac of another panel the command refuses and exits 2. On this Mac, a Mac15,13, the profile of the Mac17,2 is refused with:
 
 ```
 notched: profile Mac17,2-3024x1964-hand-fit-2026-11-07 is for model Mac17,2, panel 3024×1964, vendor 1552, product 41052; record reported-Mac15,13-2880x1864-25F84-2880x1864-1440x932-60hz is for model Mac15,13, panel 2880×1864, vendor 1552, product 41045
 ```
 
-A difference is expected and is not a fault. The command compares two different things: a rectangle macOS reports in points, and an outline fitted to the housing's real corners, so the two agree on neither edge position nor shape. The command prints figures, never a verdict, and exits 0 whatever they are, so a script reads the numbers and decides. A profile is a claim about the display, and its `status` says how far to trust it.
+A difference is expected and is not a fault. The command compares two different things: a rectangle macOS reports in points, and an outline fitted to the housing's real corners, so the two agree on neither edge position nor shape. Which edges differ, and by how much, depends on the Mac and the profile. The command prints figures, never a verdict, and exits 0 whatever they are, so a script reads the numbers and decides. A profile is a claim about the display, and its `status` says how far to trust it.
 
 ## See the outline
 
@@ -79,7 +90,7 @@ SEEDS=$(mktemp -d)
 open apps/NotchFit/build/NotchFit.app --args --seeds "$SEEDS"
 ```
 
-It starts at the rectangle macOS reports. Press ← until the dots touch the housing, then judge the fit. Esc closes it without saving. Then draw the ring from the saved seed, or from a published seed with `--allow-seed`:
+It starts at the rectangle macOS reports. Press ← until the dots touch the housing, then judge the fit. Esc asks before closing, and a second Esc closes it without saving. Then draw the ring from the saved seed, or from a published seed with `--allow-seed`:
 
 ```sh
 swift run -c release --package-path Examples NotchHalo --profiles "$SEEDS" --allow-seed
@@ -91,7 +102,7 @@ seed · hand fit
 
 A click or Esc quits. A seed in the real folder, `~/Library/Application Support/Notched Measure/seeds`, is read too, and the newest of equally trusted seeds wins, so it can be the one drawn instead of the one in `$SEEDS`.
 
-![Simulated: the lower left corner of NotchFit's dotted outline at 8 times its size against a fixed black housing. One pixel too big leaves grey between the dots and the housing, snug has the dots touching it, and one pixel too small hides the dots.](images/notchfit-dots.png)
+![Simulated: the lower left corner of NotchFit's dotted outline at 8 times its size against a fixed black housing. One pixel too big leaves grey between the dots and the housing, snug has the dots touching it, and one pixel too small hides the dots along the side while the bottom row, at the same depth, still shows.](images/notchfit-dots.png)
 
 The picture is simulated, not a photograph. A good fit shows dots touching the housing all the way round, no dot vanishing, and an even gap between the ring and the housing.
 
@@ -102,9 +113,11 @@ The picture is simulated, not a photograph. A good fit shows dots touching the h
 | The ring's gap is wider on one side | The outline is too big on that side |
 | The ring's gap is narrower on one side | The outline is too small on that side |
 
-![Simulated: NotchHalo's ring round a black housing with an even 6 px gap on every side. The caption belongs to the synthetic test profile](images/halo-even.png)
+Both ring pictures are simulated from the synthetic test profile, captioned `seed · hand fit` as this page's command prints, and no measurement stands behind them.
 
-![Simulated: NotchHalo's ring round the same housing, drawn from an outline moved 4 px to the left, with a narrower gap on the left and a wider one on the right](images/halo-uneven.png)
+![Simulated: NotchHalo's ring round the lower part of a black housing with an even 6 px gap on every side, under the caption seed · hand fit](images/halo-even.png)
+
+![Simulated: NotchHalo's ring round the same housing's lower part, drawn from an outline moved 4 px to the left, with a wider gap on the left and a narrower one on the right, under the caption seed · hand fit](images/halo-uneven.png)
 
 ## What these checks cannot show
 
@@ -112,16 +125,28 @@ The screen's corners are not part of a profile, so neither check says anything a
 
 ## On a Mac with no profile yet
 
-NotchFit makes the first seed. Open it as above, and fit in four steps:
+NotchFit makes the first seed. Unlike the check above, this walkthrough saves into the real seeds folder, `~/Library/Application Support/Notched Measure/seeds`, so that the seed is kept. Open NotchFit without `--seeds`:
+
+```sh
+open apps/NotchFit/build/NotchFit.app
+```
+
+NotchFit asks once for a handle, which it remembers; `--args --handle NAME` sets it without asking. Fit in four steps:
 
 1. **Box.** Press ← until the dots touch the housing on both sides, and ↓ or ↑ for the depth, then Return.
 2. **Corners.** Press → or ↑ ↓ until the dots follow the housing round each corner, then Return.
 3. **Shoulders.** Press → from 0 px until the dots follow the housing where it meets the top edge, then Return.
 4. **Review.** Read the values, the file, and `seed`, then Return to save.
 
-   ![Simulated: NotchFit's review card on a Mac17,2 test display, listing centre, width, depth, corners, shoulders, the file it saves to, and the status seed](images/notchfit-review.png)
+   ![Simulated: NotchFit's review card on a Mac17,2 test display, listing centre, width, depth, corners, shoulders, the file it saves to in the default seeds folder, and the status seed. With `--seeds`, the card names that folder instead](images/notchfit-review.png)
 
-The seed goes to `<model>-<width>x<height>.json` in the seeds folder, which is `$SEEDS` here. A seed already there is kept as `<model>-<width>x<height>.previous.json`. Check it with `notched validate` and `notched show`, then repeat the checks above. The published seed for a Mac17,2 reads like this:
+The seed goes to `<model>-<width>x<height>.json` in the seeds folder. A seed already there is kept as `<model>-<width>x<height>.previous.json`, and NotchFit asks before replacing it. To undo, delete the new file, and move `.previous.json` back to its name if a seed was replaced. For a Mac15,13:
+
+```sh
+rm ~/Library/Application\ Support/Notched\ Measure/seeds/Mac15,13-2880x1864.json
+```
+
+NotchHalo reads that folder by default, so `swift run -c release --package-path Examples NotchHalo --allow-seed` draws the ring from the new seed. Check the file with `notched validate` and `notched show`, then repeat the checks above. The published seed for a Mac17,2 reads like this:
 
 ```sh
 notched show Sources/NotchedProfiles/Profiles/Mac17,2-3024x1964-hand-fit-2026-11-07.json

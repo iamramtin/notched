@@ -9,11 +9,11 @@ What a profile made this way says, and does not say, is set out under [Claims](#
 ## Before a session
 
 - **Room.** Dark, with no lamp reflected in the screen.
-- **Display.** The built-in display at its default size (System Settings > Displays), so each screen pixel sits on one panel pixel. True Tone and automatic brightness off. Brightness fixed for the session.
+- **Display.** The [display conditions](checking.md#display-conditions) of the checks, and brightness fixed for the session.
 - **Posture.** About 50 cm from the screen, one eye open, the other closed or covered, the same eye for the whole session.
 - **Glass.** The app asks once whether the display has glossy or nano-texture glass. Reflection alignment needs glossy glass.
 
-Build and open the app (see [Signing the apps](../CONTRIBUTING.md#signing-the-apps)), enter a handle, and choose the glass.
+Build and open the app ([Build Notched Measure](checking.md#build-notched-measure) has the commands, after the one-time certificate), enter a handle, and choose the glass.
 
 ## The seed
 

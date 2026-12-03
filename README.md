@@ -17,7 +17,7 @@ Notched exists because masking the notch needs a shape, and a guessed rectangle 
 
 ## Quick start
 
-Six steps take a new user from nothing to a check of their own Mac's notch. Each step keeps to the essentials and links the page that has the rest.
+Five steps take a new user from nothing to a check of their own Mac's notch, and [Where next](#where-next) lists the rest of the docs. Each step keeps to the essentials and links the page that has the rest.
 
 ### Install
 
@@ -39,7 +39,13 @@ To run `notched` from any folder, link both programs into a folder on the `PATH`
 
 ```sh
 mkdir -p ~/.local/bin
-ln -sf "$PWD/.build/release/notched" "$PWD/.build/release/notched-mcp" ~/.local/bin/
+ls -l ~/.local/bin
+```
+
+`ls -l` lists what the folder holds already, and prints nothing for an empty folder. `ln -s` never replaces a link, so it stops with `File exists` for a name that is taken. If that happens, `ls -l` shows where the old link points, and the old link can be removed before linking again. Then link and put the folder on the `PATH`:
+
+```sh
+ln -s "$PWD/.build/release/notched" "$PWD/.build/release/notched-mcp" ~/.local/bin/
 echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc
 source ~/.zshrc
 notched --version
@@ -49,15 +55,18 @@ notched --version
 0.4.0
 ```
 
-The programs read the published profiles from `Notched_NotchedProfiles.bundle`, which sits beside the real file in `.build/release`. A link finds it there. A copied `notched` needs the bundle copied beside it, or it stops with `the published model catalogue is not found; pass --catalogue FILE`. A link breaks when the clone moves or `.build` is removed.
+The programs read the published profiles from `Notched_NotchedProfiles.bundle`, which sits beside the real file in `.build/release`. A link finds it there. A copied `notched` without the bundle finds no published profile: `identify` lists none, `compare` reports a profile id as not found, and `coverage` stops with `the published model catalogue is not found; pass --catalogue FILE`. Commands given a file path, such as `notched validate vectors/profile-synthetic-seed.json`, still work. Copy the bundle beside a copied `notched` to restore the profiles. A link breaks when the clone moves or `.build` is removed.
 
 To remove the install, delete the two links and the `export PATH` line from `~/.zshrc`:
 
 ```sh
 rm ~/.local/bin/notched ~/.local/bin/notched-mcp
+sed -i '' '/^export PATH="\$HOME\/\.local\/bin:\$PATH"$/d' ~/.zshrc
 ```
 
-**Release archive.** A release also has `notched-0.4.0-macos-arm64.tar.gz` for Apple silicon, with a `SHA256SUMS` file. The programs in it are not notarised, so macOS can refuse to open them after a download. Check the download, unpack it, and, remove, at the user's own decision, the quarantine mark from the unpacked folder:
+The `sed` line deletes only the line the install added. `~/.local/bin` stays, and `rmdir ~/.local/bin` removes it when it is empty.
+
+**Release archive.** A release also has `notched-0.4.0-macos-arm64.tar.gz` for Apple silicon, with a `SHA256SUMS` file. The programs in it are not notarised, so macOS can refuse to open them after a download. Check the download and unpack it. Removing the quarantine mark from the unpacked folder is the user's own decision:
 
 ```sh
 shasum -a 256 -c SHA256SUMS
@@ -76,6 +85,8 @@ notched identify
 ```
 Built-in Retina Display (1, main): Mac15,13, panel 2880×1864, vendor 1552, product 41045, mode 2880×1864, reported rectangle 156.0×28.0 pt at (642.0, 0.0)
 ```
+
+Under the display line, `identify` lists each published profile for the Mac, for example `  profile Mac17,2-3024x1964-hand-fit-2026-11-07: seed (not authoritative)`. This Mac prints only the display line, which means no published profile matches it.
 
 `notched report` prints what macOS reports about the built-in display in its current mode:
 
@@ -107,11 +118,73 @@ The output is the Mac's own, so it differs from one model to the next. The field
 | Mode | The framebuffer size the display runs in now. `native` means one screen pixel per panel pixel, the default size. |
 | Reported rectangle | The notch as macOS describes it: a rectangle in points, here also in panel pixels. It is never the real outline. |
 
-`notched help` lists every command, and `notched help report` shows one command's options.
+Panel pixels are the display's own pixels. A point is macOS's layout unit, two panel pixels at the default size on this Mac, so `identify`'s 156.0×28.0 pt is `report`'s 312×56 panel px.
+
+`notched help` lists every command, and `notched help report` shows one command's options:
+
+```sh
+notched help
+```
+
+```
+OVERVIEW: Measured display cut-out geometry: profiles, validation, reduction,
+and export; and what macOS reports.
+
+USAGE: notched <subcommand>
+
+OPTIONS:
+  --version               Show the version.
+  -h, --help              Show help information.
+
+SUBCOMMANDS:
+  identify                List the displays: model, panel, vendor, product, the
+                          notch macOS reports, and any matching profile.
+  show                    Summarise a profile: key, status, errors, and shape.
+  validate                Check profiles, reported-geometry records, and model
+                          catalogues against their schemas and the semantic
+                          rules, the digest included.
+  target                  Draw the frames a camera session photographs, as PNG
+                          files.
+  reduce                  Reduce evidence to a profile: observer trial logs
+                          (.jsonl), or a camera session file.
+  export                  Derive geometry from a profile: a coverage raster for
+                          a display mode (JSON or a greyscale PNG), row spans,
+                          or the outline (optionally offset) as SVG, SVG path
+                          data, or points.
+  release-assets          Write the release files of every published profile,
+                          or check a written set.
+  design                  Design geometry from a profile: segments, offsets by
+                          both methods, a ring, a smooth union, clearance, and
+                          fits.
+  transform               Move points between panel-px, framebuffer-px,
+                          display-pt, and global-pt by a display's geometry.
+  validate-shape          Compare a drawn shape (SVG path data, an SVG file, or
+                          a picture of it) with a profile's outline, within a
+                          tolerance.
+  report                  Print what macOS reports about the built-in display
+                          in its current mode, as a reported-geometry record.
+  compare                 Print a profile's bounding box against the cut-out
+                          rectangle macOS reports, per edge.
+  coverage                Print which catalogued Mac models have profiles and
+                          records (not a coverage raster: see export --format
+                          coverage).
+
+  See 'notched help <subcommand>' for detailed help.
+```
+
+`notched validate` checks a profile file:
+
+```sh
+notched validate vectors/profile-synthetic-seed.json
+```
+
+```
+vectors/profile-synthetic-seed.json: valid, status seed
+```
 
 ### This notch against its profile
 
-`notched identify` lists under a display each published profile for it, most trusted first. On a Mac with a published profile, `notched compare` sets that profile's box against the rectangle this Mac reports, edge by edge, in panel pixels:
+`notched identify` lists under a display each published profile for it, most trusted first. A Mac with none, like this one, can make a first seed with NotchFit: [`docs/checking.md`](docs/checking.md#on-a-mac-with-no-profile-yet) walks through it. On a Mac with a published profile, `notched compare` sets that profile's box against the rectangle this Mac reports, edge by edge, in panel pixels:
 
 ```sh
 notched compare PROFILE_ID
@@ -127,11 +200,17 @@ notched compare Mac17,2-3024x1964-hand-fit-2026-11-07
 notched: profile Mac17,2-3024x1964-hand-fit-2026-11-07 is for model Mac17,2, panel 3024×1964, vendor 1552, product 41052; record reported-Mac15,13-2880x1864-25F84-2880x1864-1440x932-60hz is for model Mac15,13, panel 2880×1864, vendor 1552, product 41045
 ```
 
-The command exits with status 2 in that case. With a matching profile it prints the difference per edge, profile minus record, and exits 0 whatever the figures are. [`docs/recipes.md`](docs/recipes.md#how-does-a-profile-compare-with-what-macos-reports) shows the output with a synthetic pair, where every difference is +0.000. A real pair does not give zeros: macOS reports a rectangle in points, a hand fit is set by eye in whole panel pixels, and the rectangle has square corners where the housing's are rounded, so the profile's edges are not expected to equal the rectangle's, and the figures are never a pass mark. [`docs/checking.md`](docs/checking.md#this-notch-against-its-profile) reads each figure. [`docs/checking.md`](docs/checking.md#on-a-mac-with-no-profile-yet) covers a Mac with no profile.
+The command exits with status 2 in that case. With a matching profile it prints the difference per edge, profile minus record, and exits 0 whatever the figures are. [`docs/recipes.md`](docs/recipes.md#how-does-a-profile-compare-with-what-macos-reports) shows the output with a synthetic pair, where every difference is +0.000. A real pair does not give zeros: macOS reports a rectangle in points, a hand fit is set by eye in whole panel pixels, and the rectangle has square corners where the housing's are rounded, so the profile's edges are not expected to equal the rectangle's, and the figures are never a pass mark. [`docs/checking.md`](docs/checking.md#this-notch-against-its-profile) reads each figure.
 
 ### See the outline on screen
 
-NotchFit draws a dotted outline over the notch, and NotchHalo draws a ring round it. Both need the notch's display at its default size. NotchFit is signed with a certificate made once, which [`docs/checking.md`](docs/checking.md#one-time-setup) walks through. With a built, signed NotchFit:
+NotchFit draws a dotted outline over the notch, and NotchHalo draws a ring round it. NotchFit needs the notch's display at its default size ([display conditions](docs/checking.md#display-conditions)). NotchFit is signed with a certificate made once: [`docs/checking.md`](docs/checking.md#one-time-setup) walks through creating it, and then the build is:
+
+```sh
+(cd apps/NotchFit && NOTCHED_SIGN_IDENTITY="Notched Development" sh scripts/build-app.sh)
+```
+
+The build script refuses to run without the identity, and this step stops there on a Mac without the certificate. With the signed NotchFit built, open it with seeds going to a temporary folder:
 
 ```sh
 SEEDS=$(mktemp -d)
@@ -144,7 +223,7 @@ open apps/NotchFit/build/NotchFit.app --args --seeds "$SEEDS"
 swift run -c release --package-path Examples NotchHalo --profiles "$SEEDS" --allow-seed
 ```
 
-![Simulated: the lower left corner of NotchFit's dotted outline at 8 times its size against a fixed black housing. One pixel too big leaves grey between the dots and the housing, snug has the dots touching it, and one pixel too small hides the dots.](docs/images/notchfit-dots.png)
+![Simulated: the lower left corner of NotchFit's dotted outline at 8 times its size against a fixed black housing. One pixel too big leaves grey between the dots and the housing, snug has the dots touching it, and one pixel too small hides the dots along the side while the bottom row, at the same depth, still shows.](docs/images/notchfit-dots.png)
 
 The picture is simulated, not a photograph.
 
@@ -152,17 +231,14 @@ A good fit has dots touching the housing all the way round, no dot vanishing, an
 
 ### Measure it properly
 
-A hand fit gives a `seed`. A measured profile comes from Notched Measure: one session of about 90 minutes in a dark room, at the default display size, with True Tone and automatic brightness off. A session exports no higher than `seed` until one close-up photo of the panel's subpixels has verified the layout. [`docs/measuring.md`](docs/measuring.md) covers the session.
-
-### Validate a profile
+A hand fit gives a `seed`. A measured profile comes from Notched Measure: one session of about 90 minutes in a dark room, under the [display conditions](docs/checking.md#display-conditions). A session exports no higher than `seed` until one close-up photo of the panel's subpixels has verified the layout. The app is signed like NotchFit, with the same certificate:
 
 ```sh
-notched validate vectors/profile-synthetic-seed.json
+(cd apps/Measure && NOTCHED_SIGN_IDENTITY="Notched Development" sh scripts/build-app.sh)
+open "apps/Measure/build/Notched Measure.app"
 ```
 
-```
-vectors/profile-synthetic-seed.json: valid, status seed
-```
+[`docs/measuring.md`](docs/measuring.md) covers the session.
 
 ## Where next
 
@@ -271,7 +347,7 @@ Every result from a profile carries its status, and a `seed` stays a seed throug
 | `NotchFitCore` | macOS, Linux | The logic of a hand fit: parameters, pointer zones, dots, contour, and the seed profile |
 | `NotchedMac` | macOS | Display identification, what macOS reports (`ReportedGeometry.builtIn()`), and `Notch` |
 | `NotchedSwiftUI`, `NotchedAppKit` | macOS | `Shape`, `CGPath`, and `CAShapeLayer` adapters |
-| `notched` | macOS, Linux | The command line: `identify` (macOS only), `show`, `validate`, `target` (draws the frames a camera session photographs), `reduce`, `export`, `release-assets` (the files of a release of the published profiles, and a check of a written set), `design`, `transform`, `validate-shape`, `report` (macOS only), `compare`, and `coverage` (which catalogued models have profiles and records; the pixel raster is `export --format coverage`, and `--format coverage-png` writes it as a greyscale picture) |
+| `notched` | macOS, Linux | The command line: `identify` (macOS only), `show`, `validate`, `target` (draws the frames a camera session photographs), `reduce`, `export`, `release-assets` (the files of a release of the published profiles, and a check of a written set), `design`, `transform`, `validate-shape`, `report` (macOS only), `compare`, and `coverage` (needs `--markdown` or `--json`; which catalogued models have profiles and records; the pixel raster is `export --format coverage`, and `--format coverage-png` writes it as a greyscale picture) |
 | `notched-mcp` | macOS, Linux | Seven of the operations as an MCP server |
 | Notched Measure | macOS 15 | The measuring app and camera target viewer, in `apps/Measure` |
 | NotchFit | macOS 13 | The hand-fit app, in `apps/NotchFit` |

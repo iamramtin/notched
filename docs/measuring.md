@@ -1,6 +1,6 @@
 # Measuring a cut-out
 
-Notched Measure measures the cut-out of a Mac's built-in display (a notch, or a hole from a hole seed) with no camera session: the observer judges stimuli on the panel itself, and the app reduces those judgements to a profile with stated bounds. Reaching `measured` needs one close-up photo of the panel's subpixels (a phone through a magnifier or macro lens), whose digest the profile records; without it the session exports `seed` and names the cap ([Subpixel layout](#subpixel-layout)). A notch session is about 2,975 judgements and about 90 minutes; the trial counts of a hole's plans are under [A hole](#a-hole), with no duration.
+For someone who will run a Notched Measure session or read a profile that one made. Notched Measure measures the cut-out of a Mac's built-in display (a notch, or a hole from a hole seed) with no camera session: the observer judges stimuli on the panel itself, and the app reduces those judgements to a profile with stated bounds. Reaching `measured` needs one close-up photo of the panel's subpixels (a phone through a magnifier or macro lens), whose digest the profile records; without it the session exports `seed` and names the cap ([Subpixel layout](#subpixel-layout)). A notch session is about 2,975 judgements and about 90 minutes; the trial counts of a hole's plans are under [A hole](#a-hole), with no duration.
 
 The camera methods, which draw a target for photographs instead of asking an observer, are described under [Camera methods](contributing-profiles.md#camera-methods).
 
@@ -130,7 +130,7 @@ To verify the layout:
    }
    ```
 
-   `technology` is `lcd`, `mini-led-lcd`, or `oled`. `verification` is `none` or `photo`; `photoDigest` goes with `photo` only. A file with another key, a layout name outside lowercase letters, digits and hyphens (1 to 64 characters), or a digest that is not `sha256:` and 64 lowercase hex digits, is refused with a `file` error.
+   `technology` is `lcd`, `mini-led-lcd`, or `oled`. `verification` is `none` or `photo`; `photoDigest` goes with `photo` only. A file with another key, a layout name outside lowercase letters, digits, and hyphens (1 to 64 characters), or a digest that is not `sha256:` and 64 lowercase hex digits, is refused with a `file` error.
 4. Give it to the reduction: `notched reduce session.jsonl --panel panel.json --out profile.json --json`, or in Notched Measure, Report tab, Panel description.
 
 The photo is never read by the tool and never stored in the repository. The digest proves that a photo existed when the file was written, not what it shows, so a reviewer may ask for the photo, as for the trial logs. The panel description goes into the profile (schema 0.4), and its block (technology, layout name, verification, photo digest) is a parameter of the evidence digest: the same logs reduced under another layout name, with a verification of `none` instead of a photo, with another photo, or with no panel description give different ids. A reduction without `--panel` keeps the evidence digest and id it always had.

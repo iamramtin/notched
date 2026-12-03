@@ -2,6 +2,11 @@ name: Bug report
 description: Something in Notched doesn't work as documented.
 labels: [bug]
 body:
+  - type: input
+    id: version
+    attributes:
+      label: Notched version
+      description: Output of `notched --version`, or the commit.
   - type: textarea
     id: what
     attributes:
@@ -16,8 +21,3 @@ body:
       description: Output of `notched identify` (model, panel, and mode), and the macOS version. Leave out serial numbers and host names.
     validations:
       required: true
-  - type: input
-    id: version
-    attributes:
-      label: Notched version
-      description: Output of `notched --version`, or the commit.

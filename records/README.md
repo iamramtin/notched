@@ -1,6 +1,6 @@
 # Records
 
-A record is what macOS reported about one display, in one mode, on one OS build: reported geometry, never the real outline. It follows [`schema/reported-geometry.schema.json`](../schema/reported-geometry.schema.json) and is released under CC0-1.0 (see `../LICENSE-DATA`). The fields, the digest rule, and the checks are in [`docs/definition.md`](../docs/definition.md#reported-geometry).
+For anyone who submits or reads a record of what macOS reports about a display. A record is what macOS reported about one display, in one mode, on one OS build: reported geometry, never the real outline. It follows [`schema/reported-geometry.schema.json`](../schema/reported-geometry.schema.json) and is released under CC0-1.0 (see `../LICENSE-DATA`). The fields, the digest rule, and the checks are in [`docs/definition.md`](../docs/definition.md#reported-geometry).
 
 No record is published here yet; [`docs/contributing-profiles.md`](../docs/contributing-profiles.md#report-a-display) shows how to submit one. The synthetic records in [`vectors/reported-geometry-1/`](../vectors/reported-geometry-1) describe no real display.
 

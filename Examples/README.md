@@ -1,6 +1,6 @@
 # Examples
 
-Two short programs built on Notched, in a package of their own so the libraries carry no dependency only the samples need. Both run on macOS 13 or later.
+For developers who want a short Swift program built on Notched to run or copy. Two programs, in a package of their own so the libraries carry no dependency only the samples need. Both run on macOS 13 or later.
 
 ```sh
 cd Examples

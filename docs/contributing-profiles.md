@@ -1,6 +1,6 @@
 # Contributing profiles and records
 
-Notched takes two kinds of data. A reported record is what macOS reports about one display, written by one command. A profile is the measured outline of a display's cut-out. A record never raises a profile's status. Both are released under CC0-1.0 (see `LICENSE-DATA`).
+For someone who wants to add a record or a profile to Notched, from a one-command record to a camera session. Notched takes two kinds of data. A reported record is what macOS reports about one display, written by one command. A profile is the measured outline of a display's cut-out. A record never raises a profile's status. Both are released under CC0-1.0 (see `LICENSE-DATA`).
 
 A profile is published when it reaches status `measured` or better and passes `notched validate`; a seed may stand in for a display that has none (see Seed profiles). Published profiles live in `Sources/NotchedProfiles/Profiles/`, and the `NotchedProfiles` module ships them as `BundledProfiles`, so `Notch.builtIn()` finds a display's profile with no setup. The tests check that every file there is valid and seed or better. Published records live in `records/`.
 

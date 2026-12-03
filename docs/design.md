@@ -1,6 +1,6 @@
 # Design geometry
 
-`NotchedDesign` turns a profile's contour into shapes to design with: offsets, rings, smooth unions, clearance, morph families, and fitted models. It is Foundation only and builds on Linux. It has no windows, timers, or animation curves; `NotchedSwiftUI` and `NotchedAppKit` draw its paths.
+For developers who design around the notch, in Swift or from the command line, and want offsets, rings, clearance, and fits from a profile. `NotchedDesign` turns a profile's contour into shapes to design with: offsets, rings, smooth unions, clearance, morph families, and fitted models. It is Foundation only and builds on Linux. It has no windows, timers, or animation curves; `NotchedSwiftUI` and `NotchedAppKit` draw its paths.
 
 Every result names its profile by id and digest in a derivation record, and carries the profile's status. A `seed` stays a seed through every operation, so design geometry never makes an unmeasured outline look authoritative. Every approximation reports how far it departs from the exact shape.
 
@@ -35,7 +35,7 @@ The vector is a whole-pixel staircase, so the smooth models miss its steps by ha
 
 - Always: `authoritative`, `digest`, `freeRectangles`, `length`, `offsets`, `ok`, `profile` (the profile's id), `residual`, `segments`, and `status`.
 - `ring` with `--ring`, `union` with `--disc`, and `fits` with `--fit`.
-- `residual`: `{"max", "rms"}`, the spline residual in px. `segments`: one `{"name", "from", "to", "meanCurvature", "peakCurvature"}` per segment, as the text lines show. `length` is a number in px.
+- `residual`: `{"max", "rms"}`, the spline residual in px. `segments`: one `{"name", "from", "to", "meanCurvature", "peakCurvature"}` per segment, as the text lines show. `length` is a number in px: the arc length of the fitted spline over the whole contour, 478.97 for the synthetic seed. A segment's `from` and `to` are positions along the contour's own polyline, so the last `to` (496.00 for the seed) is not `length`.
 - `offsets`: one `{"distance", "area", "maxDeviation", "agreement", "derivation"}` per offset. `maxDeviation` is `{"polygon", "distanceField"}`, the deviation of each method, and `agreement` is the distance within which the methods agree. `derivation` is the polygon method's record.
 - `freeRectangles`: one `{"side", "rect"}` each, with `rect` as `{"x", "y", "width", "height"}`.
 - `ring`: `{"area", "maxDeviation", "derivation"}`. `union`: `{"loops", "area", "maxDeviation", "derivation"}`.

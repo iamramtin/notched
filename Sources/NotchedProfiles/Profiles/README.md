@@ -1,6 +1,6 @@
 # Profiles
 
-Published display cut-out profiles, one JSON file per profile, released under CC0-1.0 (see `../../../LICENSE-DATA`). The `NotchedProfiles` module ships every `.json` file in this folder as `BundledProfiles`, and `Notch.builtIn()` reads them.
+For contributors who add a published profile and readers of what ships. These are the published display cut-out profiles, one JSON file per profile, released under CC0-1.0 (see `../../../LICENSE-DATA`). The `NotchedProfiles` module ships every `.json` file in this folder as `BundledProfiles`, and `Notch.builtIn()` reads them.
 
 No measured profile is published yet. One hand-fit seed is: `Mac17,2-3024x1964-hand-fit-2026-11-07.json`, for the maintainer's 14-inch MacBook Pro (M5), made with NotchFit.
 

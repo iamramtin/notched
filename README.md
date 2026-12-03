@@ -49,11 +49,15 @@ ln -s "$PWD/.build/release/notched" "$PWD/.build/release/notched-mcp" ~/.local/b
 echo "$PATH" | tr ':' '\n' | grep -Fx "$HOME/.local/bin"
 ```
 
-The second command prints the folder when it is on the `PATH` and nothing when it is not. If it prints the folder, skip the next block. Otherwise append the folder to the `PATH` in `~/.zshrc` (zsh is the macOS default shell). Bash users append to `~/.bash_profile` instead, and `source` that file. The comment at the end of the line marks it as the install's, for the removal below. The leading newline in `printf` keeps the line apart from a last line that has no newline of its own:
+The second command prints the folder when it is on the `PATH` and nothing when it is not. If it prints the folder, skip the next block. Otherwise append the folder to the `PATH` in `~/.zshrc` (zsh is the macOS default shell). Bash users append to `~/.bash_profile` instead. When `~/.zshrc` is a symlink, for example into a dotfiles repository, the append and the removal below act on the link's target file, and the link stays. The comment at the end of the line marks it as the install's, for the removal below. The leading newline in `printf` keeps the line apart from a last line that has no newline of its own:
 
 ```sh
 printf '\n%s\n' 'export PATH="$HOME/.local/bin:$PATH" # added for notched' >> ~/.zshrc
-source ~/.zshrc
+```
+
+A new terminal reads the file, so open one and check:
+
+```sh
 notched --version
 ```
 
@@ -61,16 +65,16 @@ notched --version
 0.4.0
 ```
 
-The programs read the published profiles from `Notched_NotchedProfiles.bundle`, which sits beside the real file in `.build/release`. A link finds it there. A copied `notched` without the bundle finds no published profile: `identify` lists none, `compare` reports a profile id as not found, and `coverage` stops with `the published model catalogue is not found; pass --catalogue FILE`. Commands given a file path, such as `notched validate vectors/profile-synthetic-seed.json`, still work. Copy the bundle beside a copied `notched` to restore the profiles. A link breaks when the clone moves or `.build` is removed.
+The programs read the published profiles from `Notched_NotchedProfiles.bundle`, which sits beside the real file in `.build/release`. A link finds it there. A copied `notched` without the bundle finds no published profile: `identify` lists none, `compare` reports a profile id as not found, and `coverage` with `--markdown` or `--json` (bare `coverage` asks for one of them first) stops with `the published model catalogue is not found; pass --catalogue FILE`. Commands given a file path, such as `notched validate vectors/profile-synthetic-seed.json`, still work. Copy the bundle beside a copied `notched` to restore the profiles. A link breaks when the clone moves or `.build` is removed.
 
 To remove the install, run this from the clone to delete the two links and the line the install added to `~/.zshrc` (`~/.bash_profile` for bash):
 
 ```sh
 for n in notched notched-mcp; do case "$(readlink "$HOME/.local/bin/$n")" in "$PWD/.build/release/"*) rm "$HOME/.local/bin/$n";; esac; done
-sed -i '' '/# added for notched$/d' ~/.zshrc
+tmp=$(mktemp) && sed '/# added for notched$/d' ~/.zshrc > "$tmp" && cat "$tmp" > ~/.zshrc; rm -f "$tmp"
 ```
 
-The loop removes a name only when it is a link into this clone's `.build/release`. A different `notched` in `~/.local/bin`, whether a file or a link elsewhere, stays. `sed -i ''` is the macOS form; GNU `sed` omits the empty `''`. The `sed` line deletes only lines that end in `# added for notched`, so an identical `export PATH` line that was there before stays, and nothing is deleted when the append was skipped. When the file already ended with a newline, the blank line the append added stays too. `~/.local/bin` stays, and `rmdir ~/.local/bin` removes it when it is empty.
+The loop removes a name only when it is a link into this clone's `.build/release`. A different `notched` in `~/.local/bin`, whether a file or a link elsewhere, stays. The `sed` line writes to a temporary file and `cat` copies it back, which keeps `~/.zshrc` the same file (or link) and leaves the temporary file to `rm`. It deletes only lines that end in `# added for notched`, so an identical `export PATH` line that was there before stays, and nothing is deleted when the append was skipped. When the file already ended with a newline, the blank line the append added stays too. `~/.local/bin` stays, and `rmdir ~/.local/bin` removes it when it is empty.
 
 **Release archive.** A release also has `notched-0.4.0-macos-arm64.tar.gz` for Apple silicon, with a `SHA256SUMS` file. The programs in it are not notarised, so macOS can refuse to open them after a download. Check the download and unpack it. Removing the quarantine mark from the unpacked folder is the user's own decision:
 
@@ -223,6 +227,8 @@ NotchFit draws a dotted outline over the notch, and NotchHalo draws a ring round
 ```sh
 (cd apps/NotchFit && NOTCHED_SIGN_IDENTITY="Notched Development" sh scripts/build-app.sh)
 ```
+
+`Notched Development` is the certificate's name from that walkthrough. Use the name of the certificate that was made when it differs.
 
 The build script refuses to run without the identity, and this step stops there on a Mac without the certificate. With the signed NotchFit built, open it with seeds going to a temporary folder:
 

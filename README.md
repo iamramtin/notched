@@ -35,18 +35,24 @@ swift run -c release notched --version
 
 The package has two products, `notched` and `notched-mcp`, so a plain `swift run` stops with `error: multiple executable products available: notched, notched-mcp`. Name the product, as above, or run the built file at `.build/release/notched`.
 
-To run `notched` from any folder, link both programs into a folder on the `PATH` and add that folder to zsh's `PATH`:
+To run `notched` from any folder, link both programs into `~/.local/bin` and make sure that folder is on the `PATH`:
 
 ```sh
 mkdir -p ~/.local/bin
 ls -l ~/.local/bin
 ```
 
-`ls -l` lists what the folder holds already, and prints nothing for an empty folder. `ln -s` never replaces a link, so it stops with `File exists` for a name that is taken. If that happens, `ls -l` shows where the old link points, and the old link can be removed before linking again. Then link and put the folder on the `PATH`:
+`ls -l` lists what the folder holds already, and prints nothing for an empty folder. `ln -s` never replaces a link, so it stops with `File exists` for a name that is taken. If that happens, `ls -l` shows where the old link points, and the old link can be removed before linking again. Then link, and check whether `~/.local/bin` is already on the `PATH`:
 
 ```sh
 ln -s "$PWD/.build/release/notched" "$PWD/.build/release/notched-mcp" ~/.local/bin/
-echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc
+echo "$PATH" | tr ':' '\n' | grep -Fx "$HOME/.local/bin"
+```
+
+The second command prints the folder when it is on the `PATH` and nothing when it is not. If it prints the folder, skip the next block. Otherwise append the folder to the `PATH` in `~/.zshrc` (zsh is the macOS default shell). Bash users append to `~/.bash_profile` instead, and `source` that file. The comment at the end of the line marks it as the install's, for the removal below:
+
+```sh
+echo 'export PATH="$HOME/.local/bin:$PATH"  # added for notched' >> ~/.zshrc
 source ~/.zshrc
 notched --version
 ```
@@ -57,14 +63,14 @@ notched --version
 
 The programs read the published profiles from `Notched_NotchedProfiles.bundle`, which sits beside the real file in `.build/release`. A link finds it there. A copied `notched` without the bundle finds no published profile: `identify` lists none, `compare` reports a profile id as not found, and `coverage` stops with `the published model catalogue is not found; pass --catalogue FILE`. Commands given a file path, such as `notched validate vectors/profile-synthetic-seed.json`, still work. Copy the bundle beside a copied `notched` to restore the profiles. A link breaks when the clone moves or `.build` is removed.
 
-To remove the install, delete the two links and the `export PATH` line from `~/.zshrc`:
+To remove the install, delete the two links and the line the install added to `~/.zshrc` (`~/.bash_profile` for bash):
 
 ```sh
 rm ~/.local/bin/notched ~/.local/bin/notched-mcp
-sed -i '' '/^export PATH="\$HOME\/\.local\/bin:\$PATH"$/d' ~/.zshrc
+sed -i '' '/# added for notched$/d' ~/.zshrc
 ```
 
-The `sed` line deletes only the line the install added. `~/.local/bin` stays, and `rmdir ~/.local/bin` removes it when it is empty.
+The `sed` line deletes only lines that end in `# added for notched`, so an identical `export PATH` line that was there before stays, and nothing is deleted when the append was skipped. `~/.local/bin` stays, and `rmdir ~/.local/bin` removes it when it is empty.
 
 **Release archive.** A release also has `notched-0.4.0-macos-arm64.tar.gz` for Apple silicon, with a `SHA256SUMS` file. The programs in it are not notarised, so macOS can refuse to open them after a download. Check the download and unpack it. Removing the quarantine mark from the unpacked folder is the user's own decision:
 
@@ -86,7 +92,9 @@ notched identify
 Built-in Retina Display (1, main): Mac15,13, panel 2880×1864, vendor 1552, product 41045, mode 2880×1864, reported rectangle 156.0×28.0 pt at (642.0, 0.0)
 ```
 
-Under the display line, `identify` lists each published profile for the Mac, for example `  profile Mac17,2-3024x1964-hand-fit-2026-11-07: seed (not authoritative)`. This Mac prints only the display line, which means no published profile matches it.
+Under the display line, `identify` lists each published profile for the Mac, for example `  profile Mac17,2-3024x1964-hand-fit-2026-11-07: seed (not authoritative)`. The Mac in these examples (a Mac15,13) prints only the display line, which means no published profile matches it.
+
+A Mac with no notch lists its display without a reported rectangle: [`docs/checking.md`](docs/checking.md#on-a-mac-with-no-notch) shows what each tool prints there.
 
 `notched report` prints what macOS reports about the built-in display in its current mode:
 
@@ -118,7 +126,7 @@ The output is the Mac's own, so it differs from one model to the next. The field
 | Mode | The framebuffer size the display runs in now. `native` means one screen pixel per panel pixel, the default size. |
 | Reported rectangle | The notch as macOS describes it: a rectangle in points, here also in panel pixels. It is never the real outline. |
 
-Panel pixels are the display's own pixels. A point is macOS's layout unit, two panel pixels at the default size on this Mac, so `identify`'s 156.0×28.0 pt is `report`'s 312×56 panel px.
+Panel pixels are the display's own pixels. A point is macOS's layout unit, two panel pixels at the default size on the Mac in these examples, so `identify`'s 156.0×28.0 pt is `report`'s 312×56 panel px.
 
 `notched help` lists every command, and `notched help report` shows one command's options:
 
@@ -184,13 +192,13 @@ vectors/profile-synthetic-seed.json: valid, status seed
 
 ### This notch against its profile
 
-`notched identify` lists under a display each published profile for it, most trusted first. A Mac with none, like this one, can make a first seed with NotchFit: [`docs/checking.md`](docs/checking.md#on-a-mac-with-no-profile-yet) walks through it. On a Mac with a published profile, `notched compare` sets that profile's box against the rectangle this Mac reports, edge by edge, in panel pixels:
+`notched identify` lists under a display each published profile for it, most trusted first. A Mac with none, like the Mac in these examples, can make a first seed with NotchFit: [`docs/checking.md`](docs/checking.md#on-a-mac-with-no-profile-yet) walks through it. On a Mac with a published profile, `notched compare` sets that profile's box against the rectangle this Mac reports, edge by edge, in panel pixels:
 
 ```sh
 notched compare PROFILE_ID
 ```
 
-`PROFILE_ID` is the id of a listed profile. This Mac, a Mac15,13, has none listed, and a profile of another panel is refused:
+`PROFILE_ID` is the id of a listed profile. The Mac in these examples (a Mac15,13) has none listed, and a profile of another panel is refused:
 
 ```sh
 notched compare Mac17,2-3024x1964-hand-fit-2026-11-07

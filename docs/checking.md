@@ -91,9 +91,9 @@ seed · hand fit
 
 A click or Esc quits. A seed in the real folder, `~/Library/Application Support/Notched Measure/seeds`, is read too, and the newest of equally trusted seeds wins, so it can be the one drawn instead of the one in `$SEEDS`.
 
-![NotchFit's dotted outline, too wide on the left and snug on the right, at 6 times its size](images/notchfit-dots.png)
+![Simulated: the lower left corner of NotchFit's dotted outline at 8 times its size against a fixed black housing. One pixel too big leaves grey between the dots and the housing, snug has the dots touching it, and one pixel too small hides the dots.](images/notchfit-dots.png)
 
-A good fit shows dots touching the housing all the way round, no dot vanishing, and an even gap between the ring and the housing.
+The picture is simulated, not a photograph. A good fit shows dots touching the housing all the way round, no dot vanishing, and an even gap between the ring and the housing.
 
 | Seen | Means |
 | --- | --- |
@@ -101,6 +101,10 @@ A good fit shows dots touching the housing all the way round, no dot vanishing, 
 | Grey shows between the dots and the housing | The outline is too big there |
 | The ring's gap is wider on one side | The outline is too big on that side |
 | The ring's gap is narrower on one side | The outline is too small on that side |
+
+![Simulated: NotchHalo's ring round a black housing with an even 6 px gap on every side. The caption belongs to the synthetic test profile](images/halo-even.png)
+
+![Simulated: NotchHalo's ring round the same housing, drawn from an outline moved 4 px to the left, with a narrower gap on the left and a wider one on the right](images/halo-uneven.png)
 
 ## What these checks cannot tell you
 
@@ -114,6 +118,8 @@ NotchFit makes the first seed. Open it as above, and fit in four steps:
 2. **Corners.** Press → or ↑ ↓ until the dots follow the housing round each corner, then Return.
 3. **Shoulders.** Press → from 0 px until the dots follow the housing where it meets the top edge, then Return.
 4. **Review.** Read the values, the file, and `seed`, then Return to save.
+
+   ![Simulated: NotchFit's review card on a Mac17,2 test display, listing centre, width, depth, corners, shoulders, the file it saves to, and the status seed](images/notchfit-review.png)
 
 The seed goes to `<model>-<width>x<height>.json` in the seeds folder, which is `$SEEDS` here. A seed already there is kept as `<model>-<width>x<height>.previous.json`. Check it with `notched validate` and `notched show`, then repeat the checks above. The published seed for a Mac17,2 reads like this:
 

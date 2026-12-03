@@ -144,7 +144,9 @@ open apps/NotchFit/build/NotchFit.app --args --seeds "$SEEDS"
 swift run -c release --package-path Examples NotchHalo --profiles "$SEEDS" --allow-seed
 ```
 
-![NotchFit's dotted outline, too wide on the left and snug on the right, at 6 times its size](docs/images/notchfit-dots.png)
+![Simulated: the lower left corner of NotchFit's dotted outline at 8 times its size against a fixed black housing. One pixel too big leaves grey between the dots and the housing, snug has the dots touching it, and one pixel too small hides the dots.](docs/images/notchfit-dots.png)
+
+The picture is simulated, not a photograph.
 
 A good fit has dots touching the housing all the way round, no dot vanishing, and an even gap between the ring and the housing. A dot that is hidden means the outline is too small there, and a visible gap means it is too big. [`docs/checking.md`](docs/checking.md#see-the-outline) lists each misfit.
 
@@ -241,9 +243,7 @@ Rect<PanelPixels>(x: 1303.0, y: 0.0, width: 418.0, height: 78.0)
 
 - **NotchFit** is a hand fit. It draws a dotted outline over the notch, set against the housing pixel by pixel. It saves a `seed`. It fits a notch hanging from the top edge, with the sides mirrored about the panel's centre or set apart, or a hole, a circle or a stadium, which is saved to its own file.
 
-  ![NotchFit's dotted outline, too wide on the left and snug on the right, at 6 times its size](docs/images/notchfit-dots.png)
-
-  ![NotchFit's HUD in the Box stage](docs/images/notchfit-hud.png)
+  ![NotchFit's HUD card in the Box stage: width 368 px, edges 1328 and 1696, depth 64 px, and the keys that change them](docs/images/notchfit-hud.png)
 
 - **Notched Measure** needs no camera session. A probe finds the edge roughly, then a session of about 90 minutes pins it down: the observer judges alignments on the panel itself, and calibration against shapes of known geometry removes the observer's own bias. It exports a `measured` profile with 95% bounds once one close-up photo of the panel's subpixels (a phone through a magnifier or macro lens) has verified the layout; its digest is recorded in the profile. Without the photo the session exports `seed` and names the cap.
 

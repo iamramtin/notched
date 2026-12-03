@@ -334,6 +334,10 @@ Derived geometry is a pure function of a profile and never changes it. Each resu
 
 `svg-path/1` is therefore reached only through the text form of `--format svg`, and the `svgPathSHA256` of the [test vectors](../vectors/README.md#digests-in-the-expected-files) and the `<id>.svg` of the release assets are that form.
 
+The synthetic seed's coverage, cropped to 400 × 96 px round its notch, shows covered pixels white, uncovered pixels black, and the partly covered pixels of the edge in grey:
+
+![The synthetic seed's coverage round its notch: white where the notch covers the panel, black where it does not, and grey for edge pixels it covers in part](images/coverage-seed.png)
+
 The 8-bit alpha form of a raster rounds each value to the nearest 1/255, an error of at most 0.5/255, which the API reports with it.
 
 A display mode for `coverage` or `coverage-png` (`export --mode`, the MCP `display_mode`) may be at most 16384 px on a side; a larger one is a `usage` error naming the limit, before any pixel is allocated. `--offset` belongs to `svg`, `svg-path`, and `points`: with `coverage`, `coverage-png`, or `rows` it is a `usage` error.

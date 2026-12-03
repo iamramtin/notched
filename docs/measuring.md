@@ -27,9 +27,11 @@ H, in the first stage, switches to a hole: a circle or a stadium set by the edge
 
 NotchFit states two figures, both tested. Resolution: every value is a whole panel pixel, so one pixel too far in hides a row or column of dots and one pixel too far out leaves a row or column of slack, on the changed edge only. Outline accuracy, for a hole: the written contour lies within 0.002 px of the circle or stadium the box describes. No outline accuracy is stated for a notch.
 
-![NotchFit's Corners stage](images/notchfit-corners.png)
+![NotchFit's HUD card in the Corners stage, with the lower corner radii and the keys that change them](images/notchfit-corners.png)
 
-![NotchFit's Detail stage](images/notchfit-detail.png)
+![NotchFit's HUD card in the Detail stage, with the corner squareness and its keys](images/notchfit-detail.png)
+
+![Simulated: NotchFit's review card on a Mac17,2 test display, listing centre, width, depth, corners, shoulders, the file it saves to, and the status seed](images/notchfit-review.png)
 
 A seed is never presented as the outline. If the seed is too far from the edge somewhere, the session reports those points as out of range and leaves them out; plan the next session from the result.
 

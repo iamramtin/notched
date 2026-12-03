@@ -146,6 +146,8 @@ This is rung 5. Edge integration and occlusion photometry measure the edge from 
    | `dark.png` | nothing lit (photometry only) | `dark` |
    | `phase-DX-DY.png` | one pixel in every `pitch` lit in each direction, inside the photometry area (photometry only); one file for each of the `pitch` × `pitch` grid phases | the photo of the `phases` entry with that `dx` and `dy` |
 
+   ![The edge-integration target of a session that starts from the synthetic seed, reduced to 1024 px wide: a small lit field at the top edge where the notch is, with dotted fiducial marks beside and below it, on a black panel](images/camera-target.png)
+
 4. Show each frame one to one on the panel with Notched Measure: Measure tab, "Show camera target…", choose the session file. The display must run at its default size, so that each screen pixel sits on one panel pixel, and the session key must name that model and panel size. Turn off True Tone and automatic brightness first. The arrow keys move between frames, H shows the hint line, which starts hidden (keep it hidden for each photo, since it is lit), and Esc closes the viewer. The viewer records nothing and asks for no permission.
 5. Photograph each frame from a tripod, square to the panel, with focus and exposure locked and the white below clipping. For edge integration, take three or more photos of `edge.png` from different camera positions. For photometry, take `edge.png`, `dark.png`, and each phase from the same position without moving the camera. A photo must be upright within about 10 degrees and show every fiducial.
 6. Convert the photos to 16-bit linear TIFF, or to PFM. JPEG and HEIC are refused because their tone curves and compression move edges.

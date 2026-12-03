@@ -97,7 +97,9 @@ fit stadium: no straight part, centre 1512.000, 40.000, radius 12.000; max devia
 fit bezier: 6 curves, max deviation 0.033 px
 ```
 
-A hole has no edge to hang from, so the free rectangles ring it: `above` and `below` span the panel's width, and `left` and `right` fill the band between them, each 4 px from the outline. The fits are a circle and a stadium (a circle has no straight part, which the stadium line says) and Bézier curves; the notch models need a contour that meets the top edge. The one segment is named `corner-left` because the segment names come from the notch's vocabulary. The vector is a synthetic circle of radius 12 px and describes no real display.
+A hole has no edge to hang from, so the free rectangles ring it: `above` and `below` span the panel's width, and `left` and `right` fill the band between them, each 4 px from the outline. The fits are a circle and a stadium (a circle has no straight part, which the stadium line says) and Bézier curves; the notch models need a contour that meets the top edge. The one segment is named `corner-left` because the segment names come from the notch's vocabulary. The vector is a synthetic circle of radius 12 px and describes no real display. `--svg FILE` draws it:
+
+![The synthetic hole, a circle of radius 12 px, with its 4 px offset and the fitted circle](images/hole-fit.svg)
 
 ## Where does panel pixel (1512, 64) land in the display's points?
 

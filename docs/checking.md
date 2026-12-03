@@ -131,7 +131,7 @@ NotchFit makes the first seed. Unlike the check above, this walkthrough saves in
 open apps/NotchFit/build/NotchFit.app
 ```
 
-NotchFit asks once for a handle, which it remembers; `--args --handle NAME` sets it without asking. Fit in four steps:
+NotchFit asks once for a handle, which it remembers; `--args --handle NAME` sets it without asking. Fit in four stages ([Measuring](measuring.md#the-seed) names them all, including the optional Detail stage opened from Review):
 
 1. **Box.** Press ← until the dots touch the housing on both sides, and ↓ or ↑ for the depth, then Return.
 2. **Corners.** Press → or ↑ ↓ until the dots follow the housing round each corner, then Return.

@@ -27,6 +27,21 @@ Every result that comes from a profile carries its `status` and `authoritative` 
 
 `notched report [--json] [--out FILE]` prints the record of the built-in display, the one `get_reported_geometry` returns. `--out` writes the record's file; standard output then holds the usual summary, and never names the file or holds a path. It reports only what macOS reports: `report` exits 1 with `display` off macOS, when no built-in display is active, and when macOS flags no native mode or shows no screen for it, instead of filling in a panel size, insets, or scale. `get_reported_geometry` gives the same `display` tool error. `report` exits 1 with `file` when `--out` cannot be written. `notched validate` also accepts record files and model catalogues. `compare` looks a profile up by file path, then by id among the published profiles and the `--profiles` folder; when neither matches, the failure is a `profile` error, `no profile file or id NAME among the published profiles or in DIR`, with `DIR` the `--profiles` folder, or `no directories` when none was given. MCP tools give the same text for their `profile` argument, with the server's `--profiles` folders joined by `, `. `compare` exits 1 with `file` for an unreadable or invalid record, 1 with `profile` for a profile with no contour, 1 with `display` for a record that reports no cut-out and, without `--record`, for every `display` failure `report` has, and 2 with `usage` for a record and a profile of different panels, naming both keys. A different panel means a different key: model identifier, panel size, display vendor, or display product. A profile of model `Test2,1` against a record of `Test1,1` at the same 3024 × 1964 size exits 2 with `profile synthetic-hole is for model Test2,1, panel 3024×1964, vendor 1552, product 41228; record reported-Test1,1-3024x1964-0A0-3024x1964-1512x982-60hz is for model Test1,1, panel 3024×1964, vendor 1552, product 41227`.
 
+### Profile id or file path
+
+Only `compare` takes either a profile id or a file path. The other commands that take a profile need a file path, and an id fails with `notched: cannot read ID` and exit 1.
+
+| Command | Takes |
+| --- | --- |
+| `compare` | A profile file path, or the id of a published profile or one in `--profiles DIR` |
+| `show`, `export`, `design`, `validate-shape` | One profile file path |
+| `validate` | One or more files: profiles, reported-geometry records, or model catalogues |
+| `reduce`, `target` | Evidence files (`reduce`) or a camera session file (`target`) |
+| `identify`, `coverage`, `release-assets` | No profile argument. `--profiles DIR` names folders of profile files besides the published ones |
+| `report`, `transform` | No profile argument |
+
+A published profile is a file too, in `Sources/NotchedProfiles/Profiles/`, so `notched show Sources/NotchedProfiles/Profiles/Mac17,2-3024x1964-hand-fit-2026-11-07.json` reads the profile that `notched compare Mac17,2-3024x1964-hand-fit-2026-11-07` names by id. MCP tools take either form in their `profile` argument ([MCP server](#mcp-server)).
+
 ### Result shapes
 
 `report --json` and `get_reported_geometry` return `{"ok": true, "record": {...}}`. The record is under `record`, not at the root, and validates against [`schema/reported-geometry.schema.json`](../schema/reported-geometry.schema.json); the envelope does not. The file `report --out` writes is the record alone.

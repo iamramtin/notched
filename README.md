@@ -49,10 +49,10 @@ ln -s "$PWD/.build/release/notched" "$PWD/.build/release/notched-mcp" ~/.local/b
 echo "$PATH" | tr ':' '\n' | grep -Fx "$HOME/.local/bin"
 ```
 
-The second command prints the folder when it is on the `PATH` and nothing when it is not. If it prints the folder, skip the next block. Otherwise append the folder to the `PATH` in `~/.zshrc` (zsh is the macOS default shell). Bash users append to `~/.bash_profile` instead, and `source` that file. The comment at the end of the line marks it as the install's, for the removal below:
+The second command prints the folder when it is on the `PATH` and nothing when it is not. If it prints the folder, skip the next block. Otherwise append the folder to the `PATH` in `~/.zshrc` (zsh is the macOS default shell). Bash users append to `~/.bash_profile` instead, and `source` that file. The comment at the end of the line marks it as the install's, for the removal below. The leading newline in `printf` keeps the line apart from a last line that has no newline of its own:
 
 ```sh
-echo 'export PATH="$HOME/.local/bin:$PATH"  # added for notched' >> ~/.zshrc
+printf '\n%s\n' 'export PATH="$HOME/.local/bin:$PATH" # added for notched' >> ~/.zshrc
 source ~/.zshrc
 notched --version
 ```
@@ -63,14 +63,14 @@ notched --version
 
 The programs read the published profiles from `Notched_NotchedProfiles.bundle`, which sits beside the real file in `.build/release`. A link finds it there. A copied `notched` without the bundle finds no published profile: `identify` lists none, `compare` reports a profile id as not found, and `coverage` stops with `the published model catalogue is not found; pass --catalogue FILE`. Commands given a file path, such as `notched validate vectors/profile-synthetic-seed.json`, still work. Copy the bundle beside a copied `notched` to restore the profiles. A link breaks when the clone moves or `.build` is removed.
 
-To remove the install, delete the two links and the line the install added to `~/.zshrc` (`~/.bash_profile` for bash):
+To remove the install, run this from the clone to delete the two links and the line the install added to `~/.zshrc` (`~/.bash_profile` for bash):
 
 ```sh
-rm ~/.local/bin/notched ~/.local/bin/notched-mcp
+for n in notched notched-mcp; do case "$(readlink "$HOME/.local/bin/$n")" in "$PWD/.build/release/"*) rm "$HOME/.local/bin/$n";; esac; done
 sed -i '' '/# added for notched$/d' ~/.zshrc
 ```
 
-The `sed` line deletes only lines that end in `# added for notched`, so an identical `export PATH` line that was there before stays, and nothing is deleted when the append was skipped. `~/.local/bin` stays, and `rmdir ~/.local/bin` removes it when it is empty.
+The loop removes a name only when it is a link into this clone's `.build/release`. A different `notched` in `~/.local/bin`, whether a file or a link elsewhere, stays. `sed -i ''` is the macOS form; GNU `sed` omits the empty `''`. The `sed` line deletes only lines that end in `# added for notched`, so an identical `export PATH` line that was there before stays, and nothing is deleted when the append was skipped. When the file already ended with a newline, the blank line the append added stays too. `~/.local/bin` stays, and `rmdir ~/.local/bin` removes it when it is empty.
 
 **Release archive.** A release also has `notched-0.4.0-macos-arm64.tar.gz` for Apple silicon, with a `SHA256SUMS` file. The programs in it are not notarised, so macOS can refuse to open them after a download. Check the download and unpack it. Removing the quarantine mark from the unpacked folder is the user's own decision:
 
@@ -192,13 +192,9 @@ vectors/profile-synthetic-seed.json: valid, status seed
 
 ### This notch against its profile
 
-`notched identify` lists under a display each published profile for it, most trusted first. A Mac with none, like the Mac in these examples, can make a first seed with NotchFit: [`docs/checking.md`](docs/checking.md#on-a-mac-with-no-profile-yet) walks through it. On a Mac with a published profile, `notched compare` sets that profile's box against the rectangle this Mac reports, edge by edge, in panel pixels:
+`notched identify` lists under a display each published profile for it, most trusted first. A Mac with none, like the Mac in these examples, can make a first seed with NotchFit: [`docs/checking.md`](docs/checking.md#on-a-mac-with-no-profile-yet) walks through it and saves the seed to the real seeds folder. On a Mac with a published profile, `notched compare` sets that profile's box against the rectangle this Mac reports, edge by edge, in panel pixels:
 
-```sh
-notched compare PROFILE_ID
-```
-
-`PROFILE_ID` is the id of a listed profile. The Mac in these examples (a Mac15,13) has none listed, and a profile of another panel is refused:
+`notched compare` takes a profile id or a profile file path ([which commands take which](docs/agents.md#profile-id-or-file-path)). The usage is `notched compare PROFILE_ID`, where `PROFILE_ID` is a placeholder for an id that `identify` lists under the display, never a literal id. The published profile, a hand-fit seed for a Mac17,2, has a real id. The Mac in these examples (a Mac15,13) has no profile listed, and the profile of another panel is refused:
 
 ```sh
 notched compare Mac17,2-3024x1964-hand-fit-2026-11-07
@@ -208,7 +204,17 @@ notched compare Mac17,2-3024x1964-hand-fit-2026-11-07
 notched: profile Mac17,2-3024x1964-hand-fit-2026-11-07 is for model Mac17,2, panel 3024×1964, vendor 1552, product 41052; record reported-Mac15,13-2880x1864-25F84-2880x1864-1440x932-60hz is for model Mac15,13, panel 2880×1864, vendor 1552, product 41045
 ```
 
-The command exits with status 2 in that case. With a matching profile it prints the difference per edge, profile minus record, and exits 0 whatever the figures are. [`docs/recipes.md`](docs/recipes.md#how-does-a-profile-compare-with-what-macos-reports) shows the output with a synthetic pair, where every difference is +0.000. A real pair does not give zeros: macOS reports a rectangle in points, a hand fit is set by eye in whole panel pixels, and the rectangle has square corners where the housing's are rounded, so the profile's edges are not expected to equal the rectangle's, and the figures are never a pass mark. [`docs/checking.md`](docs/checking.md#this-notch-against-its-profile) reads each figure.
+The command exits with status 2 in that case. An id that matches no published profile and no file exits with status 1:
+
+```sh
+notched compare no-such-profile
+```
+
+```
+notched: no profile file or id no-such-profile among the published profiles or in no directories
+```
+
+With a matching profile it prints the difference per edge, profile minus record, and exits 0 whatever the figures are. [`docs/recipes.md`](docs/recipes.md#how-does-a-profile-compare-with-what-macos-reports) shows the output with a synthetic pair, where every difference is +0.000. A real pair does not give zeros: macOS reports a rectangle in points, a hand fit is set by eye in whole panel pixels, and the rectangle has square corners where the housing's are rounded, so the profile's edges are not expected to equal the rectangle's, and the figures are never a pass mark. [`docs/checking.md`](docs/checking.md#this-notch-against-its-profile) reads each figure.
 
 ### See the outline on screen
 
@@ -225,7 +231,7 @@ SEEDS=$(mktemp -d)
 open apps/NotchFit/build/NotchFit.app --args --seeds "$SEEDS"
 ```
 
-`--seeds` points NotchFit at a temporary folder, so no saved seed in the real folder is touched. Press ← until the dots meet the housing, then Return to step through the stages and save. NotchHalo then draws the ring from that seed:
+`--seeds` points NotchFit at a temporary folder, so NotchFit saves nothing to the real seeds folder, `~/Library/Application Support/Notched Measure/seeds`. NotchHalo also reads that folder, and a newer seed there can win over the one in `$SEEDS` ([`docs/checking.md`](docs/checking.md#see-the-outline)). Press ← until the dots meet the housing, then Return to step through the stages ([Box, Corners, Shoulders, and Review](docs/measuring.md#the-seed)) and save. NotchHalo then draws the ring from that seed:
 
 ```sh
 swift run -c release --package-path Examples NotchHalo --profiles "$SEEDS" --allow-seed
@@ -246,7 +252,7 @@ A hand fit gives a `seed`. A measured profile comes from Notched Measure: one se
 open "apps/Measure/build/Notched Measure.app"
 ```
 
-[`docs/measuring.md`](docs/measuring.md) covers the session.
+[`docs/measuring.md`](docs/measuring.md) covers the session, which keeps its files, the seeds included, in `~/Library/Application Support/Notched Measure`.
 
 ## Where next
 
@@ -254,7 +260,7 @@ open "apps/Measure/build/Notched Measure.app"
 - [`docs/measuring.md`](docs/measuring.md): running a session, and what its profile claims.
 - [`docs/recipes.md`](docs/recipes.md): the command line, one question at a time.
 - [`docs/design.md`](docs/design.md): `Notch`, design geometry, and its adapters.
-- [`docs/agents.md`](docs/agents.md): the command line's JSON and the MCP server.
+- [`docs/agents.md`](docs/agents.md): the command line's JSON, [which commands take a profile id and which a file path](docs/agents.md#profile-id-or-file-path), and the MCP server.
 - [`docs/definition.md`](docs/definition.md): what a profile measures, its coordinates, and its error figures.
 - [`docs/coverage.md`](docs/coverage.md): which catalogued Mac models have profiles and records.
 - [`docs/contributing-profiles.md`](docs/contributing-profiles.md): contributing a record or a profile; [`docs/reviewing-profiles.md`](docs/reviewing-profiles.md) is what a reviewer checks.
@@ -331,7 +337,7 @@ Rect<PanelPixels>(x: 1303.0, y: 0.0, width: 418.0, height: 78.0)
 
 - **Notched Measure** needs no camera session. A probe finds the edge roughly, then a session of about 90 minutes pins it down: the observer judges alignments on the panel itself, and calibration against shapes of known geometry removes the observer's own bias. It exports a `measured` profile with 95% bounds once one close-up photo of the panel's subpixels (a phone through a magnifier or macro lens) has verified the layout; its digest is recorded in the profile. Without the photo the session exports `seed` and names the cap.
 
-Both are signed locally, as [`docs/checking.md`](docs/checking.md#one-time-setup) shows. [`docs/checking.md`](docs/checking.md#on-a-mac-with-no-profile-yet) walks through a hand fit to a drawn ring, and [`docs/measuring.md`](docs/measuring.md) covers the details.
+Both are signed locally, as [`docs/checking.md`](docs/checking.md#one-time-setup) shows. [`docs/checking.md`](docs/checking.md#on-a-mac-with-no-profile-yet) walks through a hand fit to a drawn ring and saves the seed to the real seeds folder, and [`docs/measuring.md`](docs/measuring.md) covers the details.
 
 ## How far to trust a profile
 

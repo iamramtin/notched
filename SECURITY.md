@@ -1,5 +1,7 @@
 # Security policy
 
+For anyone who has found a vulnerability in Notched, and anyone judging which inputs it treats as hostile. It says how to report one privately and what the scope is.
+
 ## Reporting a vulnerability
 
 Report privately through GitHub's private vulnerability reporting on this repository: open the **Security** tab and choose **Report a vulnerability**. Don't open a public issue for a suspected vulnerability. Notched is a single-maintainer project, so acknowledgement and fixes are best effort.
@@ -12,7 +14,7 @@ Notched runs locally, makes no network requests, and needs no permissions: it re
 - **Evidence and logs.** `notched reduce` reads observer trial logs, session files, and 16-bit TIFF, PNG, or PFM images. JPEG and HEIC are refused.
 - **MCP tool arguments.** `notched-mcp` takes the same arguments as the command line, over standard input and output.
 
-Notched Measure and NotchFit write only under `~/Library/Application Support/Notched Measure`.
+Notched Measure and NotchFit write files only under `~/Library/Application Support/Notched Measure`, or under the folder `--seeds DIR` names for NotchFit. Both keep the contributor's handle, which is never a real name, in the app's own preferences.
 
 ## Supported versions
 

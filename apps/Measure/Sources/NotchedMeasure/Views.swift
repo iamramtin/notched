@@ -110,6 +110,18 @@ struct MeasureTab: View {
         }
       }
       Section("Seed") {
+        if model.availableSeedKinds.contains(.hole) {
+          Picker("Seed", selection: $model.seedKind) {
+            Text("Notch").tag(CutoutKind.notch)
+            Text("Hole").tag(CutoutKind.hole)
+          }
+          .pickerStyle(.segmented)
+          .disabled(model.activity != .idle)
+          Text(
+            "Hole sessions are tested on simulated observers only; the app cannot tell whether this display has a hole."
+          )
+          .font(.caption)
+        }
         if let s = model.seed {
           Text(
             "Seed \(s.id): \(s.contour.count) vertices, from \(s.measurements.first?.method.rawValue ?? "unknown"). A seed starts a session; it is never presented as the outline."
@@ -120,13 +132,13 @@ struct MeasureTab: View {
           )
         }
         HStack {
-          Button("Run probe") { model.startProbe() }.disabled(!model.ready)
-          Button("Probe from a Shot mask…") {
-            if let url = askShotMask(model, action: "Probe") { model.startProbe(from: url) }
-          }.disabled(!model.ready)
-          Button("Import a Shot mask as seed…") {
-            if let url = askShotMask(model, action: "Import") { model.importSeed(url) }
-          }.disabled(model.facts == nil)
+          Button("Run probe") { model.startProbe() }.disabled(!model.ready || model.seedKind == .hole)
+          Button("Probe from a row-mask file…") {
+            if let url = askMaskFile(model, action: "Probe") { model.startProbe(from: url) }
+          }.disabled(!model.ready || model.seedKind == .hole)
+          Button("Import a row-mask file as seed…") {
+            if let url = askMaskFile(model, action: "Import") { model.importSeed(url) }
+          }.disabled(model.facts == nil || model.seedKind == .hole)
         }
       }
       Section("Session") {
@@ -134,7 +146,8 @@ struct MeasureTab: View {
         case .betweenBlocks(let next):
           Text("Block \(next - 1) done. Rest the eyes, then continue with block \(next).")
           if let e = model.estimate {
-            EstimateView(report: e, reported: reportedPixels).frame(height: 220)
+            EstimateView(report: e, reported: drawsNotchFacts(kind: reportKind(e)) ? reportedPixels : nil)
+              .frame(height: 220)
           } else if model.reducing {
             ProgressView("Updating the estimate")
           }
@@ -143,9 +156,13 @@ struct MeasureTab: View {
           Text("A session is running on the built-in display.")
         case .probing:
           Text("The probe is running on the built-in display.")
+        case .showingTarget:
+          Text("A camera target is showing on the built-in display. Esc closes it.")
         case .idle:
           Text(
-            "About 90 minutes in eight blocks of about 11 minutes, in a dark room, one eye open, about 50 cm from the screen."
+            model.seedKind == .hole
+              ? "Eight blocks, in a dark room, one eye open, about 50 cm from the screen. No session length has been measured for a hole."
+              : "About 90 minutes in eight blocks of about 11 minutes, in a dark room, one eye open, about 50 cm from the screen."
           )
           Button("Start a session") { model.startSession() }
             .disabled(!model.sessionNeeds.isEmpty)
@@ -154,6 +171,16 @@ struct MeasureTab: View {
               .foregroundStyle(.secondary)
           }
         }
+      }
+      Section("Camera target") {
+        Text(
+          "Shows the frames of a camera session file full screen, one to one on the panel, to photograph for edge integration or photometry. → and ← change frames, H shows the hint line (keep it hidden for each photo), Esc closes. Nothing is recorded and nothing is measured."
+        )
+        .font(.caption)
+        Button("Show camera target…") {
+          if let url = openFile() { model.showCameraTarget(url) }
+        }
+        .disabled(!model.ready || model.activity != .idle)
       }
     }
     .formStyle(.grouped)
@@ -191,6 +218,19 @@ struct ReportTab: View {
   }
 }
 
+/// The report's line about the panel description: the layout and its photo, how to give one, or why the saved one was
+/// not used.
+func panelLine(_ panel: PanelConstruction?, problem: String? = nil) -> String {
+  if let problem { return "Panel: the saved description was not used (\(problem)); choose another to lift the cap" }
+  guard let layout = panel?.subpixelLayout else {
+    return "Panel: no layout stated; choose a panel description to lift the cap"
+  }
+  switch layout.verification {
+  case .none: return "Panel: \(layout.name), not verified by a photo"
+  case .photo(let digest): return "Panel: \(layout.name), verified by photo \(digest.dropFirst(7).prefix(12))"
+  }
+}
+
 struct ReportView: View {
   let model: AppModel
   let report: ObserverReport
@@ -202,12 +242,14 @@ struct ReportView: View {
         Text(
           "Status: \(report.profile?.status.rawValue ?? "none") (the evidence supports \(report.eligibleStatus.rawValue))"
         ).bold()
+        ForEach(report.statusCaps, id: \.reason.rawValue) { cap in
+          Text("Capped at \(cap.status.rawValue): \(cap.reason.rawValue). \(cap.detail)").foregroundStyle(.orange)
+        }
+        Text(panelLine(model.reportPanel, problem: model.reportPanelProblem))
         Text("Instrument verification: none (observer method)")
         if let w = report.summary.width { Text("Width \(fmt(w.value)) px, 95% \(fmt(w.lower)) to \(fmt(w.upper))") }
         if let c = report.summary.centre {
-          Text(
-            "Centre \(fmt(c.value)) px, 95% \(fmt(c.lower)) to \(fmt(c.upper)); centred on the panel: p \(fmt(report.centred.p))"
-          )
+          Text(centreLine(c, centredP: report.centred.p, kind: reportKind(report)))
         }
         Text("Bounds per segment (95%)").font(.headline)
         ForEach(report.segmentBounds, id: \.segment.rawValue.hashValue) { b in
@@ -227,6 +269,7 @@ struct ReportView: View {
             c.passed ? Color.primary : Color.red)
         }
         HStack {
+          Button("Panel description…") { model.choosePanel() }
           if let p = report.profile { Button("Export profile…") { model.export(profile: p) } }
         }
       }
@@ -255,6 +298,29 @@ struct InspectorTab: View {
       Spacer()
     }
   }
+}
+
+/// The kind of cut-out a report is of: the profile's, and when a failed blocking check left no profile, the kind of the
+/// segments its estimates lie on.
+func reportKind(_ report: ObserverReport) -> CutoutKind {
+  cutoutKind(profileKind: report.profile?.cutout?.kind, segments: report.estimates.map(\.point.segment))
+}
+
+/// `profileKind` when a profile has one, otherwise a hole when any of `segments` belongs to a hole's contour, else a
+/// notch.
+func cutoutKind(profileKind: CutoutKind?, segments: [ContourSegment]) -> CutoutKind {
+  profileKind ?? (segments.contains(where: \.isHole) ? .hole : .notch)
+}
+
+/// Whether a report of a cut-out of this kind states notch facts: the reported notch rectangle to draw, and a centring
+/// on the panel. A hole has neither.
+func drawsNotchFacts(kind: CutoutKind?) -> Bool { kind != .hole }
+
+/// The report's centre line: for a notch, with its p-value for being centred on the panel; for a hole, the centre
+/// alone.
+func centreLine(_ c: Interval, centredP: Double, kind: CutoutKind?) -> String {
+  let centre = "Centre \(fmt(c.value)) px, 95% \(fmt(c.lower)) to \(fmt(c.upper))"
+  return drawsNotchFacts(kind: kind) ? centre + "; centred on the panel: p \(fmt(centredP))" : centre
 }
 
 /// The measured points with their 95% intervals along the normal, the contour, and the reported rectangle.
@@ -322,16 +388,16 @@ struct Fit {
 
 func fmt(_ v: Double) -> String { String(format: "%.3f", v) }
 
-/// Asks for a Shot mask file by its path, typed or pasted (`~` allowed), with Finder as the other way; the last
+/// Asks for a row-mask file by its path, typed or pasted (`~` allowed), with Finder as the other way; the last
 /// path is offered again. Returns nil when cancelled.
 @MainActor
-func askShotMask(_ model: AppModel, action: String) -> URL? {
+func askMaskFile(_ model: AppModel, action: String) -> URL? {
   let alert = NSAlert()
-  alert.messageText = "Shot mask file"
-  alert.informativeText = "Type or paste the mask's path, such as ~/.config/shot/notch/Mac17,2-3024x1964.json."
+  alert.messageText = "Row-mask file"
+  alert.informativeText = "Type or paste the file's path, such as ~/masks/Mac17,2-3024x1964.json."
   let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 420, height: 24))
-  field.stringValue = model.shotMaskPath
-  field.placeholderString = "~/.config/shot/notch/Mac17,2-3024x1964.json"
+  field.stringValue = model.maskFilePath
+  field.placeholderString = "~/masks/Mac17,2-3024x1964.json"
   field.lineBreakMode = .byTruncatingMiddle
   alert.accessoryView = field
   alert.addButton(withTitle: action)
@@ -340,12 +406,12 @@ func askShotMask(_ model: AppModel, action: String) -> URL? {
   alert.window.initialFirstResponder = field
   switch alert.runModal() {
   case .alertFirstButtonReturn:
-    model.shotMaskPath = field.stringValue
-    guard let url = model.shotMaskURL else { return nil }
+    model.maskFilePath = field.stringValue
+    guard let url = model.maskFileURL else { return nil }
     return url
   case .alertThirdButtonReturn:
     guard let url = openFile() else { return nil }
-    model.shotMaskPath = url.path
+    model.maskFilePath = url.path
     return url
   default:
     return nil
@@ -356,7 +422,7 @@ func askShotMask(_ model: AppModel, action: String) -> URL? {
 func openFile() -> URL? {
   let panel = NSOpenPanel()
   panel.allowedContentTypes = [.json]
-  // Shot keeps its masks under ~/.config, which the panel hides otherwise
+  // a mask file may sit in a hidden folder, which the panel hides otherwise
   panel.showsHiddenFiles = true
   return panel.runModal() == .OK ? panel.url : nil
 }

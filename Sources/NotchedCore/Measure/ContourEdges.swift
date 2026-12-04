@@ -40,10 +40,18 @@ public struct EdgeStation: Equatable, Sendable {
   public let spread: Double
   /// The station lies on the panel's border and was not measured.
   public let fixed: Bool
+
+  public init(point: Point<PanelPixels>, normal: Vector<PanelPixels>, spread: Double, fixed: Bool) {
+    self.point = point
+    self.normal = normal
+    self.spread = spread
+    self.fixed = fixed
+  }
 }
 
 /// Points along a closed polyline at equal arc length, at most `spacing` apart.
 public func resampleClosed<Space>(_ polygon: [Point<Space>], spacing: Double) -> [Point<Space>] {
+  guard !polygon.isEmpty else { return [] }
   var lengths: [Double] = [0]
   for i in polygon.indices { lengths.append(lengths.last! + polygon[i].distance(to: polygon[(i + 1) % polygon.count])) }
   let total = lengths.last!

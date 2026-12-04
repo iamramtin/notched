@@ -43,7 +43,7 @@ private func write(_ profile: Profile, in dir: URL) throws -> URL {
   return url
 }
 
-/// Black over `value` by 8-bit coverage `a`, as mask-png and Mimeo draw it.
+/// Black over `value` by 8-bit coverage `a`, as mask-png draws it.
 private func blackOver(_ value: Int, coverage: Double) -> Int {
   let a = Int((coverage * 255).rounded())
   return (value * (255 - a) + 127) / 255

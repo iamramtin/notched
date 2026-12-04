@@ -281,14 +281,14 @@ final class TaskRunner: PanelInput {
       return
     }
     current = t
-    let q = question(for: t.point)
+    let q = question(for: t.point, hole: isHole)
     if !introduced.contains(q) {
       introduced.insert(q)
       phase = .card
-      panel.showText(Self.cardText(for: t.point))
+      panel.showText(Self.cardText(for: t.point, hole: isHole))
       return
     }
-    showTrial(hint: Self.hint(for: t.point), loud: false)
+    showTrial(hint: Self.hint(for: t.point, hole: isHole), loud: false)
   }
 
   private func showTrial(hint: String, loud: Bool) {
@@ -299,9 +299,11 @@ final class TaskRunner: PanelInput {
   }
 
   /// The card shown before the first picture of each kind: what it looks like and which keys answer it.
-  static func cardText(for p: SamplePoint) -> String {
+  static func cardText(for p: SamplePoint, hole: Bool = false) -> String {
     let body =
-      if p.task.isVernier, p.normal.dy == 0 {
+      if hole {
+        holeCardBody(for: p)
+      } else if p.task.isVernier, p.normal.dy == 0 {
         """
         Two white patches, one above the other, next to the notch.
 
@@ -329,15 +331,30 @@ final class TaskRunner: PanelInput {
     return "NEW KIND OF PICTURE\n\n" + body + "\n\nNot sure? Press Space.\n\nPress Return to see it."
   }
 
+  /// What a picture looks like when the edge is a hole's; the question is the line that the picture is answered by.
+  private static func holeCardBody(for p: SamplePoint) -> String {
+    let q = question(for: p, hole: true)
+    if p.task.isVernier, p.normal.dy == 0 {
+      return "Two white patches, one above the other, next to the hole.\n\n\(q)\n\n←  left          →  right"
+    } else if p.task.isVernier {
+      return "Two white patches side by side, next to the hole.\n\n\(q)\n\n↑  higher          ↓  lower"
+    }
+    return
+      "Two tiny dots on a grey screen, next to the hole.\n\n\(q)\n\n↑  the outer one          ↓  the inner one, at the hole"
+  }
+
+  /// Whether the session measures a hole: its plan has a hole's segments.
+  private var isHole: Bool { run.header.plan.contains { $0.segment.isHole } }
+
   /// The line under a picture: its question and keys, then Space and P.
-  static func hint(for p: SamplePoint) -> String {
-    "\(question(for: p))     Space: not sure     P: pause"
+  static func hint(for p: SamplePoint, hole: Bool = false) -> String {
+    "\(question(for: p, hole: hole))     Space: not sure     P: pause"
   }
 
   /// The line after a key that doesn't answer this picture.
-  static func wrongKeyHint(for p: SamplePoint) -> String {
+  static func wrongKeyHint(for p: SamplePoint, hole: Bool = false) -> String {
     let keys = p.task.isVernier && p.normal.dy == 0 ? "← or →" : "↑ or ↓"
-    return "Use \(keys) for this picture, or Space if not sure.     \(question(for: p))"
+    return "Use \(keys) for this picture, or Space if not sure.     \(question(for: p, hole: hole))"
   }
 
   func key(_ key: RunnerKey) {
@@ -354,7 +371,7 @@ final class TaskRunner: PanelInput {
         pause()
       }
     case .card:
-      if case .enter = key, let t = current { showTrial(hint: Self.hint(for: t.point), loud: false) }
+      if case .enter = key, let t = current { showTrial(hint: Self.hint(for: t.point, hole: isHole), loud: false) }
       if case .escape = key { pause() }
       if case .character("p") = key { pause() }
     case .trial:
@@ -362,7 +379,7 @@ final class TaskRunner: PanelInput {
       if case .character("p") = key { return pause() }
       guard let t = current else { return }
       guard let k = key.observerKey, let a = answer(for: k, at: t.point) else {
-        return panel.setHint(Self.wrongKeyHint(for: t.point), loud: true)
+        return panel.setHint(Self.wrongKeyHint(for: t.point, hole: isHole), loud: true)
       }
       let ms = Int(Date().timeIntervalSince(shownAt) * 1000)
       run.record(a, milliseconds: ms)

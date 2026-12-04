@@ -12,6 +12,7 @@ final class AppModel {
     case probing
     case measuring
     case betweenBlocks(next: Int)
+    case showingTarget
   }
 
   var facts: DisplayFacts?
@@ -20,10 +21,23 @@ final class AppModel {
   var problem: String?
   var activity = Activity.idle
   var seed: Profile?
+  /// Which seed a session starts from: the display's notch seed, or its hole seed when it has one. Not kept between
+  /// launches: every launch starts on the notch seed, so a notched Mac never measures a hole by default.
+  var seedKind = CutoutKind.notch {
+    didSet { if seedKind != oldValue { refresh() } }
+  }
+  /// The kinds of seed saved for the display.
+  var availableSeedKinds: [CutoutKind] = []
   var logs: [URL] = []
   var selected: Set<URL> = []
   var report: ObserverReport?
   var reportLogs: [TrialLog] = []
+  /// The log files `report` was reduced from.
+  var reportURLs: [URL] = []
+  /// The panel description the report was reduced with; nil when the display has none.
+  var reportPanel: PanelConstruction?
+  /// Why the display's saved panel description was not used for the report; nil when it was, or there is none.
+  var reportPanelProblem: String?
   var reducing = false
   var message: String?
   /// The live estimate between blocks.
@@ -36,26 +50,27 @@ final class AppModel {
   var handle: String {
     didSet { UserDefaults.standard.set(handle, forKey: "handle") }
   }
-  /// A Shot mask file's path as typed, `~` allowed.
-  var shotMaskPath: String {
-    didSet { UserDefaults.standard.set(shotMaskPath, forKey: "shotMaskPath") }
+  /// A row-mask file's path as typed, `~` allowed.
+  var maskFilePath: String {
+    didSet { UserDefaults.standard.set(maskFilePath, forKey: "maskFilePath") }
   }
 
-  /// The typed Shot mask path as a file URL, or nil when empty.
-  var shotMaskURL: URL? {
-    let p = shotMaskPath.trimmingCharacters(in: .whitespacesAndNewlines)
+  /// The typed row-mask file path as a file URL, or nil when empty.
+  var maskFileURL: URL? {
+    let p = maskFilePath.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !p.isEmpty else { return nil }
     return URL(fileURLWithPath: (p as NSString).expandingTildeInPath)
   }
 
   private var probeRunner: ProbeRunner?
   private var taskRunner: TaskRunner?
+  private var targetViewer: TargetViewer?
   private var sessionLog: URL?
 
   init() {
     glass = UserDefaults.standard.string(forKey: "glass").flatMap(CoverGlass.init(rawValue:))
     handle = UserDefaults.standard.string(forKey: "handle") ?? ""
-    shotMaskPath = UserDefaults.standard.string(forKey: "shotMaskPath") ?? ""
+    maskFilePath = UserDefaults.standard.string(forKey: "maskFilePath") ?? ""
     refresh()
   }
 
@@ -84,6 +99,7 @@ final class AppModel {
       return
     }
     facts = built
+    availableSeedKinds = Storage.availableSeedKinds(built.key)
     screen = NSScreen.screens.first {
       ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == built.displayID
     }
@@ -91,31 +107,48 @@ final class AppModel {
     if !built.geometry.isNative {
       problem =
         "The built-in display runs at \(built.geometry.framebufferWidth)×\(built.geometry.framebufferHeight) px, not the panel's own \(built.key.panelWidth)×\(built.key.panelHeight). Choose its default size in System Settings > Displays: only there does each screen pixel sit on one panel pixel."
-    } else if built.fingerprint.reportedNotch == nil {
-      problem = "macOS reports no notch on the built-in display."
+    } else if built.fingerprint.reportedNotch == nil,
+      let lack = Storage.noNotchProblem(
+        chosen: seedKind, available: availableSeedKinds, holeFile: seedFileName(built.key, kind: .hole) ?? "")
+    {
+      problem = lack
     } else if space == nil {
       problem = "The display's colour profile cannot be made linear, so stimuli cannot be drawn in linear light."
     }
-    seed = Storage.loadSeed(built.key)
+    // a hole seed that is gone (or never was) leaves the notch seed chosen
+    let settled = Storage.settledSeedKind(chosen: seedKind, available: availableSeedKinds)
+    if settled != seedKind {
+      seedKind = settled
+      return
+    }
+    let read = Storage.readSeed(built.key, kind: seedKind)
+    seed = read.seed
+    if let refusal = read.refusal {
+      message = "The saved seed is not used: \(refusal)."
+    }
   }
 
   var ready: Bool { problem == nil && facts != nil && screen != nil && space != nil }
 
   // MARK: seed
 
-  /// Runs the panel probe, starting from the reported rectangle with rounded corners, or from a Shot mask file.
-  func startProbe(from shotMask: URL? = nil) {
-    guard ready, let f = facts, let screen, let space, let n = f.fingerprint.reportedNotch else { return }
+  /// Runs the panel probe, starting from the reported rectangle with rounded corners, or from a row-mask file.
+  func startProbe(from maskFile: URL? = nil) {
+    guard seedKind == .notch, ready, let f = facts, let screen, let space, let n = f.fingerprint.reportedNotch else {
+      return
+    }
     var start: RowMask
-    if let url = shotMask {
+    if let url = maskFile {
       guard let data = FileManager.default.contents(atPath: url.path) else {
         message = "No file at \(url.path)."
         return
       }
-      guard let m = RowMask.decodeShot([UInt8](data)), m.panelWidth == f.key.panelWidth,
+      guard let m = RowMask.decodeJSON([UInt8](data)), m.panelWidth == f.key.panelWidth,
         m.panelHeight == f.key.panelHeight
       else {
-        message = "\(url.lastPathComponent) is not a Shot mask for this \(f.key.panelWidth)×\(f.key.panelHeight) panel."
+        message =
+          "\(url.lastPathComponent) is not a row-mask file for this "
+          + "\(f.key.panelWidth)×\(f.key.panelHeight) panel."
         return
       }
       start = m
@@ -144,7 +177,7 @@ final class AppModel {
       guard problems.isEmpty else {
         self.message =
           "No seed saved: " + problems.joined(separator: "; ")
-          + ".\n\nProbe again, or use Probe from a Shot mask to start from a closer outline." + kept
+          + ".\n\nProbe again, or use Probe from a row-mask file to start from a closer outline." + kept
         return
       }
       do {
@@ -163,15 +196,43 @@ final class AppModel {
     probeRunner?.begin()
   }
 
-  /// Uses a Shot mask file directly as the seed, without probing.
+  /// Shows the frames of the camera session file `url` full screen on the built-in display: the session's target,
+  /// drawn by the same core functions `notched target` uses. Nothing is recorded.
+  func showCameraTarget(_ url: URL) {
+    guard ready, let f = facts, let screen, let space, activity == .idle else { return }
+    do {
+      guard let data = FileManager.default.contents(atPath: url.path) else {
+        message = "No file at \(url.path)."
+        return
+      }
+      let spec = try TargetSpec.decode(try JSONValue.parse([UInt8](data)))
+      if let problem = TargetViewerState.problem(session: spec.key, display: f.key) {
+        message = problem
+        return
+      }
+      let startURL = url.deletingLastPathComponent().appendingPathComponent(spec.start)
+      let plan = try targetPlan(spec, start: try loadProfile(atPath: startURL.path))
+      activity = .showingTarget
+      targetViewer = TargetViewer(screen: screen, space: space, plan: plan, key: f.key) { [weak self] in
+        self?.activity = .idle
+        self?.targetViewer = nil
+      }
+      targetViewer?.begin()
+    } catch {
+      activity = .idle
+      message = (error as? NotchedError)?.message ?? "\(error)"
+    }
+  }
+
+  /// Uses a row-mask file directly as the seed, without probing.
   func importSeed(_ url: URL) {
-    guard let f = facts else { return }
+    guard seedKind == .notch, let f = facts else { return }
     guard let data = FileManager.default.contents(atPath: url.path) else {
       message = "No file at \(url.path)."
       return
     }
-    guard let m = RowMask.decodeShot([UInt8](data)) else {
-      message = "\(url.lastPathComponent) is not a Shot mask."
+    guard let m = RowMask.decodeJSON([UInt8](data)) else {
+      message = "\(url.lastPathComponent) is not a row-mask file."
       return
     }
     guard m.panelWidth == f.key.panelWidth, m.panelHeight == f.key.panelHeight else {
@@ -206,7 +267,8 @@ final class AppModel {
         // the stripe layout is assumed, not read from the panel: recorded so a corrected one can re-reduce the log
         colourProfile: space.name, subpixels: .assumed,
         key: f.key, fingerprint: f.fingerprint, start: seed.polygon,
-        plan: try samplePlan(contour: seed.polygon, panelWidth: f.key.panelWidth, panelHeight: f.key.panelHeight),
+        plan: try samplePlan(
+          contour: seed.polygon, panelWidth: f.key.panelWidth, panelHeight: f.key.panelHeight, seedKind: seedKind),
         seed: rng.next())
       let run = try ObserverRun(header: header)
       let url = Storage.newSessionURL(date: header.date)
@@ -221,8 +283,8 @@ final class AppModel {
     } catch {
       activity = .idle
       let reason = (error as? NotchedError)?.message ?? "\(error)"
-      message =
-        "The session could not start: \(reason).\n\nThe seed decides where the session measures. Probe again, or use Probe from a Shot mask to make a new one."
+      message = Storage.sessionStartMessage(
+        reason: reason, kind: seedKind, holeFile: seedFileName(f.key, kind: .hole) ?? "")
     }
   }
 
@@ -234,7 +296,7 @@ final class AppModel {
   private func blockEnded(next: Int) {
     activity = .betweenBlocks(next: next)
     guard let url = sessionLog else { return }
-    reduceInBackground([url]) { [weak self] report, _ in self?.estimate = report }
+    reduceInBackground([url]) { [weak self] result in self?.estimate = result.report }
   }
 
   private func sessionFinished() {
@@ -252,16 +314,36 @@ final class AppModel {
   func reduceSelected() {
     let urls = Array(selected).sorted { $0.lastPathComponent < $1.lastPathComponent }
     guard !urls.isEmpty else { return }
-    reduceInBackground(urls) { [weak self] report, logs in
-      self?.report = report
-      self?.reportLogs = logs
+    reduceForReport(urls)
+  }
+
+  /// Reduces `urls` and shows the result as the report. `reportURLs` changes with the report and its logs, when the
+  /// reduction completes, so a panel saved while a reduction runs applies to the report on screen, not to the one
+  /// pending.
+  private func reduceForReport(_ urls: [URL]) {
+    reduceInBackground(urls) { [weak self] result in
+      self?.reportURLs = urls
+      self?.report = result.report
+      self?.reportLogs = result.logs
+      self?.reportPanel = result.panel
+      self?.reportPanelProblem = result.panelProblem
     }
   }
 
-  private func reduceInBackground(_ urls: [URL], done: @escaping @MainActor (ObserverReport?, [TrialLog]) -> Void) {
+  /// What a background reduction produced. `panelProblem` says why the display's saved panel description, which no
+  /// longer decodes, was left out of the reduction.
+  private struct Reduced {
+    var report: ObserverReport?
+    var logs: [TrialLog]
+    var panel: PanelConstruction?
+    var panelProblem: String?
+  }
+
+  private func reduceInBackground(_ urls: [URL], done: @escaping @MainActor (Reduced) -> Void) {
     reducing = true
     Task.detached {
-      var result: (ObserverReport?, [TrialLog], String?) = (nil, [], nil)
+      var result = Reduced(report: nil, logs: [], panel: nil, panelProblem: nil)
+      var failure: String?
       do {
         let logs = try urls.map { url -> TrialLog in
           guard let data = FileManager.default.contents(atPath: url.path) else {
@@ -269,15 +351,21 @@ final class AppModel {
           }
           return try TrialLog.parse([UInt8](data))
         }
-        result = (try reduceObserverLogs(logs), logs, nil)
+        // the display's saved panel description, whichever logs are chosen
+        var panel: PanelConstruction?
+        var problem: String?
+        do { panel = try logs.first.flatMap { try Storage.loadPanel($0.header.key) } } catch { problem = "\(error)" }
+        result = Reduced(
+          report: try reduceObserverLogs(logs, panel: panel), logs: logs, panel: panel, panelProblem: problem)
       } catch {
-        result.2 = "\(error)"
+        failure = "\(error)"
       }
       let r = result
+      let failed = failure
       await MainActor.run {
         self.reducing = false
-        if let m = r.2 { self.message = "Reduction failed: \(m)" }
-        done(r.0, r.1)
+        if let m = failed { self.message = "Reduction failed: \(m)" }
+        done(r)
       }
     }
   }
@@ -288,6 +376,24 @@ final class AppModel {
     guard panel.runModal() == .OK, let url = panel.url else { return }
     do { try Data(try profile.fileBytes()).write(to: url, options: .atomic) } catch {
       message = "Could not save: \(error)"
+    }
+  }
+
+  /// Stores a panel description file for the display of the reported sessions and reduces them again with it.
+  func choosePanel() {
+    guard let key = reportLogs.first?.header.key else { return }
+    let panel = NSOpenPanel()
+    panel.allowedContentTypes = [.json]
+    panel.message = "A panel description: technology and subpixel layout, with how the layout was verified"
+    guard panel.runModal() == .OK, let url = panel.url, let data = FileManager.default.contents(atPath: url.path) else {
+      return
+    }
+    do {
+      try Storage.savePanel([UInt8](data), key: key)
+      // the logs the report came from, not the current selection, which may be another display's
+      reduceForReport(reportURLs)
+    } catch {
+      message = "Not a panel description: \(error)"
     }
   }
 

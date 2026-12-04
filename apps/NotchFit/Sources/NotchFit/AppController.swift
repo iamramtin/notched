@@ -80,16 +80,29 @@ final class AppController {
     let started = HandFit.start(
       panelWidth: display.key.panelWidth, panelHeight: display.key.panelHeight, reported: notchPoints,
       scale: display.geometry.scale)
-    let start = existing.flatMap { HandFit.start(from: $0) } ?? started
+    let reading = existing.map { HandFit.start(reading: $0) }
+    let start = reading?.fit ?? started
+    // a hole fit starts from the hole file saved before, if any; it never starts from, or replaces, the seed
+    let region = FitLayout(geometry: display.geometry).holeRegion
+    let holeStart = existingHoleSeed(display.key, in: seeds).flatMap { HoleFit.start(from: $0, within: region) }
     let session = FitSession(
-      reported: reported, start: start, replacesSeed: seedFileExists(display.key, in: seeds))
+      reported: reported, start: start, replacesSeed: seedFileExists(display.key, in: seeds),
+      seedUnread: reading?.unreadableApart ?? false, startedFromSeed: reading?.fit != nil,
+      hole: holeStart
+        ?? HoleFit.start(
+          panelWidth: display.key.panelWidth, panelHeight: display.key.panelHeight, reportedDepth: reported.maxY,
+          within: region),
+      replacesHoleFile: holeSeedFileExists(display.key, in: seeds))
     let url = seedURL(display.key, in: seeds)
+    let holeURL = holeSeedURL(display.key, in: seeds)
     let g = display.geometry
     let context = ReviewContext(
       display:
         "\(display.name) · \(display.key.modelIdentifier) · \(Int(g.pointWidth)) × \(Int(g.pointHeight)) pt (default size)",
       seedPath: (url.path as NSString).abbreviatingWithTildeInPath,
-      previousName: previousURL(of: url).lastPathComponent)
+      previousName: previousURL(of: url).lastPathComponent,
+      holePath: (holeURL.path as NSString).abbreviatingWithTildeInPath,
+      holePreviousName: previousURL(of: holeURL).lastPathComponent)
     let controller = FitWindowController(display: display, model: FitModel(session: session, review: context))
     controller.onSave = { [weak self] session in self?.save(session, display: display, handle: handle) }
     controller.onClose = { NSApp.terminate(nil) }
@@ -99,19 +112,25 @@ final class AppController {
 
   private func save(_ session: FitSession, display: DisplayFacts, handle: String) {
     do {
-      let profile = try session.fit.profile(
+      let profile = try session.profile(
         key: display.key, fingerprint: display.fingerprint, date: today(), contributor: handle)
       let report = try validateProfile(bytes: try profile.fileBytes())
       guard report.ok else {
         throw NotchedError(
           .profile, "the fit does not make a valid seed: " + report.problems.prefix(3).joined(separator: "; "))
       }
-      let url = try saveSeed(profile, in: seeds)
+      // a hole fit goes to its own file: it never writes or replaces the display's seed
+      let isHole = session.kind == .hole
+      let url = isHole ? try saveHoleSeed(profile, in: seeds) : try saveSeed(profile, in: seeds)
       fit?.close()
       fit = nil
-      showToast(
-        SavedToast(model: display.key.modelIdentifier, width: Int(session.fit.width), depth: Int(session.fit.depth)),
-        file: url, display: display)
+      let toast =
+        isHole
+        ? SavedToast(
+          model: display.key.modelIdentifier, width: Int(session.hole.width), depth: Int(session.hole.height),
+          hole: true)
+        : SavedToast(model: display.key.modelIdentifier, width: Int(session.fit.width), depth: Int(session.fit.depth))
+      showToast(toast, file: url, display: display)
     } catch {
       fit?.close()
       fit = nil

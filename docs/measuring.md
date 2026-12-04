@@ -1,29 +1,37 @@
 # Measuring a cut-out
 
-Notched Measure measures the notch on a Mac's built-in display with no camera: the observer judges stimuli on the panel itself, about 2,975 times in a session of about 90 minutes, and the app reduces those judgements to a profile with stated bounds.
+For someone who will run a Notched Measure session or read a profile that one made. Notched Measure measures the cut-out of a Mac's built-in display (a notch, or a hole from a hole seed) with no camera session: the observer judges stimuli on the panel itself, and the app reduces those judgements to a profile with stated bounds. Reaching `measured` needs one close-up photo of the panel's subpixels (a phone through a magnifier or macro lens), whose digest the profile records; without it the session exports `seed` and names the cap ([Subpixel layout](#subpixel-layout)). A notch session is about 2,975 judgements and about 90 minutes; the trial counts of a hole's plans are under [A hole](#a-hole), with no duration.
+
+The camera methods, which draw a target for photographs instead of asking an observer, are described under [Camera methods](contributing-profiles.md#camera-methods).
 
 What a profile made this way says, and does not say, is set out under [Claims](#claims).
 
 ## Before a session
 
 - **Room.** Dark, with no lamp reflected in the screen.
-- **Display.** The built-in display at its default size (System Settings > Displays), so each screen pixel sits on one panel pixel. True Tone and automatic brightness off. Brightness fixed for the session.
+- **Display.** The [display conditions](checking.md#display-conditions) of the checks, and brightness fixed for the session.
 - **Posture.** About 50 cm from the screen, one eye open, the other closed or covered, the same eye for the whole session.
 - **Glass.** The app asks once whether the display has glossy or nano-texture glass. Reflection alignment needs glossy glass.
 
-Build and open the app (see [Signing Notched Measure](../CONTRIBUTING.md#signing-notched-measure)), enter a handle, and choose the glass.
+Build and open the app ([Build Notched Measure](checking.md#build-notched-measure) has the commands, after the one-time certificate), enter a handle, and choose the glass.
 
 ## The seed
 
-A session starts from a seed: a contour within about a pixel of the edge everywhere. The probe makes one: it lights one pixel at a time at the notch's edge and asks whether any of it shows (Y or → for yes, N or ← for no or not sure, U to undo). The pixel blinks, 0.4 s lit and 0.4 s dark, so a single pixel is easy to find, and a steady amber line 8 px away, on the side away from the notch, points to it; the line is drawn outside the stimulus, so it adds no light to it. An explanation screen and a practice dot well clear of the notch come first (← on the practice dot shows a hint). It takes a few hundred questions; Return saves once the last one is answered. A Shot mask file (the notch mask that Shot, the shell screenshot tool Mimeo replaces, keeps under `~/.config/shot`) can start the probe instead of the reported rectangle, or serve as the seed directly: Probe from a Shot mask… and Import a Shot mask as seed… ask for its path, typed or pasted with `~` allowed and the last one offered again, or Choose in Finder…, which shows hidden folders such as `~/.config`.
+A session starts from a seed: a contour of a notch on the panel's top edge, or of a hole (see [A hole](#a-hole); a display with no cut-out cannot seed one; see Shapes each tool handles in [the definition](definition.md)), within about a pixel of the edge everywhere. The probe makes one: it lights one pixel at a time at the notch's edge and asks whether any of it shows (Y or → for yes, N or ← for no or not sure, U to undo). The pixel blinks, 0.4 s lit and 0.4 s dark, so a single pixel is easy to find, and a steady amber line 8 px away, on the side away from the notch, points to it; the line is drawn outside the stimulus, so it adds no light to it. An explanation screen and a practice dot well clear of the notch come first (← on the practice dot shows a hint). It takes a few hundred questions; Return saves once the last one is answered. A row-mask file can start the probe instead of the reported rectangle, or serve as the seed directly. It is JSON: `version`, `model`, `panelWidth`, `panelHeight`, `source`, `updated`, an optional `confidence`, and `rows`, one per panel row from the top edge, each `[left, right]` in panel pixels or `[left, right, row coverage]` for a partly covered row. Probe from a row-mask file… and Import a row-mask file as seed… ask for its path, typed or pasted with `~` allowed and the last one offered again, or Choose in Finder…, which shows hidden folders such as `~/.config`.
 
 An edge is placed where the answers change from hidden to visible. When every answer in an edge's window is the same, the window is extended on that side, twice as wide each time, up to 128 px from the start value and never past the panel, so a start well off the edge costs a few more questions rather than the edge. Only when every answer is still the same does the edge keep its start value. No seed is saved when more than a quarter of the edges kept their start value, when a row's edge stands more than 2 px out from both neighbours in the same direction, among rows the probe placed (a wrong answer, since a cut-out's edges change steadily from row to row; a step to a row the probe didn't ask about is the start's error and is allowed), or when the session's sample plan can't place its points on the contour. The finished probe's screen says which, before Return. Each probe's answers are kept beside the seeds as `<display>.probe.json`, whether or not a seed is saved.
 
-NotchFit makes a seed faster than the probe, by eye. It draws a one-pixel dotted outline over the notch, every panel pixel just outside the fitted edge, and a person sets it against the housing in three stages: width and depth, the lower corners, then the shoulders. In the review, D opens an optional fifth stage, Detail, that makes the corners squarer than a circle in tenths, for a housing whose corners are not round. The outline is symmetric about the panel's centre line, so each value applies to both sides, and a dot that vanishes is behind the housing. Return locks a stage, Backspace goes back, and the review screen shows the values before Return saves. The seed is written to the same file the probe writes, `seeds/<model>-<width>x<height>.json`. A seed already there is copied to `<model>-<width>x<height>.previous.json` first, one generation deep; the probe and a mask import keep the same copy. NotchFit starts from that file's fitted values when it exists. A hand fit is recorded as method `hand-fit`, with no sigma on any vertex and no error figures, and a session starts from it like any other seed. Build and open it as [Signing NotchFit](../CONTRIBUTING.md#signing-notchfit) describes.
+NotchFit makes a seed faster than the probe, by eye. It draws a one-pixel dotted outline over the notch, every panel pixel just outside the fitted edge, and a person sets it against the housing in four stages: Box (width and depth), Corners (the lower corners), Shoulders, and Review. In Review, D opens an optional fifth stage, Detail, that makes the corners squarer than a circle in tenths, for a housing whose corners are not round. A hole has its own stages, Place and Size, then Review ([A hole](#a-hole)). This section owns the stage names and counts, and the other pages link here. The sides start mirrored about the panel's centre line, so each value applies to both sides. S sets them apart and mirrors them again from the focused side, and Tab picks the side: each side then keeps its own edge, lower corner and shoulder, the arrows move the focused edge where they point, and depth and corner squareness stay shared. A dot that vanishes is behind the housing. Return locks a stage, Backspace goes back, and the review screen shows the values before Return saves. The seed is written to the same file the probe writes, `seeds/<model>-<width>x<height>.json`. A seed already there is copied to `<model>-<width>x<height>.previous.json` first, one generation deep; the probe and a mask import keep the same copy. NotchFit starts from that file when it exists. A seed it saved with the sides apart reopens with both sides as saved, each with its own edge, lower corner and shoulder, and the shared depth and squareness: the contour is read back only when the fit it gives draws the same vertices, to the thousandth of a pixel. When a seed saved with the sides apart cannot be read back that way, the HUD says so in the Box stage and the fit starts mirrored; saving still asks before the seed is replaced. Any other seed starts from its two-radius model fitted to the contour, with circular corners and the sides mirrored. A hand fit is recorded as method `hand-fit`, with no sigma on any vertex and no error figures, and a session starts from it like any other seed. Build and open it as [Signing the apps](../CONTRIBUTING.md#signing-the-apps) describes.
 
-![NotchFit's Corners stage](images/notchfit-corners.png)
+H, in the first stage, switches to a hole: a circle or a stadium set by the edges of its box in two stages, Place and Size, where a square box is a circle, a longer one a stadium, and E keeps the box a circle. Switching keeps both fits. A hole fit is written at schema 0.4 with `cutout` hole and attachment interior, as method `hand-fit` version 0.2.0 (a notch whose sides differ records 0.2.0 as well; mirrored sides record 0.1.0). It is saved to `seeds/<model>-<width>x<height>.hole.json`, with one previous generation as `<model>-<width>x<height>.hole.previous.json`, and never to the display's seed file: a measurement session starts from the notch seed or from a hole seed, which Notched Measure's Seed picker offers; see [A hole](#a-hole). NotchFit still runs only on a built-in display that reports a notch, and the hole box is limited to the part of the window's picture band, 540 pt wide and 100 pt tall at the panel's top edge, that leaves room for its apron. Hole fits are tested on synthetic shapes only; no display with a hole was available, so hole support is not checked against real hardware.
 
-![NotchFit's Detail stage](images/notchfit-detail.png)
+NotchFit states two figures, both tested. Resolution: every value is a whole panel pixel, so one pixel too far in hides a row or column of dots and one pixel too far out leaves a row or column of slack, on the changed edge only. Outline accuracy, for a hole: the written contour lies within 0.002 px of the circle or stadium the box describes. No outline accuracy is stated for a notch.
+
+![NotchFit's HUD card in the Corners stage, with the lower corner radii and the keys that change them](images/notchfit-corners.png)
+
+![NotchFit's HUD card in the Detail stage, with the corner squareness and its keys](images/notchfit-detail.png)
+
+![Simulated: NotchFit's review card on a Mac17,2 test display, listing centre, width, depth, corners, shoulders, the file it saves to, and the status seed](images/notchfit-review.png)
 
 A seed is never presented as the outline. If the seed is too far from the edge somewhere, the session reports those points as out of range and leaves them out; plan the next session from the result.
 
@@ -53,24 +61,102 @@ Some trials are calibration: the same tasks against a virtual housing drawn away
 
 Where the edges are compared differs by place. On the sides, the second edge is drawn below the notch. On the bottom, it is drawn beside the notch, so vernier points stay within 40 px of a corner, and the bottom's middle is measured by the brightness task alone.
 
-The stripe layout the app assumes, RGB stripes with a black matrix around each, is UNVERIFIED for every panel; the session's log records it, so a log can be reduced again under a corrected layout.
+The stripe layout the app assumes is RGB stripes with a black matrix around each. The session's log records it. A format 1 log, which records no layout, reduces as an evenly lit pixel; a later log without a layout is refused. A reduction under a corrected layout is not built: a log is reduced under the layout it recorded.
+
+## A hole
+
+A hole is a closed contour inside the panel, a circle or a stadium. NotchFit saves a hole fit as `seeds/<model>-<width>x<height>.hole.json`, a file of its own: it is never the display's notch seed. Notched Measure shows a Seed picker, Notch or Hole, only when that file holds a valid hole seed, and every launch starts on Notch. The probe and the row-mask file import work from the top edge and stay notch-only. The app cannot tell whether a display has a hole; choosing Hole on a notched Mac measures a hole that is not there.
+
+A hole display that reports no notch cannot be fitted or measured yet. NotchFit refuses a built-in display unless macOS reports a notch on it, so no hole seed is written there, and the Measure probe is notch-only. `Notch` returns nil for a display that reports no notch, so `Notch.builtIn()` gives no outline on it. Whether macOS reports a notch on the catalogued hole displays (the rows whose expected kind is `hole`) has not been checked.
+
+The sample plan treats a contour that meets no part of the panel's top edge as a hole's:
+
+- Points lie round the whole contour, within 0.05 px of it at 1/16 px, in classes named by the way each point's outward normal faces: `hole-top`, `hole-right`, `hole-bottom` and `hole-left` on straight edges, `hole-arc-top` and so on on arcs. A corner or shoulder run, or a contour that is one run all the way round, counts as an arc.
+- Matching places a point every `sqrt(0.4 / curvature)` px, at least 3.5 and at most 15, so that linear interpolation between neighbours stays within about 0.05 px of the arc; at most 64 points, past which every spacing stretches. A circle of radius 12 has 22 points, one of radius 20 has 36, and one of radius 60, which meets the limit, has 64.
+- Vernier is placed only where it holds: on a straight stretch within 1 degree of a panel axis, its points within 0.1 px of its chord and at least 10 px long. A vertical stretch takes four vernier points compared with a boundary drawn beyond the hole's nearer end, above or below it; a horizontal one takes two points within 40 px of each end, compared with a boundary drawn beside the hole. Every vernier point has a matching twin at the same place and its own calibration point. A circle has no such stretch, and a tilted stadium none either.
+- Calibration is placed about the panel's centre, or a quarter of the panel's height below or above it, whichever keeps every calibration stimulus on the panel and 32 px from the hole's bounding box; a plan with no such place is refused by name.
+- A contour within 16 px of a panel border, narrower than 12 px either way, or running counter-clockwise is refused by name.
+
+Notched Measure passes the seed's kind with the contour, and the plan refuses by name a notch seed whose contour does not meet the top edge and a hole seed whose contour does. A hole's report and live estimate draw no reported notch rectangle and state no centring on the panel.
+
+The reduction rebuilds the contour as a closed one, with no top run and no end: the start is smoothed by a moving average that wraps, the offsets by a periodic smoothing spline, and the bound of a vertex is taken from the points beside it round the contour, the last and the first being neighbours. The profile states `cutout` kind `hole` with attachment `interior`, schema 0.4. The `monotonic` and `reported-rectangle` checks, which state properties of a notch, are not made. Width and centre come from vertical vernier pairs, when there are any, each side's points taken in order of height and paired in that order, so a pair lies at one height.
+
+Simulated sessions, three of each shape (observer as under [Expected precision](#expected-precision), eye over the hole at 50 cm; a circle of radius 20 and a stadium 136 px long (100 px of it straight) and 36 px wide, each started 1 to 2 px off):
+
+| Shape and class | Vertices | Within 1.96 sigma of the truth | 95th percentile of the error, px |
+| --- | --- | --- | --- |
+| Circle, arcs | 1,794 | 1.000 | 0.50 |
+| Stadium, straight | 2,991 | 0.997 | 0.20 |
+| Stadium, arcs | 1,692 | 1.000 | 0.32 |
+
+A circle or stadium fitted to the measured contour with `fitHole` lands up to 0.072 px (stadium) and 0.25 to 0.32 px (circle) from the true centre; the circle's radius is 0.12 to 0.17 px off, the stadium's half length up to 0.112 px and radius up to 0.073 px. The circle's figures are larger because about a third of its points lie beyond the matching bar's range from the start, and are left out. With the truth's own offsets as estimates and no observer, the contour lies within 0.009 px of a circle and 0.053 px of a stadium at a point sigma of 0.005 px, and within 0.08 and 0.213 px at 0.05 px; the stadium's larger figures are at the joins of its straights and arcs.
+
+The plan made from the start contour of the simulated circle (a radius of 19 px) has 35 measured and 3 calibration points, 1,435 trials; the one made from the simulated stadium's start (half length 51 px, radius 17.2 px) has 60 and 11, 2,870 trials, at 35 trials per measured point and 70 per calibration point. No hole session has been timed, so no duration is stated; the 2,975 trials and 90 minutes are a notch's.
+
+A circle has no edge with both vernier and matching points, so `task-agreement` has no pair to test and fails by name; a circle's profile is `measured` at most, never `corroborated`. Two simulated stadium sessions on two dates pass `task-agreement` and the vernier-precision check (σ₀ 0.158 and 0.041 px, limit 0.30) and still reduce to `measured`. In these seeded sessions the fatigue check fails in the first session, a block's lapse rate being 0.106 against a limit of 0.1, so the profile cannot be `corroborated`; the figure belongs to these sessions, not to stadiums in general. Simulated logs are held at `seed` like every simulated log.
+
+No display with a hole was available, so hole measurement is not checked against real hardware.
+
+## Subpixel layout
+
+An observer profile stays `seed` unless a panel description states the panel's subpixel layout and says that a photo verified it, and the layout it names is `rgb-stripe` or `bgr-stripe` and is the one every log assumed. Without that, the reduction reports the status the evidence supports and holds the profile at `seed`, naming the reason:
+
+| Reason | Holds the profile at `seed` when |
+| --- | --- |
+| `subpixel-layout-unverified` | there is no panel description, or its layout has no photo verification |
+| `subpixel-layout-mismatch` | the photo-verified layout name differs from the layout a log assumed (`rgb-stripe` for RGB stripes, `bgr-stripe` for BGR), or is any other name, `uniform` included; a format 1 log names no layout and is always capped |
+| `simulated-observer` | a log's header says the answers came from a simulated observer |
+
+The reasons are independent; the status is the lowest of the caps. A profile above `seed` by an observer method that lacks a photo-verified `rgb-stripe` or `bgr-stripe` layout fails `notched validate` with `observer-layout-unverified`, so `export` and the MCP tools refuse it. Camera methods average the stripes in the photograph and never use the stripe model, so the rule does not apply to them.
+
+The rule applies to every profile file, not only to a fresh reduction: a local measured or corroborated observer profile without a photo-verified `rgb-stripe` or `bgr-stripe` layout does not validate. Notch's extra profiles, the bundled lookup and the tools' profile listing skip it without a message, so none finds it; `notched coverage --profiles` refuses the folder with a `profile` error naming the file. Reduce its logs again with `--panel`, or in Notched Measure with a panel description, to get a profile that validates.
+
+The reason for a cap is an analysis of the reduction's one-dimensional light model, not a measurement on any panel. With BGR stripes shown and RGB stripes assumed, a side edge's estimate moves by about 0.24 px; the test `wrongStripeOrderBiasMatchesTheAnalysis` bounds it between 0.23 and 0.26 px. The 95th-percentile error of simulated sessions is 0.43 px on the sides and corners and 0.23 px at the bottom's middle (see [Expected precision](#expected-precision)), so the BGR error is 56% of the side bound. It is systematic: the stripe phase is constant along a side, so more points do not average it away. Calibration (V0 and M0) judges total light, which a channel switched off removes wherever its stripe sits, so it cannot see the error. The bottom edge crosses every stripe alike, so the stripe order does not matter there; the same test checks that. Other layouts (an evenly lit pixel, OLED-like, PenTile, diamond, and any other name) are not modelled, so no figure is stated for them and they are always capped.
+
+After verification the stripe order is known. The apertures (0.8 of a stripe's width, 0.9 of the pixel's height) are still assumed, and no figure is stated for an error from them.
+
+To verify the layout:
+
+1. Photograph a white area of the panel through a macro lens or a magnifier, so the stripes and their order show.
+2. Compute the photo's digest: `shasum -a 256 photo.heic`, and write it after `sha256:`.
+3. Write the panel description, the `panel` block of a profile. The digest in this example is that of the text `synthetic photo`, not of a photo:
+
+   ```json
+   {
+     "technology": "lcd",
+     "subpixelLayout": {
+       "name": "rgb-stripe",
+       "verification": "photo",
+       "photoDigest": "sha256:98dd5a38c3b23df2e3f064b4235b963575a16671c1ee3c9b9903381f4b5e4000"
+     }
+   }
+   ```
+
+   `technology` is `lcd`, `mini-led-lcd`, or `oled`. `verification` is `none` or `photo`; `photoDigest` goes with `photo` only. A file with another key, a layout name outside lowercase letters, digits, and hyphens (1 to 64 characters), or a digest that is not `sha256:` and 64 lowercase hex digits, is refused with a `file` error.
+4. Give it to the reduction: `notched reduce session.jsonl --panel panel.json --out profile.json --json`, or in Notched Measure, Report tab, Panel description.
+
+The photo is never read by the tool and never stored in the repository. The digest proves that a photo existed when the file was written, not what it shows, so a reviewer may ask for the photo, as for the trial logs. The panel description goes into the profile (schema 0.4), and its block (technology, layout name, verification, photo digest) is a parameter of the evidence digest: the same logs reduced under another layout name, with a verification of `none` instead of a photo, with another photo, or with no panel description give different ids. A reduction without `--panel` keeps the evidence digest and id it always had.
 
 ## The report
 
 The Report tab reduces one session, or sessions from different days together, and shows:
 
-- the status: `measured` from one session; `corroborated` from sessions on two or more days whose two tasks agree on the straight edges, by an observer whose calibration allows it;
+- the status: `measured` from one session; `corroborated` from sessions on two or more days whose two tasks agree on the straight edges, by an observer whose calibration allows it; each cap that holds it at `seed`, with its reason and detail (see Subpixel layout), and the panel line, which names the saved layout and the start of its photo digest, or says none is stated;
 - the width and the centre, separately: a sideways head offset moves both sides of the notch the same way, so width is more reliable than position;
 - each segment's 95% bound;
 - the calibration results and every check, with whether it passed.
 
-Export the profile, and the trial logs as its evidence. The logs are text and hold no personal data beyond the handle. To use the profile in Mimeo, put it in `~/Library/Application Support/Mimeo/profiles` (Mimeo's menu: Open Profiles Folder); to publish it, see [`contributing-profiles.md`](contributing-profiles.md).
+Panel description… in the Report tab stores a panel description file for the display and reduces the sessions of the current report again with it; every later reduction of that display's sessions uses it.
 
-The app keeps its own files in `~/Library/Application Support/Notched Measure`: the seed as `seeds/<model>-<width>x<height>.json`, with the probe's answers beside it, and each session's trial log as `sessions/<date>-<n>.jsonl`. `notched reduce` reduces those logs too, so a profile can be made again from them without the app:
+Export the profile, and the trial logs as its evidence. The logs are text and hold no personal data beyond the handle. To use the profile, pass its folder with `--profiles` or its file as `profile` ([`agents.md`](agents.md)); to publish it, see [`contributing-profiles.md`](contributing-profiles.md).
+
+The app keeps its own files in `~/Library/Application Support/Notched Measure`: the seed as `seeds/<model>-<width>x<height>.json`, a hole fit beside it as `seeds/<model>-<width>x<height>.hole.json`, with the probe's answers beside them, each session's trial log as `sessions/<date>-<n>.jsonl`, and a panel description as `panels/<model>-<width>x<height>.json`. `notched reduce` reduces those logs too, so a profile can be made again from them without the app:
 
 ```sh
 notched reduce ~/Library/Application\ Support/Notched\ Measure/sessions/2026-11-03-1.jsonl --out profile.json --json
 ```
+
+`--panel panel.json` adds a panel description. With `--json` the summary lists `statusCaps`, each with `reason`, `status`, and `detail`, empty when nothing caps the status; the text report prints one `status capped at seed: <reason>: <detail>` line per cap. `--panel` applies to observer trial logs only.
 
 | Check | Fails when | Effect |
 | --- | --- | --- |
@@ -81,7 +167,7 @@ notched reduce ~/Library/Application\ Support/Notched\ Measure/sessions/2026-11-
 | `fatigue` | A block's lapse rate above 0.1; blocks above 0.15 are left out | The profile cannot help corroborate |
 | `task-agreement` | Vernier and matching disagree on the straight edges (χ², p < 0.05) | No corroboration |
 | `range` | A point's edge lies beyond its stimulus | The point is left out |
-| `monotonic`, `reported-rectangle` | The insets shrink going down by more than the rows' own uncertainty; the sides or bottom are more than 1 pt from the reported rectangle (shoulders left out) | Reported for review |
+| `monotonic`, `reported-rectangle` | The insets shrink going down by more than the rows' own uncertainty, which on a corner or shoulder is its vertex sigma, 5 times wider there; the sides or bottom are more than 1 pt from the reported rectangle (shoulders left out) | Reported for review |
 
 ## Expected precision
 
@@ -96,7 +182,11 @@ These figures are from simulated sessions, not from any observer or panel. The s
 | Bottom's middle (matching) | 0.23 |
 | Corners and shoulders (matching) | 0.43 |
 
-Over 50 simulated sessions, every task and segment's reported 95% intervals held the true edge for at least 94% of points.
+Over 50 simulated sessions, every task and segment's reported 95% intervals held the true edge for at least 93% of in-range points (94% measured on macOS, the margin covering floating-point differences on other platforms); points whose edge lies beyond their stimulus are left out. The tests hold each figure here at most 0.01 px above the value stated.
+
+The contour's vertices are held to their bounds as well, apart from the points. A vertex is inside its bound when its distance from the true outline is at most 1.96 times its sigma. In the same 50 sessions (probe start), the shares by segment kind were: bottom 0.993 of 82950 vertices, corner 1.000 of 15200, shoulder 1.000 of 3720, side 0.999 of 19450. From a rough hand-fit start, with circular corners where the truth's right corner is squarer and up to 2.2 px off, 8 sessions gave bottom 0.983 of 13264, corner 0.970 of 2200, shoulder 1.000 of 578, side 1.000 of 3064. The tests require at least 95% for each kind in both. Within a session the vertices of a corner are strongly correlated, so these shares rest on 8 to 50 corners, not on the vertex counts. The error figures (`contourMax95Straight`, `contourMax95Corner`) are computed over these vertices; the same sessions held at least 95% of vertices within their kind's figure.
+
+For a camera reduction, simulated stations with three photos whose positions scatter 0.1 px held their truth in 96.4% of 21 109 cases (the test requires 94.5% to 97.5%, so neither too narrow nor needlessly wide). Four rendered sessions of three photos from different poses gave straight vertices 0.976 of 4583 and corner vertices 0.975 of 803 inside their bounds; the test requires 94%. The simulation has no focus error, no blur-model error and no parallax from the photo position, which a bound from the photos' spread does not include.
 
 ## Claims
 

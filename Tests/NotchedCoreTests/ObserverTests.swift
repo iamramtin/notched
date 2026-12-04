@@ -1,6 +1,6 @@
 // The observer engine against a simulated observer: fits, staircase, plan, stimuli, log, reduction, and the checks.
 import Foundation
-import NotchedCore
+@_spi(Testing) import NotchedCore
 import Testing
 
 /// Errors of one reduced session against the truth, by quantity, px.
@@ -326,6 +326,176 @@ func p95(_ v: [Double]) -> Double { percentile95(v.map(abs)) ?? .nan }
     }
   }
 
+  /// The log's bytes with the header's `subpixels` key removed and its format named `format`.
+  private func logWithoutLayout(seed: UInt64, format: String) throws -> [UInt8] {
+    var o = ObserverRig.observer(seed: seed ^ 0xabcdef)
+    let run = try simulateSession(header: try ObserverRig.header(seed: seed), observer: &o)
+    let text = String(decoding: try run.logBytes(), as: UTF8.self)
+    var lines = text.split(separator: "\n", omittingEmptySubsequences: true).map(String.init)
+    var header = try #require(try JSONValue.parse(Array(lines[0].utf8)).objectValue)
+    #expect(header["subpixels"] != nil)
+    header["subpixels"] = nil
+    header["format"] = .string(format)
+    lines[0] = String(decoding: try JSONValue.object(header).canonicalCompact(), as: UTF8.self)
+    return Array(lines.joined(separator: "\n").utf8)
+  }
+
+  /// A format 2 log without a layout is refused by name; a format 1 log, which records none, reduces as an evenly lit
+  /// pixel.
+  @Test(arguments: ["notched-observer-log/2", "notchatlas-observer-log/2"])
+  func aLaterLogWithoutALayoutIsRefused(format: String) throws {
+    let bytes = try logWithoutLayout(seed: 1, format: format)
+    do {
+      _ = try TrialLog.parse(bytes)
+      Issue.record("a \(format) log without subpixels was read")
+    } catch let e as NotchedError {
+      #expect(e.code == .file)
+      #expect(e.message.contains("format \(format) needs a subpixel layout"), "\(e.message)")
+    }
+  }
+
+  @Test func aFormatOneLogWithoutALayoutIsEvenlyLit() throws {
+    let log = try TrialLog.parse(try logWithoutLayout(seed: 1, format: "notchatlas-observer-log/1"))
+    #expect(log.header.subpixels == .uniform)
+  }
+
+  /// A point's vertex sigma takes the larger half of its interval, so an asymmetric interval is not narrowed to its
+  /// mean.
+  @Test func boundsUseTheLargerHalfOfAnAsymmetricInterval() throws {
+    let r = try reduceObserverLogs([try ObserverRig.log(seed: 3)])
+    let profile = try #require(r.profile)
+    // the points the contour is fitted to: in range, every vernier point and the matching points with no vernier twin
+    let paired = Set(r.estimates.filter { $0.point.task == .vernier }.map { "M-" + $0.point.id.dropFirst(2) })
+    let contour = r.estimates.filter {
+      $0.inRange && ($0.point.task == .vernier || ($0.point.task == .matching && !paired.contains($0.point.id)))
+    }
+    let asymmetric = contour.filter { abs(($0.upper - $0.offset) - ($0.offset - $0.lower)) > 0.01 }
+    #expect(!asymmetric.isEmpty, "the session has no point with an asymmetric interval")
+    for e in r.estimates {
+      #expect(e.boundSigma >= e.sigma - 1e-12)
+      #expect(abs(e.boundSigma - max(e.upper - e.offset, e.offset - e.lower) / 1.96) < 1e-12)
+    }
+    // a vertex at an asymmetric point's measured position is at least that point's boundSigma
+    for e in asymmetric where e.point.segment.isStraight {
+      let qx = e.point.point.x + e.point.normal.dx * e.offset
+      let qy = e.point.point.y + e.point.normal.dy * e.offset
+      let nearest = try #require(profile.contour.min { hypot($0.x - qx, $0.y - qy) < hypot($1.x - qx, $1.y - qy) })
+      #expect(
+        try #require(nearest.sigma) >= e.boundSigma - 0.001,
+        "\(e.point.id): vertex \(nearest.sigma ?? -1), bound \(e.boundSigma), mean \(e.sigma)")
+    }
+    for b in r.segmentBounds {
+      let e = r.estimates.filter { $0.point.segment == b.segment && $0.point.task == b.task && $0.inRange }
+      #expect(b.bound == percentile95(e.map { 1.96 * $0.boundSigma }))
+    }
+  }
+
+  /// Only vertices on a corner or shoulder are widened: a straight vertex's sigma is a point's bound, never the
+  /// corner factor times one, even beside the last straight point before a corner.
+  @Test func straightVerticesAreNotWidenedByANeighbouringCorner() throws {
+    let r = try reduceObserverLogs([try ObserverRig.log(seed: 3)])
+    let profile = try #require(r.profile)
+    let curved = curvedVertices(profile.polygon)
+    let largest = try #require(r.estimates.filter(\.inRange).map(\.boundSigma).max())
+    var straight = 0
+    var widened = 0
+    for (i, v) in profile.contour.enumerated() where (v.sigma ?? 0) > 0 && !curved[i] {
+      straight += 1
+      if (v.sigma ?? 0) > largest + 1e-9 { widened += 1 }
+    }
+    #expect(straight > 20, "\(straight)")
+    #expect(widened == 0, "\(widened) of \(straight) straight vertices exceed the largest point bound \(largest)")
+  }
+
+  /// A point inserted between a widened vertex and a straight one takes the larger sigma, so it carries the widened
+  /// bound; its flag must say so. No vertex carrying a bound above the largest point bound counts as straight.
+  @Test func noVertexCarryingAWidenedBoundCountsAsStraight() throws {
+    let log = try ObserverRig.log(seed: 3)
+    let r = try reduceObserverLogs([log])
+    let (vertices, curved) = try measuredContour(
+      start: log.header.start, estimates: contourEstimates(r.estimates), panelWidth: log.header.key.panelWidth,
+      panelHeight: log.header.key.panelHeight)
+    let largest = try #require(r.estimates.filter(\.inRange).map(\.boundSigma).max())
+    #expect(vertices.count == curved.count)
+    var widened = 0
+    var unflagged = 0
+    for (v, isCurved) in zip(vertices, curved) where (v.sigma ?? 0) > 0 {
+      if (v.sigma ?? 0) > largest + 1e-9 {
+        widened += 1
+        if !isCurved { unflagged += 1 }
+      }
+    }
+    #expect(widened > 0, "no vertex carries a widened bound")
+    #expect(unflagged == 0, "\(unflagged) of \(widened) vertices above the largest point bound count as straight")
+  }
+
+  /// A point inserted between two vertices takes the larger sigma and is flagged when either is; a vertex that was
+  /// there is flagged as given, so a flagged vertex beside a long gap keeps its flag across the points inserted.
+  @Test func subdivideFlagsAnInsertedPointWhenEitherNeighbourIsFlagged() {
+    // a closed contour of three vertices; only the gap from the first to the second is long
+    let v = [
+      ContourVertex(x: 0, y: 0, sigma: 0.5), ContourVertex(x: 3, y: 0, sigma: 0.1),
+      ContourVertex(x: 3, y: 0.1, sigma: 0.1),
+    ]
+    let (out, flags, measured) = subdivide(v, corners: [true, false, false], measured: [true, true, true])
+    #expect(out.count == flags.count && out.count == measured.count)
+    #expect(out.count > v.count, "no point was inserted")
+    // the inserted points lie strictly between the first and second vertex
+    let inserted = out.indices.filter { out[$0].x > 0 && out[$0].x < 3 && out[$0].y == 0 }
+    #expect(!inserted.isEmpty)
+    for i in inserted {
+      #expect(flags[i], "inserted point \(i) beside a flagged vertex is straight")
+      #expect(out[i].sigma == 0.5)
+    }
+    // the first vertex keeps its flag, the others theirs
+    #expect(flags[0] && !flags[out.firstIndex { $0.x == 3 && $0.y == 0 }!])
+  }
+
+  /// When the contour's curvature cannot be computed (fewer than four vertices), a vertex is widened when either
+  /// sample point beside it along the arc is a corner or shoulder point, never left unwidened.
+  @Test func widenedVerticesFallBackToTheNeighbouringPoints() {
+    let contour = (0..<3).map { Point<PanelPixels>(x: Double($0), y: 1) }
+    let flags = widenedVertices(
+      contour: contour, vertexArcs: [1.0, 2.5, nil], pointArcs: [0, 2, 3, 4], pointCurved: [false, true, false, false])
+    // 1.0 lies between points 0 and 2 (one curved); 2.5 between points 2 and 3 (one curved); nil is a border vertex
+    #expect(flags == [true, true, false])
+    let none = widenedVertices(
+      contour: contour, vertexArcs: [3.5, 5.0], pointArcs: [0, 2, 3, 4], pointCurved: [false, true, false, false])
+    #expect(none == [false, false])
+  }
+
+  /// Pooling sessions keeps the larger half of each session's interval: a layout-made asymmetric interval is not
+  /// narrowed to its mean. A pooled point's bound is the standard error of the sigma-weighted mean, taking each
+  /// session's larger half as its standard error: sqrt(sum w²b²) / sum w. Where the sessions' bound-to-sigma ratios
+  /// differ this is wider than the inverse-variance combination of the bounds alone (sigma 1, 1 and bound 2, 1:
+  /// 1.118 against 0.894).
+  @Test func pooledBoundKeepsTheLargerHalf() throws {
+    let a = try reduceObserverLogs([try ObserverRig.log(seed: 3)])
+    let b = try reduceObserverLogs([try ObserverRig.log(seed: 4)])
+    let both = try reduceObserverLogs([try ObserverRig.log(seed: 3), try ObserverRig.log(seed: 4)])
+    var checked = 0
+    var asymmetric = 0
+    var wider = 0
+    for p in both.estimates where p.inRange {
+      guard let x = a.estimates.first(where: { $0.point.id == p.point.id && $0.inRange }),
+        let y = b.estimates.first(where: { $0.point.id == p.point.id && $0.inRange })
+      else { continue }
+      let wx = 1 / (x.sigma * x.sigma)
+      let wy = 1 / (y.sigma * y.sigma)
+      let expected =
+        ((wx * x.boundSigma) * (wx * x.boundSigma) + (wy * y.boundSigma) * (wy * y.boundSigma))
+        .squareRoot() / (wx + wy)
+      let narrower = 1 / (1 / (x.boundSigma * x.boundSigma) + 1 / (y.boundSigma * y.boundSigma)).squareRoot()
+      if expected - narrower > 1e-3 { wider += 1 }
+      #expect(abs(p.boundSigma - expected) < 1e-9, "\(p.point.id): \(p.boundSigma), expected \(expected)")
+      checked += 1
+      if x.boundSigma > x.sigma + 0.005 || y.boundSigma > y.sigma + 0.005 { asymmetric += 1 }
+    }
+    #expect(checked > 50, "\(checked)")
+    #expect(asymmetric > 0, "no pooled point had an asymmetric session interval")
+    #expect(wider > 0, "no pooled point where the standard error of the mean exceeds the combined bounds")
+  }
+
   /// A clean observer over several sessions: the 95th percentile of each quantity's error within the expected bound.
   @Test func cleanObserverWithinExpectedBounds() throws {
     var all = SessionErrors(width: 0, centre: 0, sides: [], bottom: [], bottomMiddle: [], corners: [])
@@ -347,14 +517,16 @@ func p95(_ v: [Double]) -> Double { percentile95(v.map(abs)) ?? .nan }
     print(
       "observer bounds: width \(p95(widths)), centre \(p95(centres)), sides \(p95(all.sides)), bottom near corners \(p95(all.bottom)), bottom middle \(p95(all.bottomMiddle)), corners and shoulders \(p95(all.corners))"
     )
-    // with vernier spread growing with the windows' gap, and the light cut by RGB stripes: 12 sessions gave width
+    // with vernier spread growing with the windows' gap, and the light cut by RGB stripes: 12 sessions give width
     // 0.33, centre 0.21, sides 0.43, bottom near the corners 0.31, bottom middle 0.23, corners and shoulders 0.43
-    #expect(p95(widths) <= 0.40, "width \(p95(widths))")
-    #expect(p95(centres) <= 0.30, "centre \(p95(centres))")
-    #expect(p95(all.sides) <= 0.50, "sides \(p95(all.sides))")
-    #expect(p95(all.bottom) <= 0.40, "bottom near the corners \(p95(all.bottom))")
-    #expect(p95(all.bottomMiddle) <= 0.35, "bottom middle \(p95(all.bottomMiddle))")
-    #expect(p95(all.corners) <= 0.55, "corners and shoulders \(p95(all.corners))")
+    // (docs/measuring.md). The seeded sessions repeat exactly, so each bound is the documented figure plus the 0.01
+    // its rounding and float drift across platforms allow.
+    #expect(p95(widths) <= 0.34, "width \(p95(widths))")
+    #expect(p95(centres) <= 0.22, "centre \(p95(centres))")
+    #expect(p95(all.sides) <= 0.44, "sides \(p95(all.sides))")
+    #expect(p95(all.bottom) <= 0.32, "bottom near the corners \(p95(all.bottom))")
+    #expect(p95(all.bottomMiddle) <= 0.24, "bottom middle \(p95(all.bottomMiddle))")
+    #expect(p95(all.corners) <= 0.44, "corners and shoulders \(p95(all.corners))")
   }
 
   @Test func calibrationRemovesAKnownObserverBias() throws {
@@ -491,27 +663,64 @@ func p95(_ v: [Double]) -> Double { percentile95(v.map(abs)) ?? .nan }
   }
 }
 
+/// The share of a profile's measured vertices (sigma above 0, 1.5 px or more below the panel's top) within 1.96 sigma
+/// of the truth, by the truth's segment kind at the nearest truth vertex.
+/// A reduction of one log, and the widening flags the code gave its contour's vertices.
+struct WidenedReduction: Sendable {
+  var report: ObserverReport
+  var widened: [Bool]
+}
+
+func widenedReduction(of log: TrialLog) throws -> WidenedReduction {
+  let report = try reduceObserverLogs([log])
+  let contour = try measuredContour(
+    start: log.header.start, estimates: contourEstimates(report.estimates), panelWidth: log.header.key.panelWidth,
+    panelHeight: log.header.key.panelHeight)
+  return WidenedReduction(report: report, widened: contour.curved)
+}
+
+func vertexTally(_ p: Profile) -> [String: (inside: Int, total: Int)] {
+  var tally: [String: (inside: Int, total: Int)] = [:]
+  let truth = ObserverRig.truth
+  for v in p.contour where (v.sigma ?? 0) > 0 && v.y >= 1.5 {
+    let i = truth.indices.min { truth[$0].distance(to: v.point) < truth[$1].distance(to: v.point) }!
+    guard let kind = truthShape.vertexSegments[i]?.kind else { continue }
+    tally[kind.rawValue, default: (0, 0)].total += 1
+    if abs(signedDistance(v.point, truth)) <= 1.96 * (v.sigma ?? 0) {
+      tally[kind.rawValue, default: (0, 0)].inside += 1
+    }
+  }
+  return tally
+}
+
 /// Interval coverage over 50 simulated sessions: for each task and segment, the share of in-range points whose true
-/// orthographic offset lies inside the reported 95% interval. Intervals carry the fit's scaled bootstrap interval, the
+/// orthographic offset lies inside the reported 95% interval, and for each segment kind the share of the contour's
+/// measured vertices within 1.96 sigma of the truth. Intervals carry the fit's scaled bootstrap interval, the
 /// observer's calibration, the stripe layout's stretch, the straight-edge model's error on curves, and the parallax
 /// alignment leaves.
 @Suite struct IntervalCoverageTests {
   @Test func ninetyFivePercentIntervalsCoverAtLeastNinetyThree() async throws {
     let seeds = Array(1001...1050) as [UInt64]
-    let reports = try await withThrowingTaskGroup(of: ObserverReport.self) { g in
-      for s in seeds { g.addTask { try reduceObserverLogs([try ObserverRig.log(seed: s)]) } }
-      var out: [ObserverReport] = []
+    let runs = try await withThrowingTaskGroup(of: WidenedReduction.self) { g in
+      for s in seeds { g.addTask { try widenedReduction(of: try ObserverRig.log(seed: s)) } }
+      var out: [WidenedReduction] = []
       for try await r in g { out.append(r) }
       return out
     }
+    let reports = runs.map(\.report)
     #expect(reports.count == 50)
     var tally: [String: (inside: Int, total: Int)] = [:]
+    var vertices: [String: (inside: Int, total: Int)] = [:]
     for r in reports {
       for e in r.estimates where !e.point.task.isCalibration && e.inRange {
         let truth = ObserverRig.orthographicOffset(e.point)
         let key = "\(e.point.task.rawValue) \(e.point.segment.rawValue)"
         tally[key, default: (0, 0)].total += 1
         if truth >= e.lower && truth <= e.upper { tally[key, default: (0, 0)].inside += 1 }
+      }
+      for (kind, c) in vertexTally(try #require(r.profile)) {
+        vertices[kind, default: (0, 0)].total += c.total
+        vertices[kind, default: (0, 0)].inside += c.inside
       }
     }
     #expect(tally.count == 10, "\(tally.keys.sorted())")
@@ -520,8 +729,263 @@ func p95(_ v: [Double]) -> Double { percentile95(v.map(abs)) ?? .nan }
       let (inside, total) = tally[key]!
       let share = Double(inside) / Double(total)
       lines.append(String(format: "%@ %.3f of %d", key, share, total))
-      #expect(share >= 0.93, "\(key): \(inside) of \(total)")
+      // docs/measuring.md states 93%, compared in integers; 94% is measured on macOS
+      #expect(inside * 100 >= 93 * total, "\(key): \(inside) of \(total)")
     }
     print("interval coverage: " + lines.joined(separator: "; "))
+    #expect(vertices.keys.sorted() == ["bottom", "corner", "shoulder", "side"], "\(vertices.keys.sorted())")
+    var vertexLines: [String] = []
+    for kind in vertices.keys.sorted() {
+      let (inside, total) = vertices[kind]!
+      vertexLines.append(String(format: "%@ %.3f of %d", kind, Double(inside) / Double(total), total))
+      // docs/measuring.md states at least 95% of vertices within their bound, per segment kind
+      #expect(inside * 100 >= 95 * total, "vertices on \(kind): \(inside) of \(total)")
+    }
+    print("vertex coverage, probe start: " + vertexLines.joined(separator: "; "))
+    // the error figures are the 95th percentile of the vertices' bounds, so a class's vertices lie within its
+    // figure at least 95% of the time (nearest rank)
+    var within = 0
+    var count = 0
+    for run in runs {
+      let p = try #require(run.report.profile)
+      let curved = run.widened
+      #expect(curved.count == p.contour.count)
+      for (i, v) in p.contour.enumerated() where (v.sigma ?? 0) > 0 && v.y >= 1.5 {
+        let figure = (curved[i] ? p.error.contourMax95Corner : p.error.contourMax95Straight) ?? 0
+        count += 1
+        if abs(signedDistance(v.point, ObserverRig.truth)) <= figure { within += 1 }
+      }
+    }
+    #expect(within * 100 >= 95 * count, "within the error figures: \(within) of \(count)")
+  }
+
+  /// A rough hand-fit start, whose right corner is up to 2.2 px off the truth, gives vertex bounds that hold per
+  /// segment kind: the smoothing cannot follow such a corner past the stimulus range, so the bound is inflated.
+  @Test func handFitStartVerticesCover() async throws {
+    let seeds = Array(1...8) as [UInt64]
+    let profiles = try await withThrowingTaskGroup(of: Profile.self) { g in
+      for s in seeds {
+        g.addTask {
+          let r = try reduceObserverLogs([try ObserverRig.log(seed: s, start: ObserverRig.roughStart)])
+          return try #require(r.profile)
+        }
+      }
+      var out: [Profile] = []
+      for try await p in g { out.append(p) }
+      return out
+    }
+    var vertices: [String: (inside: Int, total: Int)] = [:]
+    for p in profiles {
+      for (kind, c) in vertexTally(p) {
+        vertices[kind, default: (0, 0)].total += c.total
+        vertices[kind, default: (0, 0)].inside += c.inside
+      }
+    }
+    #expect(vertices.keys.sorted() == ["bottom", "corner", "shoulder", "side"], "\(vertices.keys.sorted())")
+    var lines: [String] = []
+    for kind in vertices.keys.sorted() {
+      let (inside, total) = vertices[kind]!
+      lines.append(String(format: "%@ %.3f of %d", kind, Double(inside) / Double(total), total))
+      #expect(inside * 100 >= 95 * total, "vertices on \(kind): \(inside) of \(total)")
+    }
+    print("vertex coverage, rough start: " + lines.joined(separator: "; "))
+  }
+
+  /// The error figures of an observer profile are computed over its measured vertices, split by the same corner
+  /// rule the camera's are.
+  @Test func observerFiguresComeFromVertices() throws {
+    let run = try widenedReduction(of: try ObserverRig.log(seed: 1001))
+    let p = try #require(run.report.profile)
+    let curved = run.widened
+    #expect(curved.count == p.contour.count)
+    let measured = p.contour.indices.filter { (p.contour[$0].sigma ?? 0) > 0 }
+    // a profile stores each figure to 0.001 px
+    let straight = try #require(percentile95(measured.filter { !curved[$0] }.map { 1.96 * (p.contour[$0].sigma ?? 0) }))
+    let corner = try #require(percentile95(measured.filter { curved[$0] }.map { 1.96 * (p.contour[$0].sigma ?? 0) }))
+    #expect(abs((p.error.contourMax95Straight ?? .nan) - straight) < 0.001)
+    #expect(abs((p.error.contourMax95Corner ?? .nan) - corner) < 0.001)
+  }
+
+  /// A profile names the tool version of its log and, where it differs, the library version that reduced it.
+  @Test func observerProfileNamesTheReducerVersion() throws {
+    let current = try ObserverRig.log(seed: 1001)
+    #expect(current.header.tool == Notched.version)
+    let same = try #require(try reduceObserverLogs([current]).profile)
+    #expect(Set(same.measurements.map(\.version)) == [Notched.version])
+    #expect(same.measurements.count == 2)
+    let old = try ObserverRig.log(seed: 1001, tool: "0.0.0")
+    let reduced = try #require(try reduceObserverLogs([old]).profile)
+    #expect(Set(reduced.measurements.map(\.version)) == ["0.0.0", Notched.version])
+    #expect(reduced.measurements.count == 4)
+    #expect(
+      reduced.measurements.filter { $0.version == Notched.version }.map(\.method).sorted { $0.rawValue < $1.rawValue }
+        == [.observerMatching, .observerVernier])
+  }
+}
+
+/// The cap that holds an observer profile at seed until a photo verifies the panel's subpixel layout. The logs are
+/// synthetic sessions with the header's `simulated` flag cleared, standing for a real session; no panel is measured.
+@Suite(.serialized) struct SubpixelLayoutCapTests {
+  static let photo = SHA256.hash(Array("synthetic photo".utf8)).prefixed
+  static let log = try! ObserverRig.log(seed: 41, simulated: false)
+
+  static func panel(_ name: String, verification: SubpixelVerification) -> PanelConstruction {
+    PanelConstruction(technology: .lcd, subpixelLayout: PanelSubpixelLayout(name: name, verification: verification))
+  }
+  static let verified = panel("rgb-stripe", verification: .photo(digest: photo))
+
+  @Test func unverifiedLayoutCapsAtSeed() throws {
+    let variants: [PanelConstruction?] = [
+      nil, PanelConstruction(technology: .lcd), Self.panel("rgb-stripe", verification: .none),
+    ]
+    for panel in variants {
+      let r = try reduceObserverLogs([Self.log], panel: panel)
+      let p = try #require(r.profile)
+      #expect(p.status == .seed && r.eligibleStatus == .measured)
+      #expect(r.statusCaps.map(\.reason) == [.subpixelLayoutUnverified], "\(String(describing: panel))")
+      #expect(r.statusCaps.map(\.reason.rawValue) == ["subpixel-layout-unverified"])
+      #expect(r.statusCaps.allSatisfy { $0.status == .seed && !$0.detail.isEmpty })
+      #expect(try validateProfile(bytes: try p.fileBytes()).problems == [])
+    }
+  }
+
+  @Test func photoVerifiedLayoutGivesMeasured() throws {
+    let r = try reduceObserverLogs([Self.log], panel: Self.verified)
+    let p = try #require(r.profile)
+    #expect(p.status == .measured && r.statusCaps.isEmpty)
+    #expect(p.panel == Self.verified && p.schema == "0.4")
+    #expect(try validateProfile(bytes: try p.fileBytes()).problems == [])
+    #expect(p.evidenceDigest != Self.log.digest)
+    let expectedDigest = try evidenceDigest(
+      items: [Array(Self.log.digest.utf8)],
+      parameters: .object([
+        "technology": .string("lcd"),
+        "subpixelLayout": .object([
+          "name": .string("rgb-stripe"), "verification": .string("photo"), "photoDigest": .string(Self.photo),
+        ]),
+      ]))
+    #expect(p.evidenceDigest == expectedDigest)
+    let unverified = try #require(try reduceObserverLogs([Self.log]).profile)
+    #expect(unverified.id != p.id && unverified.evidenceDigest == Self.log.digest)
+  }
+
+  /// The panel block is part of the evidence digest: the same logs and photo under another layout name, or without
+  /// the verification, are another profile.
+  @Test func panelDescriptionIsPartOfTheEvidenceIdentity() throws {
+    let photo = SubpixelVerification.photo(digest: Self.photo)
+    let variants: [PanelConstruction?] = [
+      nil, PanelConstruction(technology: .lcd), Self.panel("rgb-stripe", verification: .none),
+      Self.panel("rgb-stripe", verification: photo), Self.panel("bgr-stripe", verification: photo),
+      Self.panel("bgr-stripe", verification: .none),
+    ]
+    let profiles = try variants.map { try #require(try reduceObserverLogs([Self.log], panel: $0).profile) }
+    #expect(Set(profiles.compactMap(\.evidenceDigest)).count == variants.count)
+    #expect(Set(profiles.map(\.id)).count == variants.count)
+    #expect(profiles[0].evidenceDigest == Self.log.digest, "no panel keeps the log's digest")
+    let a = try ObserverRig.log(seed: 21, date: "2026-11-03", simulated: false)
+    let b = try ObserverRig.log(seed: 22, date: "2026-11-05", simulated: false)
+    #expect(
+      try reduceObserverLogs([a, b]).profile?.evidenceDigest
+        == (try evidenceDigest(items: [a, b].map { Array($0.digest.utf8) }, parameters: .null)),
+      "no panel keeps the digest of a corroborated reduction")
+  }
+
+  @Test func mismatchedLayoutCapsAtSeed() throws {
+    for name in ["bgr-stripe", "pentile", "uniform"] {
+      let r = try reduceObserverLogs([Self.log], panel: Self.panel(name, verification: .photo(digest: Self.photo)))
+      #expect(r.profile?.status == .seed && r.statusCaps.map(\.reason) == [.subpixelLayoutMismatch], "\(name)")
+    }
+    // a log with no named layout (evenly lit pixel) is always capped, whatever name a verified panel gives, `uniform`
+    // included
+    let uniform = try ObserverRig.log(seed: 1, simulated: false, subpixels: .uniform)
+    for name in ["rgb-stripe", "bgr-stripe", "uniform"] {
+      let r = try reduceObserverLogs([uniform], panel: Self.panel(name, verification: .photo(digest: Self.photo)))
+      #expect(r.statusCaps.map(\.reason) == [.subpixelLayoutMismatch], "\(name)")
+      #expect(try #require(r.profile, "\(name)").status == .seed, "\(name)")
+    }
+  }
+
+  @Test func matchingBGRLayoutLiftsTheCap() throws {
+    let bgr = SubpixelLayout(
+      order: .bgr, weights: SubpixelLayout.assumed.weights, apertureWidth: 0.8, apertureHeight: 0.9, verified: false)
+    let bgrLog = try ObserverRig.log(seed: 41, simulated: false, subpixels: bgr)
+    let match = try reduceObserverLogs(
+      [bgrLog], panel: Self.panel("bgr-stripe", verification: .photo(digest: Self.photo)))
+    #expect(match.statusCaps.isEmpty)
+    #expect(try #require(match.profile).status == .measured)
+  }
+
+  @Test func verifiedLayoutAllowsCorroboration() throws {
+    let a = try ObserverRig.log(seed: 21, date: "2026-11-03", simulated: false)
+    let b = try ObserverRig.log(seed: 22, date: "2026-11-05", simulated: false)
+    let r = try reduceObserverLogs([a, b], panel: Self.verified)
+    #expect(r.eligibleStatus == .corroborated && r.profile?.status == .corroborated && r.statusCaps.isEmpty)
+    #expect(try validateProfile(bytes: try #require(r.profile).fileBytes()).problems == [])
+    let without = try reduceObserverLogs([a, b])
+    #expect(without.profile?.status == .seed && without.eligibleStatus == .corroborated)
+  }
+
+  @Test func simulatedCapIsIndependent() throws {
+    let simulated = try ObserverRig.log(seed: 41)
+    let with = try reduceObserverLogs([simulated], panel: Self.verified)
+    #expect(with.profile?.status == .seed && with.statusCaps.map(\.reason) == [.simulatedObserver])
+    let without = try reduceObserverLogs([simulated])
+    #expect(without.statusCaps.map(\.reason) == [.simulatedObserver, .subpixelLayoutUnverified])
+  }
+
+  /// A wrong stripe order moves a side edge's estimate by a systematic amount (docs/measuring.md, Subpixel layout).
+  @Test func wrongStripeOrderBiasMatchesTheAnalysis() throws {
+    let bgr = SubpixelLayout(
+      order: .bgr, weights: SubpixelLayout.assumed.weights, apertureWidth: 0.8, apertureHeight: 0.9, verified: false)
+    let centre = Point<PanelPixels>(x: 100.5, y: 100.5)
+    func worst(_ normal: Vector<PanelPixels>, shown: SubpixelLayout, assumed: SubpixelLayout) -> Double {
+      (0...200).map { k in
+        let delta = Double(k) / 200 - 0.5
+        let f = visibleFraction(at: centre, normal: normal, delta: delta, layout: shown)
+        return abs(offsetForFraction(f, at: centre, normal: normal, layout: assumed) - delta)
+      }.max()!
+    }
+    let side = Vector<PanelPixels>(dx: 1, dy: 0)
+    let wrong = worst(side, shown: bgr, assumed: .assumed)
+    #expect(wrong > 0.23 && wrong < 0.26, "worst side-edge error \(wrong) px")
+    // the same layout leaves only the black matrix's flat range: half the 0.2 gap between stripes' apertures
+    #expect(worst(side, shown: .assumed, assumed: .assumed) < 0.04)
+    // the bottom edge crosses every stripe alike: the order changes nothing there
+    let bottom = Vector<PanelPixels>(dx: 0, dy: 1)
+    let alike = worst(bottom, shown: bgr, assumed: .assumed) - worst(bottom, shown: .assumed, assumed: .assumed)
+    #expect(abs(alike) < 1e-6)
+  }
+
+  @Test func panelDescriptionFileIsChecked() throws {
+    func decode(_ text: String) throws -> PanelConstruction {
+      try PanelConstruction.decodeFile(Array(text.utf8))
+    }
+    let good =
+      #"{"technology":"lcd","subpixelLayout":{"name":"rgb-stripe","verification":"photo","photoDigest":"\#(Self.photo)"}}"#
+    #expect(try decode(good) == Self.verified)
+    #expect(try decode(#"{"technology":"oled"}"#) == PanelConstruction(technology: .oled))
+    // each input with the text a violation must carry
+    let bad: [(text: String, names: String)] = [
+      (#"{"technology":"lcd","subpixelLayout":{"name":"rgb-stripe","verification":"photo"}}"#, "/subpixelLayout"),
+      (#"{"technology":"lcd","extra":1}"#, "unknown key extra"),
+      (#"{"technology":"lcd","subpixelLayout":{"name":"x","verification":"none","note":"y"}}"#, "subpixelLayout.note"),
+      (
+        #"{"technology":"lcd","subpixelLayout":{"name":"x","verification":"photo","photoDigest":"sha256:abc"}}"#,
+        "subpixelLayout.photoDigest"
+      ),
+      (#"{"technology":"lcd","subpixelLayout":{"name":"RGB stripe","verification":"none"}}"#, "subpixelLayout.name"),
+      (#"{"technology":"lcd","subpixelLayout":{"name":"","verification":"none"}}"#, "subpixelLayout.name"),
+      (#"{"technology":"crt"}"#, "/technology"), ("not json", "not JSON"),
+    ]
+    for (text, names) in bad {
+      do {
+        _ = try decode(text)
+        Issue.record("accepted: \(text)")
+      } catch let e as NotchedError {
+        #expect(e.code == .file, "\(text)")
+        #expect(e.message.hasPrefix("panel description: "), "\(text)")
+        #expect(e.message.contains(names), "\(text): \(e.message)")
+      }
+    }
   }
 }

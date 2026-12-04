@@ -35,3 +35,23 @@ func requireSealed(_ profile: Profile) throws {
     throw NotchedError(.profile, "profile \(profile.id): digest does not match its content; seal it before deriving")
   }
 }
+
+/// A display's notch seed file holds a notch: a hole is read from its own file (`seedFileName` of kind hole), and a
+/// profile with no cut-out has no contour to seed from. Throws a `profile` error naming the kind.
+public func requireNotchSeed(_ profile: Profile) throws {
+  let kind = profile.resolvedCutout.kind
+  guard kind == .notch else {
+    throw NotchedError(
+      .profile,
+      "profile \(profile.id) has cutout kind \(kind.rawValue): a notch seed file holds a notch; a hole seed is read from its own `.hole.json` file"
+    )
+  }
+}
+
+/// The derivation needs a contour: a cut-out of kind none has none. Throws a `profile` error naming the cause.
+public func requireContour(_ profile: Profile) throws {
+  if profile.resolvedCutout.kind == .noCutout {
+    throw NotchedError(.profile, "profile \(profile.id) has cutout kind none: it has no contour")
+  }
+  if profile.contour.isEmpty { throw NotchedError(.profile, "profile \(profile.id) has no contour") }
+}

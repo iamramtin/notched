@@ -1,4 +1,5 @@
-// Profile: one display cut-out, schema 0.3 (0.2 profiles still decode). See schema/profile.schema.json and docs/definition.md.
+// Profile: one display cut-out, schema 0.3 by default and 0.4 when it states a cut-out kind or panel construction (0.2
+// profiles still decode). See schema/profile.schema.json and docs/definition.md.
 
 /// How far a profile's geometry can be trusted. Ordered: each level implies the ones before it.
 public enum ProfileStatus: String, Sendable, CaseIterable, Comparable {
@@ -8,9 +9,11 @@ public enum ProfileStatus: String, Sendable, CaseIterable, Comparable {
   case seed
   /// One session of a measurement method, with its error.
   case measured
-  /// Two independent sessions or methods that agree within their errors.
+  /// Two independent sessions or methods that agree within their errors. By camera methods: sessions on two or more
+  /// dates, or both camera methods; `validate` checks the dates and methods, not the agreement.
   case corroborated
-  /// Corroborated, and the method's error confirmed against an artefact of known shape.
+  /// Corroborated, and the method's error confirmed against an artefact of known shape: `instrumentVerification` is
+  /// `artefact`.
   case validated
 
   private var rank: Int { ProfileStatus.allCases.firstIndex(of: self)! }
@@ -226,13 +229,106 @@ public struct Measurement: Equatable, Sendable {
   }
 }
 
+/// What kind of cut-out a profile outlines. Physical geometry only: never the reported geometry of a display.
+public enum CutoutKind: String, Sendable, CaseIterable {
+  /// An opening with a flat lower edge and shoulders where it meets the panel. Its attachment says where it lies.
+  case notch
+  /// A closed rounded opening, such as a circle or a stadium. Its attachment says where it lies.
+  case hole
+  /// No opening: the profile states that the display has none, and has no contour. Written `none`; the Swift name
+  /// avoids `none`, which on an optional `Cutout` or `CutoutKind` would read as nil.
+  case noCutout = "none"
+}
+
+/// How a cut-out meets the panel.
+public enum CutoutAttachment: String, Sendable, CaseIterable {
+  /// The cut-out opens onto the panel's top edge.
+  case topEdge = "top-edge"
+  /// The cut-out lies inside the panel, clear of every edge.
+  case interior
+}
+
+/// The cut-out a profile outlines. `attachment` is nil exactly when `kind` is `noCutout`. Schema 0.4.
+public struct Cutout: Equatable, Sendable {
+  public let kind: CutoutKind
+  public let attachment: CutoutAttachment?
+
+  private init(kind: CutoutKind, attachment: CutoutAttachment?) {
+    self.kind = kind
+    self.attachment = attachment
+  }
+
+  public static func notch(_ attachment: CutoutAttachment = .topEdge) -> Cutout {
+    Cutout(kind: .notch, attachment: attachment)
+  }
+
+  public static func hole(_ attachment: CutoutAttachment = .interior) -> Cutout {
+    Cutout(kind: .hole, attachment: attachment)
+  }
+
+  /// A display with no cut-out. Not named `none`: `profile.cutout == .none` would compile as a nil check.
+  public static let noOpening = Cutout(kind: .noCutout, attachment: nil)
+}
+
+public enum PanelTechnology: String, Sendable, CaseIterable {
+  case lcd
+  case miniLEDLCD = "mini-led-lcd"
+  case oled
+}
+
+/// How a stated subpixel layout was checked.
+public enum SubpixelVerification: Equatable, Sendable {
+  /// Not checked.
+  case none
+  /// Checked against a photo of the panel; only the photo's digest is kept, never the photo.
+  case photo(digest: String)
+}
+
+/// The subpixel layout a profile states, by name, and how it was checked. Not the observer's stripe model
+/// (`SubpixelLayout`), which is a measurement aid.
+public struct PanelSubpixelLayout: Equatable, Sendable {
+  /// A lowercase name such as `rgb-stripe`.
+  public var name: String
+  public var verification: SubpixelVerification
+
+  public init(name: String, verification: SubpixelVerification) {
+    self.name = name
+    self.verification = verification
+  }
+
+  /// The names of the two stripe layouts the reduction models.
+  static let rgbStripe = "rgb-stripe"
+  static let bgrStripe = "bgr-stripe"
+
+  /// Whether this layout can lift the cap on an observer profile's status: one of the two stripe layouts the
+  /// reduction models, verified by a photo. The status caps and the `observer-layout-unverified` rule both read it.
+  var liftsObserverCap: Bool {
+    guard case .photo = verification else { return false }
+    return name == Self.rgbStripe || name == Self.bgrStripe
+  }
+}
+
+/// How the panel is built. Schema 0.4.
+public struct PanelConstruction: Equatable, Sendable {
+  public var technology: PanelTechnology
+  public var subpixelLayout: PanelSubpixelLayout?
+
+  public init(technology: PanelTechnology, subpixelLayout: PanelSubpixelLayout? = nil) {
+    self.technology = technology
+    self.subpixelLayout = subpixelLayout
+  }
+}
+
 /// A display cut-out profile. Immutable once published: derived geometry never changes it. `digest` covers every
 /// other field; `Profile.sealed` computes it.
 public struct Profile: Equatable, Sendable {
   /// The schema version new profiles are written in.
   public static let schemaVersion = "0.3"
-  /// The schema versions `decode` accepts.
-  public static let supportedSchemaVersions = ["0.2", "0.3"]
+  /// The first schema version that allows `cutout` and `panel`. A profile that uses either is written in it; one that
+  /// uses neither stays in `schemaVersion`.
+  public static let cutoutSchemaVersion = "0.4"
+  /// The schema versions `decode` accepts, oldest first.
+  public static let supportedSchemaVersions = ["0.2", "0.3", "0.4"]
   /// The first schema version that allows a hand-fit measurement and a vertex without a sigma.
   public static let handFitSchemaVersion = "0.3"
   public static let definition = "orthographic-occlusion/1"
@@ -242,6 +338,12 @@ public struct Profile: Equatable, Sendable {
   public var id: String
   public var key: ProfileKey
   public var fingerprint: Fingerprint
+  /// What `contour` outlines; nil in a profile that does not state it, which `resolvedCutout` reads as a notch on the
+  /// top edge. Schema 0.4.
+  public var cutout: Cutout?
+  /// How the panel is built; nil when the profile does not state it. Schema 0.4.
+  public var panel: PanelConstruction?
+  /// Empty only when `cutout` is `none`; `semanticProblems` reports it otherwise.
   public var contour: [ContourVertex]
   public var coverage: [CoveragePixel]?
   public var status: ProfileStatus
@@ -257,13 +359,14 @@ public struct Profile: Equatable, Sendable {
   public var digest: String
 
   public init(
-    schema: String = Profile.schemaVersion, id: String, key: ProfileKey, fingerprint: Fingerprint,
+    schema: String? = nil, id: String, key: ProfileKey, fingerprint: Fingerprint,
     contour: [ContourVertex], coverage: [CoveragePixel]? = nil, status: ProfileStatus, scope: ProfileScope,
     error: ProfileError = ProfileError(), parallax: Parallax? = nil, measurements: [Measurement] = [],
     evidenceDigest: String? = nil, observer: ObserverSummary? = nil, alignment: Alignment = .none,
-    instrumentVerification: InstrumentVerification = .none, digest: String = ""
+    instrumentVerification: InstrumentVerification = .none, cutout: Cutout? = nil, panel: PanelConstruction? = nil,
+    digest: String = ""
   ) {
-    self.schema = schema
+    self.schema = schema ?? (cutout != nil || panel != nil ? Profile.cutoutSchemaVersion : Profile.schemaVersion)
     self.id = id
     self.key = key
     self.fingerprint = fingerprint
@@ -278,8 +381,13 @@ public struct Profile: Equatable, Sendable {
     self.observer = observer
     self.alignment = alignment
     self.instrumentVerification = instrumentVerification
+    self.cutout = cutout
+    self.panel = panel
     self.digest = digest
   }
+
+  /// The cut-out the profile describes: `cutout`, or a notch on the top edge when it is absent.
+  public var resolvedCutout: Cutout { cutout ?? .notch(.topEdge) }
 
   /// The contour as panel points.
   public var polygon: [Point<PanelPixels>] { contour.map(\.point) }

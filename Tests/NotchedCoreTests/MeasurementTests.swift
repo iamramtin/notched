@@ -98,6 +98,15 @@ struct Rig {
   }
 }
 
+/// The reduction's median: the upper middle value of an even count.
+func medianOf(_ v: [Double]) -> Double {
+  let s = v.sorted()
+  return s[s.count / 2]
+}
+
+/// The limit of a median's standard deviation over its mean's for normal samples.
+let medianSpreadFactorForTests = (Double.pi / 2).squareRoot()
+
 @Suite(.serialized) struct EdgeMeasurementTests {
   func measure(_ photo: Luma, camera: SyntheticCamera, lens: RadialDistortion? = nil) throws -> (
     stations: [EdgeStation], rms: Double
@@ -171,6 +180,28 @@ struct Rig {
     #expect(straight > 0 && corner > 0, "error figures \(straight), \(corner)")
   }
 
+  /// The start's cut-out and panel construction reach the reduced profile, which is then written in schema 0.4; a start
+  /// with neither stays in 0.3.
+  @Test func reductionCarriesCutoutAndPanel() throws {
+    let cam = Rig.camera(roll: 0.02)
+    let m = try measure(renderPhoto(Rig.targetScene(), camera: cam, seed: 21), camera: cam)
+    let hole = try syntheticHoleProfile()
+    func reduce(cutout: Cutout?, panel: PanelConstruction?) throws -> Profile {
+      try reduceStations(
+        [m.stations], homographyRMS: [m.rms], method: .edgeIntegration,
+        key: ProfileKey(
+          modelIdentifier: "Test1,1", panelWidth: 600, panelHeight: 300, displayVendor: 0, displayProduct: 0),
+        fingerprint: Fingerprint(reportedNotch: nil, scale: 2), id: "carry", scope: .device, contributor: "test",
+        date: "2026-11-03", evidenceDigest: SHA256.hash([1]).prefixed, cutout: cutout, panel: panel
+      ).profile
+    }
+    let carried = try reduce(cutout: hole.cutout, panel: hole.panel)
+    #expect(carried.cutout == .hole(.interior) && carried.panel == hole.panel)
+    #expect(carried.schema == Profile.cutoutSchemaVersion && carried.resolvedCutout.kind == .hole)
+    let plain = try reduce(cutout: nil, panel: nil)
+    #expect(plain.cutout == nil && plain.panel == nil && plain.schema == Profile.schemaVersion)
+  }
+
   @Test func knownLensDistortionIsCorrected() throws {
     let cam = Rig.camera()
     let lens = RadialDistortion(
@@ -228,6 +259,169 @@ struct Rig {
       return try r.profile.fileBytes()
     }
     #expect(try once() == once())
+  }
+
+  // MARK: vertex bounds
+
+  static let boundKey = ProfileKey(
+    modelIdentifier: "Test1,1", panelWidth: 600, panelHeight: 300, displayVendor: 0, displayProduct: 0)
+
+  func reduced(_ per: [[EdgeStation]], hRMS: Double = 0) throws -> Profile {
+    try reduceStations(
+      per, homographyRMS: per.map { _ in hRMS }, method: .edgeIntegration, key: Self.boundKey,
+      fingerprint: Fingerprint(reportedNotch: nil, scale: 2), id: "bound", scope: .device, contributor: "test",
+      date: "2026-11-03", evidenceDigest: SHA256.hash([1]).prefixed
+    ).profile
+  }
+
+  /// `base` stations seen in `offsets.count` photos, each photo's point moved along the normal by its offset at the
+  /// station `index`, every station carrying line spread `spread`.
+  func photos(_ base: [EdgeStation], offsets: (Int, Int) -> Double, count: Int, spread: Double) -> [[EdgeStation]] {
+    (0..<count).map { j in
+      base.indices.map { i in
+        let s = base[i]
+        let o = s.fixed ? 0 : offsets(i, j)
+        return EdgeStation(point: s.point + s.normal * o, normal: s.normal, spread: spread, fixed: s.fixed)
+      }
+    }
+  }
+
+  /// The contour's vertex of each station: the vertex at the median of the station's photos (the reduction keeps its
+  /// measured vertices where they are and writes others between them).
+  func vertexIndices(_ p: Profile, _ per: [[EdgeStation]]) throws -> [Int] {
+    func cell(_ x: Double, _ y: Double) -> [Int] { [Int((x * 100).rounded(.down)), Int((y * 100).rounded(.down))] }
+    var grid: [[Int]: [Int]] = [:]
+    for (k, v) in p.contour.enumerated() { grid[cell(v.x, v.y), default: []].append(k) }
+    return try per[0].indices.map { i in
+      let mx = medianOf(per.map { $0[i].point.x })
+      let my = medianOf(per.map { $0[i].point.y })
+      let c = cell(mx, my)
+      var found: Int?
+      for dx in -1...1 {
+        for dy in -1...1 {
+          for k in grid[[c[0] + dx, c[1] + dy]] ?? [] where hypot(p.contour[k].x - mx, p.contour[k].y - my) < 0.002 {
+            found = k
+          }
+        }
+      }
+      return try #require(found, "station \(i) at \(mx), \(my) has no vertex")
+    }
+  }
+
+  func axisAligned(_ s: EdgeStation) -> Bool { !s.fixed && max(abs(s.normal.dx), abs(s.normal.dy)) > 1 - 1e-9 }
+
+  func baseStations() throws -> [EdgeStation] {
+    let cam = Rig.camera(roll: 0.02)
+    return try measure(renderPhoto(Rig.targetScene(), camera: cam, seed: 31), camera: cam).stations
+  }
+
+  /// One station's sigma, from `count` photos whose offsets there are `offsets`, as the reduction states it.
+  func sigma(_ base: [EdgeStation], at index: Int, offsets: [Double], spread: Double = 0.01, hRMS: Double = 0) throws
+    -> Double
+  {
+    let per = photos(base, offsets: { i, j in i == index ? offsets[j] : 0 }, count: offsets.count, spread: spread)
+    let p = try reduced(per, hRMS: hRMS)
+    return try #require(p.contour[try vertexIndices(p, per)[index]].sigma)
+  }
+
+  func sampleSD(_ v: [Double]) -> Double {
+    let m = meanOf(v)
+    return (v.reduce(0) { $0 + ($1 - m) * ($1 - m) } / Double(v.count - 1)).squareRoot()
+  }
+
+  /// The half-width is Student's t for the photos' n - 1 degrees of freedom times the photos' spread over the square
+  /// root of n, widened for a median of three or more: sigma is that over 1.96. Table values from the NIST/SEMATECH
+  /// e-Handbook; above 30 degrees of freedom the expansion agrees with it to 0.002.
+  @Test func halfWidthIsStudentsTForTheDegreesOfFreedom() throws {
+    let base = try baseStations()
+    let index = try #require(base.indices.first { axisAligned(base[$0]) })
+    let published: [Int: Double] = [
+      2: 12.706, 3: 4.303, 6: 2.571, 11: 2.228, 31: 2.042, 41: 2.021, 61: 2.000, 121: 1.980,
+    ]
+    for (n, t) in published.sorted(by: { $0.key < $1.key }) {
+      let offsets = (0..<n).map { Double($0 % 5) - 2 + 0.1 * Double($0) }
+      let spread = (n > 2 ? medianSpreadFactorForTests : 1) * sampleSD(offsets) / Double(n).squareRoot()
+      let s = try sigma(base, at: index, offsets: offsets)
+      #expect(abs(s * 1.96 / spread - t) < 0.003 * t, "\(n) photos: k \(s * 1.96 / spread), t \(t)")
+    }
+  }
+
+  /// A photo-led uncertainty combined with the homography's: the degrees of freedom shrink by the Welch-Satterthwaite
+  /// ratio. A lone photo, and a line spread above the photos', keep 1.96 since the lines' spread is exact.
+  @Test func combinedUncertaintyUsesEffectiveDegreesOfFreedom() throws {
+    let base = try baseStations()
+    let index = try #require(base.indices.first { axisAligned(base[$0]) })
+    let offsets = [-1.0, 0.2, 0.9]
+    let u = medianSpreadFactorForTests * sampleSD(offsets) / 3.0.squareRoot()
+    // homography RMS equal to the photos' spread: combined √2 u with floor(2 x 4) = 8 degrees of freedom
+    let withH = try sigma(base, at: index, offsets: offsets, hRMS: u)
+    #expect(abs(withH - 2.306 * 2.0.squareRoot() * u / 1.96) < 0.002, "\(withH)")
+    // one photo: the lines and the homography alone
+    let one = try sigma(base, at: index, offsets: [0.5], spread: 0.3, hRMS: 0.4)
+    #expect(abs(one - 0.5) < 0.001, "\(one)")
+    // lines wider than the photos
+    let lines = try sigma(base, at: index, offsets: offsets, spread: 2 * u, hRMS: 0)
+    #expect(abs(lines - 2 * u) < 0.001, "\(lines)")
+  }
+
+  /// A station's 95% half-width, 1.96 sigma, holds the truth 95% of the time for three photos whose offsets dominate
+  /// the line spread: 20 000 seeded stations, none of them a corner (whose median is not along the normal).
+  @Test func boundCoversWithThreePhotos() throws {
+    let base = try baseStations()
+    let aligned = base.indices.filter { axisAligned(base[$0]) }
+    #expect(aligned.count > 200, "\(aligned.count)")
+    var rng = SplitMix64(seed: 2026)
+    var inside = 0
+    var total = 0
+    while total < 20_000 {
+      let draws: [[Double]] = (0..<3).map { _ in base.indices.map { _ in 0.1 * rng.gaussian() } }
+      let per = photos(base, offsets: { i, j in draws[j][i] }, count: 3, spread: 0.01)
+      let p = try reduced(per)
+      let at = try vertexIndices(p, per)
+      for i in aligned {
+        let v = p.contour[at[i]]
+        let error = (v.point - base[i].point).dot(base[i].normal)
+        total += 1
+        if abs(error) <= 1.96 * (v.sigma ?? 0) { inside += 1 }
+      }
+    }
+    let share = Double(inside) / Double(total)
+    print("camera bound coverage, three photos: \(share) of \(total)")
+    #expect(share >= 0.945 && share <= 0.975, "\(share)")
+  }
+
+  /// Rendered sessions of three photos, each from another pose: the contour's vertices lie within 1.96 sigma of the
+  /// truth at least 94% of the time, straight and corner vertices separately.
+  @Test func renderedSessionsKeepTheirVerticesWithinTheirBounds() throws {
+    var inside = [false: 0, true: 0]
+    var total = [false: 0, true: 0]
+    for session in 0..<4 {
+      var per: [[EdgeStation]] = []
+      var rmsH: [Double] = []
+      for photo in 0..<3 {
+        let cam = Rig.camera(dx: Double(100 * photo), roll: 0.01 * Double(1 + photo))
+        let seed = UInt64(100 + 10 * session + photo)
+        let m = try measure(renderPhoto(Rig.targetScene(), camera: cam, seed: seed), camera: cam)
+        per.append(m.stations)
+        rmsH.append(m.rms)
+      }
+      let p = try reduceStations(
+        per, homographyRMS: rmsH, method: .edgeIntegration, key: Self.boundKey,
+        fingerprint: Fingerprint(reportedNotch: nil, scale: 2), id: "session\(session)", scope: .device,
+        contributor: "test", date: "2026-11-03", evidenceDigest: SHA256.hash([UInt8(session)]).prefixed
+      ).profile
+      let corners = curvedVertices(p.polygon)
+      for (i, v) in p.contour.enumerated() where (v.sigma ?? 0) > 0 && v.y >= 1.5 {
+        total[corners[i], default: 0] += 1
+        if abs(signedDistance(v.point, Rig.truth)) <= 1.96 * (v.sigma ?? 0) { inside[corners[i], default: 0] += 1 }
+      }
+    }
+    for corner in [false, true] {
+      let share = Double(inside[corner] ?? 0) / Double(max(1, total[corner] ?? 0))
+      print("camera vertex coverage, \(corner ? "corner" : "straight"): \(share) of \(total[corner] ?? 0)")
+      #expect((total[corner] ?? 0) > 100, "\(total)")
+      #expect(share >= 0.94, "\(corner ? "corner" : "straight") vertices: \(share)")
+    }
   }
 }
 
@@ -314,25 +508,6 @@ struct Rig {
     let cam = Rig.camera(scale: 4)
     var options = PhotoOptions()
     options.blur = 1.2
-    let region = PixelRect(x: 200, y: 0, width: 200, height: 40)
-    let area = PixelRect(x: region.x - 12, y: 0, width: region.width + 24, height: region.height + 12)
-    var files: [String: LinearImage] = [:]
-    files["target"] = LinearImage(channels: [renderPhoto(Rig.targetScene(), camera: cam, options: options, seed: 300)])
-    func grid(_ phase: GridPhase?) -> SyntheticScene {
-      SyntheticScene(
-        emission: { x, y in
-          guard let phase, x >= area.x, x < area.maxX, y >= area.y, y < area.maxY else { return 0 }
-          return phase.lit(x: x, y: y) ? 0.8 : 0
-        }, occluder: Rig.truth)
-    }
-    files["dark"] = LinearImage(channels: [renderPhoto(grid(nil), camera: cam, options: options, seed: 301)])
-    var phases: [JSONValue] = []
-    for (i, p) in GridPhase.all().enumerated() {
-      files["p\(i)"] = LinearImage(channels: [
-        renderPhoto(grid(p), camera: cam, options: options, seed: 310 + UInt64(i))
-      ])
-      phases.append(.object(["dx": .integer(p.dx), "dy": .integer(p.dy), "photo": .string("p\(i)")]))
-    }
     let key = ProfileKey(
       modelIdentifier: "Test1,1", panelWidth: Rig.panelWidth, panelHeight: Rig.panelHeight, displayVendor: 0,
       displayProduct: 0)
@@ -340,6 +515,9 @@ struct Rig {
       id: "start", key: key, fingerprint: Fingerprint(reportedNotch: nil, scale: 2),
       contour: Rig.start.map { ContourVertex(x: $0.x, y: $0.y, sigma: 1) }, status: .seed, scope: .device
     ).sealed()
+    let phases: [JSONValue] = GridPhase.all().enumerated().map { i, p in
+      .object(["dx": .integer(p.dx), "dy": .integer(p.dy), "photo": .string("p\(i)")])
+    }
     let session = try Session.decode(
       .object([
         "method": .string("photometry"), "scope": .string("device"), "contributor": .string("test"),
@@ -348,6 +526,23 @@ struct Rig {
         "dark": .string("dark"),
         "photometry": .object(["pitch": .integer(4), "margin": .integer(12), "referenceClearance": .integer(3)]),
       ]))
+    // the frames the target tool draws for this session, photographed through the forward model
+    let plan = try targetPlan(session.targetSpec, start: start)
+    func photograph(_ frame: TargetFrame, seed: UInt64) -> LinearImage {
+      let levels = targetLevels(frame, plan: plan, panelWidth: Rig.panelWidth, panelHeight: Rig.panelHeight)
+      let scene = SyntheticScene(
+        emission: { x, y in
+          x >= 0 && x < Rig.panelWidth && y >= 0 && y < Rig.panelHeight && levels[y * Rig.panelWidth + x] == 255
+            ? 0.8 : 0
+        }, occluder: Rig.truth)
+      return LinearImage(channels: [renderPhoto(scene, camera: cam, options: options, seed: seed)])
+    }
+    var files: [String: LinearImage] = [:]
+    files["target"] = photograph(plan.frames[0], seed: 300)
+    files["dark"] = photograph(plan.frames[1], seed: 301)
+    for (i, frame) in plan.frames.dropFirst(2).enumerated() {
+      files["p\(i)"] = photograph(frame, seed: 310 + UInt64(i))
+    }
     let load: EvidenceLoader = { name in
       guard let image = files[name] else { throw NotchedError(.file, "no \(name)") }
       return (writePFM(image), image)
@@ -362,6 +557,24 @@ struct Rig {
     #expect(abs(meanOf(err)) <= 0.05 && rms(err) <= 0.1, "mean \(meanOf(err)), RMS \(rms(err))")
     // the same evidence again: the same bytes
     #expect(try reduceSession(session, startProfile: start, load: load).profile.fileBytes() == r.profile.fileBytes())
+  }
+
+  /// A start profile of cut-out kind none has no contour: the session is refused with a `profile` error, not a trap.
+  @Test func sessionRefusesANoneStart() throws {
+    let none = try syntheticNoneProfile()
+    let session = try Session.decode(
+      .object([
+        "method": .string("edge-integration"), "scope": .string("device"), "contributor": .string("test"),
+        "date": .string("2026-11-03"), "key": none.json["key"]!, "fingerprint": none.json["fingerprint"]!,
+        "start": .string("start"), "photos": .array([.string("target")]),
+      ]))
+    let load: EvidenceLoader = { _ in throw NotchedError(.file, "not reached") }
+    do {
+      _ = try reduceSession(session, startProfile: none, load: load)
+      Issue.record("reduceSession did not throw")
+    } catch let e as NotchedError {
+      #expect(e.code == .profile && e.message.contains("cutout kind none"), "\(e)")
+    }
   }
 
   @Test func sessionErrorsAreUsageErrors() {

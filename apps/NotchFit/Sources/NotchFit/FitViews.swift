@@ -5,7 +5,7 @@ import NotchedCore
 import SwiftUI
 
 enum Palette {
-  /// Mimeo's gold, #e8962e.
+  /// Gold, #e8962e.
   static let gold = Color(.sRGB, red: 0xe8 / 255, green: 0x96 / 255, blue: 0x2e / 255)
   /// The dots' colour, #f6c27a.
   static let ring = Color(.sRGB, red: 0xf6 / 255, green: 0xc2 / 255, blue: 0x7a / 255)
@@ -166,6 +166,35 @@ struct OutlinePreview: View {
   }
 }
 
+/// A hole at 2.5 times its size: the housing's silhouette in grey and the dots.
+struct HolePreview: View {
+  let hole: HoleFit
+  static let pointsPerPixel = 1.25
+  static let maximumWidth = 480.0
+
+  var body: some View {
+    let pad = 6.0
+    let k = min(Self.pointsPerPixel, Self.maximumWidth / hole.width)
+    let size = CGSize(width: hole.width * k + 2 * pad, height: hole.height * k + 2 * pad)
+    Canvas { context, _ in
+      func p(_ x: Double, _ y: Double) -> CGPoint { CGPoint(x: (x - hole.left) * k + pad, y: (y - hole.top) * k + pad) }
+      var path = Path()
+      for (i, v) in hole.outline(step: 0.5).enumerated() {
+        let pt = p(v.x, v.y)
+        if i == 0 { path.move(to: pt) } else { path.addLine(to: pt) }
+      }
+      path.closeSubpath()
+      context.fill(path, with: .color(Palette.slack))
+      for d in hole.dots {
+        let origin = p(Double(d.column), Double(d.row))
+        context.fill(Path(CGRect(origin: origin, size: CGSize(width: k, height: k))), with: .color(Palette.ring))
+      }
+    }
+    .frame(width: size.width, height: size.height)
+    .background(RoundedRectangle(cornerRadius: 8).fill(Color.black))
+  }
+}
+
 struct ReviewCard: View {
   let session: FitSession
   let context: ReviewContext
@@ -178,12 +207,14 @@ struct ReviewCard: View {
       HStack {
         Text("Review outline").font(.system(size: 14, weight: .semibold))
         Spacer()
-        Text("Seed · Hand fit").font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.ring)
+        Text(session.kind == .hole ? "Hole file · Hand fit" : "Seed · Hand fit").font(
+          .system(size: 11, weight: .semibold)
+        ).foregroundStyle(Palette.ring)
       }
       Text(context.display).font(.system(size: 11)).foregroundStyle(Palette.secondary)
       HStack {
         Spacer()
-        OutlinePreview(fit: session.fit)
+        if session.kind == .hole { HolePreview(hole: session.hole) } else { OutlinePreview(fit: session.fit) }
         Spacer()
       }
       VStack(spacing: 5) {
@@ -201,13 +232,19 @@ struct ReviewCard: View {
       }
       VStack(alignment: .leading, spacing: 3) {
         Text("Saves to").font(.system(size: 10, weight: .semibold)).foregroundStyle(Palette.secondary)
-        Text(context.seedPath).font(.system(size: 11, design: .monospaced)).fixedSize(horizontal: false, vertical: true)
-        if session.replacesSeed {
+        Text(session.kind == .hole ? context.holePath : context.seedPath).font(.system(size: 11, design: .monospaced))
+          .fixedSize(horizontal: false, vertical: true)
+        if session.kind == .hole {
+          if session.replacesHoleFile {
+            Text("A hole file already there is copied to \(context.holePreviousName) first, after a second ⏎.")
+              .font(.system(size: 11)).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
+          }
+        } else if session.replacesSeed {
           Text("A seed already there is copied to \(context.previousName) first, after a second ⏎.")
             .font(.system(size: 11)).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
         }
       }
-      Text(FitSession.reviewStatus).font(.system(size: 11)).foregroundStyle(Palette.secondary)
+      Text(session.reviewStatusLine).font(.system(size: 11)).foregroundStyle(Palette.secondary)
         .fixedSize(horizontal: false, vertical: true)
       if let notice = session.hud.notice {
         Text(notice).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Palette.ring)
@@ -215,11 +252,17 @@ struct ReviewCard: View {
           .padding(8).frame(maxWidth: .infinity, alignment: .leading)
           .background(RoundedRectangle(cornerRadius: 8).fill(Palette.gold.opacity(0.16)))
       }
-      FlowKeys(keys: [
-        KeyHint(keys: "⌫", action: "Back"), KeyHint(keys: "D", action: "Detail"),
-        KeyHint(keys: "esc", action: "Cancel"),
-        KeyHint(keys: "⏎", action: session.confirmingReplace ? "Replace seed" : "Save seed"),
-      ])
+      FlowKeys(
+        keys: (session.kind == .hole
+          ? []
+          : [KeyHint(keys: "D", action: "Detail")]) + [
+            KeyHint(keys: "⌫", action: "Back"), KeyHint(keys: "esc", action: "Cancel"),
+            KeyHint(
+              keys: "⏎",
+              action: session.kind == .hole
+                ? (session.confirmingReplace ? "Replace hole file" : "Save hole file")
+                : (session.confirmingReplace ? "Replace seed" : "Save seed")),
+          ])
     }
     .foregroundStyle(Color.white)
     .padding(14)
@@ -246,7 +289,7 @@ struct FitRootView: View {
       }
       .opacity(model.arrowHeld ? 0.4 : 1)
       .animation(.easeOut(duration: 0.12), value: model.arrowHeld)
-      .padding(.top, layout.hudTop(for: session.fit))
+      .padding(.top, layout.hudTop(bottom: session.shapeBottom))
     }
     .frame(width: FitLayout.width, height: FitLayout.height, alignment: .top)
   }

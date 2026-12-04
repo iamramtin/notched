@@ -1,4 +1,4 @@
-// RowMask: a cut-out as per-row spans of panel pixels, the format of Shot's notch masks. Each row from the top edge
+// RowMask: a cut-out as per-row spans of panel pixels, the row-mask file format. Each row from the top edge
 // down holds [left, right) in panel pixels, fractional where an edge crosses a pixel, and optionally a third number,
 // the fraction of the row's height covered (the bottom edge). Kept to read existing masks, to run the panel probe,
 // and to compare with earlier results; profiles hold a contour instead (see `contour(staircase:)`).
@@ -12,7 +12,7 @@ public struct RowMask: Equatable, Sendable {
   public var rows: [[Double]]
   public var source: String
   public var updated: String
-  /// How Shot measured it: approximate, artwork, eye, probe, or camera; nil in older files.
+  /// How the mask was measured: approximate, artwork, eye, probe, or camera; nil in older files.
   public var confidence: String?
 
   public init(
@@ -29,7 +29,7 @@ public struct RowMask: Equatable, Sendable {
   }
 }
 
-/// How a Shot mask was measured: the recorded `confidence`, or for files without one, inferred from `source`.
+/// How a row mask was measured: the recorded `confidence`, or for files without one, inferred from `source`.
 public func maskConfidence(_ mask: RowMask) -> String {
   if let recorded = mask.confidence { return recorded }
   if mask.source.hasPrefix("artwork") { return "artwork" }
@@ -246,11 +246,11 @@ public func notchDiagnostics(_ mask: RowMask) -> NotchDiagnostics? {
     monotonic: nonDecreasing(leftInset) && nonDecreasing(rightInset))
 }
 
-// MARK: Shot's file format
+// MARK: Row-mask files
 
 extension RowMask {
-  /// Shot's JSON: pretty-printed, sorted keys, `confidence` only when set.
-  public func shotJSON() throws -> [UInt8] {
+  /// A row-mask file's JSON: pretty-printed, sorted keys, `confidence` only when set.
+  public func encodeJSON() throws -> [UInt8] {
     var o: [String: JSONValue] = [
       "version": .integer(1), "model": .string(model), "panelWidth": .integer(panelWidth),
       "panelHeight": .integer(panelHeight), "source": .string(source), "updated": .string(updated),
@@ -260,8 +260,8 @@ extension RowMask {
     return try JSONValue.object(o).canonicalPretty()
   }
 
-  /// Reads a Shot mask file; nil when it is not one.
-  public static func decodeShot(_ bytes: [UInt8]) -> RowMask? {
+  /// Reads a row-mask file; nil when it is not one.
+  public static func decodeJSON(_ bytes: [UInt8]) -> RowMask? {
     guard let v = try? JSONValue.parse(bytes), let model = v["model"]?.stringValue,
       let w = v["panelWidth"]?.intValue, let h = v["panelHeight"]?.intValue,
       let rowItems = v["rows"]?.arrayValue, let source = v["source"]?.stringValue,

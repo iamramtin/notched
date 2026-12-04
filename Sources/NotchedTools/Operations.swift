@@ -13,6 +13,9 @@ import NotchedProfiles
 public enum Operations {
   // MARK: profiles
 
+  /// The folder of the profiles published with Notched; nil when the resource bundle is not found.
+  public static var publishedProfilesFolder: String? { BundledProfiles.directory?.path }
+
   /// A profile file, validated; a profile error lists its problems when it is not valid.
   public static func loadProfile(_ path: String) throws -> Profile { try NotchedCore.loadProfile(atPath: path) }
 
@@ -59,6 +62,108 @@ public enum Operations {
 
   static func profileRef(_ p: Profile) -> [String: JSONValue] {
     ["profile": .string(p.id), "digest": .string(p.digest)].merging(status(p)) { a, _ in a }
+  }
+
+  // MARK: reported geometry
+
+  /// The built-in display's record of what macOS reports. macOS only: elsewhere a `display` error.
+  @MainActor
+  public static func reportedGeometryRecord() throws -> ReportedGeometry {
+    #if canImport(NotchedMac)
+      return try ReportedGeometry.builtIn()
+    #else
+      throw NotchedError(.display, "reported geometry is read through macOS; it is not available on this platform")
+    #endif
+  }
+
+  /// `{"ok": true, "record": ...}`: the built-in display's record, as `notched report --json` and the
+  /// `get_reported_geometry` tool give it.
+  @MainActor
+  public static func reportedGeometry() throws -> JSONValue { reportedGeometryJSON(try reportedGeometryRecord()) }
+
+  public static func reportedGeometryJSON(_ record: ReportedGeometry) -> JSONValue {
+    .object(["ok": .bool(true), "record": record.json])
+  }
+
+  /// A record file, validated; a `file` error lists its problems when it is not valid.
+  public static func loadRecord(_ path: String) throws -> ReportedGeometry {
+    try loadReportedGeometry(atPath: path)
+  }
+
+  /// Which catalogued models have profiles and records.
+  /// - Parameters:
+  ///   - catalogue: A catalogue file; the published one when nil.
+  ///   - profileDirectories: Folders of profiles, besides `publishedProfiles`; a profile in one of them that is also
+  ///     published counts once.
+  ///   - recordDirectories: Folders of records; none are published.
+  /// - Throws: `file` for an unreadable or invalid catalogue, record, or folder; `profile` for an invalid profile. Unlike
+  ///   `profiles(in:)`, an invalid file in a folder is an error, so the table never silently drops one.
+  public static func modelCoverage(
+    catalogue path: String?, profileDirectories: [String], recordDirectories: [String],
+    publishedProfiles: [Profile] = BundledProfiles.all
+  ) throws -> ModelCoverage {
+    let catalogue: ModelCatalogue
+    if let path {
+      catalogue = try loadModelCatalogue(atPath: path)
+    } else {
+      guard let bytes = BundledCatalogue.bytes else {
+        throw NotchedError(.file, "the published model catalogue is not found; pass --catalogue FILE")
+      }
+      catalogue = try modelCatalogue(bytes: bytes, named: "the published model catalogue")
+    }
+    let found = try profileDirectories.flatMap(strictProfiles(in:))
+    let digests = Set(found.map(\.digest))
+    let records = try recordDirectories.flatMap(validRecords(strictlyIn:))
+    return ModelCoverage(
+      catalogue: catalogue, catalogueDigest: try catalogue.digest(),
+      profiles: found + publishedProfiles.filter { !digests.contains($0.digest) }, records: records)
+  }
+
+  /// A record as text: `notched report`.
+  public static func reportText(_ r: ReportedGeometry) -> String {
+    func n(_ v: Double) -> String { reportedNumber(v) }
+    func area<S>(_ name: String, _ x: Rect<S>?, _ unit: String) -> String {
+      guard let x else { return "\(name): none reported" }
+      return "\(name): \(n(x.width))×\(n(x.height)) \(unit) at (\(n(x.x)), \(n(x.y)))"
+    }
+    let k = r.key
+    let m = r.mode
+    let i = r.safeAreaInsets
+    return [
+      "\(r.id)  \(r.digest)",
+      "key: \(k.modelIdentifier), panel \(k.panelWidth)×\(k.panelHeight), vendor \(k.displayVendor), product \(k.displayProduct)",
+      "os \(r.os.version) (\(r.os.build))",
+      "mode: \(m.framebufferWidth)×\(m.framebufferHeight) px, \(n(m.pointWidth))×\(n(m.pointHeight)) pt, backing scale \(n(m.backingScale)), \(m.native ? "native" : "not native"), \(m.refreshRate.map { "\(n($0)) Hz" } ?? "refresh rate not reported")",
+      "frame: \(n(r.frame.width))×\(n(r.frame.height)) pt",
+      area("visible frame", r.visibleFrame, "pt"),
+      "safe area insets: top \(n(i.top)), left \(n(i.left)), bottom \(n(i.bottom)), right \(n(i.right)) pt",
+      area("top left area", r.auxiliaryTopLeftArea, "pt"),
+      area("top right area", r.auxiliaryTopRightArea, "pt"),
+      r.cutoutRectangle == nil
+        ? "reported rectangle: none reported" : area("reported rectangle", r.cutoutRectangle, "panel px"),
+      "reported geometry: what macOS says, never the real outline",
+    ].joined(separator: "\n")
+  }
+
+  /// `profile` against `record`: `notched compare --json`.
+  public static func compare(_ profile: Profile, record: ReportedGeometry) throws -> JSONValue {
+    try ReportedComparison(profile: profile, record: record).json
+  }
+
+  /// The comparison as text: `notched compare`.
+  public static func compareText(_ c: ReportedComparison) -> String {
+    func box(_ r: Rect<PanelPixels>) -> String {
+      "\(reportedNumber(r.width))×\(reportedNumber(r.height)) px at (\(reportedNumber(r.x)), \(reportedNumber(r.y)))"
+    }
+    func d(_ v: Double) -> String { String(format: "%+.3f", JSONValue.fixed(v) + 0) }
+    let p = c.profile
+    return [
+      "profile \(p.id) (\(p.status.rawValue)\(p.status.isAuthoritative ? "" : ", not authoritative")) against record \(c.record.id)",
+      "profile bounds: \(box(c.profileBounds))",
+      "reported rectangle: \(box(c.reportedRectangle))",
+      "difference (profile minus record, panel px): left \(d(c.left)), top \(d(c.top)), right \(d(c.right)), bottom \(d(c.bottom)), width \(d(c.width)), height \(d(c.height))",
+      ReportedComparison.note,
+    ].joined(separator: "\n")
   }
 
   // MARK: identify
@@ -114,7 +219,7 @@ public enum Operations {
           "\(d.name) (\(d.displayID)\(d.isMain ? ", main" : "")): \(k.modelIdentifier), panel \(k.panelWidth)×\(k.panelHeight), "
           + "vendor \(k.displayVendor), product \(k.displayProduct), mode \(d.geometry.framebufferWidth)×\(d.geometry.framebufferHeight)"
         if let n = d.fingerprint.reportedNotch {
-          line += ", reported notch \(n.width)×\(n.height) pt at (\(n.x), \(n.y))"
+          line += ", reported rectangle \(n.width)×\(n.height) pt at (\(n.x), \(n.y))"
         }
         for m in byTrust(profiles.filter { $0.key == d.key }) {
           line += "\n  profile \(m.id): \(m.status.rawValue)\(m.status.isAuthoritative ? "" : " (not authoritative)")"
@@ -139,22 +244,39 @@ public enum Operations {
 
   // MARK: show
 
+  /// The methods of `measurements` in order, each observer method once: an observer profile records one measurement
+  /// per tool version that wrote or reduced its log, which can repeat a method. Other methods keep one entry per
+  /// measurement.
+  public static func methodNames(_ measurements: [NotchedCore.Measurement]) -> [String] {
+    var seen = Set<MeasurementMethod>()
+    return measurements.compactMap { m in
+      if m.method == .observerVernier || m.method == .observerMatching, !seen.insert(m.method).inserted { return nil }
+      return m.method.rawValue
+    }
+  }
+
   /// A profile's summary: key, status, error figures, shape, and how it was measured.
   public static func describe(_ p: Profile) -> JSONValue {
     let xs = p.contour.map(\.x)
     let ys = p.contour.map(\.y)
-    let bounds: JSONValue = .object([
-      "x": .number(xs.min()!), "y": .number(ys.min()!), "width": .number(xs.max()! - xs.min()!),
-      "height": .number(ys.max()! - ys.min()!),
-    ])
+    // a cut-out of kind none has no contour, so no bounds
+    let bounds: JSONValue =
+      p.contour.isEmpty
+      ? .null
+      : .object([
+        "x": .number(xs.min()!), "y": .number(ys.min()!), "width": .number(xs.max()! - xs.min()!),
+        "height": .number(ys.max()! - ys.min()!),
+      ])
     var o: [String: JSONValue] = [
       "ok": .bool(true), "id": .string(p.id), "digest": .string(p.digest), "scope": .string(p.scope.rawValue),
       "key": p.json["key"]!, "vertices": .integer(p.contour.count), "area": .number(signedArea(p.polygon)),
       "bounds": bounds, "coveragePixels": .integer(p.coverage?.count ?? 0),
       "error": p.json["error"]!, "parallax": p.json["parallax"]!, "observer": p.json["observer"]!,
       "alignment": .string(p.alignment.rawValue), "instrumentVerification": .string(p.instrumentVerification.rawValue),
-      "methods": .array(p.measurements.map { .string($0.method.rawValue) }),
+      "methods": .array(methodNames(p.measurements).map { .string($0) }),
     ]
+    // only when stated, so the description of an older profile is unchanged
+    for key in ["cutout", "panel"] { if let v = p.json[key] { o[key] = v } }
     o.merge(status(p)) { a, _ in a }
     return .object(o)
   }
@@ -164,6 +286,7 @@ public enum Operations {
   /// The coverage raster for a display mode (the panel's own size when nil).
   public static func coverage(_ p: Profile, mode: DisplayMode?) throws -> JSONValue {
     let m = mode ?? DisplayMode(width: p.key.panelWidth, height: p.key.panelHeight)
+    try requireRasterSize(m)
     let r = try coverageRaster(p, mode: m)
     var o: [String: JSONValue] = [
       "ok": .bool(true), "derivation": r.derivation.json, "native": .bool(r.native),
@@ -175,6 +298,44 @@ public enum Operations {
     ]
     o.merge(status(p)) { a, _ in a }
     return .object(o)
+  }
+
+  /// The coverage of a display mode (the panel's own size when nil) as a greyscale PNG.
+  public static func coveragePNG(_ p: Profile, mode: DisplayMode?) throws -> CoveragePNG {
+    let m = mode ?? DisplayMode(width: p.key.panelWidth, height: p.key.panelHeight)
+    try requireRasterSize(m)
+    return try NotchedCore.coveragePNG(p, mode: m)
+  }
+
+  /// The largest width or height of a framebuffer a raster output allocates, in px.
+  public static let maxRasterSide = 16384
+
+  private static func requireRasterSize(_ mode: DisplayMode) throws {
+    guard mode.width <= maxRasterSide, mode.height <= maxRasterSide else {
+      throw NotchedError(.usage, "display mode \(mode): a side is over the limit of \(maxRasterSide) px")
+    }
+  }
+
+  /// The JSON document describing a coverage PNG: its derivation, size, and the digest of its bytes.
+  public static func coveragePNGSummary(_ p: Profile, _ png: CoveragePNG) -> JSONValue {
+    var o: [String: JSONValue] = [
+      "ok": .bool(true), "derivation": png.derivation.json, "bytes": .integer(png.bytes.count),
+      "sha256": .string(SHA256.hash(png.bytes).prefixed),
+    ]
+    o.merge(status(p)) { a, _ in a }
+    return .object(o)
+  }
+
+  /// The contour as an SVG document, the derivation record and the profile's status in its metadata: the bytes of
+  /// `notched export PROFILE --format svg`.
+  public static func svgDocument(_ p: Profile) throws -> [UInt8] {
+    let svg = try svgPath(p)
+    let meta = String(
+      decoding: try JSONValue.object(["derivation": svg.derivation.json, "status": .string(p.status.rawValue)])
+        .canonicalCompact(), as: UTF8.self
+    )
+    .replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
+    return Array(svg.document.replacingOccurrences(of: "<path ", with: "<metadata>\(meta)</metadata>\n<path ").utf8)
   }
 
   /// Row spans in panel pixels.
@@ -226,7 +387,7 @@ public enum Operations {
       let w = Double(p.key.panelWidth)
       let h = Double(p.key.panelHeight)
       o["data"] = .string(
-        try svgDocument(
+        try drawingDocument(
           layers: [SVGLayer(drawn, fill: "black")], viewBox: Rect(x: 0, y: 0, width: w, height: h)))
     case .svgPath:
       o["data"] = .string(try drawn.svgData())
@@ -305,7 +466,10 @@ public enum Operations {
       return i
     }
     func num(_ k: String, _ d: Double? = nil) throws -> Double {
-      if let x = v[k]?.doubleValue, x.isFinite { return x }
+      if let raw = v[k] {
+        guard let x = raw.doubleValue, x.isFinite else { throw NotchedError(.usage, "geometry.\(k) must be a number") }
+        return x
+      }
       if let d { return d }
       throw NotchedError(.usage, "geometry.\(k) must be a number")
     }
@@ -446,6 +610,9 @@ public enum Operations {
     #endif
   }
 
+  /// The refusal of a display or geometry given with panel-px, which needs neither; one message for both sides.
+  public static let geometryNotForPanel =
+    "display and geometry are for a space other than panel-px; leave them out for panel-px"
   /// The message when `--image` is used where ImageIO is missing.
   public static let imageNeedsMacOS = "reading a picture needs macOS (ImageIO)"
 
@@ -454,6 +621,7 @@ public enum Operations {
     _ p: Profile, loops given: [Loop<PanelPixels>], tolerance: Double, space: Space, geometry g: DisplayGeometry?,
     flatteningTolerance flatten: Double
   ) throws -> JSONValue {
+    try requireContour(p)
     var loops = given
     if space != .panel {
       guard let g else { throw NotchedError(.usage, "a shape in \(space.rawValue) needs a display or geometry") }
@@ -497,4 +665,9 @@ public enum Operations {
     }
     return .object(o)
   }
+}
+
+/// NotchedDesign's SVG document builder, reached from inside `Operations`, whose own `svgDocument` hides it.
+private func drawingDocument(layers: [SVGLayer], viewBox: Rect<PanelPixels>) throws -> String {
+  try svgDocument(layers: layers, viewBox: viewBox)
 }

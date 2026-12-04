@@ -39,16 +39,51 @@ enum Shapes {
     return try! validateProfile(bytes: bytes).profile!.polygon
   }()
 
-  static func profile(_ contour: [Point<PanelPixels>], status: ProfileStatus = .seed, id: String = "design-test")
-    throws -> Profile
-  {
+  static func profile(
+    _ contour: [Point<PanelPixels>], status: ProfileStatus = .seed, id: String = "design-test", cutout: Cutout? = nil
+  ) throws -> Profile {
     try Profile(
       id: id, key: key, fingerprint: Fingerprint(reportedNotch: Rect(x: 664, y: 0, width: 184, height: 32), scale: 2),
-      contour: contour.map { ContourVertex(x: $0.x, y: $0.y, sigma: 0.1) }, status: status, scope: .model
+      contour: contour.map { ContourVertex(x: $0.x, y: $0.y, sigma: 0.1) }, status: status, scope: .model,
+      cutout: cutout
     ).sealed()
   }
 
   static func contour(_ c: [Point<PanelPixels>]) throws -> NotchContour { try NotchContour(profile: profile(c)) }
+
+  /// A hole's contour: a schema 0.4 profile with an interior hole cut-out.
+  static func holeContour(_ points: [Point<PanelPixels>]) throws -> NotchContour {
+    try NotchContour(profile: profile(points, cutout: .hole(.interior)))
+  }
+
+  /// A circle of radius 20 at (1512, 60), vertices 0.2 px apart, clockwise on the panel.
+  static let circleHole: [Point<PanelPixels>] = try! HoleModel.circle(centre: Point(x: 1512, y: 60), radius: 20)
+    .outline(step: 0.2)
+  /// A horizontal stadium: half length 50, radius 18, centre (1512, 70).
+  static let stadiumHole: [Point<PanelPixels>] = try! HoleModel.stadium(
+    centre: Point(x: 1512, y: 70), halfLength: 50, radius: 18, angle: 0
+  ).outline(step: 0.2)
+  /// `stadiumHole` turned by 0.3 rad about its centre.
+  static let tiltedStadium: [Point<PanelPixels>] = try! HoleModel.stadium(
+    centre: Point(x: 1512, y: 70), halfLength: 50, radius: 18, angle: 0.3
+  ).outline(step: 0.2)
+  /// `points` with each vertex moved along its normal by Gaussian noise of 0.05 px.
+  static func noisy(_ p: [Point<PanelPixels>], seed: UInt64) -> [Point<PanelPixels>] {
+    var rng = SplitMix64(seed: seed)
+    return p.indices.map { i in
+      let a = p[(i + p.count - 1) % p.count]
+      let b = p[(i + 1) % p.count]
+      let n = Vector<PanelPixels>(dx: b.y - a.y, dy: -(b.x - a.x)).unit
+      return p[i] + n * (0.05 * rng.gaussian())
+    }
+  }
+  /// `circleHole` with 0.05 px of noise along the normal (seed 11).
+  static let noisyCircle = noisy(circleHole, seed: 11)
+  /// `tiltedStadium` with 0.05 px of noise along the normal (seed 12).
+  static let noisyStadium = noisy(tiltedStadium, seed: 12)
+  /// A circle of radius 12 at (1512, 14): its top, 2 px below the panel's edge, leaves no room above at clearance 4.
+  static let highHole: [Point<PanelPixels>] = try! HoleModel.circle(centre: Point(x: 1512, y: 14), radius: 12)
+    .outline(step: 0.2)
 
   static let all: [(String, [Point<PanelPixels>])] = [
     ("shouldered", shouldered), ("asymmetric", asymmetric), ("rows", rows), ("noisy", noisy), ("staircase", staircase),

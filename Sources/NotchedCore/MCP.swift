@@ -1,7 +1,7 @@
 // The Model Context Protocol over standard input and output: JSON-RPC 2.0, one message per line. A session answers
 // initialize (negotiating the protocol version), ping, tools/list, and tools/call, ignores notifications and the
-// client's own responses, and leaves running a tool to its server. Notched's notched-mcp and Mimeo's mimeo-mcp are
-// both a session and a list of tools.
+// client's own responses, and leaves running a tool to its server. A server such as notched-mcp is a session and a
+// list of tools.
 import Foundation
 
 /// A tool as a session lists it.

@@ -76,6 +76,22 @@
     return out as Data
   }
 
+  /// `image` as a PNG written directly from its straight-alpha bytes, with no premultiplying context in between, so
+  /// colour under a low alpha survives into the file (`pngData` draws through a premultiplied bitmap and cannot carry it).
+  public func straightPNG(_ image: SRGBImage) -> Data {
+    let srgb = CGColorSpace(name: CGColorSpace.sRGB)!
+    let provider = CGDataProvider(data: Data(image.rgba) as CFData)!
+    let source = CGImage(
+      width: image.width, height: image.height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: image.width * 4,
+      space: srgb, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue), provider: provider,
+      decode: nil, shouldInterpolate: false, intent: .defaultIntent)!
+    let out = NSMutableData()
+    let destination = CGImageDestinationCreateWithData(out, UTType.png.identifier as CFString, 1, nil)!
+    CGImageDestinationAddImage(destination, source, nil)
+    precondition(CGImageDestinationFinalize(destination), "ImageIO could not write the fixture")
+    return out as Data
+  }
+
   /// A greyscale PNG of `levels` (one 8-bit value per pixel, row by row), written by ImageIO from device grey. A
   /// writer has no profile to embed for device grey, but may add colour chunks: run it through `untagged` for a file
   /// that declares nothing.
@@ -91,6 +107,44 @@
     CGImageDestinationAddImage(destination, source, nil)
     precondition(CGImageDestinationFinalize(destination), "ImageIO could not write the fixture")
     return out as Data
+  }
+
+  /// A palette (colour type 3) PNG of `indices` (one palette index per pixel, row by row) over `palette` (opaque RGB
+  /// triples), written by ImageIO from an indexed sRGB image. Run it through `untagged` for a file that declares nothing.
+  public func palettePNG(width: Int, height: Int, palette: [[UInt8]], indices: [UInt8]) -> Data {
+    precondition(indices.count == width * height, "one index per pixel")
+    let table = palette.flatMap { $0 }
+    let base = CGColorSpace(name: CGColorSpace.sRGB)!
+    let indexed = table.withUnsafeBufferPointer {
+      CGColorSpace(indexedBaseSpace: base, last: palette.count - 1, colorTable: $0.baseAddress!)!
+    }
+    let provider = CGDataProvider(data: Data(indices) as CFData)!
+    let source = CGImage(
+      width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 8, bytesPerRow: width, space: indexed,
+      bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.none.rawValue), provider: provider, decode: nil,
+      shouldInterpolate: false, intent: .defaultIntent)!
+    let out = NSMutableData()
+    let destination = CGImageDestinationCreateWithData(out, UTType.png.identifier as CFString, 1, nil)!
+    CGImageDestinationAddImage(destination, source, nil)
+    precondition(CGImageDestinationFinalize(destination), "ImageIO could not write the fixture")
+    let png = out as Data
+    // colour type is the 10th byte of IHDR's data, at offset 25
+    precondition(png[25] == 3, "ImageIO did not write a palette PNG")
+    return png
+  }
+
+  /// `png` with a one-byte `sRGB` chunk (rendering intent perceptual) after IHDR.
+  public func withSRGBChunk(_ png: Data) -> Data {
+    var crc: UInt32 = 0xFFFF_FFFF
+    for byte in Array("sRGB".utf8) + [0] {
+      crc ^= UInt32(byte)
+      for _ in 0..<8 { crc = crc & 1 == 1 ? crc >> 1 ^ 0xEDB8_8320 : crc >> 1 }
+    }
+    crc = ~crc
+    let chunk: [UInt8] =
+      [0, 0, 0, 1] + Array("sRGB".utf8) + [0] + (0..<4).map { UInt8(crc >> (24 - 8 * UInt32($0)) & 255) }
+    let ihdrEnd = 8 + 12 + 13
+    return png.prefix(ihdrEnd) + Data(chunk) + png.dropFirst(ihdrEnd)
   }
 
   /// `png` without its colour chunks (iCCP, sRGB, gAMA, cHRM, cICP): the same pixels, untagged. Chunks are kept whole, so the

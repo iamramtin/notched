@@ -1,4 +1,6 @@
-// notched: reads, validates, reduces, and exports display cut-out profiles. Needs no Screen Recording permission.
+// notched: reads, validates, reduces, and exports display cut-out profiles, reports what macOS says about the built-in
+// display (`report`), compares a profile with it (`compare`), and lists which catalogued models have profiles and
+// records (`coverage`). Needs no Screen Recording permission.
 //
 // Exit status: 0 ok, 1 failed, 2 usage. With --json, every command prints one JSON object, and failures print
 // {"ok": false, "error": CODE, "message": TEXT} with CODE one of permission, display, profile, capture, encoder, file,
@@ -17,11 +19,12 @@ import NotchedTools
 struct NotchedCommand: ParsableCommand {
   static let configuration = CommandConfiguration(
     commandName: "notched",
-    abstract: "Measured display cut-out geometry: profiles, validation, reduction, and export.",
+    abstract: "Measured display cut-out geometry: profiles, validation, reduction, and export; and what macOS reports.",
     version: Notched.version,
     subcommands: [
-      Identify.self, Show.self, Validate.self, Reduce.self, Export.self, Design.self, TransformPoints.self,
-      ValidateShape.self,
+      Identify.self, Show.self, Validate.self, Target.self, Reduce.self, Export.self, ReleaseAssetsCommand.self,
+      Design.self,
+      TransformPoints.self, ValidateShape.self, Report.self, Compare.self, Coverage.self,
     ])
 
   /// Runs the command; parse errors exit 2, failures 1.
@@ -93,7 +96,8 @@ func writeOutput(_ bytes: [UInt8], to path: String?) throws {
   do {
     try Data(bytes).write(to: URL(fileURLWithPath: path), options: .atomic)
   } catch {
-    throw NotchedError(.file, "cannot write \(path): \(error.localizedDescription)")
+    // the system's reason names the folder it resolved the path to, which the path as given does not
+    throw NotchedError(.file, "cannot write \(path)")
   }
 }
 
@@ -167,16 +171,50 @@ struct Show: ParsableCommand {
 
 struct Validate: ParsableCommand {
   static let configuration = CommandConfiguration(
-    abstract: "Check profiles against the schema and the semantic rules, the digest included.")
+    abstract:
+      "Check profiles, reported-geometry records, and model catalogues against their schemas and the semantic rules, the digest included."
+  )
 
-  @Argument(help: "Profile files.") var profiles: [String]
+  @Argument(help: "Profile, record, or catalogue files.") var profiles: [String]
   @Flag(help: "Print JSON.") var json = false
 
   func run() throws {
     var items: [JSONValue] = []
     var allOK = true
     for path in profiles {
-      let report = try validateProfile(bytes: try readFile(path))
+      let bytes = try readFile(path)
+      if let document = try? JSONValue.parse(bytes), document["schema"]?.stringValue == ReportedGeometry.schemaName {
+        let report = validateReportedGeometry(document)
+        allOK = allOK && report.ok
+        var o: [String: JSONValue] = [
+          "file": .string(path), "ok": .bool(report.ok), "problems": .array(report.problems.map(JSONValue.string)),
+          "schema": .string(ReportedGeometry.schemaName),
+        ]
+        if let r = report.record { o["id"] = .string(r.id) }
+        items.append(.object(o))
+        if !json {
+          print("\(path): " + (report.ok ? "valid record, \(report.record!.id)" : "invalid record"))
+          for problem in report.problems { print("  \(problem)") }
+        }
+        continue
+      }
+      if let document = try? JSONValue.parse(bytes), document["schema"]?.stringValue == ModelCatalogue.schemaName {
+        let report = validateModelCatalogue(bytes: bytes)
+        allOK = allOK && report.ok
+        items.append(
+          .object([
+            "file": .string(path), "ok": .bool(report.ok), "problems": .array(report.problems.map(JSONValue.string)),
+            "schema": .string(ModelCatalogue.schemaName),
+          ]))
+        if !json {
+          print(
+            "\(path): "
+              + (report.ok ? "valid catalogue, \(report.catalogue!.models.count) models" : "invalid catalogue"))
+          for problem in report.problems { print("  \(problem)") }
+        }
+        continue
+      }
+      let report = try validateProfile(bytes: bytes)
       allOK = allOK && report.ok
       var o: [String: JSONValue] = [
         "file": .string(path), "ok": .bool(report.ok), "problems": .array(report.problems.map(JSONValue.string)),
@@ -193,21 +231,157 @@ struct Validate: ParsableCommand {
   }
 }
 
+struct Report: ParsableCommand {
+  static let configuration = CommandConfiguration(
+    abstract: "Print what macOS reports about the built-in display in its current mode, as a reported-geometry record.",
+    discussion: """
+      Reported geometry is what macOS says, never the real outline, and it never raises a profile's status. Changes no \
+      display mode. A record holds no serial number, host name, user name, path, or date. --out writes the record's \
+      file; standard output still gets the text or the JSON.
+      """)
+
+  @Flag(help: "Print JSON: {\"ok\": true, \"record\": ...}.") var json = false
+  @Option(name: .shortAndLong, help: "Where to write the record file.") var out: String?
+
+  func run() throws {
+    let record = try MainActor.assumeIsolated { try Operations.reportedGeometryRecord() }
+    if let out { try writeOutput(try record.fileBytes(), to: out) }
+    if json {
+      printJSON(Operations.reportedGeometryJSON(record))
+    } else {
+      print(Operations.reportText(record))
+    }
+  }
+}
+
+struct Compare: ParsableCommand {
+  static let configuration = CommandConfiguration(
+    abstract: "Print a profile's bounding box against the cut-out rectangle macOS reports, per edge.",
+    discussion: """
+      A reported figure, never a pass mark: there is no tolerance and no verdict, and the exit status is 0 whatever the \
+      difference. The record is --record FILE, or the built-in display's own when omitted (macOS). The profile and the \
+      record must be for the same panel key.
+      """)
+
+  @Argument(help: "A profile file, or the id of a published profile or one in --profiles.") var profile: String
+  @Option(help: "A reported-geometry record file; the built-in display's record when omitted.") var record: String?
+  @Option(help: "A directory of profiles to find PROFILE's id in, besides the published ones.") var profiles: String?
+  @Flag(help: "Print JSON.") var json = false
+
+  func run() throws {
+    let p = try Operations.resolveProfile(profile, directories: profiles.map { [$0] } ?? [])
+    let r =
+      try record.map(Operations.loadRecord) ?? MainActor.assumeIsolated { try Operations.reportedGeometryRecord() }
+    let comparison = try ReportedComparison(profile: p, record: r)
+    if json {
+      printJSON(comparison.json)
+    } else {
+      print(Operations.compareText(comparison))
+    }
+  }
+}
+
+struct Target: ParsableCommand {
+  static let configuration = CommandConfiguration(
+    abstract: "Draw the frames a camera session photographs, as PNG files.",
+    discussion: """
+      Draws the frames a camera session photographs; measures nothing. The session file gives the method, key, start \
+      profile, and target parameters, and the frames are exactly those `reduce` reads: the edge target (edge.png), \
+      and for photometry also dark.png and one phase-DX-DY.png per grid phase. Each is 8-bit greyscale at the \
+      panel's size, 255 lit and 0 dark. The same session gives the same bytes. Show each frame one to one on the \
+      panel and photograph it; the session lists the photos.
+      """)
+
+  @Argument(help: "The camera session file.") var session: String
+  @Option(help: "The directory to write the frames in; created when missing.") var out: String
+  @Flag(help: "Print a JSON summary of the layout and the frames.") var json = false
+
+  func run() throws {
+    let spec = try TargetSpec.decode(try JSONValue.parse(try readFile(session)))
+    let base = URL(fileURLWithPath: session).deletingLastPathComponent()
+    let start = try loadValidProfile(base.appendingPathComponent(spec.start).path)
+    let plan = try targetPlan(spec, start: start)
+    let directory = URL(fileURLWithPath: out, isDirectory: true)
+    do {
+      try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    } catch {
+      throw NotchedError(.file, "cannot create \(out)")
+    }
+    var written: [(frame: TargetFrame, digest: String)] = []
+    for frame in plan.frames {
+      let levels = targetLevels(frame, plan: plan, panelWidth: spec.key.panelWidth, panelHeight: spec.key.panelHeight)
+      let png = GreyscalePNG.encode(width: spec.key.panelWidth, height: spec.key.panelHeight, levels: levels)
+      try writeOutput(png, to: directory.appendingPathComponent(frame.name).path)
+      written.append((frame, SHA256.hash(png).prefixed))
+    }
+    if json {
+      printJSON(summary(spec: spec, plan: plan, written: written))
+    } else {
+      for (frame, _) in written { print("\(frame.name)  \(describe(frame))") }
+    }
+  }
+
+  private func describe(_ frame: TargetFrame) -> String {
+    switch frame.role {
+    case .edge: return "edge target"
+    case .dark: return "dark frame"
+    case .phase: return "grid phase dx \(frame.phase?.dx ?? 0), dy \(frame.phase?.dy ?? 0)"
+    }
+  }
+
+  private func summary(spec: TargetSpec, plan: TargetPlan, written: [(frame: TargetFrame, digest: String)])
+    -> JSONValue
+  {
+    func rect(_ r: PixelRect) -> JSONValue {
+      .object(["x": .integer(r.x), "y": .integer(r.y), "width": .integer(r.width), "height": .integer(r.height)])
+    }
+    let layout = plan.layout
+    var o: [String: JSONValue] = [
+      "ok": .bool(true), "method": .string(spec.method.rawValue),
+      "panel": .object(["width": .integer(spec.key.panelWidth), "height": .integer(spec.key.panelHeight)]),
+      "layout": .object([
+        "field": rect(layout.field),
+        "fiducials": .array(layout.fiducials.map { .array([.number($0.x), .number($0.y)]) }),
+        "fiducialSide": .integer(layout.fiducialSide), "sides": .array(layout.sides.map { .string($0) }),
+      ]),
+      "photometryArea": plan.photometryArea.map(rect) ?? .null,
+    ]
+    o["frames"] = .array(
+      written.map { frame, digest in
+        var f: [String: JSONValue] = [
+          "file": .string(frame.name), "role": .string(frame.role.rawValue), "sha256": .string(digest),
+        ]
+        if let phase = frame.phase {
+          f["dx"] = .integer(phase.dx)
+          f["dy"] = .integer(phase.dy)
+        }
+        return .object(f)
+      })
+    return .object(o)
+  }
+}
+
 struct Reduce: ParsableCommand {
   static let configuration = CommandConfiguration(
     abstract: "Reduce evidence to a profile: observer trial logs (.jsonl), or a camera session file.",
     discussion: """
       Observer trial logs of one display reduce together: one log gives status measured, logs from two or more days \
-      may give corroborated. A camera session file names its photos relative to itself.
+      may give corroborated. Observer profiles stay seed unless --panel gives a subpixel layout verified by a photo. \
+      A camera session file names its photos relative to itself.
       """)
 
   @Argument(help: "Trial logs (.jsonl), or one camera session file.") var evidence: [String]
   @Option(name: .shortAndLong, help: "Where to write the profile; standard output when omitted.") var out: String?
+  @Option(
+    help:
+      "A panel description (JSON): technology and subpixel layout with its verification. Observer trial logs only.")
+  var panel: String?
   @Flag(help: "Print a JSON summary (the profile goes to --out).") var json = false
 
   func run() throws {
     guard let session = evidence.first else { throw NotchedError(.usage, "give trial logs or a session file") }
     if session.hasSuffix(".jsonl") { return try reduceLogs() }
+    guard panel == nil else { throw NotchedError(.usage, "--panel applies to observer trial logs") }
     guard evidence.count == 1 else { throw NotchedError(.usage, "a camera session reduces one session file at a time") }
     let base = URL(fileURLWithPath: session).deletingLastPathComponent()
     let s = try Session.decode(try JSONValue.parse(try readFile(session)))
@@ -242,12 +416,14 @@ struct Reduce: ParsableCommand {
 extension Reduce {
   func reduceLogs() throws {
     let logs = try evidence.map { try TrialLog.parse(try readFile($0)) }
-    let r = try reduceObserverLogs(logs)
+    let description = try panel.map { try PanelConstruction.decodeFile(try readFile($0)) }
+    let r = try reduceObserverLogs(logs, panel: description)
     func interval(_ i: Interval?) -> JSONValue {
       i.map { .object(["value": .number($0.value), "lower": .number($0.lower), "upper": .number($0.upper)]) } ?? .null
     }
     var o: [String: JSONValue] = [
       "ok": .bool(r.profile != nil), "eligibleStatus": .string(r.eligibleStatus.rawValue), "trials": .integer(r.trials),
+      "statusCaps": .array(r.statusCaps.map(\.json)),
       "checks": .array(
         r.checks.map {
           .object([
@@ -288,6 +464,9 @@ extension Reduce {
 
   func printReport(_ r: ObserverReport) {
     var lines = ["trials: \(r.trials); status the evidence supports: \(r.eligibleStatus.rawValue)"]
+    for cap in r.statusCaps {
+      lines.append("status capped at \(cap.status.rawValue): \(cap.reason.rawValue): \(cap.detail)")
+    }
     if let w = r.summary.width {
       lines.append(String(format: "width %.3f px (95%%: %.3f to %.3f)", w.value, w.lower, w.upper))
     }
@@ -306,36 +485,54 @@ extension Reduce {
 struct Export: ParsableCommand {
   static let configuration = CommandConfiguration(
     abstract:
-      "Derive geometry from a profile: a coverage raster for a display mode, row spans, or the outline (optionally offset) as SVG, SVG path data, or points.",
+      "Derive geometry from a profile: a coverage raster for a display mode (JSON or a greyscale PNG), row spans, or the outline (optionally offset) as SVG, SVG path data, or points.",
     discussion: """
-      coverage and rows always print JSON. svg writes the SVG document, svg-path the path data, and points JSON loops;
-      with --json each prints one JSON object with the derivation record, as the MCP server's export_path does.
-      Negative offsets need the --name=value form: --offset=-4.
+      coverage and rows always print JSON. coverage-png writes the coverage as an 8-bit greyscale PNG, the size of the
+      framebuffer, 0 uncovered and 255 covered; with --json it prints the derivation, size, and sha256 instead. svg
+      writes the SVG document, svg-path the path data, and points JSON loops; with --json each prints one JSON object
+      with the derivation record, as the MCP server's export_path does.
+      --offset is for svg, svg-path, and points only. Negative offsets need the --name=value form: --offset=-4.
       """)
 
   enum Format: String, ExpressibleByArgument, CaseIterable {
     case coverage, rows, svg
+    case coveragePNG = "coverage-png"
     case svgPath = "svg-path"
     case points
   }
 
   @Argument(help: "A profile file.") var profile: String
-  @Option(help: "coverage, rows, svg, svg-path, or points.") var format: Format
-  @Option(help: "The framebuffer size for coverage, such as 3024x1964; the panel's own size when omitted.") var mode:
-    String?
+  @Option(help: "coverage, coverage-png, rows, svg, svg-path, or points.") var format: Format
+  @Option(
+    help:
+      "The framebuffer size for coverage and coverage-png, such as 3024x1964, at most \(Operations.maxRasterSide) px a side; the panel's own size when omitted."
+  )
+  var mode: String?
   @Option(help: "For svg, svg-path, and points: grow the outline by this many px (shrink when negative).") var offset:
     Double?
   @Flag(help: "Print one JSON object.") var json = false
   @Option(name: .shortAndLong, help: "Where to write; standard output when omitted.") var out: String?
 
   func run() throws {
+    if offset != nil, [.coverage, .coveragePNG, .rows].contains(format) {
+      throw NotchedError(.usage, "--offset applies to svg, svg-path, and points, not \(format.rawValue)")
+    }
     let p = try loadValidProfile(profile)
     switch format {
-    case .coverage:
+    case .coverage, .coveragePNG:
       var m: DisplayMode?
       if let mode {
         guard let parsed = DisplayMode(mode) else { throw NotchedError(.usage, "--mode \(mode): use WIDTHxHEIGHT") }
         m = parsed
+      }
+      if format == .coveragePNG {
+        let png = try Operations.coveragePNG(p, mode: m)
+        if json {
+          try writeOutput(try Operations.coveragePNGSummary(p, png).canonicalCompact() + [0x0a], to: out)
+        } else {
+          try writeOutput(png.bytes, to: out)
+        }
+        return
       }
       try writeOutput(try Operations.coverage(p, mode: m).canonicalPretty(), to: out)
     case .rows:
@@ -344,14 +541,7 @@ struct Export: ParsableCommand {
       let f = Operations.PathFormat(rawValue: format.rawValue)!
       if format == .svg && offset == nil && !json {
         // the contour itself, with the derivation record in the document's metadata
-        let svg = try svgPath(p)
-        let meta = String(
-          decoding: try JSONValue.object(["derivation": svg.derivation.json, "status": .string(p.status.rawValue)])
-            .canonicalCompact(), as: UTF8.self
-        )
-        .replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
-        let doc = svg.document.replacingOccurrences(of: "<path ", with: "<metadata>\(meta)</metadata>\n<path ")
-        try writeOutput(Array(doc.utf8), to: out)
+        try writeOutput(try Operations.svgDocument(p), to: out)
         return
       }
       let doc = try Operations.path(p, format: f, offset: offset ?? 0)
@@ -361,6 +551,122 @@ struct Export: ParsableCommand {
         try writeOutput(Array((doc["data"]?.stringValue ?? "").utf8) + (format == .svgPath ? [0x0a] : []), to: out)
       }
     }
+  }
+}
+
+struct ReleaseAssetsCommand: ParsableCommand {
+  static let configuration = CommandConfiguration(
+    commandName: "release-assets",
+    abstract: "Write the release files of every published profile, or check a written set.",
+    discussion: """
+      --out DIR writes, for each profile in --profiles DIR (the published profiles when omitted), its JSON, an SVG \
+      outline, a coverage PNG, and a digests file, then SHA256SUMS over all of them. A profile with cut-out kind none \
+      gets the JSON and the digests file only. The profile folder's dot-files and *.digests.json files are skipped. DIR is created when absent and must be empty (dot-files do not count). The same input gives the \
+      same bytes. --check DIR rebuilds the set from the profile files in DIR and compares every file byte for byte; it \
+      names each file that differs, is missing, or is extra; dot-files are ignored. Exactly one of --out and --check is needed.
+      """)
+
+  @Option(help: "Write the release files here; the folder is created when absent and must be empty.") var out: String?
+  @Option(help: "Check the set written in this folder.") var check: String?
+  @Option(help: "The profile folder to release from; the published profiles when omitted. Not with --check.")
+  var profiles: String?
+  @Flag(help: "Print one JSON object.") var json = false
+
+  func run() throws {
+    switch (out, check) {
+    case (let out?, nil): try write(to: out)
+    case (nil, let check?):
+      guard profiles == nil else { throw NotchedError(.usage, "--profiles applies to --out, not --check") }
+      try verify(check)
+    default: throw NotchedError(.usage, "release-assets needs exactly one of --out DIR and --check DIR")
+    }
+  }
+
+  private func write(to out: String) throws {
+    let source = try profileSource()
+    let fm = FileManager.default
+    var isDirectory: ObjCBool = false
+    if fm.fileExists(atPath: out, isDirectory: &isDirectory) {
+      guard isDirectory.boolValue else { throw NotchedError(.file, "--out \(out) is a file, not a folder") }
+      guard let present = try? fm.contentsOfDirectory(atPath: out) else {
+        throw NotchedError(.file, "cannot read the folder \(out)")
+      }
+      guard present.filter({ !$0.hasPrefix(".") }).isEmpty else {
+        throw NotchedError(.usage, "--out \(out) is not empty: a release set is written into an empty folder")
+      }
+    }
+    guard let present = try? fm.contentsOfDirectory(atPath: source) else {
+      throw NotchedError(.file, "cannot read the folder \(source)")
+    }
+    let names = present.filter(ReleaseAssets.isProfileSource).sorted {
+      Array($0.utf8).lexicographicallyPrecedes(Array($1.utf8))
+    }
+    let sources = try names.map { (name: $0, bytes: try readFile((source as NSString).appendingPathComponent($0))) }
+    guard !sources.isEmpty else { throw NotchedError(.profile, "no profile .json files in \(source)") }
+    // everything is built and checked in memory before the first byte is written
+    let files = try ReleaseAssets.build(sources)
+    let built = Dictionary(uniqueKeysWithValues: files.map { ($0.name, $0.bytes) })
+    let problems = ReleaseAssets.check(built)
+    guard problems.isEmpty else {
+      throw NotchedError(.file, "the built set fails its own check: " + problems.joined(separator: "; "))
+    }
+    do {
+      try fm.createDirectory(atPath: out, withIntermediateDirectories: true)
+    } catch {
+      throw NotchedError(.file, "cannot create \(out)")
+    }
+    for f in files { try writeOutput(f.bytes, to: (out as NSString).appendingPathComponent(f.name)) }
+    // the set was checked above, so equality with what was built is the whole read-back check
+    guard try ReleaseAssetsCommand.read(out) == built else {
+      throw NotchedError(.file, "the files written to \(out) do not read back as built")
+    }
+    let report = try ReleaseAssets.report(of: files)
+    if json {
+      printJSON(.object(["ok": .bool(true), "out": .string(out), "profiles": .array(report)]))
+      return
+    }
+    for r in report {
+      let id = r["id"]?.stringValue ?? ""
+      if (r["omitted"]?.arrayValue ?? []).isEmpty {
+        print("\(id): \(r["files"]?.arrayValue?.count ?? 0) files")
+      } else {
+        print("\(id): cutout kind none: profile JSON and digests only (no outline)")
+      }
+    }
+  }
+
+  private func verify(_ folder: String) throws {
+    let problems = ReleaseAssets.check(try ReleaseAssetsCommand.read(folder))
+    if json {
+      printJSON(.object(["ok": .bool(problems.isEmpty), "problems": .array(problems.map(JSONValue.string))]))
+    } else if problems.isEmpty {
+      print("ok: \(folder) holds a complete, unchanged release set")
+    } else {
+      FileHandle.standardError.write(Data(problems.map { "notched: \($0)\n" }.joined().utf8))
+    }
+    if !problems.isEmpty { throw ExitCode(1) }
+  }
+
+  /// The profile folder: the one named, or the published profiles' folder.
+  private func profileSource() throws -> String {
+    if let profiles { return profiles }
+    guard let folder = Operations.publishedProfilesFolder else {
+      throw NotchedError(.file, "the published profiles bundle is not found; give --profiles DIR")
+    }
+    return folder
+  }
+
+  /// Every file of `folder` by name, except dot-files (Finder writes `.DS_Store`); a sub-folder is an error (a
+  /// release set is flat).
+  static func read(_ folder: String) throws -> [String: [UInt8]] {
+    guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder) else {
+      throw NotchedError(.file, "cannot read the folder \(folder)")
+    }
+    var files: [String: [UInt8]] = [:]
+    for name in names where !name.hasPrefix(".") {
+      files[name] = try readFile((folder as NSString).appendingPathComponent(name))
+    }
+    return files
   }
 }
 
@@ -455,8 +761,9 @@ struct ValidateShape: ParsableCommand {
   @Option(help: "Only trace inside X,Y,W,H, in picture pixels, for --image.") var region: String?
   @Option(help: "The shape's space: panel-px, framebuffer-px, display-pt, or global-pt (a picture: first two).")
   var space = Operations.Space.panel.rawValue
-  @Option(help: "An active display's id, from identify, for a shape outside panel-px.") var display: UInt32?
-  @Option(help: "PANELWxPANELH,FBWxFBH,PTWxPTH[,ORIGINX,ORIGINY]") var geometry: String?
+  @Option(help: "An active display's id, from identify, only with a space other than panel-px.") var display: UInt32?
+  @Option(help: "PANELWxPANELH,FBWxFBH,PTWxPTH[,ORIGINX,ORIGINY]; only with a space other than panel-px.") var geometry:
+    String?
   @Option(help: "The largest acceptable distance, panel pixels.") var tolerance = 0.5
   @Flag(help: "Print JSON.") var json = false
 
@@ -466,6 +773,9 @@ struct ValidateShape: ParsableCommand {
     let p = try loadValidProfile(profile)
     guard let sp = Operations.Space(rawValue: space) else {
       throw NotchedError(.usage, "spaces are panel-px, framebuffer-px, display-pt, and global-pt")
+    }
+    if sp == .panel, display != nil || geometry != nil {
+      throw NotchedError(.usage, Operations.geometryNotForPanel)
     }
     let g = sp == .panel ? nil : try displayGeometry(geometry: geometry, display: display)
     let doc: JSONValue
@@ -533,7 +843,8 @@ struct Design: ParsableCommand {
   @Option(help: "A disc to join to the cut-out: X,Y,RADIUS in panel px.") var disc: String?
   @Option(help: "The smooth union's blend radius, px.") var blend = 8.0
   @Option(help: "The clearance for free rectangles, px.") var clearance = 4.0
-  @Flag(help: "Fit the superellipse, two-radius, and Bézier models.") var fit = false
+  @Flag(help: "Fit the superellipse, two-radius, and Bézier models; the circle, stadium, and Bézier models for a hole.")
+  var fit = false
   @Option(help: "Write an SVG preview here.") var svg: String?
   @Flag(help: "Print one JSON object.") var json = false
 
@@ -563,7 +874,8 @@ struct Design: ParsableCommand {
       union = try c.smoothUnion(with: Disc(centre: Point(x: d[0], y: d[1]), radius: d[2]), radius: blend)
     }
     let rects = try c.freeRectangles(clearance: clearance)
-    let models = fit ? try ModelFit.Kind.allCases.map { try c.fitModel($0) } : []
+    let models = fit && !c.isClosed ? try ModelFit.Kind.allCases.map { try c.fitModel($0) } : []
+    let holes = fit && c.isClosed ? try HoleModelFit.Kind.allCases.map { try c.fitHole($0) } : []
     let bezier = fit ? try c.fitBezier() : nil
 
     if let svg { try writeOutput(Array(try preview(c, polygon, ringShape, union, rects, bezier).utf8), to: svg) }
@@ -616,6 +928,12 @@ struct Design: ParsableCommand {
               "model": m.derivation.parameters["model"] ?? .null,
             ])
           }
+            + holes.map { m in
+              .object([
+                "kind": .string(m.kind.rawValue), "maxDeviation": .number(m.maxDeviation), "rms": .number(m.rms),
+                "model": m.derivation.parameters["model"] ?? .null,
+              ])
+            }
             + (bezier.map {
               [
                 .object([
@@ -668,6 +986,18 @@ struct Design: ParsableCommand {
             "fit %@: left %.3f, right %.3f, depth %.3f, corner %.3f (n %.3f), shoulder %.3f; max deviation %.3f px",
           m.kind.rawValue, v.left, v.right, v.depth, v.cornerRadius, v.exponent, v.shoulderRadius, m.maxDeviation))
     }
+    for m in holes {
+      let fitted: String
+      switch m.model {
+      case .circle(let c, let r):
+        fitted = String(
+          format: "%@centre %.3f, %.3f, radius %.3f", m.kind == .stadium ? "no straight part, " : "", c.x, c.y, r)
+      case .stadium(let c, let l, let r, let angle):
+        fitted = String(
+          format: "centre %.3f, %.3f, half length %.3f, radius %.3f, angle %.3f°", c.x, c.y, l, r, angle * 180 / .pi)
+      }
+      lines.append(String(format: "fit %@: %@; max deviation %.3f px", m.kind.rawValue, fitted, m.maxDeviation))
+    }
     if let bezier {
       lines.append(
         String(format: "fit bezier: %d curves, max deviation %.3f px", bezier.curves.count, bezier.maxDeviation))
@@ -681,10 +1011,11 @@ struct Design: ParsableCommand {
   ) throws -> String {
     let reach = max(16, (offsets.map(\.distance).max() ?? 0) + 16)
     let xs = c.curve.map(\.x)
+    let top = c.isClosed ? max(0, c.verticalExtent.lowerBound - reach) : 0
     let view = Rect<PanelPixels>(
-      x: xs.min()! - reach, y: 0, width: xs.max()! - xs.min()! + 2 * reach, height: c.depth + reach)
+      x: xs.min()! - reach, y: top, width: xs.max()! - xs.min()! + 2 * reach, height: c.depth + reach - top)
     var layers: [SVGLayer] = []
-    for r in rects where r.side != .below {
+    for r in rects where r.side == .left || r.side == .right || r.side == .above {
       layers.append(
         SVGLayer(
           DesignPath(loops: [
@@ -717,5 +1048,47 @@ struct Design: ParsableCommand {
         "profile": .string(c.profile.id), "digest": .string(c.profile.digest), "status": .string(c.status.rawValue),
       ]).canonicalCompact(), as: UTF8.self)
     return doc.replacingOccurrences(of: "<rect ", with: "<metadata>\(meta)</metadata>\n<rect ")
+  }
+}
+
+struct Coverage: ParsableCommand {
+  static let configuration = CommandConfiguration(
+    abstract:
+      "Print which catalogued Mac models have profiles and records (not a coverage raster: see export --format coverage).",
+    discussion: """
+      Exactly one of --markdown and --json. The table has a row for every model in the catalogue, with the best \
+      profile for it and the records held, counted by distinct record ids, OS builds, and modes, never devices. \
+      Profiles and records that match no catalogue row are listed apart. The catalogue's expected kind and panel \
+      size are documentary, from cited sources, and decide nothing about geometry. The catalogue is the published \
+      one unless --catalogue names a file; --profiles adds to the published profiles; no record is published, so \
+      --records names the folders to read. An invalid .json file in a folder is an error. The command takes no \
+      profile: for the covered fraction of a profile's pixels, use export PROFILE --format coverage.
+      """)
+
+  @Flag(help: "Print the table as Markdown: the text of docs/coverage.md.") var markdown = false
+  @Flag(help: "Print JSON.") var json = false
+  @Option(help: "A catalogue file; the published catalogue when omitted.") var catalogue: String?
+  @Option(help: "A directory of profiles to count, besides the published ones. May be repeated.") var profiles:
+    [String] = []
+  @Option(help: "A directory of reported-geometry records to count. May be repeated.") var records: [String] = []
+  @Argument(help: .hidden) var unexpected: [String] = []
+
+  func run() throws {
+    guard unexpected.isEmpty else {
+      throw NotchedError(
+        .usage,
+        "coverage takes no argument, but got \(unexpected.joined(separator: " ")); for the covered fraction of a profile's pixels use: notched export PROFILE --format coverage"
+      )
+    }
+    guard markdown != json else {
+      throw NotchedError(.usage, "coverage needs exactly one of --markdown and --json")
+    }
+    let coverage = try Operations.modelCoverage(
+      catalogue: catalogue, profileDirectories: profiles, recordDirectories: records)
+    if json {
+      printJSON(coverage.json)
+    } else {
+      FileHandle.standardOutput.write(Data(coverage.markdown.utf8))
+    }
   }
 }

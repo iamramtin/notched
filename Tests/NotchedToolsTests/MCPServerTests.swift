@@ -43,11 +43,15 @@ func tool(_ server: inout MCPServer, _ name: String, _ arguments: String, id: In
     }
   }
 
-  @Test func listsTheSixTools() throws {
+  @Test func listsTheSevenTools() throws {
     var s = try started()
     let r = try #require(try call(&s, #"{"jsonrpc":"2.0","id":"a","method":"tools/list"}"#))
     let names = (r["result"]?["tools"]?.arrayValue ?? []).compactMap { $0["name"]?.stringValue }
-    #expect(names == ["list_displays", "get_profile", "get_coverage", "export_path", "transform", "validate_shape"])
+    #expect(
+      names == [
+        "list_displays", "get_profile", "get_coverage", "export_path", "transform", "validate_shape",
+        "get_reported_geometry",
+      ])
     #expect(r["id"]?.stringValue == "a")
     for t in r["result"]?["tools"]?.arrayValue ?? [] {
       #expect(t["inputSchema"]?["type"]?.stringValue == "object")
@@ -216,8 +220,7 @@ func tool(_ server: inout MCPServer, _ name: String, _ arguments: String, id: In
     #endif
   }
 
-  @Test(.enabled(if: Operations.canReadImages, "the argument checks follow the macOS check, so they show on macOS"))
-  func anInkToleranceThatIsNotANumberIsAUsageError() throws {
+  @Test func anInkToleranceThatIsNotANumberIsAUsageError() throws {
     var s = try started()
     for bad in [#""8""#, "true", "null", "[8]"] {
       let r = try tool(
@@ -241,8 +244,7 @@ func tool(_ server: inout MCPServer, _ name: String, _ arguments: String, id: In
     }
   }
 
-  @Test(.enabled(if: Operations.canReadImages, "the argument checks follow the macOS check, so they show on macOS"))
-  func aToleranceThatIsNotANumberIsAUsageErrorForAPicture() throws {
+  @Test func aToleranceThatIsNotANumberIsAUsageErrorForAPicture() throws {
     var s = try started()
     for bad in [#""x""#, "true", "null", "[1]"] {
       let r = try tool(
@@ -294,6 +296,22 @@ func tool(_ server: inout MCPServer, _ name: String, _ arguments: String, id: In
     #expect(
       try r?["structuredContent"]?.canonicalCompact()
         == Operations.coverage(p, mode: DisplayMode(width: 1512, height: 982)).canonicalCompact())
+  }
+
+  /// A mode over the raster limit is a usage error naming the limit, and the tool's schema states the limit.
+  @Test func coverageOverTheRasterLimitIsRefused() throws {
+    var s = try started()
+    let side = Operations.maxRasterSide + 1
+    let r = try tool(&s, "get_coverage", #"{"profile":"\#(seedVector)","display_mode":"\#(side)x10"}"#)["result"]
+    #expect(r?["isError"] == .bool(true), "\(String(describing: r))")
+    #expect(r?["structuredContent"]?["error"]?.stringValue == "usage")
+    #expect(r?["structuredContent"]?["message"]?.stringValue?.contains("\(Operations.maxRasterSide)") == true)
+    let response = try call(&s, #"{"jsonrpc":"2.0","id":3,"method":"tools/list"}"#)
+    let listed = try #require(response)
+    let tools = try #require(listed["result"]?["tools"]?.arrayValue)
+    let coverage = try #require(tools.first { $0["name"]?.stringValue == "get_coverage" })
+    let described = coverage["inputSchema"]?["properties"]?["display_mode"]?["description"]?.stringValue
+    #expect(described?.contains("\(Operations.maxRasterSide)") == true, "\(String(describing: described))")
   }
 }
 

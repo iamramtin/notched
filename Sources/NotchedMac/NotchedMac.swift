@@ -1,5 +1,6 @@
 // NotchedMac: display identification and evidence images on macOS. Reads display facts from Core Graphics, IOKit
 // flags, and NSScreen; never requests Screen Recording or microphone access.
+import Accelerate
 import AppKit
 import CoreGraphics
 import ImageIO
@@ -35,6 +36,16 @@ public struct DisplayFacts: Equatable, Sendable {
     self.geometry = geometry
   }
 
+  /// The facts of a display captured as `inputs`: its key, its geometry in that mode, and the notch it reports, all
+  /// from `inputs` at the resolution of a record (0.001), so the notch and the record cannot disagree.
+  public init(_ inputs: ReportedInputs, displayID: UInt32, isMain: Bool, isBuiltIn: Bool, name: String) {
+    let inputs = inputs.rounded
+    let geometry = inputs.geometry
+    self.init(
+      displayID: displayID, isMain: isMain, isBuiltIn: isBuiltIn, name: name, key: inputs.key,
+      fingerprint: Fingerprint(reportedNotch: inputs.reportedNotch, scale: geometry.scale), geometry: geometry)
+  }
+
   /// The profile key and geometry in the profile's JSON form, plus the display's id and flags.
   public var json: JSONValue {
     let g = geometry
@@ -59,13 +70,7 @@ public struct DisplayFacts: Equatable, Sendable {
 }
 
 /// The Mac's model identifier (sysctl hw.model), such as Mac17,2.
-public func hardwareModel() -> String {
-  var size = 0
-  guard sysctlbyname("hw.model", nil, &size, nil, 0) == 0, size > 0 else { return "unknown" }
-  var buffer = [CChar](repeating: 0, count: size)
-  guard sysctlbyname("hw.model", &buffer, &size, nil, 0) == 0 else { return "unknown" }
-  return String(decoding: buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
-}
+public func hardwareModel() -> String { sysctlString("hw.model") ?? "unknown" }
 
 /// The panel's native pixel size: the mode IOKit flags as native (kDisplayModeNativeFlag).
 public func nativePixels(_ id: CGDirectDisplayID) -> (width: Int, height: Int)? {
@@ -82,42 +87,13 @@ public func activeDisplayFacts() -> [DisplayFacts] {
   var ids = [CGDirectDisplayID](repeating: 0, count: 32)
   var count: UInt32 = 0
   guard CGGetActiveDisplayList(32, &ids, &count) == .success else { return [] }
-  let model = hardwareModel()
   return ids.prefix(Int(count)).compactMap { id in
-    guard let mode = CGDisplayCopyDisplayMode(id) else { return nil }
-    let bounds = CGDisplayBounds(id)
-    let native = nativePixels(id) ?? (mode.pixelWidth, mode.pixelHeight)
-    let screen = NSScreen.screens.first {
-      ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == id
-    }
-    let frame = screen.map {
-      Rect<GlobalPoints>(x: $0.frame.minX, y: $0.frame.minY, width: $0.frame.width, height: $0.frame.height)
-    }
-    var notch: Rect<DisplayPoints>?
-    if let screen, let frame,
-      let global = reportedNotchRect(
-        screenFrame: frame, safeTop: Double(screen.safeAreaInsets.top), leftArea: screen.auxiliaryTopLeftArea.map(rect),
-        rightArea: screen.auxiliaryTopRightArea.map(rect))
-    {
-      notch = Rect(x: global.minX - frame.minX, y: frame.maxY - global.maxY, width: global.width, height: global.height)
-    }
-    let geometry = DisplayGeometry(
-      panelWidth: native.0, panelHeight: native.1, framebufferWidth: mode.pixelWidth,
-      framebufferHeight: mode.pixelHeight,
-      pointWidth: bounds.width, pointHeight: bounds.height,
-      globalOrigin: Point(x: frame?.minX ?? bounds.minX, y: frame?.minY ?? 0))
-    let builtIn = CGDisplayIsBuiltin(id) != 0
+    guard let inputs = captureReportedInputs(id) else { return nil }
     return DisplayFacts(
-      displayID: id, isMain: id == CGMainDisplayID(), isBuiltIn: builtIn,
-      name: screen?.localizedName ?? "display \(id)",
-      key: ProfileKey(
-        modelIdentifier: builtIn ? model : "external", panelWidth: native.0, panelHeight: native.1,
-        displayVendor: Int(CGDisplayVendorNumber(id)), displayProduct: Int(CGDisplayModelNumber(id))),
-      fingerprint: Fingerprint(reportedNotch: notch, scale: geometry.scale), geometry: geometry)
+      inputs, displayID: id, isMain: id == CGMainDisplayID(), isBuiltIn: CGDisplayIsBuiltin(id) != 0,
+      name: screen(for: id)?.localizedName ?? "display \(id)")
   }
 }
-
-private func rect(_ r: NSRect) -> Rect<GlobalPoints> { Rect(x: r.minX, y: r.minY, width: r.width, height: r.height) }
 
 /// Reads an evidence image as linear channels: 16-bit or float TIFF, PNG, or PFM. JPEG and HEIC are refused: their
 /// tone curves and compression move edges. Colour images are converted to linear sRGB primaries and returned as
@@ -166,9 +142,10 @@ public func loadEvidenceImage(_ url: URL) throws -> (bytes: [UInt8], image: Line
   return (bytes, LinearImage(channels: channels))
 }
 
-/// Reads a picture as 8-bit sRGB through ImageIO, alpha not premultiplied. Every image is converted to sRGB by a bitmap
-/// context in the sRGB colour space, so an ink given as a hex colour always means sRGB; colours outside sRGB's gamut are
-/// clipped. An image with no colour profile is read as sRGB, and the result's `sourceColorSpace` says `untagged`.
+/// Reads a picture as 8-bit sRGB through ImageIO, alpha not premultiplied. Every image is converted to sRGB by vImage,
+/// which converts straight colour, so no premultiply and divide round trip touches the values, and an ink given as a hex
+/// colour always means sRGB; colours outside sRGB's gamut are clipped. An image with no colour profile is read as sRGB,
+/// and the result's `sourceColorSpace` says `untagged`.
 ///
 /// `acceptingSize`, when given, is called with the picture's pixel size from the file's properties before any pixel is
 /// decoded, and may throw to refuse the picture. A picture over 32768 a side or 2^28 pixels is refused at that point too.
@@ -216,7 +193,10 @@ public func loadSRGBImage(_ url: URL, acceptingSize: ((_ width: Int, _ height: I
   let exif = properties?[kCGImagePropertyExifDictionary] as? [CFString: Any]
   // A greyscale file that declares nothing gets ImageIO's generic grey space instead of sRGB, so for grey the space
   // read must be that one.
-  let readName = decoded.colorSpace?.name as String?
+  // A palette (indexed) PNG reads as an indexed space over the space its palette is declared in, so that base space is
+  // the one judged and named.
+  let space = decoded.colorSpace.map { $0.model == .indexed ? ($0.baseColorSpace ?? $0) : $0 }
+  let readName = space?.name as String?
   let readsAsUndeclared =
     readName == CGColorSpace.sRGB as String || readName == CGColorSpace.genericGrayGamma2_2 as String
   let declaresNothing: Bool
@@ -228,12 +208,12 @@ public func loadSRGBImage(_ url: URL, acceptingSize: ((_ width: Int, _ height: I
     declaresNothing = profileName == nil && exif?[kCGImagePropertyExifColorSpace] == nil
   }
   // an untagged greyscale picture is read as sRGB grey: its levels are taken as they are, not converted from a grey space
-  let greyIsSRGB = declaresNothing && decoded.colorSpace?.model == .monochrome
-  if declaresNothing, let declared = decoded.colorSpace, declared.model == .rgb || greyIsSRGB {
+  let greyIsSRGB = declaresNothing && space?.model == .monochrome
+  if declaresNothing, let declared = space, declared.model == .rgb || greyIsSRGB {
     sourceName = SRGBImage.untagged
-  } else if let declared = decoded.colorSpace, let name = declared.name as String? {
+  } else if let declared = space, let name = declared.name as String? {
     sourceName = name
-  } else if let declared = decoded.colorSpace {
+  } else if let declared = space {
     // a profile ImageIO has no name for: the profile's own description
     sourceName = profileName ?? (declared.copyICCData() == nil ? "unnamed" : "ICC profile")
   } else {
@@ -244,32 +224,31 @@ public func loadSRGBImage(_ url: URL, acceptingSize: ((_ width: Int, _ height: I
     }
     image = tagged
   }
-  // untagged grey is drawn into a grey bitmap of its own space, so the levels pass through unchanged
-  let bitmapSpace = greyIsSRGB ? (decoded.colorSpace ?? srgb) : srgb
+  // vImage converts to straight-alpha 8-bit RGBA in sRGB (CoreGraphics has no such bitmap, only a premultiplied one,
+  // whose divide-back loses colour at low alpha). Untagged grey keeps its own space, so its levels pass through
+  // unchanged, and is expanded to RGB below.
   let bytesPerPixel = greyIsSRGB ? 2 : 4
   guard
-    let ctx = CGContext(
-      data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * bytesPerPixel, space: bitmapSpace,
-      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
-    ctx.data != nil
+    var format = vImage_CGImageFormat(
+      bitsPerComponent: 8, bitsPerPixel: bytesPerPixel * 8,
+      colorSpace: greyIsSRGB ? (space ?? srgb) : srgb,
+      bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue))
   else { throw NotchedError(.file, "cannot convert \(url.lastPathComponent) to sRGB") }
-  ctx.setBlendMode(.copy)
-  ctx.interpolationQuality = .none
-  ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
-  guard let raw = ctx.data else { throw NotchedError(.file, "cannot convert \(url.lastPathComponent) to sRGB") }
-  let rowBytes = ctx.bytesPerRow
-  let pixels = raw.bindMemory(to: UInt8.self, capacity: rowBytes * h)
+  var buffer = vImage_Buffer()
+  guard vImageBuffer_InitWithCGImage(&buffer, &format, nil, image, vImage_Flags(kvImageNoFlags)) == kvImageNoError
+  else { throw NotchedError(.file, "cannot convert \(url.lastPathComponent) to sRGB") }
+  defer { free(buffer.data) }
+  guard Int(buffer.width) == w, Int(buffer.height) == h else {
+    throw NotchedError(.file, "cannot convert \(url.lastPathComponent) to sRGB")
+  }
+  let pixels = buffer.data.bindMemory(to: UInt8.self, capacity: buffer.rowBytes * h)
   var rgba = [UInt8](repeating: 0, count: w * h * 4)
   for y in 0..<h {
     for x in 0..<w {
-      let s = y * rowBytes + x * bytesPerPixel
+      let s = y * buffer.rowBytes + x * bytesPerPixel
       let d = (y * w + x) * 4
-      let a = Int(pixels[s + bytesPerPixel - 1])
-      for c in 0..<3 {
-        let v = Int(pixels[s + (greyIsSRGB ? 0 : c)])
-        rgba[d + c] = a == 0 || a == 255 ? UInt8(v) : UInt8(min(255, (v * 255 + a / 2) / a))
-      }
-      rgba[d + 3] = UInt8(a)
+      for c in 0..<3 { rgba[d + c] = pixels[s + (greyIsSRGB ? 0 : c)] }
+      rgba[d + 3] = pixels[s + bytesPerPixel - 1]
     }
   }
   return SRGBImage(width: w, height: h, rgba: rgba, sourceColorSpace: sourceName)

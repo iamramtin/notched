@@ -66,15 +66,21 @@ private func squareness(_ e: Double) -> String { String(format: "%.1f", e) }
 
 extension FitSession {
   public var hud: HUDContent {
-    let stages = Stage.allCases.map { s in
+    let sequence = Stage.sequence(for: kind)
+    let position = sequence.firstIndex(of: stage) ?? 0
+    let stages = sequence.enumerated().map { index, s in
       StageStep(
-        number: s.rawValue + 1, title: s.title,
-        state: s.rawValue < stage.rawValue ? .done : (s == stage ? .current : .upcoming))
+        number: index + 1, title: s.title,
+        state: index < position ? .done : (index == position ? .current : .upcoming))
     }
     var content = HUDContent(
       stages: stages, target: "", value: "", detail: "", chips: [], step: "1 px", pointerHint: "", keys: [],
       caption: trustCaption, notice: nil)
+    if kind == .hole { return holeHUD(content) }
     let f = fit
+    let apart = f.sides == .apart
+    let own = f.values(of: side)
+    let sideName = side == .left ? "left side" : "right side"
     switch stage {
     case .box:
       content.keys = [
@@ -90,12 +96,21 @@ extension FitSession {
         content.chips = [
           HUDChip(title: "Width \(px(f.width))", selected: false), HUDChip(title: "Depth", selected: true),
         ]
+      } else if apart {
+        content.target = "Width, \(sideName)"
+        content.value = px(f.width)
+        content.detail =
+          "edges \(Int(f.left)) and \(Int(f.right)) · the \(sideName)'s edge moves · started at \(px(start.width)), \(Int(start.left)) to \(Int(start.right))"
+        content.pointerHint = "Pointer near a side · drag sets that side's edge, keys refine"
+        content.chips = [
+          HUDChip(title: "Width", selected: true), HUDChip(title: "Depth \(px(f.depth))", selected: false),
+        ]
       } else {
         content.target = "Width, both sides"
         content.value = px(f.width)
         content.detail =
-          f.width == start.width && f.left == start.left
-          ? "start: reported width, recentred · edges \(Int(f.left)) and \(Int(f.right))"
+          f.width == start.width && f.left == start.left && !seedUnread
+          ? "start: \(startedFromSeed ? "the saved seed" : "reported width, recentred") · edges \(Int(f.left)) and \(Int(f.right))"
           : "edges \(Int(f.left)) and \(Int(f.right)) · started at \(px(start.width)), \(Int(start.left)) to \(Int(start.right))"
         content.step = "1 px a side"
         content.pointerHint = "Pointer near a side · drag sets the width, keys refine"
@@ -111,8 +126,8 @@ extension FitSession {
         KeyHint(keys: "⏎", action: "lock"), KeyHint(keys: "⌫", action: "back"), KeyHint(keys: "B", action: "blink"),
         KeyHint(keys: "esc", action: "cancel"),
       ]
-      content.target = "Lower corners, both"
-      content.value = "\(Int(f.cornerX)) × \(Int(f.cornerY)) px"
+      content.target = apart ? "Lower corner, \(sideName)" : "Lower corners, both"
+      content.value = "\(Int(own.cornerX)) × \(Int(own.cornerY)) px"
       content.detail = f.circular ? "circular · radius x and y linked" : "elliptical · radius x and y apart"
       content.pointerHint = "Pointer inside a lower corner · drag sets the radius, keys refine"
       content.chips = [
@@ -123,12 +138,12 @@ extension FitSession {
         KeyHint(keys: "← →", action: "radius"), KeyHint(keys: "⇧", action: "4 px"), KeyHint(keys: "⏎", action: "lock"),
         KeyHint(keys: "⌫", action: "back"), KeyHint(keys: "B", action: "blink"), KeyHint(keys: "esc", action: "cancel"),
       ]
-      content.target = "Shoulders, both"
-      content.value = px(f.shoulder)
+      content.target = apart ? "Shoulder, \(sideName)" : "Shoulders, both"
+      content.value = px(own.shoulder)
       content.detail =
-        f.shoulder == 0
+        own.shoulder == 0
         ? "minimum, 0 px · the side runs straight to the top edge"
-        : "quarter-round · minimum 0 px, maximum \(px(f.maximumShoulder))"
+        : "quarter-round · minimum 0 px, maximum \(px(f.maximumShoulder(of: side)))"
       content.pointerHint = "Pointer beside the top of a side · drag sets the radius, keys refine"
       content.chips = [HUDChip(title: "Quarter-round", selected: true)]
     case .review:
@@ -137,6 +152,8 @@ extension FitSession {
         KeyHint(keys: "⏎", action: "save"), KeyHint(keys: "D", action: "detail"), KeyHint(keys: "⌫", action: "back"),
         KeyHint(keys: "esc", action: "cancel"),
       ]
+    case .place, .size:
+      break
     case .detail:
       content.target = "Corner squareness, both"
       content.value = squareness(f.exponent)
@@ -152,6 +169,22 @@ extension FitSession {
         KeyHint(keys: "esc", action: "cancel"),
       ]
     }
+    if stage == .box {
+      content.keys.append(KeyHint(keys: "H", action: "hole"))
+      if seedUnread {
+        content.detail += " · the saved seed has its sides apart and could not be rebuilt: this start is mirrored"
+      }
+    }
+    if [.box, .corners, .shoulders].contains(stage) {
+      if apart {
+        content.keys += [KeyHint(keys: "S", action: "mirror"), KeyHint(keys: "⇥", action: "other side")]
+        content.chips += [
+          HUDChip(title: "Left side", selected: side == .left), HUDChip(title: "Right side", selected: side == .right),
+        ]
+      } else {
+        content.keys.append(KeyHint(keys: "S", action: "sides apart"))
+      }
+    }
     if confirmingCancel {
       content.notice = "Close without saving? esc again closes · any other key resumes"
     } else if confirmingReplace {
@@ -162,6 +195,85 @@ extension FitSession {
   }
 }
 
+extension FitSession {
+  /// The HUD while a hole is fitted: Place, Size, and Review.
+  fileprivate func holeHUD(_ base: HUDContent) -> HUDContent {
+    var content = base
+    let h = hole
+    let r = min(h.width, h.height) / 2
+    let shape =
+      h.width == h.height
+      ? "circle, radius \(px(r))" : "stadium, radius \(px(r)), straight \(px(abs(h.width - h.height)))"
+    switch stage {
+    case .place:
+      content.target = "Position"
+      content.value = "x \(Int(h.left)) · y \(Int(h.top))"
+      content.detail = "box x \(Int(h.left)) to \(Int(h.right)) · y \(Int(h.top)) to \(Int(h.bottom)) · \(shape)"
+      content.pointerHint = "Pointer on or near the hole · drag moves it, keys refine"
+      content.chips = [
+        HUDChip(title: "Place", selected: true),
+        HUDChip(title: "Size \(Int(h.width)) × \(Int(h.height))", selected: false),
+      ]
+      content.keys = [
+        KeyHint(keys: "← → ↑ ↓", action: "move"), KeyHint(keys: "⇧", action: "4 px"),
+        KeyHint(keys: "⏎", action: "lock"),
+        KeyHint(keys: "⌫", action: "reset"), KeyHint(keys: "H", action: "notch"), KeyHint(keys: "B", action: "blink"),
+        KeyHint(keys: "esc", action: "cancel"),
+      ]
+    case .size:
+      let height = holeTarget == .edge(.bottom)
+      content.target = height ? "Height" : "Width"
+      content.value = "\(Int(h.width)) × \(Int(h.height)) px"
+      content.detail = shape
+      content.pointerHint = "Pointer near an edge · drag sets that edge, keys refine"
+      content.chips = [
+        HUDChip(title: "Circle", selected: h.circle), HUDChip(title: "Stadium", selected: !h.circle),
+      ]
+      content.keys = [
+        KeyHint(keys: "← →", action: "width"), KeyHint(keys: "↑ ↓", action: "height"),
+        KeyHint(keys: "E", action: h.circle ? "stadium" : "circle"), KeyHint(keys: "⇧", action: "4 px"),
+        KeyHint(keys: "⏎", action: "lock"), KeyHint(keys: "⌫", action: "back"), KeyHint(keys: "B", action: "blink"),
+        KeyHint(keys: "esc", action: "cancel"),
+      ]
+    default:
+      content.target = "Review"
+      content.keys = [
+        KeyHint(keys: "⏎", action: "save"), KeyHint(keys: "⌫", action: "back"), KeyHint(keys: "esc", action: "cancel"),
+      ]
+    }
+    if confirmingCancel {
+      content.notice = "Close without saving? esc again closes · any other key resumes"
+    } else if confirmingReplace {
+      content.notice =
+        "A hole fit for this display is saved. ⏎ again replaces it; the old one is kept as the previous file. It is not the display's seed."
+    }
+    return content
+  }
+
+  /// The rows of the Review screen for a hole.
+  fileprivate var holeReviewRows: [ReviewRow] {
+    let h = hole
+    let r = min(h.width, h.height) / 2
+    return [
+      ReviewRow(
+        label: "Centre", value: "x \(String(format: "%g", h.centre.x)) · y \(String(format: "%g", h.centre.y))",
+        detail: "of the box, panel px"),
+      ReviewRow(
+        label: "Box", value: "\(Int(h.width)) × \(Int(h.height)) px",
+        detail: "x \(Int(h.left)) to \(Int(h.right)) · y \(Int(h.top)) to \(Int(h.bottom))"),
+      ReviewRow(
+        label: "Shape", value: h.width == h.height ? "circle" : "stadium",
+        detail: h.width == h.height
+          ? "radius \(px(r))"
+          : "radius \(px(r)), straight \(px(abs(h.width - h.height))), "
+            + (h.width > h.height ? "horizontal" : "vertical")),
+      ReviewRow(
+        label: "Reported", value: px(reported.width),
+        detail: "the notch macOS reports, for scale; it sizes only the default start"),
+    ]
+  }
+}
+
 /// What the Review screen lists. The window supplies the facts only it knows.
 public struct ReviewContext: Equatable, Sendable {
   /// Such as "Built-in Retina Display · Mac17,2 · 1512 × 982 pt (default size)".
@@ -169,11 +281,18 @@ public struct ReviewContext: Equatable, Sendable {
   /// The seed file, as shown: `~/Library/Application Support/Notched Measure/seeds/Mac17,2-3024x1964.json`.
   public var seedPath: String
   public var previousName: String
+  /// The hole file, as shown, beside the seed: `.../Mac17,2-3024x1964.hole.json`.
+  public var holePath: String
+  public var holePreviousName: String
 
-  public init(display: String, seedPath: String, previousName: String) {
+  public init(
+    display: String, seedPath: String, previousName: String, holePath: String = "", holePreviousName: String = ""
+  ) {
     self.display = display
     self.seedPath = seedPath
     self.previousName = previousName
+    self.holePath = holePath
+    self.holePreviousName = holePreviousName
   }
 }
 
@@ -193,10 +312,15 @@ public struct ReviewRow: Equatable, Sendable {
 extension FitSession {
   /// The rows of the Review screen: the fit's values, and what it started from and what macOS reports.
   public var reviewRows: [ReviewRow] {
+    if kind == .hole { return holeReviewRows }
     let f = fit
-    return [
+    let apart = f.sides == .apart
+    var rows = [
       ReviewRow(
-        label: "Centre", value: px(f.centre), detail: "the panel's centre, fixed; every value applies to both sides"),
+        label: "Centre", value: px(f.centre),
+        detail: apart
+          ? "the panel's centre, fixed; the two sides are set apart"
+          : "the panel's centre, fixed; every value applies to both sides"),
       ReviewRow(
         label: "Width", value: px(f.width),
         detail:
@@ -205,10 +329,24 @@ extension FitSession {
       ReviewRow(
         label: "Depth", value: px(f.depth),
         detail: f.depth == reported.maxY ? "as reported" : "reported \(px(reported.maxY))"),
+    ]
+    func corner(_ label: String, _ v: NotchShape.Side) -> ReviewRow {
       ReviewRow(
-        label: "Lower corners", value: "\(Int(f.cornerX)) × \(Int(f.cornerY)) px",
-        detail: f.circular ? "circular" : "elliptical"),
-      ReviewRow(label: "Shoulders", value: px(f.shoulder), detail: "quarter-round"),
+        label: label, value: "\(Int(v.cornerX)) × \(Int(v.cornerY)) px", detail: f.circular ? "circular" : "elliptical")
+    }
+    if apart {
+      rows += [
+        corner("Left corner", f.values(of: .left)), corner("Right corner", f.values(of: .right)),
+        ReviewRow(label: "Left shoulder", value: px(f.values(of: .left).shoulder), detail: "quarter-round"),
+        ReviewRow(label: "Right shoulder", value: px(f.values(of: .right).shoulder), detail: "quarter-round"),
+      ]
+    } else {
+      rows += [
+        corner("Lower corners", f.values(of: .right)),
+        ReviewRow(label: "Shoulders", value: px(f.shoulder), detail: "quarter-round"),
+      ]
+    }
+    rows += [
       ReviewRow(
         label: "Corner shape", value: squareness(f.exponent),
         detail: f.exponent == HandFit.roundExponent ? "round" : "squarer than round"),
@@ -218,7 +356,15 @@ extension FitSession {
           "\(Int(reported.minX)) to \(Int(reported.maxX)), centre \(Int(reported.minX + reported.width / 2)), as macOS gives it"
       ),
     ]
+    return rows
   }
+
+  /// The line under a hole's rows: what the file is, where it goes, and what it is not.
+  public static let holeReviewStatus =
+    "seed · method hand-fit, schema 0.4, cut-out hole · no measured error · saved apart from the display's seed, which it never replaces · not checked on a real display with a hole."
+
+  /// The line under the rows of what is being fitted.
+  public var reviewStatusLine: String { kind == .hole ? Self.holeReviewStatus : Self.reviewStatus }
 
   /// The line under the rows: what the file is, and what it is not.
   public static let reviewStatus =

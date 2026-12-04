@@ -1,0 +1,25 @@
+{
+  "alignment": "none",
+  "cutout": {"kind": "none"},
+  "definition": "orthographic-occlusion/1",
+  "digest": "sha256:859650beb69e7538337ca5c536871208054e0adc68454acb49ef37b752773805",
+  "error": {"contourMax95Corner": null, "contourMax95Straight": null, "coverageRMS": null},
+  "evidenceDigest": null,
+  "fingerprint": {"reportedNotch": null, "scale": 2.000},
+  "id": "synthetic-none",
+  "instrumentVerification": "none",
+  "key": {"displayProduct": 41229, "displayVendor": 1552, "modelIdentifier": "Test3,1", "panelHeight": 1964, "panelWidth": 3024},
+  "measurements": [
+    {"contributor": "test", "date": "2026-11-03", "method": "reported", "version": "0.0.0"}
+  ],
+  "observer": null,
+  "panel": {
+    "subpixelLayout": {"name": "rgb-stripe", "photoDigest": "sha256:98dd5a38c3b23df2e3f064b4235b963575a16671c1ee3c9b9903381f4b5e4000", "verification": "photo"},
+    "technology": "lcd"
+  },
+  "parallax": null,
+  "schema": "0.4",
+  "scope": "model",
+  "status": "reported",
+  "units": {"length": "panel-px", "parallax": "mm"}
+}

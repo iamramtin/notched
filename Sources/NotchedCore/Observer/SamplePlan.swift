@@ -16,6 +16,12 @@ public struct PlanCounts: Equatable, Sendable {
   public var perCorner = 9
   /// Matching points on each concave shoulder, when the contour has one.
   public var perShoulder = 4
+  /// A hole's closest point spacing, on its most curved arcs, px.
+  public var holeArcSpacing = 3.5
+  /// A hole's widest point spacing, on its straight stretches, px.
+  public var holeStraightSpacing = 15.0
+  /// The most sample points, calibration left out, a hole's plan holds: past it, every spacing is stretched.
+  public var holeMaxPoints = 64
   public init() {}
 }
 
@@ -36,8 +42,9 @@ func planSegment(_ s: CurveSegment) -> ContourSegment? {
   }
 }
 
-/// The sample plan for `contour` (closed, clockwise on screen, its top edge on the panel's border) on a panel
-/// `panelWidth`×`panelHeight`:
+/// The sample plan for `contour` (closed, clockwise on screen) on a panel `panelWidth`×`panelHeight`. A contour that
+/// does not meet the panel's top edge is a hole's, and `holeSamplePlan` plans it; the rest is for a notch, whose top
+/// edge lies on the panel's border:
 /// - each side: `perSide` points, by vernier and by matching;
 /// - the bottom: `bottomVernierPerEnd` points within `bottomVernierReach` px of each corner, by vernier and by
 ///   matching, and `bottomMiddle` points across the rest, by matching;
@@ -46,12 +53,29 @@ func planSegment(_ s: CurveSegment) -> ContourSegment? {
 /// - calibration near the panel's centre: one V0 point per vertex point, with its window geometry and its edge on a
 ///   stripe boundary (sides) or a pixel boundary (bottom), the stripe phase cycling; and three M0 points, visible
 ///   fractions near 1/4, 1/2, and 3/4, two with edges across the stripes and one along them.
-/// Points are spread evenly by arc length within each segment.
+/// Points are spread evenly by arc length within each segment. With `seedKind`, a contour whose geometry disagrees
+/// with it (a notch that does not meet the top edge, a hole that does) is refused by name instead of planned as the
+/// other kind.
 public func samplePlan(
-  contour: [Point<PanelPixels>], panelWidth: Int, panelHeight: Int, counts: PlanCounts = PlanCounts()
+  contour: [Point<PanelPixels>], panelWidth: Int, panelHeight: Int, counts: PlanCounts = PlanCounts(),
+  seedKind: CutoutKind? = nil
 ) throws -> [SamplePoint] {
+  guard contour.count >= 3 else {
+    throw NotchedError(.profile, "the contour has \(contour.count) vertices: a sample plan needs a closed outline")
+  }
   let spacing = 0.2
   let stations = resampleClosed(contour, spacing: spacing)
+  let isHole = !meetsTopEdge(stations)
+  if let seedKind, (seedKind == .hole) != isHole {
+    throw NotchedError(
+      .profile,
+      isHole
+        ? "a notch seed's contour does not meet the panel's top edge: it is a hole's, so it cannot be a notch seed"
+        : "a hole seed's contour meets the panel's top edge: it is a notch's, so it cannot be a hole seed")
+  }
+  if isHole {
+    return try holeSamplePlan(contour: contour, panelWidth: panelWidth, panelHeight: panelHeight, counts: counts)
+  }
   let normals = outwardNormals(stations, span: 5)
   let shape = try ContourCurvature(stations, topTolerance: 0.05)
   let xs = stations.map(\.x)
@@ -156,8 +180,20 @@ public func samplePlan(
     }
   }
   // calibration near the panel's centre
-  let cx = (Double(panelWidth) / 2).rounded(.down)
-  let cy = (Double(panelHeight) / 2).rounded(.down)
+  plan += calibrationPoints(
+    vernier: vernierPoints,
+    anchor: Point(x: (Double(panelWidth) / 2).rounded(.down), y: (Double(panelHeight) / 2).rounded(.down)))
+  return plan
+}
+
+/// The calibration points about `anchor` (a whole-pixel position): one V0 point per vernier point, with its window
+/// geometry and gap and its virtual edge on a stripe boundary (±x normals) or a pixel boundary (±y), then the three
+/// M0 points. The V0 point of a vernier point with normal `n` lies where an edge at the nominal offset would show the
+/// known offset along `n`, for either sign of `n.dy`.
+func calibrationPoints(vernier vernierPoints: [SamplePoint], anchor: Point<PanelPixels>) -> [SamplePoint] {
+  let cx = anchor.x
+  let cy = anchor.y
+  var plan: [SamplePoint] = []
   let nominal = [5.0 / 16, -3.0 / 16, 2.0 / 16, -6.0 / 16]
   for (k, v) in vernierPoints.enumerated() {
     let n = v.normal
@@ -174,9 +210,9 @@ public func samplePlan(
     } else {
       // an edge along the stripes, on a pixel boundary
       let edge = cy + 60
-      let py = quantised(edge - nominal[k % nominal.count])
+      let py = quantised(edge - n.dy * nominal[k % nominal.count])
       point = Point(x: cx + Double(k % 4) * 16 - 24, y: py)
-      known = edge - py
+      known = (edge - py) * n.dy
     }
     plan.append(
       SamplePoint(

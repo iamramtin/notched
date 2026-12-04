@@ -3,6 +3,7 @@ import Foundation
 import NotchedCore
 import NotchedDesign
 import NotchedMac
+import NotchedTestSupport
 import Testing
 
 private let packageRoot = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
@@ -148,6 +149,40 @@ private let reportedPanelRect = Rect<PanelPixels>(x: 1328, y: 0, width: 368, hei
     #expect(Notch.currentSeeds(in: folder.appendingPathComponent("missing")).isEmpty)
   }
 
+  /// A hole fit saved beside the seed is a seed-status profile for the same display, and it is never the display's
+  /// notch seed: not in `currentSeeds`, so neither `Notch.seed` nor the outline can take it.
+  @Test func currentSeedsLeaveHoleFitsOut() throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("seeds-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let seed = try syntheticSeed()
+    try Data(try seed.fileBytes()).write(to: folder.appendingPathComponent("Test1,1-3024x1964.json"))
+    let hole = try loadProfile(
+      atPath: packageRoot.appendingPathComponent("vectors/schema-0.4/profile-synthetic-hole.json").path)
+    #expect(hole.status == .seed && hole.resolvedCutout.kind == .hole)
+    try Data(try hole.fileBytes()).write(to: folder.appendingPathComponent("Test1,1-3024x1964.hole.json"))
+    try Data(try hole.fileBytes()).write(to: folder.appendingPathComponent("Test1,1-3024x1964.hole.previous.json"))
+    #expect(Notch.currentSeeds(in: folder).map(\.id) == [seed.id])
+  }
+
+  /// A profile whose cut-out is a hole is never a notch outline, from any source: not as a measured profile, not as an
+  /// allowed seed, and not as `Notch.seed`; a notch profile beside it still gives the outline.
+  @Test func aHoleProfileIsNeverANotchOutline() throws {
+    var hole = try loadProfile(
+      atPath: packageRoot.appendingPathComponent("vectors/schema-0.4/profile-synthetic-hole.json").path)
+    hole.key = display().key
+    let holeSeed = try hole.sealed()
+    let holeMeasured = try promoted(hole, to: .measured, id: "hole-measured")
+    #expect(holeSeed.resolvedCutout.kind == .hole && holeMeasured.resolvedCutout.kind == .hole)
+    let alone = try #require(Notch(display: display(), profiles: [holeMeasured, holeSeed], allowSeed: true))
+    #expect(alone.source == .reportedGeometry && alone.status == .reported)
+    #expect(alone.profile == nil && alone.seed == nil)
+    #expect(alone.bounds == reportedPanelRect)
+    let measured = try promoted(try syntheticSeed(), to: .measured, id: "synthetic-measured")
+    let both = try #require(Notch(display: display(), profiles: [holeMeasured, measured], allowSeed: true))
+    #expect(both.profile?.id == measured.id)
+  }
+
   @Test func noProfileGivesTheReportedRectangle() throws {
     let notch = try #require(Notch(display: display(), profiles: []))
     #expect(notch.status == .reported)
@@ -175,20 +210,34 @@ private let reportedPanelRect = Rect<PanelPixels>(x: 1328, y: 0, width: 368, hei
     #expect(Notch(display: display(), profiles: [try empty.sealed()]) == nil)
   }
 
-  /// The fallback is a valid profile of status `reported` whose contour runs within the format's spacing, so every
-  /// operation that takes a profile accepts it, and its status travels with every result.
-  @Test func theReportedRectangleIsAValidReportedProfile() throws {
+  /// The fallback is reported geometry, not a profile: its source says so, no profile stands behind it, its status is
+  /// `reported`, and its outline is not a contour.
+  @Test func theFallbackIsReportedGeometry() throws {
     for facts in [
       display(),
       display(framebuffer: (2940, 1912), points: (1470, 956), notch: Rect(x: 643.5, y: 0, width: 183, height: 32)),
     ] {
       let notch = try #require(Notch(display: facts, profiles: []))
-      let contour = try notch.contour()
-      #expect(contour.status == .reported)
-      let report = try validateProfile(contour.profile.json)
-      #expect(report.ok, "\(report.problems)")
-      #expect(report.profile == contour.profile, "the profile is already in its canonical form")
+      #expect(notch.source == .reportedGeometry)
+      #expect(notch.status == .reported && notch.profile == nil)
+      #expect(notch.source.rawValue == "reported-geometry")
+      let error = try #require(thrownError { _ = try notch.contour() })
+      #expect(error.code == .profile && error.message.contains("reported geometry"), "\(error.message)")
+      #expect(notch.outline.elements.count == 5, "four corners and a close")
     }
+  }
+
+  /// A profile gives `source` profile, whatever its status.
+  @Test func aProfileIsTheSourceOfItsOutline() throws {
+    let seed = try syntheticSeed()
+    let measured = try promoted(seed, to: .measured, id: "synthetic-measured")
+    let notch = try #require(Notch(display: display(), profiles: [measured]))
+    #expect(notch.source == .profile && notch.status == .measured)
+    #expect(try notch.contour().profile == measured)
+    let allowed = try #require(Notch(display: display(), profiles: [seed], allowSeed: true))
+    #expect(allowed.source == .profile && allowed.status == .seed)
+    let kept = try #require(Notch(display: display(), profiles: [seed]))
+    #expect(kept.source == .reportedGeometry && kept.seed?.id == seed.id, "a seed kept apart is not the source")
   }
 
   @Test func ringsAndOffsetsSurroundTheOutline() throws {

@@ -101,8 +101,33 @@ import Testing
     #expect(try #require(Pattern(pattern)).matches(text) == matches)
   }
 
+  /// `[^\r\n]+` accepts text on one line and refuses any CR or LF; `[^a]` refuses only `a`; `\t` is a tab.
+  @Test func negatedClassesAndLineEscapes() throws {
+    let oneLine = try #require(Pattern(#"^[^\r\n]+$"#))
+    #expect(oneLine.matches("one line, with | and \u{201C}quotes\u{201D}"))
+    for text in ["", "a\nb", "a\rb", "a\r\nb", "\n", "a\n"] {
+      #expect(!oneLine.matches(text), "\(text.debugDescription)")
+    }
+    let notA = try #require(Pattern("^[^a]+$"))
+    #expect(notA.matches("bcd") && !notA.matches("bad"))
+    #expect(try #require(Pattern(#"^a\tb$"#)).matches("a\tb"))
+    #expect(try #require(Pattern(#"^a\tb$"#)).matches("atb") == false)
+    #expect(Pattern("^[^]$") == nil)
+  }
+
+  /// An escape ends a range as well as starts one: `[\t-\r]` is the controls TAB to CR, and nothing else.
+  @Test func anEscapeEndsAClassRange() throws {
+    let controls = try #require(Pattern(#"^[\t-\r]+$"#))
+    #expect(controls.matches("\t\n\r"))
+    for text in ["r", "A", "\\", " "] {
+      #expect(!controls.matches(text), "\(text.debugDescription)")
+    }
+  }
+
   @Test func unsupportedPatternIsRefused() {
     #expect(Pattern("^(a|b)$") == nil)
     #expect(Pattern("a+") == nil)
+    #expect(Pattern("^[z-a]$") == nil, "a reversed range is refused, not trapped on")
+    #expect(Pattern(#"^[\r-\t]$"#) == nil, "a reversed range of escapes is refused")
   }
 }

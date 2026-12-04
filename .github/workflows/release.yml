@@ -1,0 +1,152 @@
+name: release
+
+# Runs when a tag such as 0.4.0 is pushed. Attaches one archive and SHA256SUMS to a draft release; publishing the
+# draft is a manual step (CONTRIBUTING.md, Releasing).
+on:
+  push:
+    tags: ['[0-9]+.[0-9]+.[0-9]+*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Tag equals the package and app versions
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sh scripts/check-release-version.sh "$GITHUB_REF_NAME"
+
+  assets-linux:
+    name: Release assets (Linux)
+    needs: check
+    runs-on: ubuntu-latest
+    container: swift:6.0.3
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: swift --version
+      - run: swift test -c release
+      - name: Release assets
+        run: |
+          swift run -c release notched release-assets --out release-assets
+          swift run -c release notched release-assets --check release-assets
+          cd release-assets && sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-assets-linux
+          path: release-assets/
+          if-no-files-found: error
+          retention-days: 7
+
+  assets-macos:
+    name: Release assets and stage (macOS)
+    needs: check
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: swift --version
+      - run: xcodebuild -version
+      - run: swift test -c release
+      - name: Build
+        run: |
+          swift build -c release --product notched
+          swift build -c release --product notched-mcp
+      - name: Release assets
+        run: |
+          swift run -c release notched release-assets --out release-assets
+          swift run -c release notched release-assets --check release-assets
+          cd release-assets && shasum -a 256 -c SHA256SUMS
+      # The binaries find the profiles through Notched_NotchedProfiles.bundle in their own folder, so all three ship together.
+      - name: Stage the archive contents
+        run: |
+          bin=$(swift build -c release --show-bin-path)
+          mkdir "notched-$TAG"
+          cp "$bin/notched" "$bin/notched-mcp" "notched-$TAG/"
+          cp -R "$bin/Notched_NotchedProfiles.bundle" "notched-$TAG/"
+          cp -R release-assets "notched-$TAG/release-assets"
+          # the staged binary, with only its own folder to look in, must write the same files as the build did
+          "notched-$TAG/notched" release-assets --out "$RUNNER_TEMP/staged-check"
+          diff -r release-assets "$RUNNER_TEMP/staged-check"
+          COPYFILE_DISABLE=1 tar --no-xattrs -cf stage.tar "notched-$TAG"
+      # A tar inside the artifact keeps the executable bit, which an artifact's zip does not.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: stage-macos
+          path: stage.tar
+          if-no-files-found: error
+          retention-days: 7
+
+  compare:
+    name: Release assets identical on Linux and macOS
+    needs: [assets-linux, assets-macos]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-assets-linux
+          path: linux
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: stage-macos
+          path: macos
+      - run: |
+          tar -xf macos/stage.tar -C macos
+          diff -r linux "macos/notched-$TAG/release-assets"
+
+  publish:
+    name: Draft release
+    needs: compare
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: stage-macos
+          path: stage
+      - name: Archive
+        run: |
+          case "$TAG" in *[!0-9A-Za-z.-]*) echo "tag $TAG has characters outside 0-9 A-Z a-z . -" >&2; exit 1 ;; esac
+          mkdir out
+          tar -xpf stage/stage.tar -C out
+          # fixed order, times, owners and compression header: the same files give the same bytes
+          tar -C out --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner --format=gnu \
+            --mode='u+rw,go+r,go-w' -cf - "notched-$TAG" | gzip -n -9 > "notched-$TAG-macos-arm64.tar.gz"
+          sha256sum "notched-$TAG-macos-arm64.tar.gz" > SHA256SUMS
+          cat SHA256SUMS
+      - name: Draft release
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            [ "$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft -q .isDraft)" = true ] \
+              || { echo "release $TAG is already published; not changing it" >&2; exit 1; }
+          else
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "$TAG" --notes ""
+          fi
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber "notched-$TAG-macos-arm64.tar.gz" SHA256SUMS
+      - name: Uploaded names
+        run: |
+          printf '%s\n' SHA256SUMS "notched-$TAG-macos-arm64.tar.gz" | sort > want
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets -q '.assets[].name' | sort > got
+          diff want got

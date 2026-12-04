@@ -1,0 +1,73 @@
+name: Submit a profile
+description: A profile file for review, for a contributor without git.
+labels: [profile]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A maintainer opens the pull request. Evidence (trial logs, photos) is never attached here and never committed; a reviewer asks for it, to reduce it again. The guide is `docs/contributing-profiles.md`, and the reviewer's checks are in `docs/reviewing-profiles.md`.
+  - type: dropdown
+    id: rung
+    attributes:
+      label: Rung
+      options:
+        - Hand fit
+        - One observer session
+        - Observer sessions on two or more dates
+        - Camera, edge integration
+        - Camera, photometry
+    validations:
+      required: true
+  - type: textarea
+    id: profile
+    attributes:
+      label: Profile file
+      description: The profile file as an attachment (rename it to end in `.txt`, or zip it) or a link to a gist. A profile is too large for the issue body, which GitHub limits to 65,536 characters.
+    validations:
+      required: true
+  - type: input
+    id: digest
+    attributes:
+      label: Profile digest
+      description: The `sha256:` digest on the first line of `notched show FILE`. The maintainer runs `notched show` on the downloaded file and compares.
+    validations:
+      required: true
+  - type: textarea
+    id: validate
+    attributes:
+      label: Validation
+      description: Output of `notched validate FILE`.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: identify
+    attributes:
+      label: Display
+      description: Output of `notched identify`.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: commands
+    attributes:
+      label: Commands
+      description: For a camera profile or a reduction, the command lines used, `notched reduce` included.
+      render: text
+  - type: textarea
+    id: panel
+    attributes:
+      label: Panel description
+      description: For an observer profile at `measured` or better, the panel description file's contents.
+      render: json
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: Confirm
+      options:
+        - label: The evidence (trial logs, photos) is kept and can be shared with a reviewer on request.
+          required: true
+        - label: No serial number, host name, real name, email address, or file path is in the profile.
+          required: true
+        - label: The contents are released under CC0-1.0.
+          required: true

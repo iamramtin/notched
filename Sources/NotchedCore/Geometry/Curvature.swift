@@ -179,6 +179,13 @@ func segmentAt(_ segments: [CurveSegment], _ s: Double, length: Double, closed: 
   return segments.min { gap($0) < gap($1) }
 }
 
+/// How far from the panel's top edge, px, a vertex of a notch's contour or of a plan's stations still counts as on it.
+let topEdgeTolerance = 0.05
+
+/// Whether any vertex lies on the panel's top edge, within `topEdgeTolerance`: a notch's contour does, a hole's does
+/// not. The sample plan and the reduction both tell the two apart by it.
+func meetsTopEdge(_ pts: [Point<PanelPixels>]) -> Bool { pts.contains { $0.y <= topEdgeTolerance } }
+
 /// Splits a contour at its run along the panel's top edge (y at most `tolerance`): the vertices off the edge, from the
 /// run's right end round to its left end, their indices in `pts`, and the run's x range. A contour that does not
 /// touch the edge is returned whole, with no range.

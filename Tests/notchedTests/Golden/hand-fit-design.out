@@ -1,0 +1,17 @@
+Mac17,2-3024x1964-hand-fit-2026-11-07: status seed, not authoritative
+spline residual: rms 0.004 px, max 0.069 px
+shoulder-right 0.00 to 18.25 px, mean curvature -0.0789 /px
+side-right 18.50 to 50.50 px, mean curvature 0.0002 /px
+corner-right 50.75 to 81.50 px, mean curvature 0.0503 /px
+bottom 81.75 to 410.50 px, mean curvature 0.0000 /px
+corner-left 410.75 to 441.50 px, mean curvature 0.0503 /px
+side-left 441.75 to 473.75 px, mean curvature 0.0002 /px
+shoulder-left 474.00 to 492.25 px, mean curvature -0.0789 /px
+offset -4.00 px: area 21536.0 px², deviation 0.0003 (polygon) 0.0014 (distance field), methods agree within 0.0012 px
+offset +4.00 px: area 25443.1 px², deviation 0.0010 (polygon) 0.0027 (distance field), methods agree within 0.0023 px
+offset +8.00 px: area 27487.5 px², deviation 0.0010 (polygon) 0.0051 (distance field), methods agree within 0.0051 px
+offset +16.00 px: area 31718.9 px², deviation 0.0010 (polygon) 0.0008 (distance field), methods agree within 0.0028 px
+offset +32.00 px: area 40724.0 px², deviation 0.0010 (polygon) 0.0005 (distance field), methods agree within 0.0015 px
+free left at 4.00 px clearance: x 0.000, y 0.000, 1313.000 × 64.000 px
+free right at 4.00 px clearance: x 1711.000, y 0.000, 1313.000 × 64.000 px
+free below at 4.00 px clearance: x 0.000, y 68.000, 3024.000 × 1896.000 px

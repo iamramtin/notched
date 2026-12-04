@@ -1,4 +1,4 @@
-// Fixtures carried over from Shot's test suite, unchanged in behaviour, so its assertions check the ported code
+// Fixtures carried over from the original row-mask implementation's test suite, unchanged in behaviour, so its assertions check the ported code
 // against the same inputs.
 import Foundation
 import NotchedCore
@@ -10,7 +10,7 @@ let tinyMask = RowMask(
   model: "Test1,1", panelWidth: 40, panelHeight: 30, rows: [[10, 30], [10.5, 29.5], [12, 28, 0.5]], source: "test",
   updated: "")
 
-/// The reported rectangle `rect` with lower corners rounded at `radius` px (Shot's approximateMask). Test input only:
+/// The reported rectangle `rect` with lower corners rounded at `radius` px (the original approximate mask). Test input only:
 /// a reported rectangle is never used as geometry.
 func circleCornerMask(model: String, panelWidth: Int, panelHeight: Int, rect: PixelRect, radius: Double) -> RowMask {
   var rows: [[Double]] = []
@@ -105,15 +105,15 @@ func alphaAt(_ fm: FramebufferMask, _ x: Int, _ y: Int) -> UInt8 {
   return fm.alpha[y * fm.bounds.width + i]
 }
 
-/// The Mac17,2 mask saved by Shot, when `NOTCHED_SHOT_MASK` names its file. It is not in the repository.
-let savedShotMask: RowMask? = {
-  guard let path = ProcessInfo.processInfo.environment["NOTCHED_SHOT_MASK"],
+/// The Mac17,2 row-mask file, when `NOTCHED_ROW_MASK` names it. It is not in the repository.
+let savedRowMask: RowMask? = {
+  guard let path = ProcessInfo.processInfo.environment["NOTCHED_ROW_MASK"],
     let data = FileManager.default.contents(atPath: path)
   else { return nil }
-  return RowMask.decodeShot(Array(data))
+  return RowMask.decodeJSON(Array(data))
 }()
 
-// MARK: Shot's synthetic camera
+// MARK: Synthetic camera
 
 /// The notch the synthetic photos show: x 100 to 300, a superellipse corner of radius 18, the right side 0.3 px out.
 let camTruth = cornerTruth(exponent: 4, radius: 18, height: 64, shiftRight: 0.3, left: 100, right: 300)
@@ -129,7 +129,7 @@ let camHomography = Homography<PanelPixels, PhotoPixels>([
 ])
 
 /// The mean of the subpixel stripes over [a, b): each third of a pixel is lit for its first 90%.
-func shotStripeLit(_ a: Double, _ b: Double) -> Double {
+func subpixelStripeLit(_ a: Double, _ b: Double) -> Double {
   func integral(_ x: Double) -> Double {
     let third = (3 * x).rounded(.down)
     return third / 3 * 0.9 + min((3 * x - third), 0.9) / 3
@@ -147,7 +147,7 @@ func camPanelLight(_ x: Double, _ y: Double, hide: Int? = nil) -> Double {
     if abs(x - c.x) < 4 && abs(y - c.y) < 4 { inFiducial = true }
   }
   guard inField || inFiducial else { return 0 }
-  let lit = shotStripeLit(x - 1.0 / 12, x + 1.0 / 12)
+  let lit = subpixelStripeLit(x - 1.0 / 12, x + 1.0 / 12)
   let covered = py < camTruth.rows.count ? coverage(camTruth.rows[py], x: px) : 0
   return lit * (1 - covered)
 }

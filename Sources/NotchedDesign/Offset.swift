@@ -47,9 +47,77 @@ public struct FieldShape: Sendable {
   public var path: DesignPath<PanelPixels> { DesignPath(loops: loops) }
 }
 
+/// Throws `usage` for a distance that is not finite or whose inner offset would leave the region's `extensionHeight`
+/// extension above the panel.
+func requireOffsets(_ distances: [Double], within extensionHeight: Double) throws {
+  for d in distances where !(d.isFinite && d > -(extensionHeight - 1)) {
+    throw NotchedError(
+      .usage, "offset \(d) px: inner offsets must stay within the region's \(extensionHeight) px extension")
+  }
+}
+
+/// The polygon offset of `region` by `distance` px, each loop clipped to `panel`, empty loops dropped. The one
+/// implementation behind every polygon offset: a contour's and a top-edge rectangle's.
+func polygonOffsetLoops(
+  region: Loop<PanelPixels>, panel: Rect<PanelPixels>, distance: Double, tolerance: Double
+) throws -> [Loop<PanelPixels>] {
+  try polygonOffset([region], by: distance, arcTolerance: tolerance).map { clip($0, to: panel) }.filter {
+    !$0.isEmpty
+  }
+}
+
 extension NotchContour {
   /// The cut-out's region (continued above the panel) as an exact signed distance field.
   public var field: any ShapeField { PolygonShape(loops: [region], name: "cut-out") }
+
+  /// Throws `usage` for an inward offset of a contour that is closed (a hole) at or past its inscribed radius, where
+  /// the offset contour would vanish or turn inside out.
+  func requireInteriorOffsets(_ distances: [Double]) throws {
+    guard isClosed, let deepest = distances.min(), deepest < 0 else { return }
+    let radius = inscribedRadius
+    guard -deepest < radius else {
+      throw NotchedError(
+        .usage,
+        "offset \(deepest) px: cut-out \(profile.id) has an inscribed radius of \(String(format: "%.3f", radius)) px; "
+          + "an inward offset must stay under it")
+    }
+  }
+
+  /// The radius of the largest circle inside a closed contour, px: the deepest point of the signed distance field,
+  /// found on a coarse grid of the region's bounds and refined by a shrinking pattern search from the best cells.
+  /// Never above the true radius.
+  var inscribedRadius: Double {
+    let bounds = regionBounds
+    let n = 64
+    var cells: [(depth: Double, x: Double, y: Double)] = []
+    for j in 0...n {
+      for i in 0...n {
+        let x = bounds.minX + bounds.width * Double(i) / Double(n)
+        let y = bounds.minY + bounds.height * Double(j) / Double(n)
+        cells.append((-boundary.signedDistance(x, y).distance, x, y))
+      }
+    }
+    cells.sort { ($0.depth, $0.x, $0.y) > ($1.depth, $1.x, $1.y) }
+    var best = 0.0
+    for start in cells.prefix(8) {
+      var (x, y, depth) = (start.x, start.y, start.depth)
+      var step = max(bounds.width, bounds.height) / Double(n)
+      while step > 1e-9 {
+        var moved = false
+        for (dx, dy) in [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0), (1, 1), (1, -1), (-1, 1), (-1, -1)] {
+          let d = -boundary.signedDistance(x + dx * step, y + dy * step).distance
+          if d > depth {
+            (x, y, depth) = (x + dx * step, y + dy * step, d)
+            moved = true
+            break
+          }
+        }
+        if !moved { step /= 2 }
+      }
+      best = max(best, depth)
+    }
+    return best
+  }
 
   /// The cut-out offset by `distance` px.
   /// - Parameters:
@@ -66,15 +134,12 @@ extension NotchContour {
     _ distances: [Double], method: OffsetMethod = .polygon, tolerance: Double = 0.001, spacing: Double = 0.25
   ) throws -> [OffsetShape] {
     guard tolerance > 0, spacing > 0 else { throw NotchedError(.usage, "tolerance and spacing must be positive") }
-    for d in distances where !(d.isFinite && d > -(extensionHeight - 1)) {
-      throw NotchedError(
-        .usage, "offset \(d) px: inner offsets must stay within the region's \(extensionHeight) px extension")
-    }
+    try requireInteriorOffsets(distances)
+    try requireOffsets(distances, within: extensionHeight)
     switch method {
     case .polygon:
       return try distances.map { d in
-        let raw = try polygonOffset([region], by: d, arcTolerance: tolerance)
-        let loops = raw.map { clip($0, to: panel) }.filter { !$0.isEmpty }
+        let loops = try polygonOffsetLoops(region: region, panel: panel, distance: d, tolerance: tolerance)
         return OffsetShape(
           distance: d, method: .polygon, loops: loops, maxDeviation: offsetDeviation(loops, d), status: status,
           derivation: derivation("offset-polygon/1", ["distance": .number(d), "tolerance": .number(tolerance)]))

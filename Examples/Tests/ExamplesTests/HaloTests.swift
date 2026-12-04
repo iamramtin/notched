@@ -138,3 +138,82 @@ private func measured() throws -> Profile { try promoted(try syntheticSeed(), to
         """)
   }
 }
+
+/// The hand-fit seed the pictures are drawn from: the synthetic outline as a seed, captioned `seed · hand fit` as
+/// NotchHalo's command prints it, and not as a measurement.
+private func handFitSeed() throws -> Profile {
+  var seed = try syntheticSeed()
+  seed.measurements = [Measurement(method: .handFit, version: "0.1.0", date: "2026-11-07", contributor: "test")]
+  return try seed.sealed()
+}
+
+/// The widths, in image pixels, of the black housing's gap to the ring on one row: from the housing's left edge to the
+/// ring's inner edge on the left, and from the housing's right edge to the ring on the right. The housing's edges are
+/// read from `bare`, the same picture without the ring, since the glow lightens the housing's rim. The ring is the
+/// purple the caption names, far bluer than the backdrop, the glow, or the housing.
+private func ringGaps(_ image: CGImage, bare: CGImage, row: Int) throws -> (left: Int, right: Int) {
+  let px = try Pixels(image)
+  let plain = try Pixels(bare)
+  func isHousing(_ x: Int) -> Bool { plain[x, row][0...2].allSatisfy { $0 < 8 } }
+  func isRing(_ x: Int) -> Bool {
+    let p = px[x, row]
+    return p[2] - p[1] > 60
+  }
+  let housingLeft = try #require((0..<px.width).first(where: isHousing), "no housing on row \(row)")
+  let housingRight = try #require((0..<px.width).last(where: isHousing), "no housing on row \(row)")
+  let ringLeft = try #require((0..<housingLeft).last(where: isRing), "no ring left of the housing")
+  let ringRight = try #require((housingRight + 1..<px.width).first(where: isRing), "no ring right of the housing")
+  return (housingLeft - ringLeft - 1, ringRight - housingRight - 1)
+}
+
+/// Pictures for the documentation, written only when `NOTCHED_DOC_IMAGES` names a folder: the ring round a simulated
+/// housing, once from the outline that matches it and once from an outline moved 4 px to the left. Both are drawn from
+/// the hand-fit seed, so the caption in the picture reads `seed · hand fit`.
+@Suite(
+  .enabled(
+    if: ProcessInfo.processInfo.environment["NOTCHED_DOC_IMAGES"] != nil,
+    "set NOTCHED_DOC_IMAGES to write the documentation's pictures"))
+struct HaloDocImageTests {
+  @MainActor
+  private func render(housing: Notch, ring: Notch?) throws -> CGImage {
+    let window = housing.screenRect(padding: haloPadding)
+    let drawn = try ring?.ring(6, 14)
+    let view = ZStack {
+      Color(white: 0.12)
+      DesignShape(housing.outline, frame: housing.frame(padding: haloPadding)).fill(Color.black)
+      if let drawn { HaloView(notch: housing, ring: drawn) }
+    }
+    .frame(width: window.width, height: window.height)
+    .environment(\.colorScheme, .dark)
+    let renderer = ImageRenderer(content: view)
+    renderer.scale = 4
+    return try #require(renderer.cgImage)
+  }
+
+  /// A row on the straight side of the notch, 30 panel px below the top edge, at the picture's 2 image px per panel px.
+  private let sideRow = 60
+
+  @Test @MainActor func writesTheEvenAndTheUnevenRing() throws {
+    let folder = URL(fileURLWithPath: try #require(ProcessInfo.processInfo.environment["NOTCHED_DOC_IMAGES"]))
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let seed = try handFitSeed()
+    let matching = try #require(Notch(display: display(), profiles: [seed], allowSeed: true))
+    var moved = seed
+    moved.contour = moved.contour.map { ContourVertex(x: $0.x - 4, y: $0.y, sigma: $0.sigma) }
+    let off = try #require(Notch(display: display(), profiles: [try moved.sealed()], allowSeed: true))
+    let bare = try render(housing: matching, ring: nil)
+    var gaps: [String: (left: Int, right: Int)] = [:]
+    for (name, ring) in [("halo-even.png", matching), ("halo-uneven.png", off)] {
+      let image = try render(housing: matching, ring: ring)
+      gaps[name] = try ringGaps(image, bare: bare, row: sideRow)
+      try writePNG(image, to: folder.appendingPathComponent(name))
+    }
+    // the documentation says: 6 px, which is 12 image px, on each side of the even picture; the outline moved left by
+    // 4 px leaves 10 px (20 image px) on the left and 2 px (4 image px) on the right
+    let even = try #require(gaps["halo-even.png"])
+    let uneven = try #require(gaps["halo-uneven.png"])
+    #expect(abs(even.left - 12) <= 2 && abs(even.right - 12) <= 2, "even ring: \(even)")
+    #expect(abs(uneven.left - 20) <= 2 && abs(uneven.right - 4) <= 2, "uneven ring: \(uneven)")
+    #expect(uneven.left > even.left && uneven.right < even.right, "the uneven ring is wider left, narrower right")
+  }
+}

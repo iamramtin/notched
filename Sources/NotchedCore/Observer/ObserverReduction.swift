@@ -12,6 +12,9 @@
 //    and the shoulders. A smoothing spline
 //    of the offsets along the start contour's arc length, weighted by their intervals, moves the start contour to the
 //    measured one. There is no symmetry constraint; a symmetry test is reported.
+// A start contour that meets no part of the panel's top edge is a hole's: its contour is rebuilt closed, by a periodic
+//    smoothing spline, with no top run; the profile states cutout kind hole, and the notch's monotonic and
+//    reported-rectangle checks are not made.
 // 5. Checks: monotonic insets, a simple closed curve, agreement with the rectangle macOS reports within one point,
 //    observer precision, matching bias and transfer, fatigue, and agreement of the two tasks on straight edges.
 import Foundation
@@ -29,8 +32,28 @@ public struct PointEstimate: Sendable {
   /// Whether the point's match lies within the stimulus range: a matching bar the edge does not cross, or a vernier
   /// offset at the end of its range, gives no position.
   public let inRange: Bool
-  /// Standard error of `offset`, calibration uncertainty included.
+  /// Standard error of `offset`, calibration uncertainty included: the interval's mean half-width over 1.96. Weights
+  /// the spline and the checks, which treat an asymmetric interval by its mean. For a point pooled from several
+  /// sessions the interval is built from the sessions' larger halves, so `sigma` there is the larger-half figure:
+  /// multi-session spline weights are lower, and the symmetry check more lenient, than with a mean half-width.
   public var sigma: Double { (upper - lower) / 3.92 }
+  /// The larger half of the 95% interval over 1.96, taken as a standard error, so an asymmetric interval is never
+  /// narrowed. Bounds the contour's vertices and the error figures. A pooled interval of several sessions is
+  /// symmetric and built from the sessions' larger halves, so there it equals `sigma`.
+  public var boundSigma: Double { max(upper - offset, offset - lower) / 1.96 }
+
+  @_spi(Testing) public init(
+    point: SamplePoint, fit: PsychometricFit, cantTell: Int, offset: Double, lower: Double, upper: Double,
+    inRange: Bool
+  ) {
+    self.point = point
+    self.fit = fit
+    self.cantTell = cantTell
+    self.offset = offset
+    self.lower = lower
+    self.upper = upper
+    self.inRange = inRange
+  }
 }
 
 public struct ObserverCheck: Equatable, Sendable {
@@ -52,9 +75,10 @@ public struct ObserverReport: Sendable {
   /// Whether the notch is centred on the panel: z-score and two-sided p-value.
   public let centred: (z: Double, p: Double)
   public let trials: Int
-  /// The status the evidence supports. The profile's own status is this, except that simulated evidence is capped
-  /// at `seed`.
+  /// The status the evidence supports. The profile's own status is this, held down by `statusCaps`.
   public let eligibleStatus: ProfileStatus
+  /// Why the profile's status is below `eligibleStatus`: one entry per reason. Empty when nothing caps it.
+  public let statusCaps: [StatusCap]
   /// The profile; nil when a blocking check failed.
   public let profile: Profile?
 }
@@ -209,6 +233,25 @@ struct SessionEstimates {
   var lapses: [Double]
 }
 
+/// The vernier points of a notch's two sides or a hole's two vertical edges, paired left with right. A hole's edges run
+/// in opposite directions round the contour, so each edge's points are put in order of y and the k-th left point pairs
+/// with the k-th right one: a pair then lies at one height, and its width is the horizontal distance between the
+/// edges even when they are tilted. A notch's sides keep their contour order, which its pinned digests rest on.
+@_spi(Testing) public func pairSidePoints(_ estimates: [PointEstimate]) -> [(left: PointEstimate, right: PointEstimate)]
+{
+  func side(_ segment: ContourSegment) -> [PointEstimate] {
+    estimates.filter { $0.point.task == .vernier && $0.point.segment == segment }
+  }
+  func byY(_ pts: [PointEstimate]) -> [PointEstimate] {
+    pts.enumerated().sorted { a, b in
+      (a.element.point.point.y, a.offset) < (b.element.point.point.y, b.offset)
+    }.map(\.element)
+  }
+  let notch = zip(side(.sideLeft), side(.sideRight)).map { (left: $0, right: $1) }
+  let hole = zip(byY(side(.holeLeft)), byY(side(.holeRight))).map { (left: $0, right: $1) }
+  return notch + hole
+}
+
 func estimateSession(_ log: TrialLog, options o: ObserverReductionOptions) -> SessionEstimates {
   let lapses = lapseByBlock(log)
   let rejected = Set(lapses.indices.filter { lapses[$0] > o.rejectLapse }.map { $0 + 1 })
@@ -345,12 +388,10 @@ func estimateSession(_ log: TrialLog, options o: ObserverReductionOptions) -> Se
         upper: e.offset + half, inRange: e.inRange)
     }
   }
-  // width and centre from paired vernier side points
-  let left = estimates.filter { $0.point.task == .vernier && $0.point.segment == .sideLeft }
-  let right = estimates.filter { $0.point.task == .vernier && $0.point.segment == .sideRight }
+  // width and centre from paired vernier side points (a hole's vertical edges too)
   var width: Interval?
   var centre: Interval?
-  let pairs = zip(left, right).filter { $0.0.inRange && $0.1.inRange }
+  let pairs = pairSidePoints(estimates).filter { $0.left.inRange && $0.right.inRange }
   if !pairs.isEmpty {
     var ws: [(Double, Double)] = []
     var cs: [(Double, Double)] = []
@@ -397,9 +438,11 @@ func estimateSession(_ log: TrialLog, options o: ObserverReductionOptions) -> Se
   checks.append(
     ObserverCheck(
       name: "task-agreement", passed: agreement.p >= 0.05, blocking: false,
-      detail: String(
-        format: "V against M on %d straight points: χ² %.2f, p %.3f (agreement needs p ≥ 0.05)", agreement.dof,
-        agreement.chi2, agreement.p)))
+      detail: agreement.dof == 0
+        ? "no straight edge along a panel axis carries both tasks; corroboration needs one"
+        : String(
+          format: "V against M on %d straight points: χ² %.2f, p %.3f (agreement needs p ≥ 0.05)", agreement.dof,
+          agreement.chi2, agreement.p)))
   let outOfRange = estimates.filter { !$0.inRange }.map(\.point.id)
   checks.append(
     ObserverCheck(
@@ -434,7 +477,7 @@ func taskAgreement(_ estimates: [PointEstimate]) -> (chi2: Double, dof: Int, p: 
 
 /// The estimates the contour uses: vernier where there is a vernier point, matching everywhere else (corners,
 /// shoulders, and the bottom's middle).
-func contourEstimates(_ e: [PointEstimate]) -> [PointEstimate] {
+@_spi(Testing) public func contourEstimates(_ e: [PointEstimate]) -> [PointEstimate] {
   let paired = Set(e.filter { $0.point.task == .vernier }.map { "M-" + $0.point.id.dropFirst(2) })
   return e.filter { p in
     guard p.inRange else { return false }
@@ -465,13 +508,22 @@ func gapSpread(_ v: [(gap: Double, sigma: Double)]) -> (Double, Double) {
 /// keeps its shape but removes row-to-row steps a probe leaves. Each measured edge point gives an offset from that
 /// smoothed shape along its normal; a smoothing spline of the offsets along the arc, weighted by their intervals,
 /// moves the shape onto the measurements. Between sample points the shape comes from the start, corrected by the
-/// interpolated offsets. The top border run is rebuilt along the border. Vertices carry sigma interpolated between
-/// the points.
-func measuredContour(start: [Point<PanelPixels>], estimates: [PointEstimate], panelWidth: Int, panelHeight: Int) throws
-  -> [ContourVertex]
+/// interpolated offsets. The top border run is rebuilt along the border. A vertex's sigma is its 95% half-width over
+/// 1.96, from `vertexHalfWidths`. Returns the vertices after subdivision and, per vertex, whether it carries the
+/// corner widening (`curvedVertexInflation`): a vertex is flagged when it lies on a corner or shoulder of the rebuilt
+/// contour, and a point inserted by subdivision is flagged when either neighbour is.
+@_spi(Testing) public func measuredContour(
+  start: [Point<PanelPixels>], estimates: [PointEstimate], panelWidth: Int, panelHeight: Int
+)
+  throws
+  -> (vertices: [ContourVertex], curved: [Bool])
 {
   let raw = resampleClosed(start, spacing: 0.2)
   let border = raw.map { $0.y < 0.05 }
+  if startIsHole(start) {
+    return try measuredHoleContour(
+      start: start, estimates: estimates, panelWidth: panelWidth, panelHeight: panelHeight)
+  }
   guard let firstBorder = border.firstIndex(of: true),
     let firstFree = (0..<raw.count).map({ (firstBorder + $0) % raw.count }).first(where: { !border[$0] })
   else { throw NotchedError(.profile, "the start contour does not meet the panel's top border") }
@@ -493,23 +545,17 @@ func measuredContour(start: [Point<PanelPixels>], estimates: [PointEstimate], pa
     if k > 0 { s += stations[i].distance(to: stations[order[k - 1]]) }
     arc[i] = s
   }
-  var obs: [(s: Double, offset: Double, sigma: Double)] = []
+  var obs: [(s: Double, offset: Double, sigma: Double, boundSigma: Double, curved: Bool)] = []
   for e in estimates {
     let q = e.point.point + e.point.normal * e.offset
     let i = order.min { stations[$0].distance(to: q) < stations[$1].distance(to: q) }!
-    obs.append((arc[i]!, (q - stations[i]).dot(normals[i]), e.sigma))
+    obs.append((arc[i]!, (q - stations[i]).dot(normals[i]), e.sigma, e.boundSigma, e.point.segment.isCurved))
   }
   obs.sort { $0.s < $1.s }
   guard obs.count >= 3 else { throw NotchedError(.profile, "too few sample points for a contour") }
   let fitted = smoothingSpline(
     obs.map(\.s), obs.map(\.offset), weights: obs.map { 1 / max($0.sigma * $0.sigma, 1e-6) }, knotSpacing: 1)
-  func interpolate(_ xs: [Double], _ ys: [Double], _ x: Double) -> Double {
-    if x <= xs[0] { return ys[0] }
-    if x >= xs[xs.count - 1] { return ys[ys.count - 1] }
-    let j = xs.firstIndex { $0 >= x }!
-    let t = (x - xs[j - 1]) / max(1e-12, xs[j] - xs[j - 1])
-    return ys[j - 1] + (ys[j] - ys[j - 1]) * t
-  }
+  let widths = vertexHalfWidths(arcs: obs.map(\.s), boundSigmas: obs.map(\.boundSigma))
   let sFirst = obs.first!.s
   let sLast = obs.last!.s
   var moved: [EdgeStation] = []
@@ -523,27 +569,152 @@ func measuredContour(start: [Point<PanelPixels>], estimates: [PointEstimate], pa
     moved.append(EdgeStation(point: clamped, normal: normals[i], spread: 0, fixed: false))
   }
   let rebuilt = rebuildBorderRuns(moved, panelWidth: Double(panelWidth), panelHeight: Double(panelHeight))
+  // a vertex is widened by its own segment kind: on a corner or shoulder of the rebuilt contour
+  let curved = widenedVertices(
+    contour: rebuilt.map(\.point), vertexArcs: rebuilt.indices.map { border[$0] ? nil : arc[$0] },
+    pointArcs: obs.map(\.s), pointCurved: obs.map(\.curved))
   let vertices = rebuilt.indices.map { i in
     ContourVertex(
       x: rebuilt[i].point.x, y: rebuilt[i].point.y,
-      sigma: border[i] ? 0 : interpolate(obs.map(\.s), obs.map(\.sigma), arc[i]!))
+      sigma: border[i] ? 0 : widths(arc[i]!) / 1.96 * (curved[i] ? curvedVertexInflation : 1))
   }
-  return subdivide(vertices, corners: vertices.map { _ in false }, measured: vertices.map { ($0.sigma ?? 0) > 0 }).0
+  // the widening flags go through `subdivide`, so a point inserted next to a widened vertex, which takes its larger
+  // sigma, is flagged with it
+  let split = subdivide(vertices, corners: curved, measured: vertices.map { ($0.sigma ?? 0) > 0 })
+  return (split.0, split.1)
+}
+
+/// Whether a start contour is a hole's: closed, and meeting no part of the panel's top edge, which a notch's does.
+func startIsHole(_ start: [Point<PanelPixels>]) -> Bool {
+  !meetsTopEdge(resampleClosed(start, spacing: 0.2))
+}
+
+/// The measured contour of a hole: the start contour is closed and meets no panel border, so it has no top run to
+/// rebuild and no ends. As for a notch, the start is smoothed along its arc (a moving average over ±2 px, here wrapping
+/// without shrinking), each measured point gives an offset along its normal, and a smoothing spline of the offsets
+/// moves the shape onto them; the spline is periodic in the contour's length, so nothing marks where the arc starts. A
+/// vertex's sigma is its 95% half-width over 1.96 from the points beside it round the contour, the last and the first
+/// being neighbours, widened by `curvedVertexInflation` on a corner, a shoulder or an arc. Every vertex is measured.
+func measuredHoleContour(
+  start: [Point<PanelPixels>], estimates: [PointEstimate], panelWidth: Int, panelHeight: Int
+) throws -> (vertices: [ContourVertex], curved: [Bool]) {
+  let raw = resampleClosed(rotatedToTopmost(start), spacing: 0.2)
+  let n = raw.count
+  let half = 10
+  let stations = raw.indices.map { i in
+    let window = (-half...half).map { raw[(i + $0 + n) % n] }
+    return Point<PanelPixels>(
+      x: window.reduce(0) { $0 + $1.x } / Double(window.count), y: window.reduce(0) { $0 + $1.y } / Double(window.count)
+    )
+  }
+  let normals = outwardNormals(stations, span: 5)
+  var arc = [Double](repeating: 0, count: n)
+  for i in 1..<n { arc[i] = arc[i - 1] + stations[i].distance(to: stations[i - 1]) }
+  let period = arc[n - 1] + stations[n - 1].distance(to: stations[0])
+  var obs: [(s: Double, offset: Double, sigma: Double, boundSigma: Double, curved: Bool)] = []
+  for e in estimates {
+    let q = e.point.point + e.point.normal * e.offset
+    let i = stations.indices.min { stations[$0].distance(to: q) < stations[$1].distance(to: q) }!
+    obs.append((arc[i], (q - stations[i]).dot(normals[i]), e.sigma, e.boundSigma, e.point.segment.isCurved))
+  }
+  obs.sort { $0.s < $1.s }
+  guard obs.count >= 3 else { throw NotchedError(.profile, "too few sample points for a contour") }
+  let fitted = smoothingSpline(
+    obs.map(\.s), obs.map(\.offset), weights: obs.map { 1 / max($0.sigma * $0.sigma, 1e-6) }, knotSpacing: 1,
+    period: period)
+  let widths = periodicVertexHalfWidths(arcs: obs.map(\.s), boundSigmas: obs.map(\.boundSigma))
+  let moved = stations.indices.map { i -> Point<PanelPixels> in
+    let q = stations[i] + normals[i] * fitted(arc[i])
+    return Point(x: min(Double(panelWidth), max(0, q.x)), y: min(Double(panelHeight), max(0, q.y)))
+  }
+  let curved = widenedVertices(
+    contour: moved, vertexArcs: arc.map { Optional($0) }, pointArcs: obs.map(\.s), pointCurved: obs.map(\.curved))
+  let vertices = moved.indices.map { i in
+    ContourVertex(
+      x: moved[i].x, y: moved[i].y, sigma: widths(arc[i]) / 1.96 * (curved[i] ? curvedVertexInflation : 1))
+  }
+  let split = subdivide(vertices, corners: curved, measured: vertices.map { _ in true })
+  return (split.0, split.1)
+}
+
+/// `vertexHalfWidths` round a closed contour: 1.96 times the larger `boundSigma` of the two points either side of
+/// arc position `s`, the last point and the first being neighbours across the seam.
+@_spi(Testing) public func periodicVertexHalfWidths(arcs: [Double], boundSigmas: [Double]) -> (Double) -> Double {
+  let n = arcs.count
+  return { s in
+    let j = arcs.firstIndex { $0 >= s } ?? n
+    return 1.96 * max(boundSigmas[(j + n - 1) % n], boundSigmas[j % n])
+  }
+}
+
+/// Which vertices of the rebuilt contour take the `curvedVertexInflation` widening. By the contour's own curvature
+/// (a corner or shoulder by `ContourCurvature`'s definition) when it can be computed. When it cannot (a contour too
+/// short to segment), a vertex is widened when either sample point beside it along the arc (`pointArcs`, ascending;
+/// the end point alone beyond the ends) is a corner or shoulder point (`pointCurved`). Vertices without an arc
+/// position (`vertexArcs` nil, the top border) are never widened.
+@_spi(Testing) public func widenedVertices(
+  contour: [Point<PanelPixels>], vertexArcs: [Double?], pointArcs: [Double], pointCurved: [Bool]
+) -> [Bool] {
+  if let shape = try? ContourCurvature(contour, topTolerance: 0.05) {
+    return shape.vertexSegments.map { $0?.kind.isCurved ?? false }
+  }
+  let n = pointArcs.count
+  return vertexArcs.map { arc in
+    guard let s = arc, n > 0 else { return false }
+    if s <= pointArcs[0] { return pointCurved[0] }
+    if s >= pointArcs[n - 1] { return pointCurved[n - 1] }
+    let j = pointArcs.firstIndex { $0 >= s }!
+    return pointCurved[j - 1] || pointCurved[j]
+  }
+}
+
+/// How much a vertex on a corner or shoulder (by the rebuilt contour's own curvature) widens its bound over its
+/// points': the smallest factor, on a half-step grid, at which, over the seeded simulated sessions in the tests,
+/// 95% of corner vertices lie within 1.96 sigma of the truth when the start is a rough hand-fit (circular corners
+/// where the truth is squarer, up to 2.2 px off). The smoothing spline cannot follow such a
+/// corner past the stimulus range, so its error is a bias the points' intervals do not carry; a factor is the
+/// conservative stand-in for modelling it.
+let curvedVertexInflation = 5.0
+
+/// The 95% half-width of the contour at arc position `s`, from the sample points along the arc (`arcs`, ascending):
+/// 1.96 times the larger `boundSigma` of the two points either side, or the end point's beyond the end points. Taking
+/// the larger neighbour, not an interpolation, keeps a bound from narrowing between a wide point and a narrow one.
+/// `measuredContour` widens it by `curvedVertexInflation` on vertices of the contour that lie on a corner or shoulder.
+func vertexHalfWidths(arcs: [Double], boundSigmas: [Double]) -> (Double) -> Double {
+  let n = arcs.count
+  return { s in
+    if s <= arcs[0] { return 1.96 * boundSigmas[0] }
+    if s >= arcs[n - 1] { return 1.96 * boundSigmas[n - 1] }
+    let j = arcs.firstIndex { $0 >= s }!
+    return 1.96 * max(boundSigmas[j - 1], boundSigmas[j])
+  }
 }
 
 /// A discrete smoothing spline in the plane: x and y as functions of the parameter, each a sequence of knot values
 /// `knotSpacing` apart, linear between knots, minimising the weighted squared residual plus λ times the sum of squared
 /// second differences. λ is chosen so the weighted sum of squared residuals along each point's normal equals the number
 /// of points (each about one standard error from the curve), within the range available. Pentadiagonal, solved in
-/// linear time.
+/// linear time. With `period`, the curve repeats every `period` in the parameter: the knots wrap, the second
+/// differences run round the seam, and the system is solved by `solveCyclicBanded`; there are
+/// `max(8, round(period / h))` knots and the parameters are taken modulo the period.
 func smoothingCurve(
-  _ t: [Double], _ p: [Point<PanelPixels>], normals: [Vector<PanelPixels>], weights w: [Double], knotSpacing h: Double
+  _ t: [Double], _ p: [Point<PanelPixels>], normals: [Vector<PanelPixels>], weights w: [Double], knotSpacing h: Double,
+  period: Double? = nil
 ) -> (Double) -> Point<PanelPixels> {
-  let t0 = t.first!
-  let t1 = t.last!
-  let k = max(4, Int(((t1 - t0) / h).rounded(.up)) + 1)
-  let step = (t1 - t0) / Double(k - 1)
+  let t0 = period == nil ? t.first! : 0
+  let t1 = period ?? t.last!
+  let k = period == nil ? max(4, Int(((t1 - t0) / h).rounded(.up)) + 1) : max(8, Int((t1 / h).rounded()))
+  let step = period == nil ? (t1 - t0) / Double(k - 1) : t1 / Double(k)
+  /// The knot after `j`: the next, or the first past the last when the curve is periodic.
+  func after(_ j: Int) -> Int { period == nil ? j + 1 : (j + 1) % k }
   func basis(_ v: Double) -> (Int, Double) {
+    if let period {
+      var r = v.truncatingRemainder(dividingBy: period)
+      if r < 0 { r += period }
+      let u = r / step
+      let j = min(k - 1, Int(u.rounded(.down)))
+      return (j, u - Double(j))
+    }
     let u = step > 0 ? (v - t0) / step : 0
     let j = min(k - 2, max(0, Int(u.rounded(.down))))
     return (j, u - Double(j))
@@ -555,23 +726,24 @@ func smoothingCurve(
   var by = [Double](repeating: 0, count: k)
   for i in t.indices {
     let (j, u) = basis(t[i])
+    let j2 = after(j)
     d0[j] += w[i] * (1 - u) * (1 - u)
-    d0[j + 1] += w[i] * u * u
+    d0[j2] += w[i] * u * u
     e0[j] += w[i] * (1 - u) * u
     bx[j] += w[i] * (1 - u) * p[i].x
-    bx[j + 1] += w[i] * u * p[i].x
+    bx[j2] += w[i] * u * p[i].x
     by[j] += w[i] * (1 - u) * p[i].y
-    by[j + 1] += w[i] * u * p[i].y
+    by[j2] += w[i] * u * p[i].y
   }
   // DᵀD for second differences
   var dd = [Double](repeating: 0, count: k)
   var de = [Double](repeating: 0, count: k)
   var df = [Double](repeating: 0, count: k)
-  for i in 0..<(k - 2) {
+  for i in 0..<(period == nil ? k - 2 : k) {
     let c = [1.0, -2.0, 1.0]
     for a in 0..<3 {
-      dd[i + a] += c[a] * c[a]
-      if a < 2 { de[i + a] += c[a] * c[a + 1] }
+      dd[(i + a) % k] += c[a] * c[a]
+      if a < 2 { de[(i + a) % k] += c[a] * c[a + 1] }
     }
     df[i] += c[0] * c[2]
   }
@@ -579,13 +751,15 @@ func smoothingCurve(
     let diag = (0..<k).map { d0[$0] + lambda * dd[$0] + 1e-9 }
     let off1 = (0..<k).map { e0[$0] + lambda * de[$0] }
     let off2 = (0..<k).map { lambda * df[$0] }
+    if period != nil { return solveCyclicBanded(diag: diag, off1: off1, off2: off2, rhs: rhs) }
     return solveBanded(diag: diag, off1: off1, off2: off2, rhs: rhs)
   }
   func residual(_ zx: [Double], _ zy: [Double]) -> Double {
     t.indices.reduce(0) { acc, i in
       let (j, u) = basis(t[i])
-      let fx = zx[j] * (1 - u) + zx[j + 1] * u
-      let fy = zy[j] * (1 - u) + zy[j + 1] * u
+      let j2 = after(j)
+      let fx = zx[j] * (1 - u) + zx[j2] * u
+      let fy = zy[j] * (1 - u) + zy[j2] * u
       let r = (p[i].x - fx) * normals[i].dx + (p[i].y - fy) * normals[i].dy
       return acc + w[i] * r * r
     }
@@ -617,7 +791,8 @@ func smoothingCurve(
   let ky = zy
   return { v in
     let (j, u) = basis(v)
-    return Point(x: kx[j] * (1 - u) + kx[j + 1] * u, y: ky[j] * (1 - u) + ky[j + 1] * u)
+    let j2 = after(j)
+    return Point(x: kx[j] * (1 - u) + kx[j2] * u, y: ky[j] * (1 - u) + ky[j2] * u)
   }
 }
 
@@ -650,10 +825,83 @@ public func solveBanded(diag: [Double], off1: [Double], off2: [Double], rhs: [Do
   return x
 }
 
+/// Solves a symmetric cyclic pentadiagonal system: `diag[i]` on the diagonal, `off1[i]` at (i, i+1 mod n) and its
+/// mirror, `off2[i]` at (i, i+2 mod n) and its mirror, for `n >= 5`. The corner entries, which join the last rows to
+/// the first, are a symmetric matrix on the four indices 0, 1, n-2 and n-1. With them replaced by a diagonal `d`
+/// that keeps the banded part positive definite, the system is banded, and the replacement is undone by a rank-4
+/// correction (Woodbury): five banded solves and a 4 by 4 one, linear in `n`.
+public func solveCyclicBanded(diag: [Double], off1: [Double], off2: [Double], rhs: [Double]) -> [Double] {
+  let n = diag.count
+  let s = [0, 1, n - 2, n - 1]
+  // the corner entries as a 4 by 4 matrix over `s`: (n-1, 0) is off1[n-1]; (n-2, 0) is off2[n-2]; (n-1, 1) is off2[n-1]
+  var c = [[Double]](repeating: [Double](repeating: 0, count: 4), count: 4)
+  func put(_ a: Int, _ b: Int, _ v: Double) {
+    c[a][b] += v
+    c[b][a] += v
+  }
+  put(0, 3, off1[n - 1])
+  put(0, 2, off2[n - 2])
+  put(1, 3, off2[n - 1])
+  let d = 1.01 * c.map { $0.map(abs).reduce(0, +) }.max()! + 1e-12
+  var lifted = diag
+  for i in s { lifted[i] += d }
+  let banded = { (b: [Double]) in solveBanded(diag: lifted, off1: off1, off2: off2, rhs: b) }
+  // A = T + P W Pᵀ with T the lifted banded matrix and W = C - d I on the four indices
+  var w = c
+  for a in 0..<4 { w[a][a] -= d }
+  let y = banded(rhs)
+  // columns of T⁻¹P
+  let z = s.map { i -> [Double] in
+    var e = [Double](repeating: 0, count: n)
+    e[i] = 1
+    return banded(e)
+  }
+  // (W⁻¹ + Pᵀ T⁻¹ P) q = Pᵀ y
+  var wInv = [[Double]](repeating: [Double](repeating: 0, count: 4), count: 4)
+  for col in 0..<4 {
+    var e = [Double](repeating: 0, count: 4)
+    e[col] = 1
+    let x = solveDense(w, e)
+    for r in 0..<4 { wInv[r][col] = x[r] }
+  }
+  var m = wInv
+  for a in 0..<4 { for b in 0..<4 { m[a][b] += z[b][s[a]] } }
+  let q = solveDense(m, s.map { y[$0] })
+  return (0..<n).map { i in y[i] - (0..<4).reduce(0) { $0 + z[$1][i] * q[$1] } }
+}
+
+/// Solves a small dense system by Gaussian elimination with partial pivoting.
+func solveDense(_ a: [[Double]], _ b: [Double]) -> [Double] {
+  let n = b.count
+  var m = a
+  var x = b
+  for i in 0..<n {
+    let p = (i..<n).max { abs(m[$0][i]) < abs(m[$1][i]) }!
+    m.swapAt(i, p)
+    x.swapAt(i, p)
+    for r in (i + 1)..<max(n, i + 1) {
+      let f = m[r][i] / m[i][i]
+      for cIdx in i..<n { m[r][cIdx] -= f * m[i][cIdx] }
+      x[r] -= f * x[i]
+    }
+  }
+  for i in stride(from: n - 1, through: 0, by: -1) {
+    var v = x[i]
+    for cIdx in (i + 1)..<max(n, i + 1) { v -= m[i][cIdx] * x[cIdx] }
+    x[i] = v / m[i][i]
+  }
+  return x
+}
+
 /// A discrete smoothing spline of one variable (kept for offsets along a curve): see `smoothingCurve`.
-func smoothingSpline(_ x: [Double], _ y: [Double], weights w: [Double], knotSpacing h: Double) -> (Double) -> Double {
+@_spi(Testing) public func smoothingSpline(
+  _ x: [Double], _ y: [Double], weights w: [Double], knotSpacing h: Double, period: Double? = nil
+)
+  -> (Double) -> Double
+{
   let c = smoothingCurve(
-    x, y.map { Point(x: 0, y: $0) }, normals: x.map { _ in Vector(dx: 0, dy: 1) }, weights: w, knotSpacing: h)
+    x, y.map { Point(x: 0, y: $0) }, normals: x.map { _ in Vector(dx: 0, dy: 1) }, weights: w, knotSpacing: h,
+    period: period)
   return { c($0).y }
 }
 
@@ -711,9 +959,14 @@ public func chiSquareTail(_ x: Double, dof k: Int) -> Double {
 
 /// Reduces one or more trial logs of the same display to a profile and its report. One log gives `measured`; two or
 /// more on different dates give `corroborated` when the two tasks agree on the straight edges within their combined
-/// intervals in every session and every observer may corroborate. A simulated log never gives more than `seed`.
-public func reduceObserverLogs(_ logs: [TrialLog], options o: ObserverReductionOptions = ObserverReductionOptions())
-  throws
+/// intervals in every session and every observer may corroborate. The status is held at `seed`, with a named reason in
+/// `statusCaps`, for a simulated log and unless `panel` states a subpixel layout, `rgb-stripe` or `bgr-stripe`, that a
+/// photo verified and that every log assumed (`observerStatusCaps`). A panel description is carried
+/// into the profile (schema 0.4) and its block joins the evidence digest, so reductions of the same logs with different
+/// panel descriptions, or with and without one, never share an id.
+public func reduceObserverLogs(
+  _ logs: [TrialLog], panel: PanelConstruction? = nil, options o: ObserverReductionOptions = ObserverReductionOptions()
+) throws
   -> ObserverReport
 {
   guard let first = logs.first else { throw NotchedError(.usage, "no trial logs") }
@@ -726,27 +979,8 @@ public func reduceObserverLogs(_ logs: [TrialLog], options o: ObserverReductionO
   }
   let sessions = logs.map { estimateSession($0, options: o) }
   // pool each point across sessions, inverse-variance weighted
-  var pooled: [PointEstimate] = []
-  for p in first.header.plan {
-    let all = sessions.compactMap { s in s.estimates.first { $0.point.id == p.id } }
-    let usable = all.filter(\.inRange)
-    let use = usable.isEmpty ? all : usable
-    // one estimate keeps its own interval, which the subpixel layout can make asymmetric
-    if use.count == 1 {
-      let e = use[0]
-      pooled.append(
-        PointEstimate(
-          point: p, fit: e.fit, cantTell: all.reduce(0) { $0 + $1.cantTell }, offset: e.offset, lower: e.lower,
-          upper: e.upper, inRange: !usable.isEmpty))
-      continue
-    }
-    let w = use.map { 1 / max($0.sigma * $0.sigma, 1e-12) }
-    let mean = zip(use, w).reduce(0) { $0 + $1.0.offset * $1.1 } / w.reduce(0, +)
-    let se = 1 / w.reduce(0, +).squareRoot()
-    pooled.append(
-      PointEstimate(
-        point: p, fit: use[0].fit, cantTell: all.reduce(0) { $0 + $1.cantTell }, offset: mean, lower: mean - 1.96 * se,
-        upper: mean + 1.96 * se, inRange: !usable.isEmpty))
+  let pooled = first.header.plan.map { p in
+    pooledEstimate(point: p, sessions: sessions.compactMap { s in s.estimates.first { $0.point.id == p.id } })
   }
   var checks =
     sessions.count == 1
@@ -758,7 +992,7 @@ public func reduceObserverLogs(_ logs: [TrialLog], options o: ObserverReductionO
       }
     }
   let key = first.header.key
-  let vertices = try measuredContour(
+  let (vertices, curvedFlags) = try measuredContour(
     start: first.header.start, estimates: contourEstimates(pooled), panelWidth: key.panelWidth,
     panelHeight: key.panelHeight)
   let polygon = vertices.map(\.point)
@@ -768,30 +1002,33 @@ public func reduceObserverLogs(_ logs: [TrialLog], options o: ObserverReductionO
       detail: firstCrossing(polygon).map { "edges \($0.0) and \($0.1) cross" } ?? "closed, clockwise, no crossings"))
   // insets never shrink going down: each row's left edge moves right and right edge left, by more than the rows'
   // own 95% uncertainty
-  var monotonic = true
-  var rowSigma: [Int: Double] = [:]
-  for v in vertices {
-    rowSigma[Int(v.y.rounded(.down)), default: 0] = max(rowSigma[Int(v.y.rounded(.down))] ?? 0, v.sigma ?? 0)
-  }
   var probe = try Profile(
     id: "check", key: key, fingerprint: first.header.fingerprint, contour: vertices, status: .seed, scope: .device,
     alignment: first.header.alignment
   ).sealed()
-  if let spans = try? rowSpans(probe) {
-    for (a, b) in zip(spans.rows, spans.rows.dropFirst()) where b.rowCoverage > 0.999 {
-      let tol = max(0.05, 1.96 * max(rowSigma[a.row] ?? 0, rowSigma[b.row] ?? 0))
-      if b.left < a.left - tol || b.right > a.right + tol { monotonic = false }
+  let isHole = startIsHole(first.header.start)
+  if !isHole {
+    var monotonic = true
+    var rowSigma: [Int: Double] = [:]
+    for v in vertices {
+      rowSigma[Int(v.y.rounded(.down)), default: 0] = max(rowSigma[Int(v.y.rounded(.down))] ?? 0, v.sigma ?? 0)
     }
-  } else {
-    monotonic = false
+    if let spans = try? rowSpans(probe) {
+      for (a, b) in zip(spans.rows, spans.rows.dropFirst()) where b.rowCoverage > 0.999 {
+        let tol = max(0.05, 1.96 * max(rowSigma[a.row] ?? 0, rowSigma[b.row] ?? 0))
+        if b.left < a.left - tol || b.right > a.right + tol { monotonic = false }
+      }
+    } else {
+      monotonic = false
+    }
+    checks.append(
+      ObserverCheck(
+        name: "monotonic", passed: monotonic, blocking: false,
+        detail: monotonic ? "insets never shrink going down" : "an inset shrinks going down"))
   }
-  checks.append(
-    ObserverCheck(
-      name: "monotonic", passed: monotonic, blocking: false,
-      detail: monotonic ? "insets never shrink going down" : "an inset shrinks going down"))
   let xs = polygon.map(\.x)
   let ys = polygon.map(\.y)
-  if let r = first.header.fingerprint.reportedNotch {
+  if !isHole, let r = first.header.fingerprint.reportedNotch {
     let s = first.header.fingerprint.scale
     // the sides against the rectangle's sides, shoulders left out: their flare is not part of what macOS reports
     let shape = try? ContourCurvature(polygon, topTolerance: 0.05)
@@ -814,7 +1051,7 @@ public func reduceObserverLogs(_ logs: [TrialLog], options o: ObserverReductionO
   let centreX = sessions[0].summary.centre?.value ?? (xs.min()! + xs.max()!) / 2
   var chi2 = 0.0
   var dof = 0
-  for e in contourEstimates(pooled) where e.point.segment != .bottom {
+  for e in contourEstimates(pooled) where ![.bottom, .holeTop, .holeBottom].contains(e.point.segment) {
     let moved = e.point.point + e.point.normal * e.offset
     let mirrored = Point<PanelPixels>(x: 2 * centreX - moved.x, y: moved.y)
     let d = abs(distanceToPolygon(mirrored, polygon))
@@ -829,16 +1066,17 @@ public func reduceObserverLogs(_ logs: [TrialLog], options o: ObserverReductionO
     centred = (z, 2 * (1 - normalCDF(abs(z))))
   }
 
-  let simulated = logs.contains { $0.header.simulated }
   let dates = Set(logs.map(\.header.date))
   let agreeEverywhere = sessions.allSatisfy { s in s.checks.first { $0.name == "task-agreement" }?.passed ?? false }
   let canCorroborate = sessions.allSatisfy(\.summary.canCorroborate)
   var eligible: ProfileStatus = .measured
   if logs.count >= 2 && dates.count >= 2 && agreeEverywhere && canCorroborate { eligible = .corroborated }
-  let status: ProfileStatus = simulated ? .seed : eligible
+  let statusCaps = observerStatusCaps(logs, panel: panel)
+  let status = statusCaps.reduce(eligible) { min($0, $1.status) }
   let blocked = checks.contains { $0.blocking && !$0.passed }
-  let straight = contourEstimates(pooled).filter { $0.point.segment.isStraight }.map { 1.96 * $0.sigma }
-  let curved = contourEstimates(pooled).filter { !$0.point.segment.isStraight }.map { 1.96 * $0.sigma }
+  let measuredIndices = vertices.indices.filter { (vertices[$0].sigma ?? 0) > 0 }
+  let straight = measuredIndices.filter { !curvedFlags[$0] }.map { 1.96 * (vertices[$0].sigma ?? 0) }
+  let curved = measuredIndices.filter { curvedFlags[$0] }.map { 1.96 * (vertices[$0].sigma ?? 0) }
   var summary = sessions[0].summary
   summary.canCorroborate = canCorroborate
   if sessions.count > 1 {
@@ -855,11 +1093,20 @@ public func reduceObserverLogs(_ logs: [TrialLog], options o: ObserverReductionO
   }
   var profile: Profile?
   if !blocked {
+    // the panel block (layout name, verification, photo digest) is a parameter of the digest, so one set of logs
+    // under two layout names, or with and without a verification, gives two ids
     let evidence =
-      logs.count == 1 ? first.digest : try evidenceDigest(items: logs.map { Array($0.digest.utf8) }, parameters: .null)
+      logs.count == 1 && panel == nil
+      ? first.digest
+      : try evidenceDigest(items: logs.map { Array($0.digest.utf8) }, parameters: panel?.json ?? .null)
+    // each log's tool version, and where this library's differs, its own: the same log reduced by another library
+    // version gives other bounds, so the profile names both
     let measurements = logs.flatMap { l in
-      [MeasurementMethod.observerVernier, .observerMatching].map {
-        Measurement(method: $0, version: l.header.tool, date: l.header.date, contributor: l.header.observer)
+      [l.header.tool, Notched.version].reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }.flatMap {
+        version in
+        [MeasurementMethod.observerVernier, .observerMatching].map {
+          Measurement(method: $0, version: version, date: l.header.date, contributor: l.header.observer)
+        }
       }
     }
     probe = try Profile(
@@ -869,13 +1116,38 @@ public func reduceObserverLogs(_ logs: [TrialLog], options o: ObserverReductionO
       error: ProfileError(
         contourMax95Straight: percentile95(straight) ?? 0, contourMax95Corner: percentile95(curved) ?? 0),
       measurements: measurements, evidenceDigest: evidence, observer: summary, alignment: first.header.alignment,
-      instrumentVerification: .none
+      instrumentVerification: .none, cutout: isHole ? .hole(.interior) : nil, panel: panel
     ).sealed()
     profile = probe
   }
   return ObserverReport(
     estimates: pooled, summary: summary, checks: checks, lapseByBlock: sessions.flatMap(\.lapses), symmetry: symmetry,
-    centred: centred, trials: logs.reduce(0) { $0 + $1.trials.count }, eligibleStatus: eligible, profile: profile)
+    centred: centred, trials: logs.reduce(0) { $0 + $1.trials.count }, eligibleStatus: eligible,
+    statusCaps: statusCaps, profile: profile)
+}
+
+/// One point's estimates from several sessions as one. In-range estimates are pooled, or all of them when none is.
+/// A single estimate keeps its own interval, which the subpixel layout can make asymmetric. Several give the
+/// inverse-variance weighted mean (weights from the mean half-widths) and a symmetric interval whose half-width is
+/// 1.96 times the standard error of that mean, taking each session's larger half as its standard error:
+/// sqrt(sum w²b²) / sum w, for weights w and larger-half standard errors b. A session's layout-made asymmetry is
+/// not narrowed away by pooling.
+func pooledEstimate(point p: SamplePoint, sessions all: [PointEstimate]) -> PointEstimate {
+  let usable = all.filter(\.inRange)
+  let use = usable.isEmpty ? all : usable
+  let cantTell = all.reduce(0) { $0 + $1.cantTell }
+  if use.count == 1 {
+    let e = use[0]
+    return PointEstimate(
+      point: p, fit: e.fit, cantTell: cantTell, offset: e.offset, lower: e.lower, upper: e.upper,
+      inRange: !usable.isEmpty)
+  }
+  let w = use.map { 1 / max($0.sigma * $0.sigma, 1e-12) }
+  let mean = zip(use, w).reduce(0) { $0 + $1.0.offset * $1.1 } / w.reduce(0, +)
+  let se = zip(use, w).reduce(0) { $0 + pow($1.1 * $1.0.boundSigma, 2) }.squareRoot() / w.reduce(0, +)
+  return PointEstimate(
+    point: p, fit: use[0].fit, cantTell: cantTell, offset: mean, lower: mean - 1.96 * se, upper: mean + 1.96 * se,
+    inRange: !usable.isEmpty)
 }
 
 /// Unsigned distance from `p` to the closed polygon.
@@ -910,7 +1182,7 @@ extension ObserverReport {
         guard !e.isEmpty else { continue }
         out.append(
           SegmentBound(
-            segment: segment, task: task, bound: percentile95(e.map { 1.96 * $0.sigma }) ?? 0, points: e.count))
+            segment: segment, task: task, bound: percentile95(e.map { 1.96 * $0.boundSigma }) ?? 0, points: e.count))
       }
     }
     return out

@@ -17,11 +17,11 @@ var products: [Product] = [
 var targets: [Target] = [
   .target(name: "NotchedCore"),
   .target(name: "NotchedDesign", dependencies: ["NotchedCore"]),
-  // the published profiles, shipped as resources
-  .target(name: "NotchedProfiles", dependencies: ["NotchedCore"], resources: [.copy("Profiles")]),
+  // the published profiles and the model catalogue, shipped as resources
+  .target(name: "NotchedProfiles", dependencies: ["NotchedCore"], resources: [.copy("Profiles"), .copy("Catalogue")]),
   // the logic behind apps/NotchFit: parameters, pointer zones, dots, contour, and the hand-fit profile
   .target(name: "NotchFitCore", dependencies: ["NotchedCore", "NotchedDesign"]),
-  .testTarget(name: "NotchedCoreTests", dependencies: ["NotchedCore"], resources: [.copy("Resources")]),
+  .testTarget(name: "NotchedCoreTests", dependencies: ["NotchedCore", "NotchedDesign"], resources: [.copy("Resources")]),
   // pictures built in memory (and, on macOS, encoded by ImageIO) for tests; not a product
   .target(name: "NotchedTestSupport", dependencies: ["NotchedCore", "NotchedDesign"], path: "Tests/Support"),
   .testTarget(name: "NotchedDesignTests", dependencies: ["NotchedCore", "NotchedDesign", "NotchedTestSupport"]),

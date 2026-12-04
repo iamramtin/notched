@@ -30,6 +30,46 @@ import Testing
     #expect(t.background.description == "808080")
   }
 
+  /// A staircase of one-pixel rows, each 2.5 px wider than the last, as a seed outline's edges are, is cut by more than a
+  /// lone corner and by less than the 0.5 px default tolerance (0.4472 here, 0.464 on the synthetic seed).
+  static let stairsCut = 0.4472
+
+  @Test func aStaircaseOfOnePixelRowsIsCutByMoreThanALoneCornerAndLessThanHalfAPixel() throws {
+    let rows = 12
+    var stairs: Loop<PanelPixels> = [Point(x: 5, y: 5)]
+    for k in 0..<rows {
+      let x = 10 + 2.5 * Double(k)
+      stairs += [Point(x: x, y: 5 + Double(k)), Point(x: x, y: 6 + Double(k))]
+    }
+    stairs.append(Point(x: 5, y: 5 + Double(rows)))
+    let t = try traceInk(picture(of: [stairs], width: 60, height: 30), ink: InkColor(hex: "000000"), tolerance: 16)
+    let gap = hausdorff([t.loop], [stairs])
+    #expect(abs(gap - Self.stairsCut) <= 0.005, "\(gap)")
+    #expect(gap > Self.cornerCut + 0.05 && gap < 0.5)
+  }
+
+  /// Every step width from 1 to 4 px in quarter pixels, at several subpixel phases, stays under half a pixel.
+  @Test func staircasesOfEveryStepWidthAndPhaseAreCutByLessThanHalfAPixel() throws {
+    var worst = 0.0
+    for quarter in 4...16 {
+      let step = Double(quarter) / 4
+      for phase in [0.0, 0.25, 0.5, 0.75] {
+        let rows = 12
+        var stairs: Loop<PanelPixels> = [Point(x: 5, y: 5)]
+        for k in 0..<rows {
+          let x = 10 + phase + step * Double(k)
+          stairs += [Point(x: x, y: 5 + Double(k)), Point(x: x, y: 6 + Double(k))]
+        }
+        stairs.append(Point(x: 5, y: 5 + Double(rows)))
+        let t = try traceInk(picture(of: [stairs], width: 70, height: 30), ink: InkColor(hex: "000000"), tolerance: 16)
+        let gap = hausdorff([t.loop], [stairs])
+        worst = max(worst, gap)
+        #expect(gap < 0.5, "step \(step) phase \(phase): \(gap)")
+      }
+    }
+    #expect(worst <= 0.4501, "\(worst)")
+  }
+
   @Test func aShapeTouchingTheTopEdgeClosesAlongIt() throws {
     let box = rectangle(x: 10, y: 0, width: 10, height: 7)
     let t = try traceInk(picture(of: [box], width: 40, height: 30), ink: InkColor(hex: "000000"), tolerance: 16)
@@ -174,7 +214,7 @@ import Testing
   ])
   func aRegionOfHugeValuesIsAUsageErrorNotATrap(_ region: PixelRect) throws {
     let error = try #require(
-      thrownError { try traceInk(Self.strip, ink: InkColor(hex: "000000"), tolerance: 16, region: region) })
+      thrownError { _ = try traceInk(Self.strip, ink: InkColor(hex: "000000"), tolerance: 16, region: region) })
     #expect(error.code == .usage && error.message.contains("must lie inside the"), "\(error.message)")
   }
 

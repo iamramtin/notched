@@ -163,6 +163,26 @@ final class PanelWindow {
     }
   }
 
+  /// A camera target frame: `image` covers the whole panel, one image pixel to one panel pixel, on a black screen,
+  /// with `hint` on the line near the bottom edge unless `hintVisible` is false.
+  func showFrame(_ image: CGImage?, hint: String, hintVisible: Bool) {
+    quiet {
+      pointerLayer.isHidden = true
+      view.layer?.backgroundColor = space.grey(0)
+      stimulusLayer.contents = image
+      stimulusLayer.frame = rect(PixelRect(x: 0, y: 0, width: pixelWidth, height: pixelHeight))
+      ringLayer.path = nil
+      textLayer.string = nil
+      setProgress(nil)
+      if hintVisible { setHintLine(hint, loud: false) } else { hintLayer.string = nil }
+    }
+  }
+
+  /// Shows or hides the hint line without touching the frame.
+  func setHintVisible(_ visible: Bool, hint: String) {
+    quiet { if visible { setHintLine(hint, loud: false) } else { hintLayer.string = nil } }
+  }
+
   /// A dark screen: the gap between trials.
   func blank(progress: Double?) {
     quiet {

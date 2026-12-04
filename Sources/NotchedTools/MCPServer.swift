@@ -33,7 +33,7 @@ public struct MCPServer: Sendable {
         return (NotchedError(.usage, "no tool \(tool.name)").json, true)
       }
       do {
-        return (try t.run(arguments, server), false)
+        return (try t.run(try ToolArguments(arguments, schema: t.input), server), false)
       } catch let e as NotchedError {
         return (e.json, true)
       } catch {
@@ -48,7 +48,7 @@ public struct MCPServer: Sendable {
     let name: String
     let summary: String
     let input: JSONValue
-    let run: @Sendable (JSONValue, MCPServer) throws -> JSONValue
+    let run: @Sendable (ToolArguments, MCPServer) throws -> JSONValue
 
     var mcp: MCPTool { MCPTool(name: name, summary: summary, input: input) }
   }
@@ -71,24 +71,26 @@ public struct MCPServer: Sendable {
 
   static let spaces = JSONValue.array(Operations.Space.allCases.map { .string($0.rawValue) })
 
-  func profile(_ args: JSONValue) throws -> Profile {
-    if let ref = args["profile"]?.stringValue {
+  func profile(_ args: ToolArguments) throws -> Profile {
+    if let ref = try args.string("profile") {
       return try Operations.resolveProfile(ref, directories: profileDirectories, published: publishedProfiles)
     }
     return try Operations.builtInProfile(directories: profileDirectories, published: publishedProfiles)
   }
 
-  func geometry(_ args: JSONValue) throws -> DisplayGeometry {
-    if let g = args["geometry"], g != .null { return try Operations.geometry(from: g) }
-    if let id = args["display"]?.intValue {
+  func geometry(_ args: ToolArguments) throws -> DisplayGeometry {
+    if let g = try args.object("geometry") { return try Operations.geometry(from: g) }
+    if let id = try args.integer("display") {
       guard id >= 0, id <= Int(UInt32.max) else { throw NotchedError(.usage, "display must be a display id") }
       return try Operations.displayGeometry(UInt32(id))
     }
     throw NotchedError(.usage, "give a display id or a geometry")
   }
 
-  static func space(_ v: JSONValue?, _ name: String, default d: Operations.Space? = nil) throws -> Operations.Space {
-    guard let s = v?.stringValue else {
+  static func space(_ args: ToolArguments, _ name: String, default d: Operations.Space? = nil) throws
+    -> Operations.Space
+  {
+    guard let s = try args.string(name) else {
       if let d { return d }
       throw NotchedError(
         .usage, "\(name) must be one of \(Operations.Space.allCases.map(\.rawValue).joined(separator: ", "))")
@@ -121,14 +123,17 @@ public struct MCPServer: Sendable {
     Tool(
       name: "get_coverage",
       summary:
-        "The fraction of each framebuffer pixel the cut-out covers, by exact area, for a display mode, with the derivation record and status.",
+        "The fraction of each framebuffer pixel the cut-out covers, by exact area, or the profile's measured coverage where it lists some, for a display mode, with the derivation record and status.",
       input: schema([
         "profile": profileProperty,
-        "display_mode": prop("string", "The framebuffer size, such as 3024x1964; the panel's own size when omitted."),
+        "display_mode": prop(
+          "string",
+          "The framebuffer size, such as 3024x1964, at most \(Operations.maxRasterSide) px a side; the panel's own size when omitted."
+        ),
       ]),
       run: { a, s in
         var mode: DisplayMode?
-        if let m = a["display_mode"]?.stringValue {
+        if let m = try a.string("display_mode") {
           guard let parsed = DisplayMode(m) else { throw NotchedError(.usage, "display_mode \(m): use WIDTHxHEIGHT") }
           mode = parsed
         }
@@ -147,10 +152,10 @@ public struct MCPServer: Sendable {
           "offset": prop("number", "Offset in panel pixels; 0 when omitted."),
         ], required: ["format"]),
       run: { a, s in
-        guard let f = a["format"]?.stringValue.flatMap(Operations.PathFormat.init(rawValue:)) else {
+        guard let f = try a.string("format").flatMap(Operations.PathFormat.init(rawValue:)) else {
           throw NotchedError(.usage, "format must be svg, svg-path, or points")
         }
-        return try Operations.path(try s.profile(a), format: f, offset: a["offset"]?.doubleValue ?? 0)
+        return try Operations.path(try s.profile(a), format: f, offset: try a.number("offset") ?? 0)
       }),
     Tool(
       name: "transform",
@@ -167,14 +172,14 @@ public struct MCPServer: Sendable {
           "geometry": geometryProperty,
         ], required: ["points", "from", "to"]),
       run: { a, s in
-        let points = try (a["points"]?.arrayValue ?? []).map { p -> [Double] in
+        let points = try (try a.array("points") ?? []).map { p -> [Double] in
           guard let xy = p.arrayValue?.map(\.doubleValue), xy.count == 2, let x = xy[0], let y = xy[1] else {
             throw NotchedError(.usage, "points must be [x, y] pairs")
           }
           return [x, y]
         }
         return try Operations.transform(
-          points, from: try space(a["from"], "from"), to: try space(a["to"], "to"), geometry: try s.geometry(a))
+          points, from: try space(a, "from"), to: try space(a, "to"), geometry: try s.geometry(a))
       }),
     Tool(
       name: "validate_shape",
@@ -196,45 +201,44 @@ public struct MCPServer: Sendable {
           "space": prop(
             "string", "The shape's coordinate space; panel-px when omitted. A picture: panel-px or framebuffer-px.",
             ["enum": spaces]),
-          "display": prop("integer", "For a shape outside panel pixels: an active display's id."),
+          "display": prop("integer", "An active display's id; only with a space other than panel-px."),
           "geometry": geometryProperty,
         ], required: []),
       run: { a, s in
-        // first, so that image gives the same answer on Linux whatever else is wrong
-        if a["image"] != nil, !Operations.canReadImages { throw NotchedError(.usage, Operations.imageNeedsMacOS) }
-        let sp = try space(a["space"], "space", default: .panel)
-        var tolerance = 0.5
-        if let given = a["tolerance"] {
-          guard let number = given.doubleValue else { throw NotchedError(.usage, "tolerance must be a number") }
-          tolerance = number
-        }
+        // first after the type check, so that image gives the same answer on Linux whatever else is wrong
+        if a.has("image"), !Operations.canReadImages { throw NotchedError(.usage, Operations.imageNeedsMacOS) }
+        let sp = try space(a, "space", default: .panel)
+        let tolerance = try a.number("tolerance") ?? 0.5
         let profile = try s.profile(a)
         // none given is left to the operation, whose message is the same one the command line gives
-        let given = (a["geometry"] ?? .null) != .null || a["display"] != nil
+        let given = a.has("geometry") || a.has("display")
+        if sp == .panel, given { throw NotchedError(.usage, Operations.geometryNotForPanel) }
         let geometry = sp != .panel && given ? try s.geometry(a) : nil
-        if let image = a["image"]?.stringValue {
-          guard a["svg_or_path"] == nil else { throw NotchedError(.usage, "give one of svg_or_path and image") }
-          guard let ink = a["ink"]?.stringValue else { throw NotchedError(.usage, "image needs ink, RRGGBB") }
-          var inkTolerance = Operations.defaultInkTolerance
-          if let given = a["ink_tolerance"] {
-            guard let number = given.doubleValue else { throw NotchedError(.usage, "ink_tolerance must be a number") }
-            inkTolerance = number
-          }
+        if let image = try a.string("image") {
+          guard !a.has("svg_or_path") else { throw NotchedError(.usage, "give one of svg_or_path and image") }
+          guard let ink = try a.string("ink") else { throw NotchedError(.usage, "image needs ink, RRGGBB") }
+          let inkTolerance = try a.number("ink_tolerance") ?? Operations.defaultInkTolerance
           return try Operations.validateShape(
             profile, imageFile: image, ink: ink,
             inkTolerance: inkTolerance,
-            region: try a["region"].map {
-              try Operations.pixelRegion(($0.arrayValue ?? []).map(\.intValue), named: "region")
+            region: try a.array("region").map {
+              try Operations.pixelRegion($0.map(\.intValue), named: "region")
             },
             tolerance: tolerance, space: sp, geometry: geometry)
         }
-        guard a["image"] == nil, let shape = a["svg_or_path"]?.stringValue else {
+        guard !a.has("image"), let shape = try a.string("svg_or_path") else {
           throw NotchedError(.usage, "give svg_or_path or image")
         }
-        guard a["ink"] == nil, a["ink_tolerance"] == nil, a["region"] == nil else {
+        guard !a.has("ink"), !a.has("ink_tolerance"), !a.has("region") else {
           throw NotchedError(.usage, "ink, ink_tolerance, and region go with image")
         }
         return try Operations.validateShape(profile, shape: shape, tolerance: tolerance, space: sp, geometry: geometry)
       }),
+    Tool(
+      name: "get_reported_geometry",
+      summary:
+        "What macOS reports about the built-in display in its current mode: its OS build, mode, frame, safe-area insets, the notch areas, and the cut-out rectangle they imply in panel pixels, as a sealed record. Reported geometry, never the real outline: it carries no profile status and never raises one. macOS only; changes no display mode and needs no permission.",
+      input: schema([:]),
+      run: { _, _ in try MainActor.assumeIsolated { try Operations.reportedGeometry() } }),
   ]
 }

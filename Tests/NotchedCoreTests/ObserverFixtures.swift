@@ -22,7 +22,7 @@ enum ObserverRig {
       source: "truth", updated: "")
   }()
 
-  /// The start: the reported rectangle with circular corners of radius 16 (as Shot approximated it), refined by the
+  /// The start: the reported rectangle with circular corners of radius 16 (the original approximation), refined by the
   /// panel probe answered by a simulated eye, then traced through the probed rows. Within half a pixel per row.
   static let start: [Point<PanelPixels>] = {
     let rough = circleCornerMask(
@@ -38,9 +38,18 @@ enum ObserverRig {
   /// The eye centred over the notch at 50 cm (5000 px at a 0.1 mm pitch).
   static let eye = CameraCentre(x: 1512, y: 32, z: 5000)
 
-  static func header(seed: UInt64, date: String = "2026-11-03") throws -> SessionHeader {
+  /// A hand-fit-like start, as NotchFit makes: symmetric circular corners of radius 18 on a rectangle 1.1 px narrower
+  /// and 0.7 px shorter than the truth, 0.7 px right. The truth's right corner is a squarer superellipse, so the start
+  /// is up to 2.2 px off there.
+  static let roughStart = notchOutline(x: 1328.7, width: 366.9, height: 63.3, radius: 18, exponent: 2, shoulder: 5)
+
+  static func header(
+    seed: UInt64, date: String = "2026-11-03", start: [Point<PanelPixels>] = ObserverRig.start,
+    tool: String = Notched.version, simulated: Bool = true, subpixels: SubpixelLayout = .assumed
+  ) throws -> SessionHeader {
     SessionHeader(
-      date: date, observer: "sim", simulated: true, glass: .glossy, alignment: .reflection, colourProfile: "simulated",
+      tool: tool, date: date, observer: "sim", simulated: simulated, glass: .glossy, alignment: .reflection,
+      colourProfile: "simulated", subpixels: subpixels,
       key: key, fingerprint: fingerprint, start: start,
       plan: try samplePlan(contour: start, panelWidth: panelWidth, panelHeight: panelHeight), seed: seed)
   }
@@ -52,12 +61,16 @@ enum ObserverRig {
   }
 
   /// A whole simulated session's log.
-  static func log(seed: UInt64, date: String = "2026-11-03", configure: (inout SimulatedObserver) -> Void = { _ in })
-    throws -> TrialLog
-  {
+  static func log(
+    seed: UInt64, date: String = "2026-11-03", start: [Point<PanelPixels>] = ObserverRig.start,
+    tool: String = Notched.version, simulated: Bool = true, subpixels: SubpixelLayout = .assumed,
+    configure: (inout SimulatedObserver) -> Void = { _ in }
+  ) throws -> TrialLog {
     var o = observer(seed: seed ^ 0xabcdef)
     configure(&o)
-    let run = try simulateSession(header: try header(seed: seed, date: date), observer: &o)
+    let run = try simulateSession(
+      header: try header(seed: seed, date: date, start: start, tool: tool, simulated: simulated, subpixels: subpixels),
+      observer: &o)
     return try TrialLog.parse(try run.logBytes())
   }
 

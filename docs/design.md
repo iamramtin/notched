@@ -1,6 +1,6 @@
 # Design geometry
 
-`NotchedDesign` turns a profile's contour into shapes to design with: offsets, rings, smooth unions, clearance, morph families, and fitted models. It is Foundation only and builds on Linux. It has no windows, timers, or animation curves; `NotchedSwiftUI` and `NotchedAppKit` draw its paths.
+For developers who design around the notch, in Swift or from the command line, and want offsets, rings, clearance, and fits from a profile. `NotchedDesign` turns a profile's contour into shapes to design with: offsets, rings, smooth unions, clearance, morph families, and fitted models. It is Foundation only and builds on Linux. It has no windows, timers, or animation curves; `NotchedSwiftUI` and `NotchedAppKit` draw its paths.
 
 Every result names its profile by id and digest in a derivation record, and carries the profile's status. A `seed` stays a seed through every operation, so design geometry never makes an unmeasured outline look authoritative. Every approximation reports how far it departs from the exact shape.
 
@@ -31,7 +31,15 @@ fit two-radius: left 1328.001, right 1695.999, depth 64.002, corner 19.990 (n 2.
 fit bezier: 88 curves, max deviation 0.050 px
 ```
 
-The vector is a whole-pixel staircase, so the smooth models miss its steps by half a pixel; the Bézier curves follow them. Negative offsets need the `--offsets=-4,8` form. `--json` prints the same as one object, with derivation records.
+The vector is a whole-pixel staircase, so the smooth models miss its steps by half a pixel; the Bézier curves follow them. Negative offsets need the `--offsets=-4,8` form. `--json` prints the same as one object, with derivation records. Its keys:
+
+- Always: `authoritative`, `digest`, `freeRectangles`, `length`, `offsets`, `ok`, `profile` (the profile's id), `residual`, `segments`, and `status`.
+- `ring` with `--ring`, `union` with `--disc`, and `fits` with `--fit`.
+- `residual`: `{"max", "rms"}`, the spline residual in px. `segments`: one `{"name", "from", "to", "meanCurvature", "peakCurvature"}` per segment, as the text lines show. `length` is a number in px: the arc length of the fitted spline over the whole contour, 478.97 for the synthetic seed. A segment's `from` and `to` are positions along the contour's own polyline, so the last `to` (496.00 for the seed) is not `length`.
+- `offsets`: one `{"distance", "area", "maxDeviation", "agreement", "derivation"}` per offset. `maxDeviation` is `{"polygon", "distanceField"}`, the deviation of each method, and `agreement` is the distance within which the methods agree. `derivation` is the polygon method's record.
+- `freeRectangles`: one `{"side", "rect"}` each, with `rect` as `{"x", "y", "width", "height"}`.
+- `ring`: `{"area", "maxDeviation", "derivation"}`. `union`: `{"loops", "area", "maxDeviation", "derivation"}`.
+- `fits`: one `{"kind", "maxDeviation", "rms", "model"}` per fitted model, with the model's parameters under `model` (the superellipse and two-radius fits have `cornerRadius`, `depth`, `exponent`, `left`, `right`, and `shoulderRadius`), and `{"kind": "bezier", "curves", "maxDeviation"}` for the Bézier fit. A hole's kinds are `circle`, `stadium`, and `bezier`.
 
 In code:
 
@@ -60,9 +68,9 @@ if let notch = Notch.builtIn() {
 ```
 
 - **Lookup.** `Notch.builtIn(extraProfiles:)` reads the built-in display's facts, then takes the most trusted profile for its key, and among equally trusted ones the most recently measured, from the published profiles (`BundledProfiles`) and any valid profiles in `extraProfiles`. It is nil when no built-in display is active or the display reports no notch. `Notch(display:profiles:)` holds the same logic for any `DisplayFacts` and list of profiles.
-- **Packaging.** The published profiles ship in the resource bundle `Notched_NotchedProfiles.bundle` (`Notched_NotchedProfiles.resources` on Linux). Xcode and `swift build` put it where `BundledProfiles` looks. An app packaged by its own script must copy it from the build products (`swift build --show-bin-path`) into `Contents/Resources`; without it, `BundledProfiles.all` is empty and `Notch` falls back to the reported rectangle, with no crash.
-- **Fallback.** Only a profile measured or better gives the outline, and `status` is its status. Otherwise the outline is the rectangle macOS reports, converted to panel pixels, with status `reported`. A seed is never presented as the real outline: it is kept apart in `seed`. A caller can opt in with `allowSeed: true` on `Notch(display:profiles:)` or `Notch.builtIn(extraProfiles:allowSeed:)`. Then the most trusted seed, which includes the seeds Notched Measure and NotchFit keep in `~/Library/Application Support/Notched Measure/seeds`, gives the outline when no measured profile exists, and `status` stays `seed`.
-- **Geometry.** `outline` and `bounds` are in panel pixels. `offset(_:)` and `ring(_:_:)` take panel pixels and return a `DesignPath<PanelPixels>`; `contour()` gives the `NotchContour` for every other operation, and its results carry `status`. Rings and offsets of the reported rectangle work the same way, from a valid profile of status `reported`.
+- **Packaging.** The published profiles and the model catalogue ship in the resource bundle `Notched_NotchedProfiles.bundle` (`Notched_NotchedProfiles.resources` on Linux). A `notched` executable installed on its own needs the bundle in its folder: without it `notched coverage` exits 1 with `file` unless `--catalogue` is given, and the published profiles are none. Xcode and `swift build` put it where `BundledProfiles` looks. An app packaged by its own script must copy it from the build products (`swift build --show-bin-path`) into `Contents/Resources`; without it, `BundledProfiles.all` is empty and `Notch` falls back to the reported rectangle, with no crash.
+- **Fallback.** Only a profile measured or better gives the outline, and `status` is its status. Otherwise the outline is the rectangle macOS reports, converted to panel pixels: `source` is `reportedGeometry`, `profile` is nil, and `status` is `reported`. No profile is made from it. `source` is `profile` whenever a profile gives the outline, a seed included. A seed is never presented as the real outline: it is kept apart in `seed`. A caller can opt in with `allowSeed: true` on `Notch(display:profiles:)` or `Notch.builtIn(extraProfiles:allowSeed:)`. Then the most trusted seed, which includes the seeds Notched Measure and NotchFit keep in `~/Library/Application Support/Notched Measure/seeds`, gives the outline when no measured profile exists, and `status` stays `seed`.
+- **Geometry.** `outline` and `bounds` are in panel pixels. `offset(_:)` and `ring(_:_:)` take panel pixels and return a `DesignPath<PanelPixels>`. For a profile, `contour()` gives the `NotchContour` for every other operation, and its results carry `status`. For reported geometry, `offset(_:)` and `ring(_:_:)` come from `TopEdgeRectangle`, the same polygon offset applied to the rectangle, and `contour()` throws a `profile` error: the rectangle is not a profile's contour.
 - **Placement.** `frame(padding:)` is `bounds` grown by `padding` panel pixels and cut to the panel, so its top edge is the panel's. `screenRect(padding:)` is that rectangle in AppKit global coordinates, for a window whose content `DesignShape(_:frame:)` stretches the frame onto. On the 3024 × 1964 panel at 1512 × 982 pt, a 368 × 64 px notch at x 1328 px gives `screenRect()` of 184 × 32 pt at (664, 950): its top edge is the screen's. The conversion from the reported points to panel pixels is exact in every mode, scaled ones included; the reported rectangle itself is rounded by macOS to points, which in a mode with 1.68 panel pixels per point moves an edge by up to 0.84 px.
 
 [`Examples/NotchHalo`](../Examples/NotchHalo) draws a ring around the notch this way.
@@ -73,7 +81,7 @@ Results are in panel pixels (`Point<PanelPixels>`). Points, vectors, rectangles,
 
 ## The contour
 
-`NotchContour` splits the contour at its run along the panel's top edge. The rest, from the run's right end round to its left, is the curve the spline follows.
+`NotchContour` splits the contour at its run along the panel's top edge. The rest, from the run's right end round to its left, is the curve the spline follows. A contour that does not meet the top edge, a hole, is closed (`isClosed`): the spline is periodic and the whole contour is the curve. `verticalExtent` is the curve's lowest and highest y; on a notch the lower bound is 0.
 
 - **Spline.** The curve resampled every 0.25 px or less, smoothed by penalised least squares on second differences (a discrete smoothing spline), then interpolated by a cubic spline. `smoothing` (default 6 px) is the length scale averaged over: features shorter than it are attenuated by half or more. `residual` gives the RMS and largest distance from the contour's vertices to the spline; the largest sits where curvature jumps, at the ends of a radius.
 - **Differential geometry.** `point(at:)`, `tangent(at:)`, `normal(at:)` (pointing out of the cut-out), `curvature(at:)` (positive where convex), and `arcLength(from:to:)`. The parameter is the arc length of the contour's own polyline.
@@ -81,7 +89,9 @@ Results are in panel pixels (`Point<PanelPixels>`). Points, vectors, rectangles,
 
 ## The region
 
-The housing continues above the panel, so the operations work on the cut-out continued 64 px above the top edge (`extensionHeight`) and clip results to the panel. Inner offsets therefore run up to the panel's edge instead of closing below it, and must stay smaller than the extension.
+The housing continues above the panel, so the operations work on the cut-out continued 64 px above the top edge (`extensionHeight`) and clip results to the panel. Inner offsets therefore run up to the panel's edge instead of closing below it, and must stay smaller than the extension. A hole is not continued: its region is the contour itself.
+
+An inward offset of a hole must stay under the hole's inscribed radius, the radius of the largest circle inside it (just under 12 px for `vectors/schema-0.4/profile-synthetic-hole.json`, which the message prints as 11.999). At or past it the offset contour would vanish or turn inside out, so `offset`, `offsets` and `ring` throw a `usage` error naming the offset and the cut-out, and `notched design --offsets=-20` on that profile exits 2 with the same message. The check covers every closed contour and no top-edge one, whose inward offsets are limited by the extension above. The radius found is never above the true radius.
 
 ## Offsets
 
@@ -105,7 +115,12 @@ The two methods agree within 0.05 px for offsets from −8 to +32 px on these sy
 ## Clearance
 
 - `distance(to:)`: the signed distance from a panel point to the cut-out, and the nearest point of its outline.
-- `freeRectangle(_:clearance:bandHeight:)`: the largest rectangle that keeps `clearance` px from the cut-out, exact for the contour's polygon. `left` and `right` run from the panel's side to the cut-out within a band from the top edge (by default the cut-out's depth), and `below` spans the panel under it.
+- `freeRectangle(_:clearance:bandHeight:)` and `freeRectangle(_:clearance:band:)`: the largest rectangle that keeps `clearance` px from the cut-out, exact for the contour's polygon, or nil when there is no room. `freeRectangles(clearance:bandHeight:)` returns every side that has room.
+  - A notch has `left`, `right` and `below`. `left` and `right` run from the panel's side to the cut-out within a band from the top edge (by default the cut-out's depth), and `below` spans the panel under it.
+  - A hole has four. `above` spans the panel's width from the top edge to `clearance` above the hole. `left` and `right` cover the band from `clearance` above the hole to `clearance` below it, clamped to the panel, so the four rectangles meet along their seams. `below` starts `clearance` under the hole. The four corners round the hole are in none of them: the exact free region is the panel less `offset(clearance)`.
+  - `band` is a range of y values within the panel; `bandHeight` is the range from 0 to that height. The derivation record of `left` and `right` of a notch holds `bandHeight`. For a hole, or a band that does not start at 0, it holds `bandBottom`, the band's largest y, and `bandTop`, written only when it is not 0; `band: bandTop...bandBottom` replays the rectangle.
+  - `left` and `right` are nil when the band misses the cut-out grown by `clearance`, such as a band wholly above or below a hole: nothing limits them there.
+  - `ClearanceSide` has the case `above`, added after `below`: a `switch` over the enum outside this package needs a case for it. A notch never yields `above`.
 
 ## Morph families
 
@@ -119,7 +134,17 @@ Fits describe a contour; nothing in the library derives geometry from one, and t
 - `fitModel(.twoRadius)`: the same with circular corners: a corner radius and a shoulder radius.
 - `fitBezier(tolerance:)`: cubic Béziers by Schneider's method, split at segment boundaries with the spline's tangents there, so the curves join smoothly.
 
-Each reports `maxDeviation`, the symmetric Hausdorff distance to the contour off the top edge.
+- `fitHole(.circle)` and `fitHole(.stadium)`: for a closed contour, a `HoleModel` (see Hole shapes) by least squares of the distance from the contour's vertices to the model, searched by simplex from the vertices' mean (circle) or the area centroid and principal axis (stadium). The result is a `HoleModelFit` with the `model`, `maxDeviation`, `rms` and `derivation`. A stadium whose half-length comes out under `HoleModel.outlineTolerance` (0.001 px) is reported as a circle, and its angle lies in (-pi/2, pi/2]. The fitted radius is at least 0.5 px. `fitHole` on a contour that meets the top edge, and `fitModel` on a closed one, throw a `profile` error; `fitBezier` works on both.
+
+Each reports `maxDeviation`, the symmetric Hausdorff distance to the contour off the top edge (for a hole fit, to the whole contour).
+
+## Hole shapes
+
+`HoleModel` describes a closed rounded opening inside the panel as a function of a few numbers: `.circle(centre:radius:)`, or `.stadium(centre:halfLength:radius:angle:)`, two semicircles of `radius` joined by straight sides, with `halfLength` running from `centre` to each semicircle's centre along `angle` (radians, y down, from +x towards +y; 0 is horizontal, pi/2 vertical). A stadium of half-length 0 is a circle, which `.circle` states.
+
+- `area`, `bounds`, and `distance(to:)` (signed: negative inside) are exact; `contains(_:)` is `distance(to:) <= 0`.
+- `outline(step:)` is a closed polygon, clockwise as seen on the panel, no vertex repeated, neighbours at most `step` px apart (0.2 by default), with every vertex on the shape and every chord within `HoleModel.outlineTolerance` (0.001 px) of it.
+- `validated()` and `outline(step:)` throw a `profile` error for a radius or half-length that is not above 0, a value that is not finite, or a `step` that is not above 0.
 
 ## Adapters
 

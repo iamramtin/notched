@@ -1,0 +1,56 @@
+# Changelog
+
+All notable changes to Notched are listed here, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/). Releases before 0.4.0 are listed by their tags.
+
+## 0.4.0
+
+### Added
+
+- **Schema 0.4.** A profile can state its cut-out kind (`cutout`: `notch` or `hole`, with an attachment; the schema also accepts `none`, which `notched validate` refuses as `cutout-none-refused`) and describe its `panel`, including the subpixel layout and how it was verified. The default writer stays at schema 0.3, so profiles that need neither keep their bytes and still validate. New test vectors are under `vectors/schema-0.4/`.
+- **Reported geometry.** A record of what macOS reports for a display, in one mode on one OS build, as a data product separate from a profile. `notched report` writes one, `notched compare` compares a profile's bounds with a record, edge by edge, and the MCP server gains the `get_reported_geometry` tool. A record never raises a profile's status. A record's `mode` names the framebuffer size `framebufferWidth` and `framebufferHeight`, as `identify --json` does, and the text output of `identify`, `report` and `compare` calls the rectangle macOS reports the reported rectangle.
+- **Model catalogue and `coverage`.** A catalogue of Mac models with sourced panel sizes, bundled with the profiles. `notched coverage` shows which models have profiles and records, counting distinct OS builds and modes.
+- **NotchFit.** Fits a hole, a circle or a stadium, and sets the two sides of a notch apart. Mode and sides switch from the keys.
+- **Interior-contour design tools.** `HoleModel` (circle and stadium), free rectangles that ring an interior cut-out on four sides, and fits of the two shapes to a contour. `ClearanceSide` gains `.above`.
+- **Subpixel-layout cap.** An observer session on a panel whose subpixel layout no photo verified exports no higher than `seed`, and says why. `notched reduce --panel` reads the panel description that carries the layout.
+- **Notched Measure.** Hole plans, hole seeds in the Seed picker, a panel description in the Report tab, and a full-screen view of the camera target.
+- **`notched target`.** Draws the camera target a session expects.
+- **`notched export --format coverage-png`.** Writes a profile's coverage as a deterministic greyscale PNG.
+- **`notched release-assets`.** Writes the files a release of the published profiles carries (JSON, SVG outline, coverage PNG, and a digests file per profile, with a `SHA256SUMS`) and checks a written set with `--check`.
+- **CI and release workflows.** `ci.yml` lints, tests, and compares the release files built on Linux and macOS. `release.yml` runs on a tag and attaches one archive and `SHA256SUMS` to a draft release. The archive is named for its platform (`notched-0.4.0-macos-arm64.tar.gz`) and holds `notched` and `notched-mcp`, neither notarised; the quarantine step is in the [README](README.md#install).
+- **Contribution kit.** `CONTRIBUTING.md`, `SECURITY.md`, issue forms for bugs, profiles, and records, and a pull request template.
+- **Documentation.** The documentation was revised for this release. The README has a quick start from install to a check of the Mac's own notch, with the output of the 0.4.0 programs. [`docs/checking.md`](docs/checking.md) is new: the signing certificate, display conditions, the NotchFit and NotchHalo checks and what each misfit means, and the cases of no profile and no notch. It replaces `docs/demo.md`. Every doc opens with its reader. Each command that runs without a signing certificate, the apps, a Mac with a matching profile, or session evidence was run against the 0.4.0 programs; the commands that need those, and the output of a Mac17,2, were not. `scripts/docs-images.sh` regenerates the pictures under `docs/images/`, and the NotchFit and NotchHalo pictures are simulated.
+
+### Changed
+
+Each change below alters what an existing caller sees.
+
+- **MCP arguments.** An argument of the wrong type, and a `null` argument, is a usage error naming the argument. `geometry: null` no longer means the geometry is absent.
+- **Panel pixels.** A display or geometry given in `panel-px` is refused.
+- **`--display`.** A `--display` option that a command ignores is a usage error and exits 2.
+- **Row-mask names.** The environment variable that names a row-mask file is now `NOTCHED_ROW_MASK`, and the earlier variable is no longer read. Only the tests read it. `RowMask.decodeJSON` and `RowMask.encodeJSON` replace the two earlier functions, and Notched Measure's stored key for the row-mask file is renamed: a path saved under the old key is not carried over. No aliases remain.
+- **`ClearanceSide`.** The public enum gains `.above`, so an exhaustive `switch` outside the module needs the new case.
+- **Reported-profile fallback.** `Notch` no longer builds a profile from the rectangle macOS reports. Without a measured profile or an allowed seed, `Notch.source` is `reportedGeometry`, `profile` is nil, and `status` is `reported`.
+- **Hole profiles in `Notch`.** `Notch` ignores a profile whose cut-out is not a notch, from any source: a measured or extra hole profile no longer gives the outline.
+- **Observer profiles.** A profile above `seed` made by an observer method needs a photo-verified `rgb-stripe` or `bgr-stripe` layout. Locally stored measured observer profiles without one stop validating (`observer-layout-unverified`) and drop out of lookups. No published profile is affected.
+- **Status markers.** `validated` needs an `instrumentVerification` of `artefact` (`validated-needs-artefact`). A camera profile is `corroborated` only from two camera sessions on different dates or from both camera methods (`corroborated-camera-independence`). Locally stored profiles that passed in 0.3.0 can stop validating and drop out of lookups.
+- **Observer reduction.** Re-reducing an observer log gives wider vertex bounds and a new digest. When the reducing library's version differs from the log's tool version, the profile also lists a measurement for each observer method under the library's version.
+- **Camera reduction.** A camera vertex's bound uses Student's t for the degrees of freedom of the photos, so re-reducing existing photos gives wider bounds and a new digest.
+- **Observer log format.** A format 2 observer log without a subpixel layout is refused. Format 1 logs are still read as evenly lit.
+- **Palette PNGs.** A palette PNG with no colour chunks is reported as untagged (`assumedSRGB` true, where it was false).
+- **Profile ids.** A profile reduced with a panel description includes the panel block in the evidence its id is derived from, so the id differs from the one without a panel.
+- **Coverage raster.** The raster of `export --format coverage` and `coverage-png`, and the MCP `get_coverage` result, uses the coverage a profile lists in place of the contour's exact area, and its derivation gains `measuredPixels`. Output for such a profile differs from 0.3.0. No published profile lists coverage.
+- **Raster modes.** `--mode` for `coverage` and `coverage-png` is limited to 16384 px a side, and larger is a usage error.
+- **`--offset`.** Refused with the raster formats (`coverage`, `coverage-png`, `rows`).
+- **Picture alpha.** `validate-shape --image` reads a picture with straight alpha, so colour under a low alpha is kept and a trace can differ from 0.3.0.
+- **`referenceClearance`.** A camera session's `photometry.referenceClearance` that is present and not a number is a usage error. 0.3.0 used 3.
+- **Write errors.** A failed `--out` write reports `cannot write PATH` with the path as given, without the system's reason.
+
+### Known limits
+
+- **Hole fit precision.** A circle fitted to a measured hole lands 0.25 to 0.32 px from the true centre in simulated sessions. A stadium lands up to 0.072 px.
+- **Corner widening.** Observer vertex bounds on corners and shoulders are widened by a factor of 5, the smallest factor at which at least 95% of corner vertices held the true outline in seeded sessions, and not derived from a model.
+- **Hardware.** Hole measurement and the camera target on a panel have not been checked on real hardware.
+- **Catalogue sources.** Every catalogue source has an address, and the schema requires it. Four sources whose pages did not state the values cited for them were removed, with the values they alone supported. The `hole` kind of the four PROLED models rests on one review, and the panel of the two 16-inch PROLED models on one review. Four sources have no quote.
+- **Hole displays that report no notch.** NotchFit, the Measure probe and `Notch` need a display on which macOS reports a notch, so a hole display that reports none cannot be fitted, measured or given an outline by `Notch.builtIn()`. Whether macOS reports one on the catalogued hole displays has not been checked.
+- **No display.** The `display` error of `notched report` and `get_reported_geometry` on a Mac with no active built-in display is not checked on such a Mac.
+- **Workflows.** `ci.yml` and `release.yml` have not been run on GitHub.

@@ -68,6 +68,39 @@ public struct ModelFit: Sendable {
   public let derivation: Derivation
 }
 
+/// A circle or stadium fitted to a closed contour inside the panel.
+public struct HoleModelFit: Sendable {
+  public enum Kind: String, Sendable, CaseIterable {
+    /// A circle: centre and radius.
+    case circle
+    /// Two semicircles joined by straight sides: centre, half-length, radius and angle. A stadium whose fitted
+    /// half-length is under `HoleModel.outlineTolerance` is a circle, and `model` says so with `.circle`.
+    case stadium
+  }
+
+  public let kind: Kind
+  public let model: HoleModel
+  /// The symmetric Hausdorff distance between the model's outline and the contour, px.
+  public let maxDeviation: Double
+  /// Root mean square distance from the contour's vertices to the model, px.
+  public let rms: Double
+  public let status: ProfileStatus
+  public let derivation: Derivation
+}
+
+extension HoleModel {
+  var json: JSONValue {
+    switch self {
+    case .circle(let c, let r):
+      .object(["centre": numbers(c), "radius": .number(r)])
+    case .stadium(let c, let l, let r, let angle):
+      .object([
+        "centre": numbers(c), "halfLength": .number(l), "radius": .number(r), "angle": .number(angle),
+      ])
+    }
+  }
+}
+
 /// A cubic Bézier curve.
 public struct CubicBezier<Space: CoordinateSpace>: Equatable, Sendable {
   public var p0: Point<Space>
@@ -170,6 +203,66 @@ extension NotchContour {
       status: status, derivation: derivation("fit-\(kind.rawValue)/1", ["model": m.json]))
   }
 
+  /// The circle, or the stadium, closest to the contour's vertices by least squares of the distance to the model.
+  ///
+  /// The circle starts from the vertices' mean and their mean distance to it. The stadium starts from the contour's
+  /// area centroid and principal axis. Simplex search refines both.
+  ///
+  /// - Throws: a `profile` error when the contour meets the panel's top edge, which no hole does, or when no model
+  ///   fits.
+  public func fitHole(_ kind: HoleModelFit.Kind) throws -> HoleModelFit {
+    guard isClosed else {
+      throw NotchedError(.profile, "a hole model needs a closed contour that does not meet the top edge")
+    }
+    let data = curve
+    let n = Double(data.count)
+    let mx = data.reduce(0) { $0 + $1.x } / n
+    let my = data.reduce(0) { $0 + $1.y } / n
+    let circleStart = [mx, my, data.reduce(0) { $0 + hypot($1.x - mx, $1.y - my) } / n]
+    func model(_ v: [Double]) -> HoleModel {
+      switch kind {
+      case .circle: .circle(centre: Point(x: v[0], y: v[1]), radius: v[2])
+      case .stadium: .stadium(centre: Point(x: v[0], y: v[1]), halfLength: abs(v[2]), radius: v[3], angle: v[4])
+      }
+    }
+    func cost(_ v: [Double]) -> Double {
+      guard v.allSatisfy(\.isFinite), v[kind == .circle ? 2 : 3] > 0.5 else { return .infinity }
+      let m = model(v)
+      var sum = 0.0
+      for p in data {
+        let d = m.distance(to: p)
+        sum += d * d
+      }
+      return sum / n
+    }
+    let start: [Double]
+    let steps: [Double]
+    switch kind {
+    case .circle:
+      start = circleStart
+      steps = [0.5, 0.5, 0.5]
+    case .stadium:
+      start = stadiumStart(data, centre: areaCentroid(data) ?? Point(x: mx, y: my))
+      steps = [0.5, 0.5, 0.5, 0.5, 0.02]
+    }
+    let best = nelderMead(cost, start: start, steps: steps)
+    guard best.f.isFinite else { throw NotchedError(.profile, "no \(kind.rawValue) model fits this contour") }
+    var fitted = model(best.v)
+    if case .stadium(let c, let l, let r, let angle) = fitted {
+      if l < HoleModel.outlineTolerance {
+        fitted = .circle(centre: c, radius: r)
+      } else {
+        // the stadium looks the same turned half a revolution: report the angle in (-pi/2, pi/2]
+        let turned = angle - ((angle - Double.pi / 2) / Double.pi).rounded(.up) * Double.pi
+        fitted = .stadium(centre: c, halfLength: l, radius: r, angle: turned)
+      }
+    }
+    let outline = try fitted.outline()
+    return HoleModelFit(
+      kind: kind, model: fitted, maxDeviation: hausdorff([outline], [curve], closed: true), rms: best.f.squareRoot(),
+      status: status, derivation: derivation("fit-\(kind.rawValue)/1", ["model": fitted.json]))
+  }
+
   /// Cubic Béziers within `tolerance` px of the contour's vertices (Schneider's method), split at segment boundaries
   /// with the spline's tangents there, so the curves join smoothly.
   public func fitBezier(tolerance: Double = 0.05) throws -> BezierFit {
@@ -212,6 +305,49 @@ extension NotchContour {
       curves: curves, tolerance: tolerance, maxDeviation: dev, status: status,
       derivation: derivation("fit-bezier/1", ["tolerance": .number(tolerance)]))
   }
+}
+
+/// The area centroid of a closed polygon, nil when its area is 0.
+private func areaCentroid(_ p: [Point<PanelPixels>]) -> Point<PanelPixels>? {
+  var a = 0.0
+  var cx = 0.0
+  var cy = 0.0
+  for i in p.indices {
+    let q = p[i]
+    let r = p[(i + 1) % p.count]
+    let w = q.x * r.y - r.x * q.y
+    a += w
+    cx += (q.x + r.x) * w
+    cy += (q.y + r.y) * w
+  }
+  guard abs(a) > 1e-12 else { return nil }
+  return Point(x: cx / (3 * a), y: cy / (3 * a))
+}
+
+/// A stadium's starting values (centre x, y, half-length, radius, angle): the principal axis of the vertices'
+/// scatter about `centre`, the half width across it as the radius, and what the half extent along it has beyond the
+/// radius as the half-length.
+private func stadiumStart(_ p: [Point<PanelPixels>], centre c: Point<PanelPixels>) -> [Double] {
+  var sxx = 0.0
+  var sxy = 0.0
+  var syy = 0.0
+  for q in p {
+    let dx = q.x - c.x
+    let dy = q.y - c.y
+    sxx += dx * dx
+    sxy += dx * dy
+    syy += dy * dy
+  }
+  let angle = 0.5 * atan2(2 * sxy, sxx - syy)
+  var along = 0.0
+  var across = 0.0
+  for q in p {
+    let dx = q.x - c.x
+    let dy = q.y - c.y
+    along = max(along, abs(dx * cos(angle) + dy * sin(angle)))
+    across = max(across, abs(-dx * sin(angle) + dy * cos(angle)))
+  }
+  return [c.x, c.y, max(0, along - across), across, angle]
 }
 
 /// Fits points first...last with cubics, appending them to `out`. `t1` points forwards from the first point, `t2`

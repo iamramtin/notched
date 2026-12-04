@@ -56,6 +56,149 @@ import Testing
   }
 }
 
+@Suite struct HoleClearanceTests {
+  private func sides(_ c: NotchContour, clearance: Double) throws -> [ClearanceSide: FreeRectangle] {
+    Dictionary(uniqueKeysWithValues: try c.freeRectangles(clearance: clearance).map { ($0.side, $0) })
+  }
+
+  @Test func freeRegionsRingAHole() throws {
+    let c = try Shapes.holeContour(Shapes.circleHole)
+    #expect(c.isClosed && c.verticalExtent.lowerBound > 39.99 && c.verticalExtent.upperBound < 80.01)
+    let by = try sides(c, clearance: 4)
+    #expect(Set(by.keys) == Set(ClearanceSide.allCases))
+    let xs = c.curve.map(\.x)
+    let (x0, x1) = (xs.min()!, xs.max()!)
+    let (y0, y1) = (c.verticalExtent.lowerBound, c.verticalExtent.upperBound)
+    func expect(_ r: Rect<PanelPixels>, _ x: Double, _ y: Double, _ w: Double, _ h: Double, _ name: String) {
+      #expect(
+        abs(r.x - x) < 1e-9 && abs(r.y - y) < 1e-9 && abs(r.width - w) < 1e-9 && abs(r.height - h) < 1e-9,
+        "\(name) \(r)")
+    }
+    expect(by[.above]!.rect, 0, 0, 3024, y0 - 4, "above")
+    expect(by[.left]!.rect, 0, y0 - 4, x0 - 4, y1 - y0 + 8, "left")
+    expect(by[.right]!.rect, x1 + 4, y0 - 4, 3024 - x1 - 4, y1 - y0 + 8, "right")
+    expect(by[.below]!.rect, 0, y1 + 4, 3024, 1964 - y1 - 4, "below")
+    // the circle of radius 20 at (1512, 60): the numbers the construction states, within the outline's chords
+    #expect(abs(by[.above]!.rect.height - 36) < 5e-4 && abs(by[.left]!.rect.width - 1488) < 5e-4)
+    #expect(abs(by[.right]!.rect.minX - 1536) < 5e-4 && abs(by[.below]!.rect.minY - 84) < 5e-4)
+    // the rectangles meet along their seams
+    #expect(abs(by[.above]!.rect.maxY - by[.left]!.rect.minY) < 1e-9)
+    #expect(abs(by[.left]!.rect.maxY - by[.below]!.rect.minY) < 1e-9)
+    #expect(abs(by[.right]!.rect.maxY - by[.below]!.rect.minY) < 1e-9)
+    // each rectangle's edge facing the hole keeps the clearance and touches it
+    func gap(_ points: [Point<PanelPixels>]) -> Double { points.map { c.distance(to: $0).distance }.min()! }
+    let line = stride(from: 1000.0, through: 2000, by: 0.05)
+    let band = stride(from: y0 - 4, through: y1 + 4, by: 0.05)
+    let facing: [(String, [Point<PanelPixels>])] = [
+      ("above", line.map { Point(x: $0, y: by[.above]!.rect.maxY) }),
+      ("below", line.map { Point(x: $0, y: by[.below]!.rect.minY) }),
+      ("left", band.map { Point(x: by[.left]!.rect.maxX, y: $0) }),
+      ("right", band.map { Point(x: by[.right]!.rect.minX, y: $0) }),
+    ]
+    for (name, points) in facing { #expect(gap(points) > 4 - 1e-9 && gap(points) < 4 + 1e-3, "\(name)") }
+  }
+
+  @Test func aboveOnlyWhenRoom() throws {
+    let high = try Shapes.holeContour(Shapes.highHole)
+    let by = try sides(high, clearance: 4)
+    #expect(by[.above] == nil)
+    let left = try #require(by[.left])
+    #expect(left.rect.minY == 0 && left.derivation.parameters["bandTop"] == nil)
+    let near = try #require(try sides(high, clearance: 1)[.above])
+    #expect(abs(near.rect.height - (high.verticalExtent.lowerBound - 1)) < 1e-9)
+  }
+
+  @Test func noAboveOnTopEdge() throws {
+    for (name, points) in Shapes.all {
+      let rects = try Shapes.contour(points).freeRectangles(clearance: 4)
+      #expect(rects.map(\.side) == [.left, .right, .below], "\(name)")
+    }
+  }
+
+  @Test func holeDerivationNamesBand() throws {
+    let hole = try sides(try Shapes.holeContour(Shapes.circleHole), clearance: 4)
+    let left = try #require(hole[.left])
+    guard case .number(let top)? = left.derivation.parameters["bandTop"],
+      case .number(let height)? = left.derivation.parameters["bandBottom"]
+    else {
+      Issue.record("no band in \(left.derivation.parameters)")
+      return
+    }
+    #expect(abs(top - left.rect.minY) < 1e-9 && abs(height - left.rect.maxY) < 1e-9)
+    #expect(
+      hole[.below]!.derivation.parameters["bandTop"] == nil && hole[.above]!.derivation.parameters["bandBottom"] == nil)
+    #expect(left.derivation.parameters["bandHeight"] == nil)
+    let notch = try Shapes.contour(Shapes.shouldered).freeRectangle(.left, clearance: 4)!
+    #expect(notch.derivation.parameters["bandTop"] == nil)
+  }
+
+  @Test func aHoleDerivationReplaysThroughItsBand() throws {
+    let hole = try Shapes.holeContour(Shapes.circleHole)
+    for side in [ClearanceSide.left, .right] {
+      for band in [nil, 55.0...65.0, 0.0...70.0] {
+        let found =
+          if let band { try hole.freeRectangle(side, clearance: 4, band: band) } else {
+            try hole.freeRectangle(side, clearance: 4)
+          }
+        let first = try #require(found)
+        let p = first.derivation.parameters
+        guard case .number(let bottom)? = p["bandBottom"] else {
+          Issue.record("no bandBottom in \(p)")
+          continue
+        }
+        var top = 0.0
+        if case .number(let t)? = p["bandTop"] { top = t }
+        let replay = try #require(try hole.freeRectangle(side, clearance: 4, band: top...bottom))
+        #expect(replay.rect == first.rect && p["bandHeight"] == nil, "\(side) \(String(describing: band))")
+      }
+    }
+    // a notch's default record keeps bandHeight and has no bottom key
+    let notch = try #require(try Shapes.contour(Shapes.shouldered).freeRectangle(.right, clearance: 4))
+    #expect(notch.derivation.parameters["bandHeight"] != nil && notch.derivation.parameters["bandBottom"] == nil)
+  }
+
+  @Test func sidesThatTheBandMissesAreNil() throws {
+    let hole = try Shapes.holeContour(Shapes.circleHole)
+    // the hole spans y 40 to 80; grown by 4 it spans 36 to 84
+    for band in [100.0...120.0, 0.0...30.0, 90.0...200.0, 0.0...35.9] {
+      for side in [ClearanceSide.left, .right] {
+        #expect(try hole.freeRectangle(side, clearance: 4, band: band) == nil, "\(side) \(band)")
+      }
+    }
+    #expect(try hole.freeRectangle(.left, clearance: 4, bandHeight: 30) == nil)
+    #expect(try hole.freeRectangle(.right, clearance: 4, bandHeight: 30) == nil)
+    // a band that reaches the grown hole still has room, and never overlaps the other side
+    for band in [0.0...37.0, 83.0...200.0, 55.0...65.0] {
+      let left = try #require(try hole.freeRectangle(.left, clearance: 4, band: band))
+      let right = try #require(try hole.freeRectangle(.right, clearance: 4, band: band))
+      #expect(left.rect.maxX <= right.rect.minX, "\(band)")
+    }
+    // the rectangles that remain when a band misses are the ones the other sides report
+    let rects = try hole.freeRectangles(clearance: 4, bandHeight: 30)
+    #expect(rects.map(\.side) == [.below, .above])
+  }
+
+  @Test func aBandStatesTheSameRectangleAsItsHeight() throws {
+    let c = try Shapes.contour(Shapes.shouldered)
+    let a = try #require(try c.freeRectangle(.left, clearance: 2, bandHeight: 48))
+    let b = try #require(try c.freeRectangle(.left, clearance: 2, band: 0...48))
+    #expect(a.rect == b.rect)
+    let hole = try Shapes.holeContour(Shapes.circleHole)
+    let narrow = try #require(try hole.freeRectangle(.left, clearance: 4, band: 55...65))
+    let wide = try #require(try hole.freeRectangle(.left, clearance: 4))
+    #expect(narrow.rect.height == 10 && narrow.rect.width >= wide.rect.width - 1e-9)
+  }
+
+  @Test func aBadBandIsAUsageErrorNotATrap() throws {
+    let c = try Shapes.holeContour(Shapes.circleHole)
+    for height in [-5.0, 0, 5000, .nan] {
+      #expect(throws: NotchedError.self) { try c.freeRectangle(.left, clearance: 4, bandHeight: height) }
+    }
+    #expect(throws: NotchedError.self) { try c.freeRectangle(.left, clearance: 4, band: 10...5000) }
+    #expect(throws: NotchedError.self) { try c.freeRectangle(.left, clearance: 4, band: 30...30) }
+  }
+}
+
 @Suite struct ShapeTests {
   @Test func ringAreaIsTheDifferenceOfItsOffsets() throws {
     let c = try Shapes.contour(Shapes.shouldered)
@@ -163,5 +306,126 @@ import Testing
     #expect(fit.maxDeviation <= 0.06)
     // the curves join end to end
     for (a, b) in zip(fit.curves, fit.curves.dropFirst()) { #expect(a.p3 == b.p0) }
+  }
+}
+
+@Suite struct HoleFitTests {
+  private func stadium(_ fit: HoleModelFit) throws -> (c: Point<PanelPixels>, l: Double, r: Double, angle: Double) {
+    guard case .stadium(let c, let l, let r, let angle) = fit.model else {
+      Issue.record("not a stadium: \(fit.model)")
+      throw NotchedError(.profile, "not a stadium")
+    }
+    return (c, l, r, angle)
+  }
+
+  @Test func circleRecovered() throws {
+    let fit = try Shapes.holeContour(Shapes.circleHole).fitHole(.circle)
+    guard case .circle(let c, let r) = fit.model else {
+      Issue.record("not a circle: \(fit.model)")
+      return
+    }
+    #expect(abs(c.x - 1512) < 0.01 && abs(c.y - 60) < 0.01 && abs(r - 20) < 0.01, "\(fit.model)")
+    #expect(fit.maxDeviation <= 0.01 && fit.rms <= 0.01, "\(fit.maxDeviation) \(fit.rms)")
+    #expect(fit.kind == .circle && fit.status == .seed && fit.derivation.operation == "fit-circle/1")
+  }
+
+  @Test func stadiumRecovered() throws {
+    let fit = try Shapes.holeContour(Shapes.stadiumHole).fitHole(.stadium)
+    let m = try stadium(fit)
+    #expect(abs(m.c.x - 1512) < 0.01 && abs(m.c.y - 70) < 0.01, "\(fit.model)")
+    #expect(abs(m.l - 50) < 0.01 && abs(m.r - 18) < 0.01 && abs(m.angle) < 1e-4, "\(fit.model)")
+    #expect(fit.maxDeviation <= 0.01 && fit.derivation.operation == "fit-stadium/1")
+  }
+
+  @Test func tiltedStadiumRecovered() throws {
+    let fit = try Shapes.holeContour(Shapes.tiltedStadium).fitHole(.stadium)
+    let m = try stadium(fit)
+    #expect(abs(m.c.x - 1512) < 0.01 && abs(m.c.y - 70) < 0.01, "\(fit.model)")
+    #expect(abs(m.l - 50) < 0.01 && abs(m.r - 18) < 0.01 && abs(m.angle - 0.3) < 1e-4, "\(fit.model)")
+    #expect(fit.maxDeviation <= 0.01)
+  }
+
+  @Test(arguments: [Double.pi / 2, -Double.pi / 2, 2.0, -2.5])
+  func aTurnedStadiumReportsTheAngleInAHalfTurn(_ angle: Double) throws {
+    let model = HoleModel.stadium(centre: Point(x: 1512, y: 90), halfLength: 40, radius: 15, angle: angle)
+    let fit = try Shapes.holeContour(try model.outline(step: 0.2)).fitHole(.stadium)
+    let m = try stadium(fit)
+    #expect(m.angle > -Double.pi / 2 && m.angle <= Double.pi / 2, "\(fit.model)")
+    // the same shape: the angle differs from the one built by a whole number of half turns
+    let turns = (m.angle - angle) / Double.pi
+    #expect(abs(turns - turns.rounded()) < 1e-4, "\(fit.model)")
+  }
+
+  @Test func noisyCircleWithinNoise() throws {
+    let fit = try Shapes.holeContour(Shapes.noisyCircle).fitHole(.circle)
+    guard case .circle(let c, let r) = fit.model else {
+      Issue.record("not a circle: \(fit.model)")
+      return
+    }
+    #expect(abs(c.x - 1512) < 0.05 && abs(c.y - 60) < 0.05 && abs(r - 20) < 0.05, "\(fit.model)")
+    #expect(fit.maxDeviation <= 0.2 && fit.rms > 0.01 && fit.rms < 0.1, "\(fit.maxDeviation) \(fit.rms)")
+  }
+
+  @Test func noisyStadiumWithinNoise() throws {
+    let fit = try Shapes.holeContour(Shapes.noisyStadium).fitHole(.stadium)
+    let m = try stadium(fit)
+    #expect(abs(m.c.x - 1512) < 0.05 && abs(m.c.y - 70) < 0.05, "\(fit.model)")
+    #expect(abs(m.l - 50) < 0.05 && abs(m.r - 18) < 0.05 && abs(m.angle - 0.3) < 1e-3, "\(fit.model)")
+    #expect(fit.maxDeviation <= 0.2)
+  }
+
+  @Test func aCircleFitsAsAStadiumWithNoStraightPart() throws {
+    let fit = try Shapes.holeContour(Shapes.circleHole).fitHole(.stadium)
+    guard case .circle(let c, let r) = fit.model else {
+      Issue.record("not a circle: \(fit.model)")
+      return
+    }
+    #expect(fit.kind == .stadium && abs(c.x - 1512) < 0.01 && abs(c.y - 60) < 0.01 && abs(r - 20) < 0.01)
+  }
+
+  @Test func theKindsDiffer() throws {
+    let c = try Shapes.holeContour(Shapes.stadiumHole)
+    #expect(try c.fitHole(.circle).maxDeviation > 10)
+    #expect(try c.fitHole(.stadium).maxDeviation < 0.01)
+  }
+
+  @Test func holeFitNeedsClosedContour() throws {
+    let c = try Shapes.contour(Shapes.shouldered)
+    for kind in HoleModelFit.Kind.allCases {
+      do {
+        _ = try c.fitHole(kind)
+        Issue.record("fitHole(\(kind)) did not throw on a top-edge contour")
+      } catch let e as NotchedError {
+        #expect(
+          e == NotchedError(.profile, "a hole model needs a closed contour that does not meet the top edge"), "\(e)")
+      }
+    }
+  }
+
+  @Test func notchModelNeedsTopEdge() throws {
+    let c = try Shapes.holeContour(Shapes.circleHole)
+    for kind in ModelFit.Kind.allCases {
+      do {
+        _ = try c.fitModel(kind)
+        Issue.record("fitModel(\(kind)) did not throw on a hole")
+      } catch let e as NotchedError {
+        #expect(e == NotchedError(.profile, "the model needs a contour that meets the top edge"), "\(e)")
+      }
+    }
+  }
+
+  @Test func aFittedRadiusStaysAtHalfAPixelOrMore() throws {
+    // a circle of radius 0.4 is not a hole: the search keeps the radius at 0.5 or more, and the misfit shows
+    let tiny = try HoleModel.circle(centre: Point(x: 1512, y: 60), radius: 0.4).outline(step: 0.2)
+    let c = try Shapes.holeContour(tiny)
+    for kind in HoleModelFit.Kind.allCases {
+      let fit = try c.fitHole(kind)
+      #expect(fit.model.radius >= 0.5 && fit.rms > 0.05, "\(kind): \(fit.model) rms \(fit.rms)")
+    }
+  }
+
+  @Test func holeFitsRepeatToTheSameBits() throws {
+    let c = try Shapes.holeContour(Shapes.noisyStadium)
+    #expect(try c.fitHole(.stadium).model == c.fitHole(.stadium).model)
   }
 }

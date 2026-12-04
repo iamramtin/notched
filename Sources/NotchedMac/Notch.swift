@@ -1,16 +1,24 @@
 // Notch: a display's notch in one value. The outline comes from the most trusted profile measured or better, or is
-// the rectangle macOS reports when there is none, and the value knows where it lies on screen. A caller may opt in to
-// a seed, such as a hand fit; its status then stays `seed`.
+// the rectangle macOS reports when there is none, as reported geometry that no profile stands behind, and the value
+// knows where it lies on screen. A caller may opt in to a seed, such as a hand fit; its status then stays `seed`.
 import CoreGraphics
 import Foundation
 import NotchedCore
 import NotchedDesign
 import NotchedProfiles
 
+/// The data product an outline comes from.
+public enum NotchSource: String, Sendable {
+  /// A profile: measured outline data, with a status.
+  case profile
+  /// The rectangle macOS reports: reported geometry, never the real outline.
+  case reportedGeometry = "reported-geometry"
+}
+
 /// A display's notch: its outline in panel pixels, how far to trust it, and where it lies on screen.
 ///
 /// The outline comes from the most trusted profile for the display at `measured` or better. Without one it is the
-/// rectangle macOS reports, with status `reported`. A `seed` is never presented as the real outline: a seed for the
+/// rectangle macOS reports: `source` is `reportedGeometry`, `status` is `reported`, and no profile is made from it. A `seed` is never presented as the real outline: a seed for the
 /// display is kept apart, in `seed`, unless the caller passes `allowSeed`. Then a seed gives the outline when no
 /// measured profile exists, and `status` stays `seed`, so every result still says it is not authoritative.
 public struct Notch: Sendable {
@@ -21,33 +29,52 @@ public struct Notch: Sendable {
   public let profile: Profile?
   /// The most trusted seed for the display, if any. Gives the outline only when `profile` is that seed.
   public let seed: Profile?
+  /// Which data product the outline comes from: a profile, or the reported rectangle.
+  public let source: NotchSource
   /// The profile's status, or `reported` when the outline is the reported rectangle.
   public let status: ProfileStatus
   /// The outline, in panel pixels: the profile's contour, or the reported rectangle.
   public let outline: DesignPath<PanelPixels>
   /// The outline's bounding rectangle, in panel pixels.
   public let bounds: Rect<PanelPixels>
-  /// The profile the design operations work on: `profile`, or the reported rectangle as a profile of status
-  /// `reported`.
-  let shape: Profile
+  /// What the design operations work on: the profile, or the reported rectangle, which is never a profile.
+  let shape: Shape
+
+  enum Shape: Sendable {
+    case profile(Profile)
+    case rectangle(TopEdgeRectangle)
+  }
 
   /// The notch on `display`, from the most trusted of `profiles` for it; nil when the display reports no notch, or
-  /// the outline is empty, as from a profile that was never validated. Profiles for other displays are ignored, and
-  /// seeds give the outline only with `allowSeed`, and only when no measured profile exists.
+  /// the outline is empty, as from a profile that was never validated. Profiles for other displays are ignored, as
+  /// is a profile whose cut-out is not a notch, and seeds give the outline only with `allowSeed`, and only when no measured profile exists.
   public init?(display: DisplayFacts, profiles: [Profile], allowSeed: Bool = false) {
-    guard let reported = display.fingerprint.reportedNotch, let pointsToPanel = display.geometry.panelToPoints.inverse
-    else { return nil }
+    guard let reported = display.fingerprint.reportedNotch else { return nil }
+    let notchProfiles = profiles.filter { $0.resolvedCutout.kind == .notch }
     let measured = mostTrusted(
-      profiles.filter { $0.status.isAuthoritative || (allowSeed && $0.status == .seed) }, for: display.key)
-    guard let shape = try? measured ?? reportedProfile(pointsToPanel.apply(reported), display: display),
-      let bounds = DesignPath(loops: [shape.polygon]).bounds
-    else { return nil }
+      notchProfiles.filter { $0.status.isAuthoritative || (allowSeed && $0.status == .seed) }, for: display.key)
+    let shape: Shape
+    let outline: DesignPath<PanelPixels>
+    if let measured {
+      shape = .profile(measured)
+      outline = DesignPath(loops: [measured.polygon])
+    } else {
+      let panel = Rect<PanelPixels>(
+        x: 0, y: 0, width: Double(display.key.panelWidth), height: Double(display.key.panelHeight))
+      guard let rect = reportedCutoutRectangle(notch: reported, geometry: display.geometry),
+        let rectangle = try? TopEdgeRectangle(rect, panel: panel)
+      else { return nil }
+      shape = .rectangle(rectangle)
+      outline = DesignPath(loops: [rectangle.corners])
+    }
+    guard let bounds = outline.bounds else { return nil }
     self.display = display
     profile = measured
-    seed = mostTrusted(profiles.filter { $0.status == .seed }, for: display.key)
-    status = shape.status
+    seed = mostTrusted(notchProfiles.filter { $0.status == .seed }, for: display.key)
+    source = measured == nil ? .reportedGeometry : .profile
+    status = measured?.status ?? .reported
     self.shape = shape
-    outline = DesignPath(loops: [shape.polygon])
+    self.outline = outline
     self.bounds = bounds
   }
 
@@ -57,13 +84,14 @@ public struct Notch: Sendable {
       .appendingPathComponent("Notched Measure", isDirectory: true).appendingPathComponent("seeds", isDirectory: true)
   }
 
-  /// The valid profiles in `folder` that are current seeds: `<model>-<width>x<height>.previous.json` copies are left
-  /// out, since they are the seed a newer one replaced.
+  /// The valid profiles in `folder` that are current notch seeds: `<model>-<width>x<height>.previous.json` copies are
+  /// left out, since they are the seed a newer one replaced, and so is any profile whose cut-out is not a notch, such
+  /// as a `<model>-<width>x<height>.hole.json` hole fit, which is never the display's outline.
   public static func currentSeeds(in folder: URL) -> [Profile] {
     let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
     return names.sorted().filter { $0.hasSuffix(".json") && !$0.hasSuffix(".previous.json") }.compactMap {
       try? loadProfile(atPath: folder.appendingPathComponent($0).path)
-    }.filter { $0.status == .seed }
+    }.filter { $0.status == .seed && $0.resolvedCutout.kind == .notch }
   }
 
   /// The notch on the built-in display, from the profiles published with Notched and any valid profiles in
@@ -80,15 +108,31 @@ public struct Notch: Sendable {
   }
 
   /// The outline prepared for `NotchedDesign`: clearance, smooth unions, and fits. Its results carry `status`.
-  public func contour() throws -> NotchContour { try NotchContour(profile: shape) }
+  /// - Throws: `profile` for reported geometry: the rectangle macOS reports is not a profile's contour.
+  public func contour() throws -> NotchContour {
+    switch shape {
+    case .profile(let p): return try NotchContour(profile: p)
+    case .rectangle:
+      throw NotchedError(
+        .profile, "the outline is reported geometry, not a profile's contour: no contour() for it")
+    }
+  }
 
   /// The outline grown by `distance` panel pixels, or shrunk when negative, clipped to the panel.
-  public func offset(_ distance: Double) throws -> DesignPath<PanelPixels> { try contour().offset(distance).path }
+  public func offset(_ distance: Double) throws -> DesignPath<PanelPixels> {
+    switch shape {
+    case .profile: return try contour().offset(distance).path
+    case .rectangle(let r): return try r.offset(distance)
+    }
+  }
 
-  /// The band between the outline grown by `inner` and by `outer` panel pixels (inner < outer), clipped to the
-  /// panel: a stroke around the notch. Fill it with the nonzero rule.
+  /// The band between the outline grown by `inner` and by `outer` panel pixels (inner < outer), clipped to the panel: a
+  /// stroke around the notch. Fill it with the nonzero rule.
   public func ring(_ inner: Double, _ outer: Double) throws -> DesignPath<PanelPixels> {
-    try contour().ring(inner: inner, outer: outer).path
+    switch shape {
+    case .profile: return try contour().ring(inner: inner, outer: outer).path
+    case .rectangle(let r): return try r.ring(inner: inner, outer: outer)
+    }
   }
 
   /// `bounds` grown by `padding` panel pixels on each side and cut to the panel: the part of the panel a view over the
@@ -109,34 +153,3 @@ public struct Notch: Sendable {
     return CGRect(x: r.x, y: r.y, width: r.width, height: r.height)
   }
 }
-
-/// The reported rectangle, cut to the panel, as a valid sealed profile of status `reported`, so the design operations
-/// accept it: clockwise as seen on the panel from its top-left corner, its edges sampled closer than the format's
-/// largest spacing allows even after rounding to the format's 0.001 px. Its vertices' sigma is 0: the rectangle is
-/// exactly what macOS reports, and its status says it is not the real outline.
-func reportedProfile(_ rect: Rect<PanelPixels>, display: DisplayFacts) throws -> Profile {
-  let w = Double(display.key.panelWidth)
-  let h = Double(display.key.panelHeight)
-  let x0 = min(max(rect.minX, 0), w)
-  let x1 = min(max(rect.maxX, 0), w)
-  let y0 = min(max(rect.minY, 0), h)
-  let y1 = min(max(rect.maxY, 0), h)
-  guard x1 > x0, y1 > y0 else { throw NotchedError(.display, "the reported notch lies outside the panel") }
-  let corners = [Point<PanelPixels>(x: x0, y: y0), Point(x: x1, y: y0), Point(x: x1, y: y1), Point(x: x0, y: y1)]
-  var contour: [ContourVertex] = []
-  for (k, a) in corners.enumerated() {
-    let b = corners[(k + 1) % corners.count]
-    let steps = max(1, Int((a.distance(to: b) / (maximumContourSpacing - 0.002)).rounded(.up)))
-    for i in 0..<steps {
-      let t = Double(i) / Double(steps)
-      contour.append(
-        ContourVertex(x: thousandths(a.x + (b.x - a.x) * t), y: thousandths(a.y + (b.y - a.y) * t), sigma: 0))
-    }
-  }
-  return try Profile(
-    id: "reported-" + display.key.modelIdentifier, key: display.key, fingerprint: display.fingerprint,
-    contour: contour, status: .reported, scope: .device
-  ).sealed()
-}
-
-private func thousandths(_ v: Double) -> Double { (v * 1000).rounded() / 1000 }

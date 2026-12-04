@@ -23,7 +23,8 @@ public struct DisplayMode: Equatable, Hashable, Sendable, CustomStringConvertibl
 public struct CoverageRaster: Equatable, Sendable {
   /// The framebuffer pixels the cut-out can touch, origin at the framebuffer's top-left.
   public let bounds: PixelRect
-  /// Row-major over `bounds`, 0 to 1: the exact area of each pixel inside the contour.
+  /// Row-major over `bounds`, 0 to 1: the exact area of each pixel inside the contour, or the profile's listed
+  /// measured coverage where it has some.
   public let values: [Double]
   /// Whether the framebuffer is the panel's own size, so each value is one panel pixel's coverage.
   public let native: Bool
@@ -40,11 +41,98 @@ public struct CoverageRaster: Equatable, Sendable {
   }
 }
 
-/// The profile's contour rasterised by exact area onto the framebuffer of `mode`. In a mode other than the panel's
-/// own size, macOS resamples the framebuffer onto the panel, so a framebuffer pixel's value is the share of its area,
-/// mapped onto the panel, that the cut-out covers.
+/// The framebuffer of `mode` as a coverage raster: the contour's exact area at every pixel, and where the profile
+/// lists measured coverage, the listed value in place of the contour's at that panel pixel. In a mode other than the
+/// panel's own size, macOS resamples the framebuffer onto the panel, so a framebuffer pixel's value is the share of
+/// its area, mapped onto the panel, that the cut-out covers; a listed panel pixel's difference from the contour's
+/// exact area is spread evenly over that pixel, so at the panel's own size the listed value is the result.
+///
+/// Values are clamped to 0 through 1. The bounds hold the contour's pixels and every listed pixel with a value
+/// above 0. The derivation gains `measuredPixels`, the number of listed pixels, only when the profile lists any.
 public func coverageRaster(_ profile: Profile, mode: DisplayMode) throws -> CoverageRaster {
+  let contour = try contourRaster(profile, mode: mode)
+  guard let listed = profile.coverage, !listed.isEmpty else { return contour }
+  let sx = Double(mode.width) / Double(profile.key.panelWidth)
+  let sy = Double(mode.height) / Double(profile.key.panelHeight)
+  let framebuffer = PixelRect(x: 0, y: 0, width: mode.width, height: mode.height)
+  let panelMode = DisplayMode(width: profile.key.panelWidth, height: profile.key.panelHeight)
+  let exact = mode == panelMode ? contour : try contourRaster(profile, mode: panelMode)
+
+  func footprint(_ c: CoveragePixel) -> PixelRect {
+    PixelRect.enclosing(Rect<FramebufferPixels>(x: Double(c.x) * sx, y: Double(c.y) * sy, width: sx, height: sy))
+      .intersection(framebuffer)
+  }
+  var box = contour.bounds
+  for c in listed where c.value > 0 {
+    let f = footprint(c)
+    guard !f.isEmpty else { continue }
+    if box.isEmpty {
+      box = f
+      continue
+    }
+    let x0 = min(box.x, f.x)
+    let y0 = min(box.y, f.y)
+    box = PixelRect(x: x0, y: y0, width: max(box.maxX, f.maxX) - x0, height: max(box.maxY, f.maxY) - y0)
+  }
+  var values = [Double](repeating: 0, count: box.width * box.height)
+  for y in contour.bounds.y..<contour.bounds.maxY {
+    for x in contour.bounds.x..<contour.bounds.maxX {
+      values[(y - box.y) * box.width + (x - box.x)] = contour.value(x: x, y: y)
+    }
+  }
+  for c in listed {
+    let difference = c.value - exact.value(x: c.x, y: c.y)
+    guard difference != 0 else { continue }
+    let x0 = Double(c.x) * sx
+    let y0 = Double(c.y) * sy
+    let f = footprint(c).intersection(box)
+    guard !f.isEmpty else { continue }
+    for y in f.y..<f.maxY {
+      let h = min(y0 + sy, Double(y + 1)) - max(y0, Double(y))
+      for x in f.x..<f.maxX {
+        let w = min(x0 + sx, Double(x + 1)) - max(x0, Double(x))
+        if w > 0 && h > 0 { values[(y - box.y) * box.width + (x - box.x)] += difference * w * h }
+      }
+    }
+  }
+  var parameters = contour.derivation.parameters
+  parameters["measuredPixels"] = .integer(listed.count)
+  return CoverageRaster(
+    bounds: box, values: values.map { min(1, max(0, $0)) }, native: contour.native,
+    derivation: Derivation(profile: profile, operation: "coverage-raster/1", parameters: parameters))
+}
+
+/// The coverage of `mode`'s framebuffer as an 8-bit greyscale PNG.
+public struct CoveragePNG: Equatable, Sendable {
+  /// The PNG file: the framebuffer's width and height, one byte per pixel.
+  public let bytes: [UInt8]
+  public let derivation: Derivation
+}
+
+/// The coverage raster of `mode` as a greyscale PNG the size of the framebuffer: each pixel is the coverage times 255,
+/// rounded, so 0 is uncovered and 255 fully covered, and every pixel outside the raster's bounds is 0. The value is
+/// data, not a colour. The bytes are those of `GreyscalePNG.encode`, the same on every platform.
+///
+/// Throws what `coverageRaster` throws: a profile with no contour has no picture.
+public func coveragePNG(_ profile: Profile, mode: DisplayMode) throws -> CoveragePNG {
+  let raster = try coverageRaster(profile, mode: mode)
+  var levels = [UInt8](repeating: 0, count: mode.width * mode.height)
+  let b = raster.bounds
+  let alpha = raster.alpha.bytes
+  for y in b.y..<b.maxY {
+    for x in b.x..<b.maxX { levels[y * mode.width + x] = alpha[(y - b.y) * b.width + (x - b.x)] }
+  }
+  return CoveragePNG(
+    bytes: GreyscalePNG.encode(width: mode.width, height: mode.height, levels: levels),
+    derivation: Derivation(
+      profile: profile, operation: "coverage-png/1",
+      parameters: ["framebufferWidth": .integer(mode.width), "framebufferHeight": .integer(mode.height)]))
+}
+
+/// The contour alone rasterised by exact area onto the framebuffer of `mode`, whatever coverage the profile lists.
+func contourRaster(_ profile: Profile, mode: DisplayMode) throws -> CoverageRaster {
   try requireSealed(profile)
+  try requireContour(profile)
   let sx = Double(mode.width) / Double(profile.key.panelWidth)
   let sy = Double(mode.height) / Double(profile.key.panelHeight)
   let toFramebuffer = Transform<PanelPixels, FramebufferPixels>.scale(sx, sy)
@@ -77,11 +165,11 @@ public struct RowSpans: Equatable, Sendable {
   public let derivation: Derivation
 }
 
-/// The profile as row spans in panel pixels. Each row must be one run of covered pixels around a fully covered
+/// The profile's contour as row spans in panel pixels; listed measured coverage does not enter. Each row must be one run of covered pixels around a fully covered
 /// column (for the bottom row, a column covered as fully as any in the row); otherwise the row has no span form and
 /// this throws.
 public func rowSpans(_ profile: Profile) throws -> RowSpans {
-  let raster = try coverageRaster(
+  let raster = try contourRaster(
     profile, mode: DisplayMode(width: profile.key.panelWidth, height: profile.key.panelHeight))
   let b = raster.bounds
   var rows: [RowSpan] = []
@@ -117,6 +205,7 @@ public struct SVGPath: Equatable, Sendable {
 /// The contour as an SVG path in panel pixels, coordinates at 0.001 px.
 public func svgPath(_ profile: Profile) throws -> SVGPath {
   try requireSealed(profile)
+  try requireContour(profile)
   var d = ""
   for (i, v) in profile.contour.enumerated() {
     d += (i == 0 ? "M" : " L") + " " + (try fixedDecimal(v.x)) + " " + (try fixedDecimal(v.y))

@@ -25,10 +25,11 @@ private func display(
     geometry: geometry)
 }
 
-private func session(replaces: Bool = false) -> FitSession {
+private func session(replaces: Bool = false, unread: Bool = false) -> FitSession {
   let start = HandFit.start(
     panelWidth: 3024, panelHeight: 1964, reported: Rect(x: 665, y: 0, width: 185, height: 32), scale: 2)
-  return FitSession(reported: Rect(x: 1330, y: 0, width: 370, height: 64), start: start, replacesSeed: replaces)
+  return FitSession(
+    reported: Rect(x: 1330, y: 0, width: 370, height: 64), start: start, replacesSeed: replaces, seedUnread: unread)
 }
 
 @Suite struct DisplayVerdictTests {
@@ -135,8 +136,8 @@ private func session(replaces: Bool = false) -> FitSession {
   }
 
   /// Steps a session to `stage` with a few edits, as a person would.
-  func staged(_ stage: Stage) -> FitSession {
-    var s = session(replaces: true)
+  func staged(_ stage: Stage, unread: Bool = false) -> FitSession {
+    var s = session(replaces: true, unread: unread)
     _ = s.press(.left)
     if stage == .detail {
       for _ in 0..<3 { _ = s.press(.lock) }
@@ -151,9 +152,11 @@ private func session(replaces: Bool = false) -> FitSession {
     return s
   }
 
-  @Test(arguments: [Stage.box, .corners, .shoulders, .detail])
-  @MainActor func theHUDFitsItsCardAndTheWindow(_ stage: Stage) throws {
-    let s = staged(stage)
+  /// The Box stage with an unread seed has the longest detail line, so it is checked too.
+  @Test(arguments: [(Stage.box, false), (.corners, false), (.shoulders, false), (.detail, false), (.box, true)])
+  @MainActor func theHUDFitsItsCardAndTheWindow(_ stage: Stage, unread: Bool) throws {
+    let s = staged(stage, unread: unread)
+    #expect(s.hud.detail.contains("could not be rebuilt") == unread, "\(s.hud.detail)")
     let image = try render(HUDCard(hud: s.hud))
     // 380 pt wide at 2×, plus the 20 pt of padding each side
     #expect(image.width == Int((HUDCard.width + 40) * 2))
@@ -168,7 +171,7 @@ private func session(replaces: Bool = false) -> FitSession {
     // the value, in gold, and the selected chip, in the dots' colour, both drawn
     #expect(try count(image, near: [0xe8, 0x96, 0x2e]) > 100)
     #expect(try count(image, near: [0xf6, 0xc2, 0x7a]) > 100)
-    try snapshot(image, "notchfit-hud-\(stage).png")
+    try snapshot(image, "notchfit-hud-\(stage)\(unread ? "-unread" : "").png")
   }
 
   @Test @MainActor func theReviewCardFitsTheWindow() throws {
@@ -205,7 +208,7 @@ private func session(replaces: Bool = false) -> FitSession {
     try snapshot(image, "notchfit-card-\(edge.tag.replacingOccurrences(of: " ", with: "-")).png")
   }
 
-  @Test @MainActor func theToastIsTheMimeoCard() throws {
+  @Test @MainActor func theToastIsTheSavedCard() throws {
     let toast = SavedToast(model: "Mac17,2", width: 368, depth: 64)
     #expect(toast.detail == "Mac17,2 · hand fit · 368 × 64 px")
     let image = try render(ToastCard(toast: toast))

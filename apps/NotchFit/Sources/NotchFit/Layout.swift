@@ -50,5 +50,16 @@ struct FitLayout {
   }
 
   /// Where the HUD starts, in points from the window's top: 10 pt under the apron.
-  func hudTop(for fit: HandFit) -> Double { (fit.depth + apronPixels) / scale + Self.hudGap }
+  func hudTop(for fit: HandFit) -> Double { hudTop(bottom: fit.depth) }
+
+  /// The same under a shape whose lower edge is panel row `bottom`: a notch's depth or a hole's bottom.
+  func hudTop(bottom: Double) -> Double { (bottom + apronPixels) / scale + Self.hudGap }
+
+  /// Where a hole's box may lie so that it and its apron stay inside the picture: clear of the window's sides and the
+  /// band's lower edge, and 1 px under the top edge.
+  var holeRegion: PixelRect {
+    let apron = Int(apronPixels.rounded(.up))
+    return PixelRect(
+      x: originX + apron, y: 1, width: max(0, widthPixels - 2 * apron), height: max(0, bandPixels - apron - 1))
+  }
 }

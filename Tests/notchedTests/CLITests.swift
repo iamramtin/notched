@@ -1553,7 +1553,7 @@ private func readFileBytes(_ path: String) throws -> [UInt8] {
   private static let texts = [
     "README.md", "docs/checking.md", "docs/contributing-profiles.md", "docs/reviewing-profiles.md",
     ".github/pull_request_template.md",
-    ".github/ISSUE_TEMPLATE/bug_report.yml", ".github/ISSUE_TEMPLATE/profile.yml",
+    ".github/ISSUE_TEMPLATE/bug_report.yml",
     ".github/ISSUE_TEMPLATE/submit-profile.yml", ".github/ISSUE_TEMPLATE/submit-record.yml",
   ]
 

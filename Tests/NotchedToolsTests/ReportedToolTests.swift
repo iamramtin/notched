@@ -83,7 +83,8 @@ import Testing
     let prefix = "https://github.com/iamramtin/notched/issues/new?template=submit-record.yml&record="
     #expect(url.hasPrefix(prefix) && url.hasSuffix("&version=0.4.0"), "\(url.prefix(120))")
     let encoded = String(url.dropFirst(prefix.count).dropLast("&version=0.4.0".count))
-    #expect(encoded.removingPercentEncoding == String(decoding: try r.fileBytes(), as: UTF8.self))
+    let bytes = String(decoding: try r.fileBytes(), as: UTF8.self)
+    #expect(encoded.removingPercentEncoding == bytes)
     #expect(!encoded.contains(" ") && !encoded.contains("&") && !encoded.contains("\n"))
   }
 

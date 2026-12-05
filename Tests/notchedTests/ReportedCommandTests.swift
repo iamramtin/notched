@@ -273,3 +273,26 @@ private func edited(_ document: JSONValue, _ path: [String], to value: JSONValue
     #expect(doc["reportedRectangle"]?["width"] != nil && doc["os"]?["build"] != nil)
   }
 }
+
+/// A binary copied away from its resource bundle still finds the published profiles and catalogue.
+@Suite struct CopiedBinaryTests {
+  @Test func aCopiedBinaryKnowsThePublishedProfilesAndCatalogue() throws {
+    let dir = try scratch()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let copy = dir.appendingPathComponent("notched")
+    try FileManager.default.copyItem(at: try binary(), to: copy)
+    let process = Process()
+    process.executableURL = copy
+    process.arguments = ["coverage", "--json"]
+    process.currentDirectoryURL = dir
+    let out = Pipe()
+    process.standardOutput = out
+    try process.run()
+    let data = out.fileHandleForReading.readDataToEndOfFile()
+    process.waitUntilExit()
+    let text = String(decoding: data, as: UTF8.self)
+    #expect(process.terminationStatus == 0, "\(text)")
+    #expect(text.contains("Mac17,2-3024x1964-hand-fit-2026-11-07"), "the published profile is counted")
+    #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path) == ["notched"])
+  }
+}

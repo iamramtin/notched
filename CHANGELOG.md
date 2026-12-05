@@ -2,6 +2,8 @@
 
 All notable changes to Notched are listed here, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/). Releases before 0.4.0 are listed by their tags.
 
+Notched is 0.x: a minor release may break callers, and each break is listed under Changed. The supported surface is the command line and MCP contracts (arguments, `--json` documents, and exit statuses) and, from 0.5.0, `ScreenShape`; the other library types carry no promise.
+
 ## 0.4.0
 
 ### Added
@@ -18,7 +20,7 @@ All notable changes to Notched are listed here, newest first. The format follows
 - **`notched release-assets`.** Writes the files a release of the published profiles carries (JSON, SVG outline, coverage PNG, and a digests file per profile, with a `SHA256SUMS`) and checks a written set with `--check`.
 - **CI and release workflows.** `ci.yml` lints, tests, and compares the release files built on Linux and macOS. `release.yml` runs on a tag and attaches one archive and `SHA256SUMS` to a draft release. The archive is named for its platform (`notched-0.4.0-macos-arm64.tar.gz`) and holds `notched` and `notched-mcp`, neither notarised; the quarantine step is in the [README](README.md#install).
 - **Contribution kit.** `CONTRIBUTING.md`, `SECURITY.md`, issue forms for bugs, profiles, and records, and a pull request template.
-- **Documentation.** The documentation was revised for this release. The README has a quick start from install to a check of the Mac's own notch, with the output of the 0.4.0 programs. [`docs/checking.md`](docs/checking.md) is new: the signing certificate, display conditions, the NotchFit and NotchHalo checks and what each misfit means, and the cases of no profile and no notch. It replaces `docs/demo.md`. Every doc opens with its reader. Each command that runs without a signing certificate, the apps, a Mac with a matching profile, or session evidence was run against the 0.4.0 programs; the commands that need those, and the output of a Mac17,2, were not. `scripts/docs-images.sh` regenerates the pictures under `docs/images/`, and the NotchFit and NotchHalo pictures are simulated.
+- **Documentation.** The documentation was revised for this release. The README has a quick start from install to a check of the Mac's own notch, with the output of the 0.4.0 programs. [`docs/checking.md`](docs/checking.md) is new: the signing certificate, display conditions, the NotchFit and NotchHalo checks and what each misfit means, and the cases of no profile and no notch. It replaces `docs/demo.md`. Every doc opens with its reader. The commands that write or print something and need no signing certificate, app, Mac with a matching profile, or session evidence were run against the 0.4.0 programs. Not run: the commands that need those, the output of a Mac17,2, the read-only lines (`security find-identity`, `git diff`, docker, `claude mcp add`), and the release archive lines, which ran only on a simulated archive. `scripts/docs-images.sh` regenerates the pictures under `docs/images/`, and the NotchFit and NotchHalo pictures are simulated.
 
 ### Changed
 
@@ -53,4 +55,4 @@ Each change below alters what an existing caller sees.
 - **Catalogue sources.** Every catalogue source has an address, and the schema requires it. Four sources whose pages did not state the values cited for them were removed, with the values they alone supported. The `hole` kind of the four PROLED models rests on one review, and the panel of the two 16-inch PROLED models on one review. Four sources have no quote.
 - **Hole displays that report no notch.** NotchFit, the Measure probe and `Notch` need a display on which macOS reports a notch, so a hole display that reports none cannot be fitted, measured or given an outline by `Notch.builtIn()`. Whether macOS reports one on the catalogued hole displays has not been checked.
 - **No display.** The `display` error of `notched report` and `get_reported_geometry` on a Mac with no active built-in display is not checked on such a Mac.
-- **Workflows.** `ci.yml` and `release.yml` have not been run on GitHub.
+- **Workflows.** `ci.yml` and `release.yml` have run on GitHub, and `release.yml` published 0.4.0.

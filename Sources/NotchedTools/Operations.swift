@@ -36,7 +36,8 @@ public enum Operations {
     guard let p = mostTrusted(matches) else {
       throw NotchedError(
         .profile,
-        "no profile file or id \(reference) among the published profiles or in \(directories.isEmpty ? "no directories" : directories.joined(separator: ", "))"
+        "no profile file or id \(reference) among the published profiles"
+          + (directories.isEmpty ? "" : " or in \(directories.joined(separator: ", "))")
       )
     }
     return p
@@ -221,7 +222,14 @@ public enum Operations {
         if let n = d.fingerprint.reportedNotch {
           line += ", reported rectangle \(n.width)×\(n.height) pt at (\(n.x), \(n.y))"
         }
-        for m in matchingProfiles(for: d.key, in: profiles) { line += "\n  profile \(profileLine(m))" }
+        let matches = matchingProfiles(for: d.key, in: profiles)
+        for m in matches { line += "
+  profile \(profileLine(m))" }
+        if matches.isEmpty {
+          line +=
+            "
+  no published profile for \(k.modelIdentifier); outline falls back to the reported rectangle. Make one: docs/check-a-mac.md"
+        }
         return line
       }.joined(separator: "\n")
     }

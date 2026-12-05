@@ -1,14 +1,15 @@
-// NotchedProfiles: the published profiles, shipped as a resource of this module. Foundation only; builds on Linux.
+// NotchedProfiles: the published profiles, compiled into this module (and also shipped as a resource). Foundation
+// only; builds on Linux.
 import Foundation
 import NotchedCore
 
-/// The profiles published with Notched, from the `Profiles` folder of the module's resource bundle. Each is measured
-/// or better and valid; the tests check every file, so a file that fails validation never ships, and at run time one
-/// would be skipped.
+/// The profiles published with Notched. They are compiled into the library from `scripts/embed-profiles.sh`, so a copied
+/// binary or an app packaged by its own script finds them with no resource bundle. The tests check that every embedded
+/// profile is valid and equals its file, so one that fails validation never ships, and at run time one would be skipped.
 ///
-/// The resource bundle is `Notched_NotchedProfiles.bundle` (`Notched_NotchedProfiles.resources` on Linux). Xcode and
-/// `swift build` put it where it is found; an app packaged by its own script must copy it from the build products into
-/// `Contents/Resources`. When it is missing, `directory` is nil and `all` is empty: nothing traps.
+/// The resource bundle, `Notched_NotchedProfiles.bundle` (`Notched_NotchedProfiles.resources` on Linux), still ships
+/// the same files for tools that read them as files: `directory` is nil when it is not found, and `all` does not
+/// depend on it.
 public enum BundledProfiles {
   /// The resource bundle's file name, as SwiftPM names it.
   #if os(Linux)
@@ -54,9 +55,11 @@ public enum BundledProfiles {
   /// The folder of published profiles inside the module's resource bundle; nil when the bundle is not found.
   public static let directory: URL? = directory(searching: candidates)
 
-  /// Every published profile, in file name order; empty when the resource bundle is not found. Read once, on first
-  /// use.
-  public static let all: [Profile] = directory.map { validProfiles(in: $0.path) } ?? []
+  /// Every published profile, in file name order, from the compiled-in copy. Decoded once, on first use.
+  public static let all: [Profile] = embeddedProfileFiles.compactMap {
+    guard let report = try? validateProfile(bytes: Array(($0.text + "\n").utf8)), report.ok else { return nil }
+    return report.profile
+  }
 
   /// The published profile for the display with `key`: the most trusted, then the most recently measured; nil when
   /// none is published for it.

@@ -62,15 +62,7 @@ Not run: the workflows on GitHub, the artifact uploads and downloads, `gh releas
 
 `apps/Measure/scripts/build-app.sh` and `apps/NotchFit/scripts/build-app.sh` sign each app with a stable identity from `NOTCHED_SIGN_IDENTITY` and the Hardened Runtime, and never ad hoc. The identity is a certificate made once; [`docs/checking.md`](docs/checking.md#one-time-setup) walks through making and checking it. Both apps need no permissions, and neither captures the screen. Build and open each from its folder:
 
-```sh
-(cd apps/Measure && NOTCHED_SIGN_IDENTITY="Notched Development" sh scripts/build-app.sh)
-open "apps/Measure/build/Notched Measure.app"
-```
-
-```sh
-(cd apps/NotchFit && NOTCHED_SIGN_IDENTITY="Notched Development" sh scripts/build-app.sh)
-open "apps/NotchFit/build/NotchFit.app"
-```
+[`docs/checking.md`](docs/checking.md#build-notchfit) owns the build commands for both apps ([Notched Measure](docs/checking.md#build-notched-measure)).
 
 Each script refuses to run without `NOTCHED_SIGN_IDENTITY`. NotchFit writes one file under `~/Library/Application Support/Notched Measure/seeds`, and asks once for a handle, which it remembers; `--handle NAME` sets it without asking. `--seeds DIR` reads and writes seeds in `DIR` instead, for trying it out: `open apps/NotchFit/build/NotchFit.app --args --seeds "$(mktemp -d)"`.
 

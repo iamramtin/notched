@@ -59,7 +59,7 @@ One record is kept per mode and OS build. Switch the display to another mode in 
 
 ## Hand fit
 
-Rung 2 makes a seed with NotchFit, which draws a dotted outline over the notch and sets it against the housing by eye. Build and sign it ([Signing the apps](../CONTRIBUTING.md#signing-the-apps)), then follow [`checking.md`](checking.md#on-a-mac-with-no-profile-yet), with the details in [`measuring.md`](measuring.md#the-seed). NotchFit asks once for a handle and saves the seed as `seeds/<model>-<width>x<height>.json` under `~/Library/Application Support/Notched Measure`, or a hole fit as `seeds/<model>-<width>x<height>.hole.json`.
+Rung 2 makes a seed with NotchFit, which draws a dotted outline over the notch and sets it against the housing by eye. Build and sign it ([Build NotchFit](checking.md#build-notchfit)), then follow [`checking.md`](checking.md#on-a-mac-with-no-profile-yet), with the details in [`measuring.md`](measuring.md#the-seed). NotchFit asks once for a handle and saves the seed as `seeds/<model>-<width>x<height>.json` under `~/Library/Application Support/Notched Measure`, or a hole fit as `seeds/<model>-<width>x<height>.hole.json`.
 
 ```sh
 notched validate seed.json

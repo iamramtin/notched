@@ -61,7 +61,7 @@ notched identify
 Built-in Retina Display (1, main): Mac15,13, panel 2880×1864, vendor 1552, product 41045, mode 2880×1864, reported rectangle 156.0×28.0 pt at (642.0, 0.0)
 ```
 
-Under the display line, each published profile for the Mac is listed with its status, most trusted first. This Mac has none. On a Mac17,2, the 14-inch MacBook Pro (M5), the published seed is listed as `  profile Mac17,2-3024x1964-hand-fit-2026-11-07: seed (not authoritative)`. `notched report` prints what macOS reports in full, and the [README](../README.md#this-machine) describes the fields.
+Under the display line, each published profile for the Mac is listed with its status, most trusted first. The example Mac, a Mac15,13, has none. On a Mac17,2, the 14-inch MacBook Pro (M5), the published seed is listed as `  profile Mac17,2-3024x1964-hand-fit-2026-11-07: seed (not authoritative)`. `notched report` prints what macOS reports in full, and the [README](../README.md#this-machine) describes the fields.
 
 ## This notch against its profile
 
@@ -71,7 +71,7 @@ notched compare Mac17,2-3024x1964-hand-fit-2026-11-07
 
 On a Mac17,2 the command reads the Mac's own record and the profile, and prints the difference for each edge: `left`, `top`, `right`, `bottom`, `width`, and `height`. Each is the profile's edge minus the record's, in panel pixels, with x to the right and y down. A positive `right` means the profile reaches further right than the rectangle macOS reports, and a positive `bottom` means it reaches lower. [Recipes](recipes.md#how-does-a-profile-compare-with-what-macos-reports) shows the full output.
 
-On a Mac of another panel the command refuses and exits 2. On this Mac, a Mac15,13, the profile of the Mac17,2 is refused with:
+On a Mac of another panel the command refuses and exits 2. On the example Mac, a Mac15,13, the profile of the Mac17,2 is refused with:
 
 ```
 notched: profile Mac17,2-3024x1964-hand-fit-2026-11-07 is for model Mac17,2, panel 3024×1964, vendor 1552, product 41052; record reported-Mac15,13-2880x1864-25F84-2880x1864-1440x932-60hz is for model Mac15,13, panel 2880×1864, vendor 1552, product 41045

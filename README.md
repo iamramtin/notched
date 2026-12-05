@@ -198,7 +198,7 @@ vectors/profile-synthetic-seed.json: valid, status seed
 
 `notched identify` lists under a display each published profile for it, most trusted first. A Mac with none, like the Mac in these examples, can make a first seed with NotchFit: [`docs/checking.md`](docs/checking.md#on-a-mac-with-no-profile-yet) walks through it and saves the seed to the real seeds folder. On a Mac with a published profile, `notched compare` sets that profile's box against the rectangle this Mac reports, edge by edge, in panel pixels:
 
-`notched compare` takes a profile id or a profile file path ([which commands take which](docs/agents.md#profile-id-or-file-path)). The usage is `notched compare PROFILE_ID`, where `PROFILE_ID` is a placeholder for an id that `identify` lists under the display, never a literal id. The published profile, a hand-fit seed for a Mac17,2, has a real id. The Mac in these examples (a Mac15,13) has no profile listed, and the profile of another panel is refused:
+`notched compare` takes a profile id or a profile file path ([which commands take which](docs/agents.md#profile-id-or-file-path)). The usage is `notched compare <profile>`, where `<profile>` is a placeholder for an id that `identify` lists under the display, never a literal id. The published profile, a hand-fit seed for a Mac17,2, has a real id. The Mac in these examples (a Mac15,13) has no profile listed, and the profile of another panel is refused:
 
 ```sh
 notched compare Mac17,2-3024x1964-hand-fit-2026-11-07

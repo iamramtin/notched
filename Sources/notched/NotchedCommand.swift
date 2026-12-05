@@ -72,7 +72,7 @@ func fail(_ e: NotchedError, json: Bool) -> Never {
   if json {
     printJSON(e.json)
   } else {
-    FileHandle.standardError.write(Data("notched: \(e.message)\n".utf8))
+    FileHandle.standardError.write(Data("notched: \(e.brief ?? e.message)\n".utf8))
   }
   exit(e.exitStatus)
 }

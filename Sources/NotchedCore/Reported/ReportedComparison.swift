@@ -27,7 +27,10 @@ public struct ReportedComparison: Equatable, Sendable {
     guard profile.key == record.key else {
       throw NotchedError(
         .usage,
-        "profile \(profile.id) is for \(Self.describe(profile.key)); record \(record.id) is for \(Self.describe(record.key))"
+        "profile \(profile.id) is for \(Self.describe(profile.key)); record \(record.id) is for \(Self.describe(record.key))",
+        brief:
+          "profile \(profile.id) is for \(profile.key.modelIdentifier), panel \(profile.key.panelWidth)×\(profile.key.panelHeight); "
+          + "this display is \(record.key.modelIdentifier), panel \(record.key.panelWidth)×\(record.key.panelHeight)"
       )
     }
     guard let rectangle = record.cutoutRectangle else {

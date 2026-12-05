@@ -82,7 +82,7 @@ On a Mac17,2 the command reads the Mac's own record and the profile, and prints 
 On a Mac of another panel the command refuses and exits 2. On the example Mac, a Mac15,13, the profile of the Mac17,2 is refused with:
 
 ```
-notched: profile Mac17,2-3024x1964-hand-fit-2026-11-07 is for model Mac17,2, panel 3024×1964, vendor 1552, product 41052; record reported-Mac15,13-2880x1864-25F84-2880x1864-1440x932-60hz is for model Mac15,13, panel 2880×1864, vendor 1552, product 41045
+notched: profile Mac17,2-3024x1964-hand-fit-2026-11-07 is for Mac17,2, panel 3024×1964; this display is Mac15,13, panel 2880×1864
 ```
 
 A difference is expected and is not a fault. The command compares two different things: a rectangle macOS reports in points, and an outline fitted to the housing's real corners, so the two need not agree. The top edge, the bottom edge, and the height can match, because the hand fit starts at the depth macOS reports; the sides and the shape differ, because the rectangle has square corners and a notch's are rounded. Which edges differ, and by how much, depends on the Mac and the profile. The command prints figures, never a verdict, and exits 0 whatever they are, so a script reads the numbers and decides. A profile is a claim about the display, and its `status` says how far to trust it.

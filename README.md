@@ -222,13 +222,7 @@ With a matching profile it prints the difference per edge, profile minus record,
 
 ### See the outline on screen
 
-NotchFit draws a dotted outline over the notch, and NotchHalo draws a ring round it. NotchFit needs the notch's display at its default size ([display conditions](docs/checking.md#display-conditions)). NotchFit is signed with a certificate made once: [`docs/checking.md`](docs/checking.md#one-time-setup) walks through creating it, and then the build is:
-
-```sh
-(cd apps/NotchFit && NOTCHED_SIGN_IDENTITY="Notched Development" sh scripts/build-app.sh)
-```
-
-`Notched Development` is the certificate's name from that walkthrough. Use the name of the certificate that was made when it differs.
+NotchFit draws a dotted outline over the notch, and NotchHalo draws a ring round it. NotchFit needs the notch's display at its default size ([display conditions](docs/checking.md#display-conditions)). NotchFit is signed with a certificate made once: [`docs/checking.md`](docs/checking.md#one-time-setup) walks through creating it, and [Build NotchFit](docs/checking.md#build-notchfit) has the build command.
 
 The build script refuses to run without the identity, and this step stops there on a Mac without the certificate. With the signed NotchFit built, open it with seeds going to a temporary folder:
 
@@ -251,12 +245,7 @@ A good fit has dots touching the housing all the way round, no dot vanishing, an
 
 ### Measure it properly
 
-A hand fit gives a `seed`. A measured profile comes from Notched Measure: one session of about 90 minutes in a dark room, under the [display conditions](docs/checking.md#display-conditions). A session exports no higher than `seed` until one close-up photo of the panel's subpixels has verified the layout. The app is signed like NotchFit, with the same certificate:
-
-```sh
-(cd apps/Measure && NOTCHED_SIGN_IDENTITY="Notched Development" sh scripts/build-app.sh)
-open "apps/Measure/build/Notched Measure.app"
-```
+A hand fit gives a `seed`. A measured profile comes from Notched Measure: one session of about 90 minutes in a dark room, under the [display conditions](docs/checking.md#display-conditions). A session exports no higher than `seed` until one close-up photo of the panel's subpixels has verified the layout. The app is signed like NotchFit, with the same certificate; [Build Notched Measure](docs/checking.md#build-notched-measure) has the command.
 
 [`docs/measuring.md`](docs/measuring.md) covers the session, which keeps its files, the seeds included, in `~/Library/Application Support/Notched Measure`.
 

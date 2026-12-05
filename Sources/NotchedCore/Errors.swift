@@ -9,11 +9,16 @@ public enum ErrorCode: String, Sendable, CaseIterable {
 public struct NotchedError: Error, Equatable, Sendable, CustomStringConvertible {
   public let code: ErrorCode
   public let message: String
+  /// A shorter text for a terminal, when `message` carries more than a person needs; `--json` keeps `message`.
+  public let brief: String?
 
-  public init(_ code: ErrorCode, _ message: String) {
+  public init(_ code: ErrorCode, _ message: String, brief: String? = nil) {
     self.code = code
     self.message = message
+    self.brief = brief
   }
+
+  public static func == (a: NotchedError, b: NotchedError) -> Bool { a.code == b.code && a.message == b.message }
 
   public var description: String { message }
 

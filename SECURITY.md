@@ -14,7 +14,7 @@ Notched runs locally, makes no network requests, and needs no permissions: it re
 - **Evidence and logs.** `notched reduce` reads observer trial logs, session files, and 16-bit TIFF, PNG, or PFM images. JPEG and HEIC are refused.
 - **MCP tool arguments.** `notched-mcp` takes the same arguments as the command line, over standard input and output.
 
-Notched Measure and NotchFit write files only under `~/Library/Application Support/Notched Measure` and `~/Library/Application Support/Notched`, or under the folder `--seeds DIR` names for NotchFit. Both keep the contributor's handle, which is never a real name, in the app's own preferences.
+Notched Measure and NotchFit write files only under `~/Library/Application Support/Notched Measure` and `~/Library/Application Support/Notched`, or under the folder `--seeds DIR` names for NotchFit. Both keep the contributor's handle in the app's own preferences. Each asks for a handle, not a real name, but cannot enforce that, so a contributor chooses one that is not a real name.
 
 ## Supported versions
 

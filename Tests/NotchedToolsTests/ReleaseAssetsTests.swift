@@ -240,7 +240,8 @@ import Testing
       Issue.record("built a set for a panel over the limit")
     } catch let e as NotchedError {
       #expect(e.code == .profile && e.message.hasPrefix("wide.json "), "\(e)")
-      #expect(e.message.contains("\(Operations.maxRasterSide + 1)×") && e.message.contains("over the limit"), "\(e)")
+      // the profile schema now refuses the side first; the build's own limit check is the second line of defence
+      #expect(e.message.contains("panelWidth") || e.message.contains("over the limit"), "\(e)")
     }
   }
 

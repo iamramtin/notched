@@ -8,7 +8,7 @@ The commands assume `notched` is installed ([README](../README.md#install)) and 
 
 NotchFit is signed with a stable certificate, and so is Notched Measure. Neither app needs a permission: they draw on the screen and read display facts, and never capture the screen. The build scripts refuse to sign ad hoc, because an ad-hoc signature changes with every build and macOS keys an app's settings to its signature.
 
-Use an Apple Development certificate if there is one. Otherwise create a self-signed one, once:
+Run `security find-identity -v -p codesigning` first. The build scripts sign with whichever identity `NOTCHED_SIGN_IDENTITY` names, so any listed code-signing identity works, and the name is the quoted text on its line, in full (for an Apple Development certificate, `Apple Development: Name (ID)`). Use one that stays the same between builds and is not tied to other work: an identity a team rotates or revokes breaks the app's remembered settings. If the listing holds only identities made for something else, or none, create a self-signed one, once. It is listed by the same command once created; if the line is missing, check that it was made in the login keychain and that the command is run again in a new shell (the time a new certificate takes to appear has not been measured):
 
 1. Open Keychain Access, then Keychain Access > Certificate Assistant > Create a Certificate.
 2. Name it `Notched Development`, choose Identity Type "Self-Signed Root" and Certificate Type "Code Signing", and create it.

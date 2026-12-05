@@ -2,6 +2,9 @@
 // run, no path, no host data: the same inputs always give the same bytes.
 
 extension ModelCoverage {
+  /// The publisher whose pages count as first-hand: a value cited only to another single source is marked unverified.
+  public static let firstPartyPublisher = "Apple Support"
+
   /// The coverage as a Markdown document.
   public var markdown: String {
     // The schema refuses line breaks in text fields; a catalogue built in code is held to the same line here.
@@ -17,7 +20,13 @@ extension ModelCoverage {
     func number(_ id: String) -> String {
       "[\((catalogue.sources.firstIndex { $0.id == id } ?? -1) + 1)]"
     }
-    func refs(_ label: String, _ ids: [String]) -> String { "\(label) " + ids.map(number).joined(separator: ", ") }
+    // A value that rests on one source other than Apple's own pages is marked: one review is not a verification.
+    func refs(_ label: String, _ ids: [String]) -> String {
+      let text = "\(label) " + ids.map(number).joined(separator: ", ")
+      let publisher = ids.count == 1 ? catalogue.source(ids[0])?.publisher : nil
+      guard let publisher, publisher != ModelCoverage.firstPartyPublisher else { return text }
+      return text + " (unverified)"
+    }
     func profileCells(_ p: ProfileSummary?) -> [String] {
       guard let p else { return ["none", "-", "-"] }
       return ["`\(p.id)` (\(p.status.rawValue))", p.scope.rawValue, p.kind.rawValue]
@@ -54,7 +63,8 @@ extension ModelCoverage {
       "",
       "Panel (catalogue) and Expected kind are documentary: they come from the cited sources, are absent where no "
         + "source gives them (`not sourced`), and decide nothing about geometry. Expected kind `none` is a source "
-        + "stating that the display has no cut-out.",
+        + "stating that the display has no cut-out. In Sources, `(unverified)` marks a value that rests on one source "
+        + "other than Apple Support.",
       "",
       "Records, OS builds, and Modes count distinct record ids, distinct OS builds, and distinct modes among the records "
         + "read for the model. A record holds no device identity, so devices are never counted. Best profile is the most "

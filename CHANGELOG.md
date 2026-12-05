@@ -53,4 +53,4 @@ Each change below alters what an existing caller sees.
 - **Catalogue sources.** Every catalogue source has an address, and the schema requires it. Four sources whose pages did not state the values cited for them were removed, with the values they alone supported. The `hole` kind of the four PROLED models rests on one review, and the panel of the two 16-inch PROLED models on one review. Four sources have no quote.
 - **Hole displays that report no notch.** NotchFit, the Measure probe and `Notch` need a display on which macOS reports a notch, so a hole display that reports none cannot be fitted, measured or given an outline by `Notch.builtIn()`. Whether macOS reports one on the catalogued hole displays has not been checked.
 - **No display.** The `display` error of `notched report` and `get_reported_geometry` on a Mac with no active built-in display is not checked on such a Mac.
-- **Workflows.** `ci.yml` and `release.yml` have not been run on GitHub.
+- **Workflows.** `ci.yml` and `release.yml` have run on GitHub, and `release.yml` published 0.4.0.

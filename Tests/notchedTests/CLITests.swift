@@ -1553,7 +1553,7 @@ private func readFileBytes(_ path: String) throws -> [UInt8] {
   private static let texts = [
     "README.md", "docs/checking.md", "docs/contributing-profiles.md", "docs/reviewing-profiles.md",
     ".github/pull_request_template.md",
-    ".github/ISSUE_TEMPLATE/bug_report.yml", ".github/ISSUE_TEMPLATE/profile.yml",
+    ".github/ISSUE_TEMPLATE/bug_report.yml",
     ".github/ISSUE_TEMPLATE/submit-profile.yml", ".github/ISSUE_TEMPLATE/submit-record.yml",
   ]
 
@@ -1639,5 +1639,16 @@ private func readFileBytes(_ path: String) throws -> [UInt8] {
       }
     }
     #expect(seen >= 40, "only \(seen) commands found")
+  }
+}
+
+/// The unknown-id message names the folders searched only when there are some.
+@Suite struct UnknownProfileMessageTests {
+  @Test func noFolderIsNotNamedAsNoDirectories() throws {
+    let none = try runCLI(["compare", "no-such-profile"])
+    #expect(none.status == 2 || none.status == 1, "\(none.stderr)")
+    #expect(
+      none.stderr.contains("no profile file or id no-such-profile among the published profiles"), "\(none.stderr)")
+    #expect(!none.stderr.contains("no directories"), "\(none.stderr)")
   }
 }

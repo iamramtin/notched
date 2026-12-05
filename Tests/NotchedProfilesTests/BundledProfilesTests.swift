@@ -91,3 +91,26 @@ private func jsonFiles(in folder: URL) throws -> [String] {
     #expect(siblings.contains(BundledProfiles.bundleName), "\(siblings)")
   }
 }
+
+/// The compiled-in copy (`scripts/embed-profiles.sh`) is what `BundledProfiles.all` and `BundledCatalogue` serve.
+@Suite struct EmbeddedDataTests {
+  private let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+    .deletingLastPathComponent().appendingPathComponent("Sources/NotchedProfiles")
+
+  @Test func theEmbeddedProfilesAreTheFilesProfiles() throws {
+    let folder = sources.appendingPathComponent("Profiles")
+    let names = try jsonFiles(in: folder)
+    #expect(!names.isEmpty)
+    let fromFiles = try names.map { try loadProfile(atPath: folder.appendingPathComponent($0).path) }
+    #expect(BundledProfiles.all.count == fromFiles.count, "run scripts/embed-profiles.sh")
+    for (embedded, file) in zip(BundledProfiles.all, fromFiles) {
+      #expect(try embedded.fileBytes() == file.fileBytes(), "\(file.id): run scripts/embed-profiles.sh")
+    }
+  }
+
+  @Test func theEmbeddedCatalogueIsTheFileByteForByte() throws {
+    let file = try Data(contentsOf: sources.appendingPathComponent("Catalogue/models.json"))
+    #expect(BundledCatalogue.bytes == [UInt8](file), "run scripts/embed-profiles.sh")
+    #expect(BundledCatalogue.catalogue != nil)
+  }
+}

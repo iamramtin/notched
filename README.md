@@ -212,7 +212,7 @@ SEEDS=$(mktemp -d)
 open apps/NotchFit/build/NotchFit.app --args --seeds "$SEEDS"
 ```
 
-`--seeds` points NotchFit at a temporary folder, so NotchFit saves nothing to the real seeds folder, `~/Library/Application Support/Notched Measure/seeds`. NotchHalo also reads that folder, and a newer seed there can win over the one in `$SEEDS` ([`docs/checking.md`](docs/checking.md#see-the-outline)). Press ← until the dots meet the housing, then Return to step through the stages ([Box, Corners, Shoulders, and Review](docs/measuring.md#the-seed)) and save. NotchHalo then draws the ring from that seed:
+`--seeds` points NotchFit at a temporary folder, so NotchFit saves nothing to the real seeds folder, `~/Library/Application Support/Notched/seeds`. NotchHalo also reads that folder, and a newer seed there can win over the one in `$SEEDS` ([`docs/checking.md`](docs/checking.md#see-the-outline)). Press ← until the dots meet the housing, then Return to step through the stages ([Box, Corners, Shoulders, and Review](docs/measuring.md#the-seed)) and save. NotchHalo then draws the ring from that seed:
 
 ```sh
 swift run -c release --package-path Examples NotchHalo --profiles "$SEEDS" --allow-seed
@@ -228,7 +228,7 @@ A good fit has dots touching the housing all the way round, no dot vanishing, an
 
 A hand fit gives a `seed`. A measured profile comes from Notched Measure: one session of about 90 minutes in a dark room, under the [display conditions](docs/checking.md#display-conditions). A session exports no higher than `seed` until one close-up photo of the panel's subpixels has verified the layout. The app is signed like NotchFit, with the same certificate; [Build Notched Measure](docs/checking.md#build-notched-measure) has the command.
 
-[`docs/measuring.md`](docs/measuring.md) covers the session, which keeps its files, the seeds included, in `~/Library/Application Support/Notched Measure`.
+[`docs/measuring.md`](docs/measuring.md) covers the session, which keeps its files, its sessions and panel descriptions in `~/Library/Application Support/Notched Measure` and the seeds in `~/Library/Application Support/Notched/seeds`.
 
 ## Where next
 
@@ -343,7 +343,7 @@ Notched is 0.x: a minor release (0.5, 0.6, and so on) may break callers, and eac
 | `NotchFitCore` | macOS, Linux | The logic of a hand fit: parameters, pointer zones, dots, contour, and the seed profile |
 | `NotchedMac` | macOS | Display identification, what macOS reports (`ReportedGeometry.builtIn()`), and `Notch` |
 | `NotchedSwiftUI`, `NotchedAppKit` | macOS | `Shape`, `CGPath`, and `CAShapeLayer` adapters |
-| `notched` | macOS, Linux | The command line: `identify` (macOS only), `doctor` (this Mac, its profile and the next step; exits 4 when no profile matches; macOS, or `--record FILE` anywhere), `show`, `validate`, `target` (draws the frames a camera session photographs), `reduce`, `export`, `release-assets` (the files of a release of the published profiles, and a check of a written set), `design`, `transform`, `validate-shape`, `report` (macOS only), `compare`, and `coverage` (needs `--markdown` or `--json`; which catalogued models have profiles and records; the pixel raster is `export --format coverage`, and `--format coverage-png` writes it as a greyscale picture) |
+| `notched` | macOS, Linux | The command line: `identify` (macOS only), `doctor` (this Mac, its profile and the next step; exits 4 when no profile matches; macOS, or `--record FILE` anywhere), `show`, `validate`, `target` (draws the frames a camera session photographs), `reduce`, `export`, `release-assets` (the files of a release of the published profiles, and a check of a written set), `design`, `transform`, `validate-shape`, `report` (macOS only), `compare`, and `models` (needs `--markdown` or `--json`; formerly `coverage`, which still works for one release; which catalogued models have profiles and records; the pixel raster is `export --format coverage`, and `--format coverage-png` writes it as a greyscale picture) |
 | `notched-mcp` | macOS, Linux | Seven of the operations as an MCP server |
 | Notched Measure | macOS 15 | The measuring app and camera target viewer, in `apps/Measure` |
 | NotchFit | macOS 13 | The hand-fit app, in `apps/NotchFit` |

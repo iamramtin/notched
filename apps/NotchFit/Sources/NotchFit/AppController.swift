@@ -39,7 +39,7 @@ final class AppController {
   private var dismiss: DispatchWorkItem?
 
   /// - Parameter arguments: `--handle NAME` remembers a handle without asking; `--seeds DIR` saves and reads seeds in
-  ///   DIR instead of Notched Measure's folder.
+  ///   DIR instead of the default seeds folder.
   init(arguments: [String]) {
     func value(_ flag: String) -> String? {
       arguments.firstIndex(of: flag).flatMap { $0 + 1 < arguments.count ? arguments[$0 + 1] : nil }
@@ -49,7 +49,8 @@ final class AppController {
       seeds = URL(fileURLWithPath: (dir as NSString).expandingTildeInPath, isDirectory: true)
     } else {
       let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-      seeds = measureSeedsDirectory(applicationSupport: support)
+      _ = try? SeedsFolder.migrate(applicationSupport: support)
+      seeds = seedsDirectory(applicationSupport: support)
     }
   }
 

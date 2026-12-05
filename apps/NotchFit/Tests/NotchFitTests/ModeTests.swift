@@ -120,9 +120,9 @@ private func session() -> FitSession {
     #expect(s.stage == .review)
     let context = ReviewContext(
       display: "Built-in Retina Display · Mac17,2 · 1512 × 982 pt (default size)",
-      seedPath: "~/Library/Application Support/Notched Measure/seeds/Mac17,2-3024x1964.json",
+      seedPath: "~/Library/Application Support/Notched/seeds/Mac17,2-3024x1964.json",
       previousName: "Mac17,2-3024x1964.previous.json",
-      holePath: "~/Library/Application Support/Notched Measure/seeds/Mac17,2-3024x1964.hole.json",
+      holePath: "~/Library/Application Support/Notched/seeds/Mac17,2-3024x1964.hole.json",
       holePreviousName: "Mac17,2-3024x1964.hole.previous.json")
     let image = try render(ReviewCard(session: s, context: context))
     #expect(image.width == Int((ReviewCard.width + 40) * 2))

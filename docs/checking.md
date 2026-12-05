@@ -108,7 +108,7 @@ swift run -c release --package-path Examples NotchHalo --profiles "$SEEDS" --all
 seed · hand fit
 ```
 
-A click or Esc quits. A seed in the real folder, `~/Library/Application Support/Notched Measure/seeds`, is read too, and the newest of equally trusted seeds wins, so it can be the one drawn instead of the one in `$SEEDS`.
+A click or Esc quits. A seed in the real folder, `~/Library/Application Support/Notched/seeds`, is read too, and the newest of equally trusted seeds wins, so it can be the one drawn instead of the one in `$SEEDS`.
 
 ![Simulated: the lower left corner of NotchFit's dotted outline at 8 times its size against a fixed black housing. One pixel too big leaves grey between the dots and the housing, snug has the dots touching it, and one pixel too small hides the dots along the side while the bottom row, at the same depth, still shows.](images/notchfit-dots.png)
 
@@ -133,7 +133,7 @@ The screen's corners are not part of a profile, so neither check says anything a
 
 ## On a Mac with no profile yet
 
-NotchFit makes the first seed. Unlike the check above, this walkthrough saves into the real seeds folder, `~/Library/Application Support/Notched Measure/seeds`, so that the seed is kept. Open NotchFit without `--seeds`:
+NotchFit makes the first seed. Unlike the check above, this walkthrough saves into the real seeds folder, `~/Library/Application Support/Notched/seeds`, so that the seed is kept. Open NotchFit without `--seeds`:
 
 ```sh
 open apps/NotchFit/build/NotchFit.app

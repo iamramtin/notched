@@ -69,8 +69,8 @@ public let reportedGeometrySchemaText = #"""
         "required": ["modelIdentifier", "panelWidth", "panelHeight", "displayVendor", "displayProduct"],
         "properties": {
           "modelIdentifier": { "type": "string", "pattern": "^[A-Za-z]+[0-9]+,[0-9]+$" },
-          "panelWidth": { "type": "integer", "minimum": 1 },
-          "panelHeight": { "type": "integer", "minimum": 1 },
+          "panelWidth": { "type": "integer", "minimum": 1, "maximum": 16384 },
+          "panelHeight": { "type": "integer", "minimum": 1, "maximum": 16384 },
           "displayVendor": { "type": "integer", "minimum": 0 },
           "displayProduct": { "type": "integer", "minimum": 0 }
         }

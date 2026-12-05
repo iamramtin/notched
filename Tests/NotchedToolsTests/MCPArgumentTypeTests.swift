@@ -139,7 +139,8 @@ import Testing
         }
       }
     }
-    #expect(checked == 2 * pinned, "each pinned property was checked with a wrong type and with null")
+    // a literal, not derived from `pinned`: a sweep that skipped a tool would still match a count taken from its own loop
+    #expect(checked == 42, "each of the 21 pinned properties was checked with a wrong type and with null")
   }
 
   @Test func anUnknownArgumentIsIgnored() throws {

@@ -59,7 +59,7 @@ One record is kept per mode and OS build. Switch the display to another mode in 
 
 ## Hand fit
 
-Rung 2 makes a seed with NotchFit, which draws a dotted outline over the notch and sets it against the housing by eye. Build and sign it ([Signing the apps](../CONTRIBUTING.md#signing-the-apps)), then follow [`checking.md`](checking.md#on-a-mac-with-no-profile-yet), with the details in [`measuring.md`](measuring.md#the-seed). NotchFit asks once for a handle and saves the seed as `seeds/<model>-<width>x<height>.json` under `~/Library/Application Support/Notched Measure`, or a hole fit as `seeds/<model>-<width>x<height>.hole.json`.
+Rung 2 makes a seed with NotchFit, which draws a dotted outline over the notch and sets it against the housing by eye. Build and sign it ([Build NotchFit](checking.md#build-notchfit)), then follow [`checking.md`](checking.md#on-a-mac-with-no-profile-yet), with the details in [`measuring.md`](measuring.md#the-seed). NotchFit asks once for a handle and saves the seed as `seeds/<model>-<width>x<height>.json` under `~/Library/Application Support/Notched Measure`, or a hole fit as `seeds/<model>-<width>x<height>.hole.json`.
 
 ```sh
 notched validate seed.json
@@ -181,7 +181,7 @@ A profile never contains a serial number, a host name, a file path, a real name,
 
 ## Submit
 
-A record goes in as a pull request that adds `records/<id>.json`, or through the "Submit a reported record" issue form for a contributor without git: the maintainer commits the pasted bytes and validates them again. A profile goes in as a pull request that adds one file to `Sources/NotchedProfiles/Profiles/`; the "Submit a profile" issue form opens the review for a contributor without git, and the maintainer opens the pull request. A profile is too large for the issue body, which GitHub limits to 65,536 characters (the published hand fit is 215,085 bytes), so the form takes the file as an attachment (renamed to end in `.txt`, or zipped) or a link to a gist, and the digest from the first line of `notched show FILE`. The maintainer runs `notched show` on the downloaded file and compares the digest. The pull request template carries the checklist. A question about a profile that fails validation, or about a measuring session that went wrong, goes in the "Profile or measurement question" issue form.
+A record goes in as a pull request that adds `records/<id>.json`, or through the "Submit a reported record" issue form for a contributor without git: the maintainer commits the pasted bytes and validates them again. A profile goes in as a pull request that adds one file to `Sources/NotchedProfiles/Profiles/`; the "Submit a profile" issue form opens the review for a contributor without git, and the maintainer opens the pull request. A profile is too large for the issue body, which GitHub limits to 65,536 characters (the published hand fit is 215,085 bytes), so the form takes the file as an attachment (renamed to end in `.txt`, or zipped) or a link to a gist, and the digest from the first line of `notched show FILE`. The maintainer runs `notched show` on the downloaded file and compares the digest. The pull request template carries the checklist. A question about a profile that fails validation, or about a measuring session that went wrong, goes in the "Bug report" issue form, with "A profile that fails validation" or "A measuring session or a NotchFit hand fit" chosen.
 
 Before opening either:
 

@@ -25,7 +25,7 @@ struct NotchedCommand: ParsableCommand {
     groupedSubcommands: [
       CommandGroup(
         name: "Everyday",
-        subcommands: [Identify.self, Report.self, Compare.self, Show.self, Validate.self, Export.self]),
+        subcommands: [Identify.self, Doctor.self, Report.self, Compare.self, Show.self, Validate.self, Export.self]),
       CommandGroup(name: "Design", subcommands: [Design.self, TransformPoints.self, ValidateShape.self]),
       CommandGroup(name: "Measuring", subcommands: [Target.self, Reduce.self]),
       CommandGroup(name: "Maintenance", subcommands: [Models.self, ReleaseAssetsCommand.self, Mcp.self]),
@@ -130,6 +130,30 @@ struct Identify: ParsableCommand {
     #else
       throw NotchedError(.display, "identify reads displays through macOS; it is not available on this platform")
     #endif
+  }
+}
+
+struct Doctor: ParsableCommand {
+  static let configuration = CommandConfiguration(
+    abstract: "Say which profile applies to this Mac, what its status is good for, and the one next step.",
+    discussion: """
+      Prints this Mac (model, panel, macOS), the most trusted profile for the built-in display and its status in \
+      plain words, what that status is good for, and one next step. Exits 0 when a profile matches and 4 when none \
+      does; the report is printed either way. --record reads a reported-geometry record file instead of this Mac's own \
+      display, so the command also runs where macOS is not available.
+      """)
+
+  @Option(help: "A reported-geometry record file; the built-in display's record when omitted (macOS).") var record:
+    String?
+  @Option(help: "A directory of profiles to match against, besides the published ones.") var profiles: String?
+  @Flag(help: "Print JSON.") var json = false
+
+  func run() throws {
+    let r =
+      try record.map(Operations.loadRecord) ?? MainActor.assumeIsolated { try Operations.reportedGeometryRecord() }
+    let report = Operations.doctor(record: r, profiles: Operations.profiles(in: profiles.map { [$0] } ?? []))
+    if json { printJSON(report.json) } else { print(report.text) }
+    if report.exitStatus != 0 { terminate(report.exitStatus) }
   }
 }
 

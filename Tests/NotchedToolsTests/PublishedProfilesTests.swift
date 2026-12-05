@@ -91,7 +91,7 @@ private func promoted(to status: ProfileStatus, id: String, date: String = "2026
       #expect(throws: NotchedError.self) { try Operations.builtInProfile(Array(facts.dropFirst()), profiles: [seed]) }
     }
 
-    /// `identify` lists each display's profiles most trusted first, and nothing under a display without one.
+    /// `identify` lists each display's profiles most trusted first, and a next step under a display without one.
     @Test func identifyListsTheMostTrustedFirst() throws {
       let seed = try loadProfile(atPath: seedVector)
       let older = try promoted(to: .measured, id: "synthetic-older", date: "2026-01-01")
@@ -104,10 +104,11 @@ private func promoted(to status: ProfileStatus, id: String, date: String = "2026
             profile synthetic-older: measured
             profile synthetic-seed: seed (not authoritative)
           External (2): external, panel 3024×1964, vendor 1, product 2, mode 3024×1964
+            no published profile for external; outline falls back to the reported rectangle. Make one: docs/check-a-mac.md
           """)
       #expect(
         try Operations.identifyText(facts, profiles: [])
-          == "Built-in (1, main): Test1,1, panel 3024×1964, vendor 1552, product 41227, mode 3024×1964, reported rectangle 184.0×32.0 pt at (664.0, 0.0)\nExternal (2): external, panel 3024×1964, vendor 1, product 2, mode 3024×1964"
+          == "Built-in (1, main): Test1,1, panel 3024×1964, vendor 1552, product 41227, mode 3024×1964, reported rectangle 184.0×32.0 pt at (664.0, 0.0)\n  no published profile for Test1,1; outline falls back to the reported rectangle. Make one: docs/check-a-mac.md\nExternal (2): external, panel 3024×1964, vendor 1, product 2, mode 3024×1964\n  no published profile for external; outline falls back to the reported rectangle. Make one: docs/check-a-mac.md"
       )
       #expect(throws: NotchedError.self) { try Operations.identifyText([], profiles: [seed]) }
     }

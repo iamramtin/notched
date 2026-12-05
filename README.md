@@ -96,7 +96,7 @@ notched identify
 Built-in Retina Display (1, main): Mac15,13, panel 2880×1864, vendor 1552, product 41045, mode 2880×1864, reported rectangle 156.0×28.0 pt at (642.0, 0.0)
 ```
 
-Under the display line, `identify` lists each published profile for the Mac, for example `  profile Mac17,2-3024x1964-hand-fit-2026-11-07: seed (not authoritative)`. The Mac in these examples (a Mac15,13) prints only the display line, which means no published profile matches it.
+Under the display line, `identify` lists each published profile for the Mac, for example `  profile Mac17,2-3024x1964-hand-fit-2026-11-07: seed (not authoritative)`. The Mac in these examples (a Mac15,13) prints a line `no published profile for Mac15,13; outline falls back to the reported rectangle. Make one: docs/check-a-mac.md` instead, which means no published profile matches it.
 
 A Mac with no notch lists its display without a reported rectangle: [`docs/checking.md`](docs/checking.md#on-a-mac-with-no-notch) shows what each tool prints there.
 
@@ -205,7 +205,7 @@ notched compare Mac17,2-3024x1964-hand-fit-2026-11-07
 ```
 
 ```
-notched: profile Mac17,2-3024x1964-hand-fit-2026-11-07 is for model Mac17,2, panel 3024×1964, vendor 1552, product 41052; record reported-Mac15,13-2880x1864-25F84-2880x1864-1440x932-60hz is for model Mac15,13, panel 2880×1864, vendor 1552, product 41045
+notched: profile Mac17,2-3024x1964-hand-fit-2026-11-07 is for Mac17,2, panel 3024×1964; this display is Mac15,13, panel 2880×1864
 ```
 
 The command exits with status 2 in that case. An id that matches no published profile and no file exits with status 1:

@@ -221,8 +221,13 @@ public enum Operations {
         if let n = d.fingerprint.reportedNotch {
           line += ", reported rectangle \(n.width)×\(n.height) pt at (\(n.x), \(n.y))"
         }
-        for m in byTrust(profiles.filter { $0.key == d.key }) {
+        let matches = byTrust(profiles.filter { $0.key == d.key })
+        for m in matches {
           line += "\n  profile \(m.id): \(m.status.rawValue)\(m.status.isAuthoritative ? "" : " (not authoritative)")"
+        }
+        if matches.isEmpty {
+          line +=
+            "\n  no published profile for \(k.modelIdentifier); outline falls back to the reported rectangle. Make one: docs/check-a-mac.md"
         }
         return line
       }.joined(separator: "\n")

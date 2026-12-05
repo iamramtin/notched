@@ -237,7 +237,7 @@ SEEDS=$(mktemp -d)
 open apps/NotchFit/build/NotchFit.app --args --seeds "$SEEDS"
 ```
 
-`--seeds` points NotchFit at a temporary folder, so NotchFit saves nothing to the real seeds folder, `~/Library/Application Support/Notched Measure/seeds`. NotchHalo also reads that folder, and a newer seed there can win over the one in `$SEEDS` ([`docs/checking.md`](docs/checking.md#see-the-outline)). Press ← until the dots meet the housing, then Return to step through the stages ([Box, Corners, Shoulders, and Review](docs/measuring.md#the-seed)) and save. NotchHalo then draws the ring from that seed:
+`--seeds` points NotchFit at a temporary folder, so NotchFit saves nothing to the real seeds folder, `~/Library/Application Support/Notched/seeds`. NotchHalo also reads that folder, and a newer seed there can win over the one in `$SEEDS` ([`docs/checking.md`](docs/checking.md#see-the-outline)). Press ← until the dots meet the housing, then Return to step through the stages ([Box, Corners, Shoulders, and Review](docs/measuring.md#the-seed)) and save. NotchHalo then draws the ring from that seed:
 
 ```sh
 swift run -c release --package-path Examples NotchHalo --profiles "$SEEDS" --allow-seed
@@ -258,7 +258,7 @@ A hand fit gives a `seed`. A measured profile comes from Notched Measure: one se
 open "apps/Measure/build/Notched Measure.app"
 ```
 
-[`docs/measuring.md`](docs/measuring.md) covers the session, which keeps its files, the seeds included, in `~/Library/Application Support/Notched Measure`.
+[`docs/measuring.md`](docs/measuring.md) covers the session, which keeps its files, its sessions and panel descriptions in `~/Library/Application Support/Notched Measure` and the seeds in `~/Library/Application Support/Notched/seeds`.
 
 ## Where next
 

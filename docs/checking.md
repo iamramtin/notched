@@ -20,6 +20,14 @@ Use an Apple Development certificate if there is one. Otherwise create a self-si
 
    The listing has a numbered line with the certificate's hash and `"Notched Development"` in quotes, and ends with the number of valid identities found.
 
+To remove the certificate and its key later, once neither app is built any more:
+
+```sh
+security delete-identity -c "Notched Development"
+```
+
+Apps already built stay signed, and the next build needs a certificate again.
+
 ### Build NotchFit
 
 Build NotchFit with the certificate's name:
@@ -131,7 +139,7 @@ NotchFit makes the first seed. Unlike the check above, this walkthrough saves in
 open apps/NotchFit/build/NotchFit.app
 ```
 
-NotchFit asks once for a handle, which it remembers; `--args --handle NAME` sets it without asking. Fit in four stages ([Measuring](measuring.md#the-seed) names them all, including the optional Detail stage opened from Review):
+NotchFit asks once for a handle, which it remembers in its preferences, the domain `com.iamramtin.notched.fit` (Notched Measure keeps its own, `com.iamramtin.notched.measure`); `--args --handle NAME` sets it without asking. To see or forget the remembered handle: `defaults read com.iamramtin.notched.fit handle`, then `defaults delete com.iamramtin.notched.fit handle`. Fit in four stages ([Measuring](measuring.md#the-seed) names them all, including the optional Detail stage opened from Review):
 
 1. **Box.** Press ← until the dots touch the housing on both sides, and ↓ or ↑ for the depth, then Return.
 2. **Corners.** Press → or ↑ ↓ until the dots follow the housing round each corner, then Return.

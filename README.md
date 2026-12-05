@@ -53,7 +53,7 @@ notched --version
 0.4.0
 ```
 
-The programs read the published profiles from `Notched_NotchedProfiles.bundle`, which sits beside the real file in `.build/release`. A link finds it there. A copied `notched` without the bundle finds no published profile: `identify` lists none, `compare` reports a profile id as not found, and `coverage` with `--markdown` or `--json` (bare `coverage` asks for one of them first) stops with `the published model catalogue is not found; pass --catalogue FILE`. Commands given a file path, such as `notched validate vectors/profile-synthetic-seed.json`, still work. Copy the bundle beside a copied `notched` to restore the profiles. A link breaks when the clone moves or `.build` is removed.
+The published profiles and the model catalogue are compiled into the programs, so a copied `notched` or `notched-mcp` finds them without any other file. `Notched_NotchedProfiles.bundle`, beside the programs in `.build/release`, holds the same files for tools that read them as files. A link breaks when the clone moves or `.build` is removed.
 
 To remove the install, run `sh scripts/install.sh remove` from the clone. It deletes a link only when it points into this install, deletes only the marked line from the rc file (after a backup), and leaves `~/.local/bin` in place; `rmdir ~/.local/bin` removes it when it is empty. `--dry-run` shows the changes first.
 

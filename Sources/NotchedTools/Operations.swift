@@ -36,7 +36,8 @@ public enum Operations {
     guard let p = mostTrusted(matches) else {
       throw NotchedError(
         .profile,
-        "no profile file or id \(reference) among the published profiles or in \(directories.isEmpty ? "no directories" : directories.joined(separator: ", "))"
+        "no profile file or id \(reference) among the published profiles"
+          + (directories.isEmpty ? "" : " or in \(directories.joined(separator: ", "))")
       )
     }
     return p

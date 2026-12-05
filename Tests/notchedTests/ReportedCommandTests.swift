@@ -237,3 +237,11 @@ private func edited(_ document: JSONValue, _ path: [String], to value: JSONValue
   }
   return .object(o)
 }
+
+/// `--no-open` only qualifies `--contribute`.
+@Suite struct ReportContributeFlagTests {
+  @Test func noOpenWithoutContributeIsAUsageError() throws {
+    let r = try run(["report", "--no-open"])
+    #expect(r.status == 2 && r.stderr.contains("--no-open goes with --contribute"), "\(r.stderr)")
+  }
+}

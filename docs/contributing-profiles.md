@@ -39,7 +39,7 @@ Rung 1 needs a Mac with a built-in display and the `notched` program. The defaul
    notched report --out record.json
    ```
 
-   The command prints the record's `id` and digest and the reported figures, and writes the file. It changes no display mode.
+   The command prints the record's `id` and digest and the reported figures, and writes the file. It changes no display mode. `notched report --contribute` writes the record to `<id>.json`, says what it holds (model, panel, OS build; nothing personal), and opens the "Submit a reported record" form with the record filled in; `--no-open` prints the address instead. The tool posts nothing: the form is reviewed and submitted by the person.
 4. Check it:
 
    ```sh

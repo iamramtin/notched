@@ -35,27 +35,15 @@ swift run -c release notched --version
 
 The package has two products, `notched` and `notched-mcp`, so a plain `swift run` stops with `error: multiple executable products available: notched, notched-mcp`. Name the product, as above, or run the built file at `.build/release/notched`.
 
-To run `notched` from any folder, link both programs into `~/.local/bin` and make sure that folder is on the `PATH`:
+To run `notched` from any folder, link both programs into `~/.local/bin` and put that folder on the `PATH`. `scripts/install.sh` does both, prints each change before it makes it, and changes nothing on a repeat run:
 
 ```sh
-mkdir -p ~/.local/bin
-ls -l ~/.local/bin
+sh scripts/install.sh --dry-run   # print the changes only
+sh scripts/install.sh             # link notched and notched-mcp, add the PATH line if needed
+sh scripts/install.sh status      # what is linked, and whether the folder is on the PATH
 ```
 
-`ls -l` lists what the folder holds already, and prints nothing for an empty folder. `ln -s` never replaces a link, so it stops with `File exists` for a name that is taken. If that happens, `ls -l` shows where the old link points, and the old link can be removed before linking again. Then link, and check whether `~/.local/bin` is already on the `PATH`:
-
-```sh
-ln -s "$PWD/.build/release/notched" "$PWD/.build/release/notched-mcp" ~/.local/bin/
-echo "$PATH" | tr ':' '\n' | grep -Fx "$HOME/.local/bin"
-```
-
-The second command prints the folder when it is on the `PATH` and nothing when it is not. If it prints the folder, skip the next block. Otherwise append the folder to the `PATH` in `~/.zshrc` (zsh is the macOS default shell). Bash users append to `~/.bash_profile` instead. When `~/.zshrc` is a symlink, for example into a dotfiles repository, the append and the removal below act on the link's target file, and the link stays. The comment at the end of the line marks it as the install's, for the removal below. The leading newline in `printf` keeps the line apart from a last line that has no newline of its own:
-
-```sh
-printf '\n%s\n' 'export PATH="$HOME/.local/bin:$PATH" # added for notched' >> ~/.zshrc
-```
-
-A new terminal reads the file, so open one and check:
+It never replaces a file or a link that is not its own: a name already taken is reported and skipped. The only file it edits is the shell's rc file (`~/.zshrc`, or `~/.bash_profile` when `SHELL` is bash; `--rc FILE` and `--bin DIR` override), and only one line marked `# added for notched`, after a backup to `FILE.notched-backup`. A new terminal reads the file, so open one and check:
 
 ```sh
 notched --version
@@ -67,14 +55,7 @@ notched --version
 
 The programs read the published profiles from `Notched_NotchedProfiles.bundle`, which sits beside the real file in `.build/release`. A link finds it there. A copied `notched` without the bundle finds no published profile: `identify` lists none, `compare` reports a profile id as not found, and `coverage` with `--markdown` or `--json` (bare `coverage` asks for one of them first) stops with `the published model catalogue is not found; pass --catalogue FILE`. Commands given a file path, such as `notched validate vectors/profile-synthetic-seed.json`, still work. Copy the bundle beside a copied `notched` to restore the profiles. A link breaks when the clone moves or `.build` is removed.
 
-To remove the install, run this from the clone to delete the two links and the line the install added to `~/.zshrc` (`~/.bash_profile` for bash):
-
-```sh
-for n in notched notched-mcp; do case "$(readlink "$HOME/.local/bin/$n")" in "$PWD/.build/release/"*) rm "$HOME/.local/bin/$n";; esac; done
-tmp=$(mktemp) && sed '/# added for notched$/d' ~/.zshrc > "$tmp" && cat "$tmp" > ~/.zshrc; rm -f "$tmp"
-```
-
-The loop removes a name only when it is a link into this clone's `.build/release`. A different `notched` in `~/.local/bin`, whether a file or a link elsewhere, stays. The `sed` line writes to a temporary file and `cat` copies it back, which keeps `~/.zshrc` the same file (or link) and leaves the temporary file to `rm`. It deletes only lines that end in `# added for notched`, so an identical `export PATH` line that was there before stays, and nothing is deleted when the append was skipped. When the file already ended with a newline, the blank line the append added stays too. `~/.local/bin` stays, and `rmdir ~/.local/bin` removes it when it is empty.
+To remove the install, run `sh scripts/install.sh remove` from the clone. It deletes a link only when it points into this install, deletes only the marked line from the rc file (after a backup), and leaves `~/.local/bin` in place; `rmdir ~/.local/bin` removes it when it is empty. `--dry-run` shows the changes first.
 
 **Release archive.** A release also has `notched-0.4.0-macos-arm64.tar.gz` for Apple silicon, with a `SHA256SUMS` file. The programs in it are not notarised, so macOS can refuse to open them after a download. Check the download and unpack it. Removing the quarantine mark from the unpacked folder is the user's own decision:
 
@@ -84,7 +65,7 @@ tar xzf notched-0.4.0-macos-arm64.tar.gz
 xattr -dr com.apple.quarantine notched-0.4.0
 ```
 
-Then link `notched` and `notched-mcp` from `notched-0.4.0/` as above. The folder keeps the profiles bundle beside them.
+Then copy `scripts/install.sh` from a clone into `notched-0.4.0/` and run `sh notched-0.4.0/install.sh` (or `status`, `remove`): beside the programs, the script links those. The folder keeps the profiles bundle beside them, so it stays where it is.
 
 ### This machine
 

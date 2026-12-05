@@ -65,7 +65,7 @@ notched --version
 0.4.0
 ```
 
-The programs read the published profiles from `Notched_NotchedProfiles.bundle`, which sits beside the real file in `.build/release`. A link finds it there. A copied `notched` without the bundle finds no published profile: `identify` lists none, `compare` reports a profile id as not found, and `coverage` with `--markdown` or `--json` (bare `coverage` asks for one of them first) stops with `the published model catalogue is not found; pass --catalogue FILE`. Commands given a file path, such as `notched validate vectors/profile-synthetic-seed.json`, still work. Copy the bundle beside a copied `notched` to restore the profiles. A link breaks when the clone moves or `.build` is removed.
+The programs read the published profiles from `Notched_NotchedProfiles.bundle`, which sits beside the real file in `.build/release`. A link finds it there. A copied `notched` without the bundle finds no published profile: `identify` lists none, `compare` reports a profile id as not found, and `models` with `--markdown` or `--json` (bare `models` asks for one of them first) stops with `the published model catalogue is not found; pass --catalogue FILE`. Commands given a file path, such as `notched validate vectors/profile-synthetic-seed.json`, still work. Copy the bundle beside a copied `notched` to restore the profiles. A link breaks when the clone moves or `.build` is removed.
 
 To remove the install, run this from the clone to delete the two links and the line the install added to `~/.zshrc` (`~/.bash_profile` for bash):
 
@@ -367,7 +367,7 @@ Every result from a profile carries its status, and a `seed` stays a seed throug
 | `NotchFitCore` | macOS, Linux | The logic of a hand fit: parameters, pointer zones, dots, contour, and the seed profile |
 | `NotchedMac` | macOS | Display identification, what macOS reports (`ReportedGeometry.builtIn()`), and `Notch` |
 | `NotchedSwiftUI`, `NotchedAppKit` | macOS | `Shape`, `CGPath`, and `CAShapeLayer` adapters |
-| `notched` | macOS, Linux | The command line: `identify` (macOS only), `show`, `validate`, `target` (draws the frames a camera session photographs), `reduce`, `export`, `release-assets` (the files of a release of the published profiles, and a check of a written set), `design`, `transform`, `validate-shape`, `report` (macOS only), `compare`, and `coverage` (needs `--markdown` or `--json`; which catalogued models have profiles and records; the pixel raster is `export --format coverage`, and `--format coverage-png` writes it as a greyscale picture) |
+| `notched` | macOS, Linux | The command line: `identify` (macOS only), `show`, `validate`, `target` (draws the frames a camera session photographs), `reduce`, `export`, `release-assets` (the files of a release of the published profiles, and a check of a written set), `design`, `transform`, `validate-shape`, `report` (macOS only), `compare`, and `models` (needs `--markdown` or `--json`; formerly `coverage`, which still works for one release; which catalogued models have profiles and records; the pixel raster is `export --format coverage`, and `--format coverage-png` writes it as a greyscale picture) |
 | `notched-mcp` | macOS, Linux | Seven of the operations as an MCP server |
 | Notched Measure | macOS 15 | The measuring app and camera target viewer, in `apps/Measure` |
 | NotchFit | macOS 13 | The hand-fit app, in `apps/NotchFit` |

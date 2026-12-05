@@ -199,7 +199,7 @@ private func schemaFileText() throws -> String {
     #expect(markdown.contains("Quote: \u{201C}a b\u{201D}."), Comment(rawValue: markdown))
     #expect(markdown.hasPrefix("# Model coverage\n"))
     #expect(
-      markdown.contains("`notched coverage --markdown --records records`"), "the header names the reproducing command")
+      markdown.contains("`notched models --markdown --records records`"), "the header names the reproducing command")
   }
 
   @Test func bytesThatAreNotTheCanonicalFormAreNamed() throws {
@@ -268,7 +268,7 @@ private func schemaFileText() throws -> String {
     return (lines.joined(separator: "\n"), cut)
   }
 
-  /// Only the catalogue code, its bundle accessor, the coverage operation, and the coverage and validate commands name
+  /// Only the catalogue code, its bundle accessor, the coverage operation, and the models and validate commands name
   /// the catalogue types: no code that composites, selects, designs, or fits an outline reads a catalogue, so an
   /// expected kind cannot reach geometry. The two files that also hold export, design, and compare are scanned with
   /// those declarations cut out, and the apps are scanned whole.
@@ -278,7 +278,7 @@ private func schemaFileText() throws -> String {
     let partly: [String: [(start: String, close: String)]] = [
       "NotchedTools/Operations.swift": [("public static func modelCoverage(", "  }")],
       "notched/NotchedCommand.swift": [
-        ("struct Validate: ParsableCommand", "}"), ("struct Coverage: ParsableCommand", "}"),
+        ("struct Validate: ParsableCommand", "}"), ("struct ModelsOptions: ParsableArguments", "}"),
       ],
     ]
     var scanned = 0

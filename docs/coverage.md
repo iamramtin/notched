@@ -1,6 +1,6 @@
 # Model coverage
 
-Which catalogued Mac models have profiles and records. The committed copy of this file is the output of `notched coverage --markdown --records records`, run at the repository root for the published catalogue and profiles; regenerate it instead of editing it.
+Which catalogued Mac models have profiles and records. The committed copy of this file is the output of `notched models --markdown --records records`, run at the repository root for the published catalogue and profiles; regenerate it instead of editing it.
 
 Catalogue digest: `sha256:b0adc1dda97450b665f37486a9b15bd4b5e32aab86b002817fa2adb320727720`. Profiles read: 1. Records read: 0.
 

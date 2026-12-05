@@ -153,13 +153,13 @@ The outline of the largest area of that colour is traced, to a fraction of a pix
 ## Which Mac models have a profile or records?
 
 ```sh
-notched coverage --markdown
+notched models --markdown
 ```
 
 ```
 # Model coverage
 
-Which catalogued Mac models have profiles and records. The committed copy of this file is the output of `notched coverage --markdown --records records`, run at the repository root for the published catalogue and profiles; regenerate it instead of editing it.
+Which catalogued Mac models have profiles and records. The committed copy of this file is the output of `notched models --markdown --records records`, run at the repository root for the published catalogue and profiles; regenerate it instead of editing it.
 
 Catalogue digest: `sha256:8801d044f05074a014b35c1db5e8632ed30d29170aadfee0f90adeb37c2334af`. Profiles read: 1. Records read: 0.
 
@@ -180,7 +180,7 @@ notched validate Sources/NotchedProfiles/Catalogue/models.json
 Sources/NotchedProfiles/Catalogue/models.json: valid catalogue, 40 models
 ```
 
-The same check names the problem that breaks a rule the schema cannot express, such as `unknown-source` or `not-canonical`. A catalogue file of any other name is used with `notched coverage --catalogue FILE`. The path is relative to a checkout of the repository; from a release archive the file is `Notched_NotchedProfiles.bundle/Catalogue/models.json`, beside `notched`.
+The same check names the problem that breaks a rule the schema cannot express, such as `unknown-source` or `not-canonical`. A catalogue file of any other name is used with `notched models --catalogue FILE`. The path is relative to a checkout of the repository; from a release archive the file is `Notched_NotchedProfiles.bundle/Catalogue/models.json`, beside `notched`.
 
 ## The same from Swift
 

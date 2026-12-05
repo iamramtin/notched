@@ -64,7 +64,7 @@ Both workflows have run on GitHub, and `release.yml` published 0.4.0. The macOS 
 
 [`docs/checking.md`](docs/checking.md#build-notchfit) owns the build commands for both apps ([Notched Measure](docs/checking.md#build-notched-measure)).
 
-Each script refuses to run without `NOTCHED_SIGN_IDENTITY`. NotchFit writes one file under `~/Library/Application Support/Notched Measure/seeds`, and asks once for a handle, which it remembers; `--handle NAME` sets it without asking. `--seeds DIR` reads and writes seeds in `DIR` instead, for trying it out: `open apps/NotchFit/build/NotchFit.app --args --seeds "$(mktemp -d)"`.
+Each script refuses to run without `NOTCHED_SIGN_IDENTITY`. NotchFit writes one file under `~/Library/Application Support/Notched/seeds`, and asks once for a handle, which it remembers; `--handle NAME` sets it without asking. `--seeds DIR` reads and writes seeds in `DIR` instead, for trying it out: `open apps/NotchFit/build/NotchFit.app --args --seeds "$(mktemp -d)"`.
 
 ## Checks on hardware
 

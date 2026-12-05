@@ -40,7 +40,7 @@ Checks 7 and 8 need the checkout. With a `notched` from a release archive, check
 6. **Coverage.** The committed table is the command's output:
 
    ```sh
-   notched coverage --markdown --records records | diff - docs/coverage.md
+   notched models --markdown --records records | diff - docs/coverage.md
    ```
 
    Expected: no output.

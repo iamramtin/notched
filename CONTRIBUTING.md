@@ -56,7 +56,7 @@ tar xzf notched-0.4.0-macos-arm64.tar.gz
 (cd notched-0.4.0/release-assets && shasum -a 256 -c SHA256SUMS)
 ```
 
-Not run: the workflows on GitHub, the artifact uploads and downloads, `gh release create` and `gh release upload`. The macOS jobs use the `macos-26` image's default Xcode, read from the image's list of installed versions and not checked on a runner. No macOS job builds with Xcode 16 or Swift 6.0; Swift 6.0 is exercised only by the Linux `swift:6.0.3` job, on the portable modules.
+Both workflows have run on GitHub, and `release.yml` published 0.4.0. The macOS jobs use the `macos-26` image's default Xcode, read from the image's list of installed versions and not checked on a runner. No macOS job builds with Xcode 16 or Swift 6.0; Swift 6.0 is exercised only by the Linux `swift:6.0.3` job, on the portable modules.
 
 ## Signing the apps
 

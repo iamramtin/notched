@@ -1,11 +1,11 @@
-// NotchedProfiles: the model catalogue published with the profiles, shipped as a resource of this module. Foundation
-// only; builds on Linux.
+// NotchedProfiles: the model catalogue published with the profiles, compiled into this module (and also shipped as a
+// resource). Foundation only; builds on Linux.
 import Foundation
 import NotchedCore
 
-/// The model catalogue published with Notched: `Catalogue/models.json` in the module's resource bundle, the bundle
-/// `BundledProfiles` documents. The tests check the file, so one that fails validation never ships; at run time an
-/// invalid or missing one is nil, and nothing traps.
+/// The model catalogue published with Notched, compiled into the library from `Catalogue/models.json` by
+/// `scripts/embed-profiles.sh`; the resource bundle `BundledProfiles` documents holds the same file. The tests check
+/// the copy against the file and validate it, so one that fails validation never ships.
 public enum BundledCatalogue {
   /// The file name inside the `Catalogue` folder.
   public static let fileName = "models.json"
@@ -22,11 +22,11 @@ public enum BundledCatalogue {
     }
   }
 
-  /// The bytes of the published catalogue; nil when the resource bundle is not found. Read once, on first use.
-  public static let bytes: [UInt8]? = bytes(searching: BundledProfiles.candidates)
+  /// The bytes of the published catalogue, from the compiled-in copy. Never nil; optional for compatibility.
+  public static let bytes: [UInt8]? = Array((embeddedCatalogueText + "\n").utf8)
 
-  /// The published catalogue; nil when the resource bundle is not found or the file is not a valid catalogue. Read
-  /// once, on first use.
+  /// The published catalogue; nil only when the compiled-in copy is not a valid catalogue. Decoded once, on first
+  /// use.
   public static let catalogue: ModelCatalogue? = bytes.flatMap {
     try? modelCatalogue(bytes: $0, named: fileName)
   }

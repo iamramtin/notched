@@ -270,15 +270,45 @@ struct Report: ParsableCommand {
 
   @Flag(help: "Print JSON: {\"ok\": true, \"record\": ...}.") var json = false
   @Option(name: .shortAndLong, help: "Where to write the record file.") var out: String?
+  @Flag(help: "Write the record to ID.json (or --out), say what it holds, and open the contribution form, pre-filled.")
+  var contribute = false
+  @Flag(help: "With --contribute: print the form's address instead of opening it.") var noOpen = false
 
   func run() throws {
+    if noOpen && !contribute { throw NotchedError(.usage, "--no-open goes with --contribute") }
     let record = try MainActor.assumeIsolated { try Operations.reportedGeometryRecord() }
-    if let out { try writeOutput(try record.fileBytes(), to: out) }
+    if contribute { try contributeRecord(record) }
+    if let out, !contribute { try writeOutput(try record.fileBytes(), to: out) }
     if json {
       printJSON(Operations.reportedGeometryJSON(record))
     } else {
       print(Operations.reportText(record))
     }
+  }
+}
+
+extension Report {
+  /// `--contribute`: the record's file, the notice of what it holds, and the pre-filled form. Nothing is posted.
+  func contributeRecord(_ record: ReportedGeometry) throws {
+    let path = out ?? "\(record.id).json"
+    try writeOutput(try record.fileBytes(), to: path)
+    let url = try Operations.contributionURL(record: record, version: Notched.version)
+    var lines = ["wrote \(path)", Operations.contributionNotice(record: record), "contribution form: \(url)"]
+    #if os(macOS)
+      if !noOpen {
+        let open = Process()
+        open.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+        open.arguments = [url]
+        do {
+          try open.run()
+          open.waitUntilExit()
+          lines.append("opened the form in the default browser")
+        } catch {
+          lines.append("could not open a browser; open the address above")
+        }
+      }
+    #endif
+    FileHandle.standardError.write(Data((lines.joined(separator: "\n") + "\n").utf8))
   }
 }
 

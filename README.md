@@ -357,6 +357,10 @@ Both are signed locally, as [`docs/checking.md`](docs/checking.md#one-time-setup
 
 Every result from a profile carries its status, and a `seed` stays a seed through every operation. `notched validate` refuses a status above `seed` unless a camera or observer method is among the measurements. No measured profiles are published yet; one hand-fit seed is, for a 14-inch MacBook Pro (M5). [`docs/contributing-profiles.md`](docs/contributing-profiles.md) covers adding one.
 
+## Stability
+
+Notched is 0.x: a minor release (0.5, 0.6, and so on) may break callers, and each break is listed in the [changelog](CHANGELOG.md). The supported surface is the command line and MCP contracts (arguments, `--json` documents, and exit statuses) and, from 0.5.0, `ScreenShape`. The other library types are public but carry no promise and may change in any minor release.
+
 ## What's included
 
 | Part | Platforms | Purpose |

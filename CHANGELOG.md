@@ -2,6 +2,8 @@
 
 All notable changes to Notched are listed here, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/). Releases before 0.4.0 are listed by their tags.
 
+Notched is 0.x: a minor release may break callers, and each break is listed under Changed. The supported surface is the command line and MCP contracts (arguments, `--json` documents, and exit statuses) and, from 0.5.0, `ScreenShape`; the other library types carry no promise.
+
 ## 0.4.0
 
 ### Added

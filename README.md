@@ -294,6 +294,8 @@ let package = Package(
 )
 ```
 
+Adding the package also resolves `swift-argument-parser`, which only the `notched` command uses: SwiftPM resolves every dependency a package's manifest declares, whichever products a caller uses, and splitting the command line into a package of its own, or manifest traits (Swift 6.1 and later, above the 6.0 floor), would be needed to avoid it. The library targets do not link it, so it adds no code to a caller's build.
+
 ```swift
 // Sources/demo/main.swift
 import NotchedMac

@@ -223,12 +223,10 @@ public enum Operations {
           line += ", reported rectangle \(n.width)×\(n.height) pt at (\(n.x), \(n.y))"
         }
         let matches = matchingProfiles(for: d.key, in: profiles)
-        for m in matches { line += "
-  profile \(profileLine(m))" }
+        for m in matches { line += "\n  profile \(profileLine(m))" }
         if matches.isEmpty {
           line +=
-            "
-  no published profile for \(k.modelIdentifier); outline falls back to the reported rectangle. Make one: docs/check-a-mac.md"
+            "\n  no published profile for \(k.modelIdentifier); outline falls back to the reported rectangle. Make one: docs/check-a-mac.md"
         }
         return line
       }.joined(separator: "\n")

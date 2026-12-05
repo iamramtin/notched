@@ -2,6 +2,17 @@
 
 All notable changes to Notched are listed here, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/). Releases before 0.4.0 are listed by their tags.
 
+## Unreleased (0.5.0)
+
+### Changed
+
+Each change below alters what an existing caller sees.
+- **Seeds folder.** `~/Library/Application Support/Notched Measure/seeds` is now `~/Library/Application Support/Notched/seeds`, for Notched Measure, NotchFit, and `Notch.builtIn`. The old folder moves there once, on first use, unless the new one already exists. Library: `measureSeedsDirectory(applicationSupport:)` is now `seedsDirectory(applicationSupport:)`, and `SeedsFolder` holds the paths and the move. Announced for 0.4.1 so that dependents can follow in the same cycle.
+- **`coverage` is `models`.** `notched models` is the model table; `coverage` stays as a hidden alias for one release.
+- **`notched mcp`.** Runs the MCP server; `notched-mcp` stays as an alias.
+- **Help groups.** `notched --help` lists commands as Everyday, Design, Measuring, and Maintenance. Needs swift-argument-parser 1.6.
+- **Error codes.** `permission`, `capture`, `encoder`, `timeout`, and `unreachable` are removed from `ErrorCode`: nothing reported them. Exit status 3 (unreachable) is gone with `unreachable`.
+
 ## 0.4.0
 
 ### Added

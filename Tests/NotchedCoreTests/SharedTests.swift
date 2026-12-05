@@ -43,7 +43,7 @@ import Testing
 @Suite struct SharedErrorTests {
   @Test func everyCodeHasItsExitStatus() {
     for code in ErrorCode.allCases {
-      let want: Int32 = code == .usage ? 2 : code == .unreachable ? 3 : 1
+      let want: Int32 = code == .usage ? 2 : 1
       #expect(NotchedError(code, "x").exitStatus == want, "\(code)")
     }
   }

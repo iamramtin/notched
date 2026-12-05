@@ -167,10 +167,10 @@ A value without a cited source is absent, never null and never guessed: a model 
 
 ### Coverage
 
-`notched coverage` prints one row per catalogue model: the catalogue's panel and expected kind, the records held, and the best profile. [`docs/coverage.md`](coverage.md) is its Markdown output; a test fails when the two differ.
+`notched models` prints one row per catalogue model: the catalogue's panel and expected kind, the records held, and the best profile. [`docs/coverage.md`](coverage.md) is its Markdown output; a test fails when the two differ.
 
 ```text
-notched coverage (--markdown | --json) [--catalogue FILE] [--profiles DIR]... [--records DIR]...
+notched models (--markdown | --json) [--catalogue FILE] [--profiles DIR]... [--records DIR]...
 ```
 
 Exactly one of `--markdown` and `--json` is needed. `--profiles` and `--records` each name one folder; repeat the flag for more (`--profiles A --profiles B`; `--profiles A B` makes `B` a stray argument, a usage error). The command takes no profile. The catalogue is the published one unless `--catalogue` names a file.
@@ -180,7 +180,7 @@ Exactly one of `--markdown` and `--json` is needed. `--profiles` and `--records`
 - Records are counted by distinct record ids, distinct `os.build` values, and distinct `mode` objects. A record holds no device identity, so devices are never counted, and two files of one record count once in a row.
 - What is read: the published profiles, every valid `.json` profile in each `--profiles` folder, and every valid `.json` record in each `--records` folder. Other files, such as a `README.md`, are ignored, and an empty folder is accepted. A profile file with the same digest as a published profile replaces it, so the two count once; identical files in the folders each count. `inputs.profiles` (and "Profiles read" in the Markdown) is the number of profiles read; `inputs.records` ("Records read") is the number of record files read, so two files of one record add 2 there and 1 to the row's `records`.
 - A `.json` file in a `--profiles` or `--records` folder that is not valid is an error, so the table never drops a file silently. The error names the first such file only.
-- Without a catalogue file, `coverage` needs the published catalogue, which ships in `Notched_NotchedProfiles.bundle` with the published profiles. An installed `notched` finds the bundle beside the executable; a symlink to the executable still finds it. A `notched` copied without the bundle exits 1 with `file` and `the published model catalogue is not found; pass --catalogue FILE`. With `--catalogue FILE` it runs, with no published profile (`inputs.profiles` counts only `--profiles`). `validate` needs no bundle.
+- Without a catalogue file, `models` needs the published catalogue, which ships in `Notched_NotchedProfiles.bundle` with the published profiles. An installed `notched` finds the bundle beside the executable; a symlink to the executable still finds it. A `notched` copied without the bundle exits 1 with `file` and `the published model catalogue is not found; pass --catalogue FILE`. With `--catalogue FILE` it runs, with no published profile (`inputs.profiles` counts only `--profiles`). `validate` needs no bundle.
 
 #### Markdown
 
@@ -217,7 +217,7 @@ An entry of `uncatalogued` holds `modelIdentifier`, `panelWidth`, `panelHeight`,
 
 #### Errors
 
-A failure exits 1 for `file` (an unreadable or invalid catalogue, record, or folder, including a missing folder, a file where a folder is named, and a bad record) and `profile` (an invalid profile in a `--profiles` folder), and 2 for `usage` (neither or both formats, an argument, an unknown option, a missing value). With `--json`, the error is the JSON document `{"ok": false, "error": CODE, "message": TEXT}` on standard output. Without `--json`, that is, with `--markdown` or with neither flag, the error is `notched: ` followed by the message on standard error and standard output is empty; the exit status is the same. A refusal by the argument parser, such as an unknown option or an option without its value, prints the message `Error: ...` and then the parser's usage lines (`Usage: notched coverage ...` and `See 'notched coverage --help' for more information.`), and with `--json` those lines are the `message`. A missing value adds the option's `Help:` line. An invalid `--catalogue` prints `notched: FILE is not a valid model-catalogue/1 catalogue:` and then one indented line per problem. Every other failure is one line.
+A failure exits 1 for `file` (an unreadable or invalid catalogue, record, or folder, including a missing folder, a file where a folder is named, and a bad record) and `profile` (an invalid profile in a `--profiles` folder), and 2 for `usage` (neither or both formats, an argument, an unknown option, a missing value). With `--json`, the error is the JSON document `{"ok": false, "error": CODE, "message": TEXT}` on standard output. Without `--json`, that is, with `--markdown` or with neither flag, the error is `notched: ` followed by the message on standard error and standard output is empty; the exit status is the same. A refusal by the argument parser, such as an unknown option or an option without its value, prints the message `Error: ...` and then the parser's usage lines (`Usage: notched models ...` and `See 'notched models --help' for more information.`), and with `--json` those lines are the `message`. A missing value adds the option's `Help:` line. An invalid `--catalogue` prints `notched: FILE is not a valid model-catalogue/1 catalogue:` and then one indented line per problem. Every other failure is one line.
 
 ## Problems the schema cannot express
 

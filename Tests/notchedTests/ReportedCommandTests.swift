@@ -238,6 +238,50 @@ private func edited(_ document: JSONValue, _ path: [String], to value: JSONValue
   return .object(o)
 }
 
+/// The 0.5 command-line changes: `models` with `coverage` as a hidden alias, `notched mcp`, and grouped help.
+@Suite struct CommandLineBatchTests {
+  @Test func modelsAndItsHiddenAliasPrintTheSameJSON() throws {
+    let models = try run(["models", "--json"])
+    let coverage = try run(["coverage", "--json"])
+    #expect(models.status == 0 && coverage.status == 0, "\(models.stderr) \(coverage.stderr)")
+    #expect(models.stdout == coverage.stdout && !models.stdout.isEmpty)
+    let help = try run(["--help"]).stdout
+    #expect(help.contains("  models "), "\(help)")
+    #expect(!help.contains("  coverage "), "the alias is hidden")
+  }
+
+  @Test func theHelpIsInFourGroups() throws {
+    let help = try run(["--help"]).stdout
+    let order = ["EVERYDAY SUBCOMMANDS:", "DESIGN SUBCOMMANDS:", "MEASURING SUBCOMMANDS:", "MAINTENANCE SUBCOMMANDS:"]
+    let positions = order.compactMap { help.range(of: $0)?.lowerBound }
+    #expect(positions.count == 4 && positions == positions.sorted(), "\(help)")
+    #expect(help.range(of: "  mcp ") != nil, "mcp is listed")
+  }
+
+  @Test func notchedMcpAnswersAnInitializeRequest() throws {
+    let process = Process()
+    process.executableURL = try binary()
+    process.arguments = ["mcp"]
+    let input = Pipe()
+    let out = Pipe()
+    process.standardInput = input
+    process.standardOutput = out
+    try process.run()
+    input.fileHandleForWriting.write(
+      Data(#"{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}"#.utf8 + [0x0a]))
+    try input.fileHandleForWriting.close()
+    let data = out.fileHandleForReading.readDataToEndOfFile()
+    process.waitUntilExit()
+    let doc = try JSONValue.parse(Array(data))
+    #expect(process.terminationStatus == 0)
+    #expect(doc["result"]?["serverInfo"]?["name"] != nil, "\(String(decoding: data, as: UTF8.self))")
+  }
+
+  @Test func theErrorCodesAreTheFourInUse() {
+    #expect(ErrorCode.allCases.map(\.rawValue) == ["display", "profile", "file", "usage"])
+  }
+}
+
 /// `--no-open` only qualifies `--contribute`.
 @Suite struct ReportContributeFlagTests {
   @Test func noOpenWithoutContributeIsAUsageError() throws {

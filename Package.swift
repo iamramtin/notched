@@ -71,6 +71,6 @@ let package = Package(
   name: "Notched",
   platforms: [.macOS(.v13)],
   products: products,
-  dependencies: [.package(url: "https://github.com/apple/swift-argument-parser", from: "1.5.0")],
+  dependencies: [.package(url: "https://github.com/apple/swift-argument-parser", from: "1.6.0")],
   targets: targets
 )

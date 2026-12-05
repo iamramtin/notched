@@ -36,7 +36,7 @@ extension ModelCoverage {
     var out: [String] = [
       "# Model coverage", "",
       "Which catalogued Mac models have profiles and records. The committed copy of this file is the output of "
-        + "`notched coverage --markdown --records records`, run at the repository root for the published catalogue and "
+        + "`notched models --markdown --records records`, run at the repository root for the published catalogue and "
         + "profiles; regenerate it instead of editing it.",
       "",
       "Catalogue digest: `\(catalogueDigest)`. Profiles read: \(profileCount). Records read: \(recordCount).", "",

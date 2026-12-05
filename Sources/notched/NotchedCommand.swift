@@ -1,6 +1,6 @@
 // notched: reads, validates, reduces, and exports display cut-out profiles, reports what macOS says about the built-in
 // display (`report`), compares a profile with it (`compare`), and lists which catalogued models have profiles and
-// records (`coverage`). Needs no Screen Recording permission.
+// records (`models`). Needs no Screen Recording permission.
 //
 // Exit status: 0 ok, 1 failed, 2 usage. With --json, every command prints one JSON object, and failures print
 // {"ok": false, "error": CODE, "message": TEXT} with CODE one of permission, display, profile, capture, encoder, file,
@@ -21,11 +21,14 @@ struct NotchedCommand: ParsableCommand {
     commandName: "notched",
     abstract: "Measured display cut-out geometry: profiles, validation, reduction, and export; and what macOS reports.",
     version: Notched.version,
-    subcommands: [
-      Identify.self, Doctor.self, Show.self, Validate.self, Target.self, Reduce.self, Export.self,
-      ReleaseAssetsCommand.self,
-      Design.self,
-      TransformPoints.self, ValidateShape.self, Report.self, Compare.self, Coverage.self,
+    subcommands: [Coverage.self],
+    groupedSubcommands: [
+      CommandGroup(
+        name: "Everyday",
+        subcommands: [Identify.self, Doctor.self, Report.self, Compare.self, Show.self, Validate.self, Export.self]),
+      CommandGroup(name: "Design", subcommands: [Design.self, TransformPoints.self, ValidateShape.self]),
+      CommandGroup(name: "Measuring", subcommands: [Target.self, Reduce.self]),
+      CommandGroup(name: "Maintenance", subcommands: [Models.self, ReleaseAssetsCommand.self, Mcp.self]),
     ])
 
   /// Runs the command; parse errors exit 2, failures 1.
@@ -1110,20 +1113,8 @@ struct Design: ParsableCommand {
   }
 }
 
-struct Coverage: ParsableCommand {
-  static let configuration = CommandConfiguration(
-    abstract:
-      "Print which catalogued Mac models have profiles and records (not a coverage raster: see export --format coverage).",
-    discussion: """
-      Exactly one of --markdown and --json. The table has a row for every model in the catalogue, with the best \
-      profile for it and the records held, counted by distinct record ids, OS builds, and modes, never devices. \
-      Profiles and records that match no catalogue row are listed apart. The catalogue's expected kind and panel \
-      size are documentary, from cited sources, and decide nothing about geometry. The catalogue is the published \
-      one unless --catalogue names a file; --profiles adds to the published profiles; no record is published, so \
-      --records names the folders to read. An invalid .json file in a folder is an error. The command takes no \
-      profile: for the covered fraction of a profile's pixels, use export PROFILE --format coverage.
-      """)
-
+/// The options of `models` and of its earlier name, `coverage`.
+struct ModelsOptions: ParsableArguments {
   @Flag(help: "Print the table as Markdown: the text of docs/coverage.md.") var markdown = false
   @Flag(help: "Print JSON.") var json = false
   @Option(help: "A catalogue file; the published catalogue when omitted.") var catalogue: String?
@@ -1136,11 +1127,11 @@ struct Coverage: ParsableCommand {
     guard unexpected.isEmpty else {
       throw NotchedError(
         .usage,
-        "coverage takes no argument, but got \(unexpected.joined(separator: " ")); for the covered fraction of a profile's pixels use: notched export PROFILE --format coverage"
+        "models takes no argument, but got \(unexpected.joined(separator: " ")); for the covered fraction of a profile's pixels use: notched export PROFILE --format coverage"
       )
     }
     guard markdown != json else {
-      throw NotchedError(.usage, "coverage needs exactly one of --markdown and --json")
+      throw NotchedError(.usage, "models needs exactly one of --markdown and --json")
     }
     let coverage = try Operations.modelCoverage(
       catalogue: catalogue, profileDirectories: profiles, recordDirectories: records)
@@ -1150,4 +1141,52 @@ struct Coverage: ParsableCommand {
       FileHandle.standardOutput.write(Data(coverage.markdown.utf8))
     }
   }
+}
+
+struct Models: ParsableCommand {
+  static let configuration = CommandConfiguration(
+    commandName: "models",
+    abstract:
+      "Print which catalogued Mac models have profiles and records (not a coverage raster: see export --format coverage).",
+    discussion: """
+      Exactly one of --markdown and --json. The table has a row for every model in the catalogue, with the best \
+      profile for it and the records held, counted by distinct record ids, OS builds, and modes, never devices. \
+      Profiles and records that match no catalogue row are listed apart. The catalogue's expected kind and panel \
+      size are documentary, from cited sources, and decide nothing about geometry. The catalogue is the published \
+      one unless --catalogue names a file; --profiles adds to the published profiles; no record is published, so \
+      --records names the folders to read. An invalid .json file in a folder is an error. The command takes no \
+      profile: for the covered fraction of a profile's pixels, use export PROFILE --format coverage. `coverage` is the \
+      earlier name of this command and still works for one release.
+      """)
+
+  @OptionGroup var options: ModelsOptions
+
+  func run() throws { try options.run() }
+}
+
+/// `coverage`, the earlier name of `models`; hidden, and removed after one release.
+struct Coverage: ParsableCommand {
+  static let configuration = CommandConfiguration(
+    commandName: "coverage", abstract: "The earlier name of models.", shouldDisplay: false)
+
+  @OptionGroup var options: ModelsOptions
+
+  func run() throws { try options.run() }
+}
+
+/// `notched mcp`: the geometry MCP server over standard input and output, as `notched-mcp` runs it.
+struct Mcp: ParsableCommand {
+  static let configuration = CommandConfiguration(
+    commandName: "mcp",
+    abstract: "Run the geometry MCP server over standard input and output (the same server as notched-mcp).",
+    discussion: """
+      One JSON-RPC message per line in, one response per line out; diagnostics go to standard error. It ends when its \
+      input does. No tool captures the screen, so the server needs no Screen Recording permission. `notched-mcp` \
+      stays as an alias of this command.
+      """)
+
+  @Option(help: "A directory of profiles to search besides the published ones. May be repeated.") var profiles:
+    [String] = []
+
+  func run() throws { serveMCP(profileDirectories: profiles) }
 }

@@ -156,7 +156,7 @@ import Testing
 @Suite struct SeedStoreTests {
   private func folder() -> URL {
     FileManager.default.temporaryDirectory.appendingPathComponent("notchfit-\(UUID().uuidString)")
-      .appendingPathComponent("Notched Measure/seeds")
+      .appendingPathComponent("Notched/seeds")
   }
 
   private func profile(_ f: HandFit, date: String = "2026-11-07") throws -> Profile {
@@ -169,8 +169,8 @@ import Testing
     #expect(seedFileName(testKey) == "Mac17,2-3024x1964.json")
     let support = URL(fileURLWithPath: "/Users/x/Library/Application Support")
     #expect(
-      measureSeedsDirectory(applicationSupport: support).path
-        == "/Users/x/Library/Application Support/Notched Measure/seeds")
+      seedsDirectory(applicationSupport: support).path
+        == "/Users/x/Library/Application Support/Notched/seeds")
     let url = try saveSeed(try profile(fit(corner: 20)), in: seeds)
     #expect(url == seedURL(testKey, in: seeds))
     #expect(existingSeed(testKey, in: seeds)?.measurements.first?.method == .handFit)

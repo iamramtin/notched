@@ -1,12 +1,9 @@
-// Where a saved hand fit goes: Notched Measure's seed file, so a session can start from it at once.
+// Where a saved hand fit goes: the seed file Notched Measure also reads, so a session can start from it at once.
 import Foundation
 import NotchedCore
 
-/// Notched Measure's seeds folder under `applicationSupport`: `Notched Measure/seeds`.
-public func measureSeedsDirectory(applicationSupport: URL) -> URL {
-  applicationSupport.appendingPathComponent("Notched Measure", isDirectory: true)
-    .appendingPathComponent("seeds", isDirectory: true)
-}
+/// The seeds folder under `applicationSupport`: `Notched/seeds`, which Notched Measure also uses.
+public func seedsDirectory(applicationSupport: URL) -> URL { SeedsFolder.url(applicationSupport: applicationSupport) }
 
 /// The seed file's name for a display, as Notched Measure names it: `<model>-<width>x<height>.json`.
 public func seedFileName(_ key: ProfileKey) -> String {

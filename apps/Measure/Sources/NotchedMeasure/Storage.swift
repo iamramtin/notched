@@ -14,11 +14,20 @@ enum Storage {
     let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
     return base.appendingPathComponent("Notched Measure", isDirectory: true)
   }
-  static var seeds: URL { root.appendingPathComponent("seeds", isDirectory: true) }
+  /// The shared seeds folder, `Application Support/Notched/seeds`; under a test's `rootOverride`, `seeds` in that root.
+  static var seeds: URL {
+    if let rootOverride { return rootOverride.appendingPathComponent("seeds", isDirectory: true) }
+    let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+    return SeedsFolder.url(applicationSupport: support)
+  }
   static var sessions: URL { root.appendingPathComponent("sessions", isDirectory: true) }
   static var panels: URL { root.appendingPathComponent("panels", isDirectory: true) }
 
   static func ensure() throws {
+    if rootOverride == nil {
+      let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+      _ = try? SeedsFolder.migrate(applicationSupport: support)
+    }
     for d in [seeds, sessions, panels] {
       try FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
     }

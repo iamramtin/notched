@@ -203,7 +203,7 @@ public enum Operations {
       let items: [JSONValue] = facts.map { d in
         var o = d.json.objectValue!
         o["profiles"] = .array(
-          byTrust(profiles.filter { $0.key == d.key }).map {
+          matchingProfiles(for: d.key, in: profiles).map {
             .object(["id": .string($0.id), "digest": .string($0.digest)].merging(status($0)) { a, _ in a })
           })
         return .object(o)
@@ -222,10 +222,8 @@ public enum Operations {
         if let n = d.fingerprint.reportedNotch {
           line += ", reported rectangle \(n.width)×\(n.height) pt at (\(n.x), \(n.y))"
         }
-        let matches = byTrust(profiles.filter { $0.key == d.key })
-        for m in matches {
-          line += "\n  profile \(m.id): \(m.status.rawValue)\(m.status.isAuthoritative ? "" : " (not authoritative)")"
-        }
+        let matches = matchingProfiles(for: d.key, in: profiles)
+        for m in matches { line += "\n  profile \(profileLine(m))" }
         if matches.isEmpty {
           line +=
             "\n  no published profile for \(k.modelIdentifier); outline falls back to the reported rectangle. Make one: docs/check-a-mac.md"

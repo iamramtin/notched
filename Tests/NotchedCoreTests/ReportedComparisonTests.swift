@@ -63,6 +63,10 @@ private func keys(_ v: JSONValue) -> [String] {
       thrown { _ = try ReportedComparison(profile: try seed(), record: try ReportedGeometry(other)) })
     #expect(e.code == .usage)
     #expect(e.message.contains("product 41227") && e.message.contains("product 41228"), "\(e.message)")
+    // a terminal gets one short line without the vendor and product; --json keeps the full message
+    let brief = try #require(e.brief)
+    #expect(brief.count < 140 && !brief.contains("product") && !brief.contains("\n"), "\(brief)")
+    #expect(brief.contains(try seed().id), "\(brief)")
   }
 
   @Test func aProfileWithoutAContourIsAProfileError() throws {

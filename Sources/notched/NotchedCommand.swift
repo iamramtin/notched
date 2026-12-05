@@ -76,7 +76,7 @@ func fail(_ e: NotchedError, json: Bool) -> Never {
   if json {
     printJSON(e.json)
   } else {
-    FileHandle.standardError.write(Data("notched: \(e.message)\n".utf8))
+    FileHandle.standardError.write(Data("notched: \(e.brief ?? e.message)\n".utf8))
   }
   exit(e.exitStatus)
 }
@@ -491,10 +491,14 @@ struct Export: ParsableCommand {
     abstract:
       "Derive geometry from a profile: a coverage raster for a display mode (JSON or a greyscale PNG), row spans, or the outline (optionally offset) as SVG, SVG path data, or points.",
     discussion: """
-      coverage and rows always print JSON. coverage-png writes the coverage as an 8-bit greyscale PNG, the size of the
-      framebuffer, 0 uncovered and 255 covered; with --json it prints the derivation, size, and sha256 instead. svg
-      writes the SVG document, svg-path the path data, and points JSON loops; with --json each prints one JSON object
-      with the derivation record, as the MCP server's export_path does.
+      coverage and rows always print JSON.
+
+      coverage-png writes the coverage as an 8-bit greyscale PNG the size of the framebuffer, 0 uncovered and 255 \
+      covered; with --json it prints the derivation, bytes, and sha256 instead.
+
+      svg writes the SVG document, svg-path the path data, and points JSON loops; with --json each prints one JSON \
+      object with the derivation record, as the MCP server's export_path does.
+
       --offset is for svg, svg-path, and points only. Negative offsets need the --name=value form: --offset=-4.
       """)
 

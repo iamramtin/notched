@@ -8,7 +8,7 @@ The commands assume `notched` is installed ([README](../README.md#install)) and 
 
 NotchFit is signed with a stable certificate, and so is Notched Measure. Neither app needs a permission: they draw on the screen and read display facts, and never capture the screen. The build scripts refuse to sign ad hoc, because an ad-hoc signature changes with every build and macOS keys an app's settings to its signature.
 
-Use an Apple Development certificate if there is one. Otherwise create a self-signed one, once:
+Run `security find-identity -v -p codesigning` first. The build scripts sign with whichever identity `NOTCHED_SIGN_IDENTITY` names, so any listed code-signing identity works, and the name is the quoted text on its line, in full (for an Apple Development certificate, `Apple Development: Name (ID)`). Use one that stays the same between builds and is not tied to other work: an identity a team rotates or revokes breaks the app's remembered settings. If the listing holds only identities made for something else, or none, create a self-signed one, once. It is listed by the same command once created; if the line is missing, check that it was made in the login keychain and that the command is run again in a new shell (the time a new certificate takes to appear has not been measured):
 
 1. Open Keychain Access, then Keychain Access > Certificate Assistant > Create a Certificate.
 2. Name it `Notched Development`, choose Identity Type "Self-Signed Root" and Certificate Type "Code Signing", and create it.
@@ -19,6 +19,14 @@ Use an Apple Development certificate if there is one. Otherwise create a self-si
    ```
 
    The listing has a numbered line with the certificate's hash and `"Notched Development"` in quotes, and ends with the number of valid identities found.
+
+To remove the certificate and its key later, once neither app is built any more:
+
+```sh
+security delete-identity -c "Notched Development"
+```
+
+Apps already built stay signed, and the next build needs a certificate again.
 
 ### Build NotchFit
 
@@ -61,7 +69,7 @@ notched identify
 Built-in Retina Display (1, main): Mac15,13, panel 2880×1864, vendor 1552, product 41045, mode 2880×1864, reported rectangle 156.0×28.0 pt at (642.0, 0.0)
 ```
 
-Under the display line, each published profile for the Mac is listed with its status, most trusted first. This Mac has none. On a Mac17,2, the 14-inch MacBook Pro (M5), the published seed is listed as `  profile Mac17,2-3024x1964-hand-fit-2026-11-07: seed (not authoritative)`. `notched report` prints what macOS reports in full, and the [README](../README.md#this-machine) describes the fields.
+Under the display line, each published profile for the Mac is listed with its status, most trusted first. The example Mac, a Mac15,13, has none. On a Mac17,2, the 14-inch MacBook Pro (M5), the published seed is listed as `  profile Mac17,2-3024x1964-hand-fit-2026-11-07: seed (not authoritative)`. `notched report` prints what macOS reports in full, and the [README](../README.md#this-machine) describes the fields.
 
 ## This notch against its profile
 
@@ -71,13 +79,13 @@ notched compare Mac17,2-3024x1964-hand-fit-2026-11-07
 
 On a Mac17,2 the command reads the Mac's own record and the profile, and prints the difference for each edge: `left`, `top`, `right`, `bottom`, `width`, and `height`. Each is the profile's edge minus the record's, in panel pixels, with x to the right and y down. A positive `right` means the profile reaches further right than the rectangle macOS reports, and a positive `bottom` means it reaches lower. [Recipes](recipes.md#how-does-a-profile-compare-with-what-macos-reports) shows the full output.
 
-On a Mac of another panel the command refuses and exits 2. On this Mac, a Mac15,13, the profile of the Mac17,2 is refused with:
+On a Mac of another panel the command refuses and exits 2. On the example Mac, a Mac15,13, the profile of the Mac17,2 is refused with:
 
 ```
-notched: profile Mac17,2-3024x1964-hand-fit-2026-11-07 is for model Mac17,2, panel 3024×1964, vendor 1552, product 41052; record reported-Mac15,13-2880x1864-25F84-2880x1864-1440x932-60hz is for model Mac15,13, panel 2880×1864, vendor 1552, product 41045
+notched: profile Mac17,2-3024x1964-hand-fit-2026-11-07 is for Mac17,2, panel 3024×1964; this display is Mac15,13, panel 2880×1864
 ```
 
-A difference is expected and is not a fault. The command compares two different things: a rectangle macOS reports in points, and an outline fitted to the housing's real corners, so the two agree on neither edge position nor shape. Which edges differ, and by how much, depends on the Mac and the profile. The command prints figures, never a verdict, and exits 0 whatever they are, so a script reads the numbers and decides. A profile is a claim about the display, and its `status` says how far to trust it.
+A difference is expected and is not a fault. The command compares two different things: a rectangle macOS reports in points, and an outline fitted to the housing's real corners, so the two need not agree. The top edge, the bottom edge, and the height can match, because the hand fit starts at the depth macOS reports; the sides and the shape differ, because the rectangle has square corners and a notch's are rounded. Which edges differ, and by how much, depends on the Mac and the profile. The command prints figures, never a verdict, and exits 0 whatever they are, so a script reads the numbers and decides. A profile is a claim about the display, and its `status` says how far to trust it.
 
 ## See the outline
 
@@ -131,7 +139,7 @@ NotchFit makes the first seed. Unlike the check above, this walkthrough saves in
 open apps/NotchFit/build/NotchFit.app
 ```
 
-NotchFit asks once for a handle, which it remembers; `--args --handle NAME` sets it without asking. Fit in four stages ([Measuring](measuring.md#the-seed) names them all, including the optional Detail stage opened from Review):
+NotchFit asks once for a handle, which it remembers in its preferences, the domain `com.iamramtin.notched.fit` (Notched Measure keeps its own, `com.iamramtin.notched.measure`); `--args --handle NAME` sets it without asking. To see or forget the remembered handle: `defaults read com.iamramtin.notched.fit handle`, then `defaults delete com.iamramtin.notched.fit handle`. Fit in four stages ([Measuring](measuring.md#the-seed) names them all, including the optional Detail stage opened from Review):
 
 1. **Box.** Press ← until the dots touch the housing on both sides, and ↓ or ↑ for the depth, then Return.
 2. **Corners.** Press → or ↑ ↓ until the dots follow the housing round each corner, then Return.

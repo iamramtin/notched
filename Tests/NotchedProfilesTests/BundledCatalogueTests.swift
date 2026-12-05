@@ -20,13 +20,8 @@ private struct Pinned {
 
 private let air = "apple-support-102869"
 private let pro = "apple-support-108052"
-private let mini = ["macrumors-miniled-oled", "macworld-touchscreen-guide"]
-private let holeSources = ["sixcolors-review"]
-private let proled14: Cited<[Int]> = ([3024, 1986], mini)
-private let proled16: Cited<[Int]> = ([3472, 2266], ["macworld-16-review"])
-private let hole: Cited<CutoutKind> = (.hole, holeSources)
 
-/// The 21 identifiers, in file order, with the values their cited sources state; the rows are pinned to the file.
+/// The 40 identifiers, in file order, with the values their cited sources state; the rows are pinned to the file.
 private let pinnedRows: [Pinned] = [
   Pinned(
     identifier: "MacBookAir10,1", identifierSource: air, panel: ([2560, 1600], ["apple-support-111883"]), kind: nil),
@@ -38,40 +33,114 @@ private let pinnedRows: [Pinned] = [
   Pinned(identifier: "Mac15,13", identifierSource: air, panel: ([2880, 1864], ["apple-support-118552"]), kind: nil),
   Pinned(identifier: "Mac16,13", identifierSource: air, panel: ([2880, 1864], ["apple-support-122210"]), kind: nil),
   Pinned(identifier: "Mac17,4", identifierSource: air, panel: ([2880, 1864], ["apple-support-126321"]), kind: nil),
-  Pinned(identifier: "Mac16,1", identifierSource: pro, panel: ([3024, 1964], ["apple-support-121552"]), kind: nil),
-  Pinned(identifier: "Mac17,2", identifierSource: pro, panel: ([3024, 1964], mini), kind: nil),
-  Pinned(identifier: "Mac17,7", identifierSource: pro, panel: ([3024, 1964], mini), kind: nil),
-  Pinned(identifier: "Mac17,9", identifierSource: pro, panel: ([3024, 1964], mini), kind: nil),
-  Pinned(identifier: "Mac17,6", identifierSource: pro, panel: ([3456, 2234], mini), kind: nil),
-  Pinned(identifier: "Mac17,8", identifierSource: pro, panel: ([3456, 2234], mini), kind: nil),
-  Pinned(identifier: "Mac18,1", identifierSource: pro, panel: ([3024, 1964], ["apple-support-148300"]), kind: nil),
-  Pinned(identifier: "Mac17,11", identifierSource: pro, panel: proled14, kind: hole),
-  Pinned(identifier: "Mac17,13", identifierSource: pro, panel: proled14, kind: hole),
-  Pinned(identifier: "Mac17,10", identifierSource: pro, panel: proled16, kind: hole),
-  Pinned(identifier: "Mac17,12", identifierSource: pro, panel: proled16, kind: hole),
   Pinned(
-    identifier: "Mac17,5", identifierSource: "ifixit-neo", panel: ([2408, 1506], ["apple-support-126322"]),
-    kind: nil),
+    identifier: "MacBookPro18,3", identifierSource: pro, panel: ([3024, 1964], ["apple-support-111902"]), kind: nil),
+  Pinned(
+    identifier: "MacBookPro18,4", identifierSource: pro, panel: ([3024, 1964], ["apple-support-111902"]), kind: nil),
+  Pinned(
+    identifier: "MacBookPro18,1", identifierSource: pro, panel: ([3456, 2234], ["apple-support-111901"]), kind: nil),
+  Pinned(
+    identifier: "MacBookPro18,2", identifierSource: pro, panel: ([3456, 2234], ["apple-support-111901"]), kind: nil),
+  Pinned(identifier: "Mac14,5", identifierSource: pro, panel: ([3024, 1964], ["apple-support-111340"]), kind: nil),
+  Pinned(identifier: "Mac14,9", identifierSource: pro, panel: ([3024, 1964], ["apple-support-111340"]), kind: nil),
+  Pinned(identifier: "Mac14,6", identifierSource: pro, panel: ([3456, 2234], ["apple-support-111838"]), kind: nil),
+  Pinned(identifier: "Mac14,10", identifierSource: pro, panel: ([3456, 2234], ["apple-support-111838"]), kind: nil),
+  Pinned(identifier: "Mac15,3", identifierSource: pro, panel: ([3024, 1964], ["apple-support-117735"]), kind: nil),
+  Pinned(identifier: "Mac15,6", identifierSource: pro, panel: ([3024, 1964], ["apple-support-117736"]), kind: nil),
+  Pinned(identifier: "Mac15,8", identifierSource: pro, panel: ([3024, 1964], ["apple-support-117736"]), kind: nil),
+  Pinned(identifier: "Mac15,10", identifierSource: pro, panel: ([3024, 1964], ["apple-support-117736"]), kind: nil),
+  Pinned(identifier: "Mac15,7", identifierSource: pro, panel: ([3456, 2234], ["apple-support-117737"]), kind: nil),
+  Pinned(identifier: "Mac15,9", identifierSource: pro, panel: ([3456, 2234], ["apple-support-117737"]), kind: nil),
+  Pinned(identifier: "Mac15,11", identifierSource: pro, panel: ([3456, 2234], ["apple-support-117737"]), kind: nil),
+  Pinned(identifier: "Mac16,1", identifierSource: pro, panel: ([3024, 1964], ["apple-support-121552"]), kind: nil),
+  Pinned(identifier: "Mac16,6", identifierSource: pro, panel: ([3024, 1964], ["apple-support-121553"]), kind: nil),
+  Pinned(identifier: "Mac16,8", identifierSource: pro, panel: ([3024, 1964], ["apple-support-121553"]), kind: nil),
+  Pinned(identifier: "Mac16,7", identifierSource: pro, panel: ([3456, 2234], ["apple-support-121554"]), kind: nil),
+  Pinned(identifier: "Mac16,5", identifierSource: pro, panel: ([3456, 2234], ["apple-support-121554"]), kind: nil),
+  Pinned(
+    identifier: "Mac17,2", identifierSource: pro,
+    panel: ([3024, 1964], ["apple-support-125405", "macrumors-miniled-oled", "macworld-touchscreen-guide"]), kind: nil),
+  Pinned(
+    identifier: "Mac17,7", identifierSource: pro,
+    panel: ([3024, 1964], ["apple-support-126318", "macrumors-miniled-oled", "macworld-touchscreen-guide"]), kind: nil),
+  Pinned(
+    identifier: "Mac17,9", identifierSource: pro,
+    panel: ([3024, 1964], ["apple-support-126318", "macrumors-miniled-oled", "macworld-touchscreen-guide"]), kind: nil),
+  Pinned(
+    identifier: "Mac17,6", identifierSource: pro,
+    panel: ([3456, 2234], ["apple-support-126319", "macrumors-miniled-oled", "macworld-touchscreen-guide"]), kind: nil),
+  Pinned(
+    identifier: "Mac17,8", identifierSource: pro,
+    panel: ([3456, 2234], ["apple-support-126319", "macrumors-miniled-oled", "macworld-touchscreen-guide"]), kind: nil),
+  Pinned(identifier: "Mac18,1", identifierSource: pro, panel: ([3024, 1964], ["apple-support-148300"]), kind: nil),
+  Pinned(
+    identifier: "Mac17,11", identifierSource: pro,
+    panel: ([3024, 1986], ["apple-support-148301", "macrumors-miniled-oled", "macworld-touchscreen-guide"]),
+    kind: (.hole, ["sixcolors-review"])),
+  Pinned(
+    identifier: "Mac17,13", identifierSource: pro,
+    panel: ([3024, 1986], ["apple-support-148301", "macrumors-miniled-oled", "macworld-touchscreen-guide"]),
+    kind: (.hole, ["sixcolors-review"])),
+  Pinned(
+    identifier: "Mac17,10", identifierSource: pro,
+    panel: ([3472, 2266], ["apple-support-148302", "macworld-16-review"]), kind: (.hole, ["sixcolors-review"])),
+  Pinned(
+    identifier: "Mac17,12", identifierSource: pro,
+    panel: ([3472, 2266], ["apple-support-148302", "macworld-16-review"]), kind: (.hole, ["sixcolors-review"])),
+  Pinned(
+    identifier: "Mac17,5", identifierSource: "ifixit-neo", panel: ([2408, 1506], ["apple-support-126322"]), kind: nil),
 ]
 
 /// The sources as pinned: id, title, `dated` as the page prints it (nil where the page prints no date), and the day
-/// read. The Apple technical-specifications pages are pinned with the day they were first read, 2026-11-28; every
-/// other source was read on 2026-11-29.
+/// read. The Apple technical-specifications pages first cited are pinned with the day they were first read, 2026-11-28;
+/// the 2021 to 2024 MacBook Pro pages and the M5 pages were read on 2026-12-05; every other source on 2026-11-29.
 private let pinnedSources: [(id: String, title: String, dated: String?, read: String)] = [
   ("apple-support-102869", "Identify your MacBook Air model (102869)", "September 14, 2026", "2026-11-29"),
   ("apple-support-108052", "Identify your MacBook Pro model (108052)", "November 05, 2026", "2026-11-29"),
+  ("apple-support-111340", "MacBook Pro (14-inch, 2023) technical specifications (111340)", nil, "2026-12-05"),
   ("apple-support-111346", "MacBook Air (15-inch, M2, 2023) technical specifications (111346)", nil, "2026-11-28"),
+  ("apple-support-111838", "MacBook Pro (16-inch, 2023) technical specifications (111838)", nil, "2026-12-05"),
   ("apple-support-111867", "MacBook Air (M2, 2022) technical specifications (111867)", nil, "2026-11-28"),
   ("apple-support-111883", "MacBook Air (M1, 2020) technical specifications (111883)", nil, "2026-11-28"),
+  ("apple-support-111901", "MacBook Pro (16-inch, 2021) technical specifications (111901)", nil, "2026-12-05"),
+  ("apple-support-111902", "MacBook Pro (14-inch, 2021) technical specifications (111902)", nil, "2026-12-05"),
+  ("apple-support-117735", "MacBook Pro (14-inch, M3, Nov 2023) technical specifications (117735)", nil, "2026-12-05"),
+  (
+    "apple-support-117736", "MacBook Pro (14-inch, M3 Pro or M3 Max, Nov 2023) technical specifications (117736)", nil,
+    "2026-12-05"
+  ),
+  ("apple-support-117737", "MacBook Pro (16-inch, Nov 2023) technical specifications (117737)", nil, "2026-12-05"),
   ("apple-support-118551", "MacBook Air (13-inch, M3, 2024) technical specifications (118551)", nil, "2026-11-28"),
   ("apple-support-118552", "MacBook Air (15-inch, M3, 2024) technical specifications (118552)", nil, "2026-11-28"),
   ("apple-support-121552", "MacBook Pro (14-inch, M4, 2024) technical specifications (121552)", nil, "2026-11-28"),
+  (
+    "apple-support-121553", "MacBook Pro (14-inch, M4 Pro or M4 Max, 2024) technical specifications (121553)", nil,
+    "2026-12-05"
+  ),
+  ("apple-support-121554", "MacBook Pro (16-inch, 2024) technical specifications (121554)", nil, "2026-12-05"),
   ("apple-support-122209", "MacBook Air (13-inch, M4, 2025) technical specifications (122209)", nil, "2026-11-28"),
   ("apple-support-122210", "MacBook Air (15-inch, M4, 2025) technical specifications (122210)", nil, "2026-11-28"),
+  ("apple-support-125405", "MacBook Pro (14-inch, M5) technical specifications (125405)", nil, "2026-12-05"),
+  (
+    "apple-support-126318", "MacBook Pro (14-inch, M5 Pro or M5 Max) technical specifications (126318)", nil,
+    "2026-12-05"
+  ),
+  (
+    "apple-support-126319", "MacBook Pro (16-inch, M5 Pro or M5 Max) technical specifications (126319)", nil,
+    "2026-12-05"
+  ),
   ("apple-support-126320", "MacBook Air (13-inch, M5) technical specifications (126320)", nil, "2026-11-28"),
   ("apple-support-126321", "MacBook Air (15-inch, M5) technical specifications (126321)", nil, "2026-11-28"),
   ("apple-support-126322", "MacBook Neo technical specifications (126322)", nil, "2026-11-28"),
   ("apple-support-148300", "MacBook Pro (14-inch, M6) technical specifications (148300)", nil, "2026-11-28"),
+  (
+    "apple-support-148301", "MacBook Pro (14-inch PROLED XDR, M5 Pro or M5 Max) technical specifications (148301)", nil,
+    "2026-12-05"
+  ),
+  (
+    "apple-support-148302", "MacBook Pro (16-inch PROLED XDR, M5 Pro or M5 Max) technical specifications (148302)", nil,
+    "2026-12-05"
+  ),
   ("ifixit-neo", "MacBook Neo device page", nil, "2026-11-29"),
   ("macrumors-miniled-oled", "Mini-LED vs OLED guide", "Thursday October 29, 2026 8:58 AM PDT", "2026-11-29"),
   (

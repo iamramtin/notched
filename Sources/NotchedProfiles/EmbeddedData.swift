@@ -4544,6 +4544,156 @@ let embeddedCatalogueText = #"""
       },
       {
         "identifierSources": ["apple-support-108052"],
+        "modelIdentifier": "MacBookPro18,3",
+        "name": "MacBook Pro 14-inch M1 Pro or M1 Max",
+        "panel": {
+          "height": 1964,
+          "sources": ["apple-support-111902"],
+          "width": 3024
+        }
+      },
+      {
+        "identifierSources": ["apple-support-108052"],
+        "modelIdentifier": "MacBookPro18,4",
+        "name": "MacBook Pro 14-inch M1 Pro or M1 Max",
+        "panel": {
+          "height": 1964,
+          "sources": ["apple-support-111902"],
+          "width": 3024
+        }
+      },
+      {
+        "identifierSources": ["apple-support-108052"],
+        "modelIdentifier": "MacBookPro18,1",
+        "name": "MacBook Pro 16-inch M1 Pro or M1 Max",
+        "panel": {
+          "height": 2234,
+          "sources": ["apple-support-111901"],
+          "width": 3456
+        }
+      },
+      {
+        "identifierSources": ["apple-support-108052"],
+        "modelIdentifier": "MacBookPro18,2",
+        "name": "MacBook Pro 16-inch M1 Pro or M1 Max",
+        "panel": {
+          "height": 2234,
+          "sources": ["apple-support-111901"],
+          "width": 3456
+        }
+      },
+      {
+        "identifierSources": ["apple-support-108052"],
+        "modelIdentifier": "Mac14,5",
+        "name": "MacBook Pro 14-inch M2 Pro or M2 Max",
+        "panel": {
+          "height": 1964,
+          "sources": ["apple-support-111340"],
+          "width": 3024
+        }
+      },
+      {
+        "identifierSources": ["apple-support-108052"],
+        "modelIdentifier": "Mac14,9",
+        "name": "MacBook Pro 14-inch M2 Pro or M2 Max",
+        "panel": {
+          "height": 1964,
+          "sources": ["apple-support-111340"],
+          "width": 3024
+        }
+      },
+      {
+        "identifierSources": ["apple-support-108052"],
+        "modelIdentifier": "Mac14,6",
+        "name": "MacBook Pro 16-inch M2 Pro or M2 Max",
+        "panel": {
+          "height": 2234,
+          "sources": ["apple-support-111838"],
+          "width": 3456
+        }
+      },
+      {
+        "identifierSources": ["apple-support-108052"],
+        "modelIdentifier": "Mac14,10",
+        "name": "MacBook Pro 16-inch M2 Pro or M2 Max",
+        "panel": {
+          "height": 2234,
+          "sources": ["apple-support-111838"],
+          "width": 3456
+        }
+      },
+      {
+        "identifierSources": ["apple-support-108052"],
+        "modelIdentifier": "Mac15,3",
+        "name": "MacBook Pro 14-inch M3",
+        "panel": {
+          "height": 1964,
+          "sources": ["apple-support-117735"],
+          "width": 3024
+        }
+      },
+      {
+        "identifierSources": ["apple-support-108052"],
+        "modelIdentifier": "Mac15,6",
+        "name": "MacBook Pro 14-inch M3 Pro or M3 Max",
+        "panel": {
+          "height": 1964,
+          "sources": ["apple-support-117736"],
+          "width": 3024
+        }
+      },
+      {
+        "identifierSources": ["apple-support-108052"],
+        "modelIdentifier": "Mac15,8",
+        "name": "MacBook Pro 14-inch M3 Pro or M3 Max",
+        "panel": {
+          "height": 1964,
+          "sources": ["apple-support-117736"],
+          "width": 3024
+        }
+      },
+      {
+        "identifierSources": ["apple-support-108052"],
+        "modelIdentifier": "Mac15,10",
+        "name": "MacBook Pro 14-inch M3 Pro or M3 Max",
+        "panel": {
+          "height": 1964,
+          "sources": ["apple-support-117736"],
+          "width": 3024
+        }
+      },
+      {
+        "identifierSources": ["apple-support-108052"],
+        "modelIdentifier": "Mac15,7",
+        "name": "MacBook Pro 16-inch M3 Pro or M3 Max",
+        "panel": {
+          "height": 2234,
+          "sources": ["apple-support-117737"],
+          "width": 3456
+        }
+      },
+      {
+        "identifierSources": ["apple-support-108052"],
+        "modelIdentifier": "Mac15,9",
+        "name": "MacBook Pro 16-inch M3 Pro or M3 Max",
+        "panel": {
+          "height": 2234,
+          "sources": ["apple-support-117737"],
+          "width": 3456
+        }
+      },
+      {
+        "identifierSources": ["apple-support-108052"],
+        "modelIdentifier": "Mac15,11",
+        "name": "MacBook Pro 16-inch M3 Pro or M3 Max",
+        "panel": {
+          "height": 2234,
+          "sources": ["apple-support-117737"],
+          "width": 3456
+        }
+      },
+      {
+        "identifierSources": ["apple-support-108052"],
         "modelIdentifier": "Mac16,1",
         "name": "MacBook Pro 14-inch M4",
         "panel": {
@@ -4554,11 +4704,51 @@ let embeddedCatalogueText = #"""
       },
       {
         "identifierSources": ["apple-support-108052"],
+        "modelIdentifier": "Mac16,6",
+        "name": "MacBook Pro 14-inch M4 Pro or M4 Max",
+        "panel": {
+          "height": 1964,
+          "sources": ["apple-support-121553"],
+          "width": 3024
+        }
+      },
+      {
+        "identifierSources": ["apple-support-108052"],
+        "modelIdentifier": "Mac16,8",
+        "name": "MacBook Pro 14-inch M4 Pro or M4 Max",
+        "panel": {
+          "height": 1964,
+          "sources": ["apple-support-121553"],
+          "width": 3024
+        }
+      },
+      {
+        "identifierSources": ["apple-support-108052"],
+        "modelIdentifier": "Mac16,7",
+        "name": "MacBook Pro 16-inch M4 Pro or M4 Max",
+        "panel": {
+          "height": 2234,
+          "sources": ["apple-support-121554"],
+          "width": 3456
+        }
+      },
+      {
+        "identifierSources": ["apple-support-108052"],
+        "modelIdentifier": "Mac16,5",
+        "name": "MacBook Pro 16-inch M4 Pro or M4 Max",
+        "panel": {
+          "height": 2234,
+          "sources": ["apple-support-121554"],
+          "width": 3456
+        }
+      },
+      {
+        "identifierSources": ["apple-support-108052"],
         "modelIdentifier": "Mac17,2",
         "name": "MacBook Pro 14-inch M5 (mini-LED)",
         "panel": {
           "height": 1964,
-          "sources": ["macrumors-miniled-oled", "macworld-touchscreen-guide"],
+          "sources": ["apple-support-125405", "macrumors-miniled-oled", "macworld-touchscreen-guide"],
           "width": 3024
         }
       },
@@ -4568,7 +4758,7 @@ let embeddedCatalogueText = #"""
         "name": "MacBook Pro 14-inch M5 Pro or M5 Max (mini-LED)",
         "panel": {
           "height": 1964,
-          "sources": ["macrumors-miniled-oled", "macworld-touchscreen-guide"],
+          "sources": ["apple-support-126318", "macrumors-miniled-oled", "macworld-touchscreen-guide"],
           "width": 3024
         }
       },
@@ -4578,7 +4768,7 @@ let embeddedCatalogueText = #"""
         "name": "MacBook Pro 14-inch M5 Pro or M5 Max (mini-LED)",
         "panel": {
           "height": 1964,
-          "sources": ["macrumors-miniled-oled", "macworld-touchscreen-guide"],
+          "sources": ["apple-support-126318", "macrumors-miniled-oled", "macworld-touchscreen-guide"],
           "width": 3024
         }
       },
@@ -4588,7 +4778,7 @@ let embeddedCatalogueText = #"""
         "name": "MacBook Pro 16-inch M5 Pro or M5 Max (mini-LED)",
         "panel": {
           "height": 2234,
-          "sources": ["macrumors-miniled-oled", "macworld-touchscreen-guide"],
+          "sources": ["apple-support-126319", "macrumors-miniled-oled", "macworld-touchscreen-guide"],
           "width": 3456
         }
       },
@@ -4598,7 +4788,7 @@ let embeddedCatalogueText = #"""
         "name": "MacBook Pro 16-inch M5 Pro or M5 Max (mini-LED)",
         "panel": {
           "height": 2234,
-          "sources": ["macrumors-miniled-oled", "macworld-touchscreen-guide"],
+          "sources": ["apple-support-126319", "macrumors-miniled-oled", "macworld-touchscreen-guide"],
           "width": 3456
         }
       },
@@ -4622,7 +4812,7 @@ let embeddedCatalogueText = #"""
         "name": "MacBook Pro 14-inch PROLED, M5 Pro or M5 Max",
         "panel": {
           "height": 1986,
-          "sources": ["macrumors-miniled-oled", "macworld-touchscreen-guide"],
+          "sources": ["apple-support-148301", "macrumors-miniled-oled", "macworld-touchscreen-guide"],
           "width": 3024
         }
       },
@@ -4636,7 +4826,7 @@ let embeddedCatalogueText = #"""
         "name": "MacBook Pro 14-inch PROLED, M5 Pro or M5 Max",
         "panel": {
           "height": 1986,
-          "sources": ["macrumors-miniled-oled", "macworld-touchscreen-guide"],
+          "sources": ["apple-support-148301", "macrumors-miniled-oled", "macworld-touchscreen-guide"],
           "width": 3024
         }
       },
@@ -4650,7 +4840,7 @@ let embeddedCatalogueText = #"""
         "name": "MacBook Pro 16-inch PROLED, M5 Pro or M5 Max",
         "panel": {
           "height": 2266,
-          "sources": ["macworld-16-review"],
+          "sources": ["apple-support-148302", "macworld-16-review"],
           "width": 3472
         }
       },
@@ -4664,7 +4854,7 @@ let embeddedCatalogueText = #"""
         "name": "MacBook Pro 16-inch PROLED, M5 Pro or M5 Max",
         "panel": {
           "height": 2266,
-          "sources": ["macworld-16-review"],
+          "sources": ["apple-support-148302", "macworld-16-review"],
           "width": 3472
         }
       },
@@ -4683,18 +4873,32 @@ let embeddedCatalogueText = #"""
     "sources": [
       {"dated": "September 14, 2026", "id": "apple-support-102869", "publisher": "Apple Support", "read": "2026-11-29", "supports": "model identifiers, MacBook Air", "title": "Identify your MacBook Air model (102869)", "url": "https://support.apple.com/en-us/102869"},
       {"dated": "November 05, 2026", "id": "apple-support-108052", "publisher": "Apple Support", "read": "2026-11-29", "supports": "model identifiers, MacBook Pro", "title": "Identify your MacBook Pro model (108052)", "url": "https://support.apple.com/en-us/108052"},
+      {"id": "apple-support-111340", "publisher": "Apple Support", "quote": "3024-by-1964 native resolution at 254 pixels per inch", "read": "2026-12-05", "supports": "panel native resolution", "title": "MacBook Pro (14-inch, 2023) technical specifications (111340)", "url": "https://support.apple.com/en-us/111340"},
       {"id": "apple-support-111346", "publisher": "Apple Support", "quote": "2880-by-1864 native resolution at 224 pixels per inch", "read": "2026-11-28", "supports": "panel native resolution", "title": "MacBook Air (15-inch, M2, 2023) technical specifications (111346)", "url": "https://support.apple.com/en-us/111346"},
+      {"id": "apple-support-111838", "publisher": "Apple Support", "quote": "3456-by-2234 native resolution at 254 pixels per inch", "read": "2026-12-05", "supports": "panel native resolution", "title": "MacBook Pro (16-inch, 2023) technical specifications (111838)", "url": "https://support.apple.com/en-us/111838"},
       {"id": "apple-support-111867", "publisher": "Apple Support", "quote": "2560-by-1664 native resolution at 224 pixels per inch with support for 1 billion colors", "read": "2026-11-28", "supports": "panel native resolution", "title": "MacBook Air (M2, 2022) technical specifications (111867)", "url": "https://support.apple.com/en-us/111867"},
       {"id": "apple-support-111883", "publisher": "Apple Support", "quote": "2560-by-1600 native resolution at 227 pixels per inch with support for millions of colors", "read": "2026-11-28", "supports": "panel native resolution", "title": "MacBook Air (M1, 2020) technical specifications (111883)", "url": "https://support.apple.com/en-us/111883"},
+      {"id": "apple-support-111901", "publisher": "Apple Support", "quote": "3456-by-2234 native resolution at 254 pixels per inch", "read": "2026-12-05", "supports": "panel native resolution", "title": "MacBook Pro (16-inch, 2021) technical specifications (111901)", "url": "https://support.apple.com/en-us/111901"},
+      {"id": "apple-support-111902", "publisher": "Apple Support", "quote": "3024-by-1964 native resolution at 254 pixels per inch", "read": "2026-12-05", "supports": "panel native resolution", "title": "MacBook Pro (14-inch, 2021) technical specifications (111902)", "url": "https://support.apple.com/en-us/111902"},
+      {"id": "apple-support-117735", "publisher": "Apple Support", "quote": "3024-by-1964 native resolution at 254 pixels per inch", "read": "2026-12-05", "supports": "panel native resolution", "title": "MacBook Pro (14-inch, M3, Nov 2023) technical specifications (117735)", "url": "https://support.apple.com/en-us/117735"},
+      {"id": "apple-support-117736", "publisher": "Apple Support", "quote": "3024-by-1964 native resolution at 254 pixels per inch", "read": "2026-12-05", "supports": "panel native resolution", "title": "MacBook Pro (14-inch, M3 Pro or M3 Max, Nov 2023) technical specifications (117736)", "url": "https://support.apple.com/en-us/117736"},
+      {"id": "apple-support-117737", "publisher": "Apple Support", "quote": "3456-by-2234 native resolution at 254 pixels per inch", "read": "2026-12-05", "supports": "panel native resolution", "title": "MacBook Pro (16-inch, Nov 2023) technical specifications (117737)", "url": "https://support.apple.com/en-us/117737"},
       {"id": "apple-support-118551", "publisher": "Apple Support", "quote": "2560-by-1664 native resolution at 224 pixels per inch", "read": "2026-11-28", "supports": "panel native resolution", "title": "MacBook Air (13-inch, M3, 2024) technical specifications (118551)", "url": "https://support.apple.com/en-us/118551"},
       {"id": "apple-support-118552", "publisher": "Apple Support", "quote": "2880-by-1864 native resolution at 224 pixels per inch", "read": "2026-11-28", "supports": "panel native resolution", "title": "MacBook Air (15-inch, M3, 2024) technical specifications (118552)", "url": "https://support.apple.com/en-us/118552"},
       {"id": "apple-support-121552", "publisher": "Apple Support", "quote": "3024-by-1964 native resolution at 254 pixels per inch", "read": "2026-11-28", "supports": "panel native resolution", "title": "MacBook Pro (14-inch, M4, 2024) technical specifications (121552)", "url": "https://support.apple.com/en-us/121552"},
+      {"id": "apple-support-121553", "publisher": "Apple Support", "quote": "3024-by-1964 native resolution at 254 pixels per inch", "read": "2026-12-05", "supports": "panel native resolution", "title": "MacBook Pro (14-inch, M4 Pro or M4 Max, 2024) technical specifications (121553)", "url": "https://support.apple.com/en-us/121553"},
+      {"id": "apple-support-121554", "publisher": "Apple Support", "quote": "3456-by-2234 native resolution at 254 pixels per inch", "read": "2026-12-05", "supports": "panel native resolution", "title": "MacBook Pro (16-inch, 2024) technical specifications (121554)", "url": "https://support.apple.com/en-us/121554"},
       {"id": "apple-support-122209", "publisher": "Apple Support", "quote": "2560-by-1664 native resolution at 224 pixels per inch", "read": "2026-11-28", "supports": "panel native resolution", "title": "MacBook Air (13-inch, M4, 2025) technical specifications (122209)", "url": "https://support.apple.com/en-us/122209"},
       {"id": "apple-support-122210", "publisher": "Apple Support", "quote": "2880-by-1864 native resolution at 224 pixels per inch", "read": "2026-11-28", "supports": "panel native resolution", "title": "MacBook Air (15-inch, M4, 2025) technical specifications (122210)", "url": "https://support.apple.com/en-us/122210"},
+      {"id": "apple-support-125405", "publisher": "Apple Support", "quote": "3024-by-1964 native resolution at 254 pixels per inch", "read": "2026-12-05", "supports": "panel native resolution", "title": "MacBook Pro (14-inch, M5) technical specifications (125405)", "url": "https://support.apple.com/en-us/125405"},
+      {"id": "apple-support-126318", "publisher": "Apple Support", "quote": "3024-by-1964 native resolution at 254 pixels per inch", "read": "2026-12-05", "supports": "panel native resolution", "title": "MacBook Pro (14-inch, M5 Pro or M5 Max) technical specifications (126318)", "url": "https://support.apple.com/en-us/126318"},
+      {"id": "apple-support-126319", "publisher": "Apple Support", "quote": "3456-by-2234 native resolution at 254 pixels per inch", "read": "2026-12-05", "supports": "panel native resolution", "title": "MacBook Pro (16-inch, M5 Pro or M5 Max) technical specifications (126319)", "url": "https://support.apple.com/en-us/126319"},
       {"id": "apple-support-126320", "publisher": "Apple Support", "quote": "2560-by-1664 native resolution at 224 pixels per inch", "read": "2026-11-28", "supports": "panel native resolution", "title": "MacBook Air (13-inch, M5) technical specifications (126320)", "url": "https://support.apple.com/en-us/126320"},
       {"id": "apple-support-126321", "publisher": "Apple Support", "quote": "2880-by-1864 native resolution at 224 pixels per inch", "read": "2026-11-28", "supports": "panel native resolution", "title": "MacBook Air (15-inch, M5) technical specifications (126321)", "url": "https://support.apple.com/en-us/126321"},
       {"id": "apple-support-126322", "publisher": "Apple Support", "quote": "2408-by-1506 native resolution at 219 pixels per inch", "read": "2026-11-28", "supports": "panel native resolution", "title": "MacBook Neo technical specifications (126322)", "url": "https://support.apple.com/en-us/126322"},
       {"id": "apple-support-148300", "publisher": "Apple Support", "quote": "3024-by-1964 native resolution at 254 pixels per inch", "read": "2026-11-28", "supports": "panel native resolution", "title": "MacBook Pro (14-inch, M6) technical specifications (148300)", "url": "https://support.apple.com/en-us/148300"},
+      {"id": "apple-support-148301", "publisher": "Apple Support", "quote": "3024-by-1986 native resolution at 254 pixels per inch", "read": "2026-12-05", "supports": "panel native resolution", "title": "MacBook Pro (14-inch PROLED XDR, M5 Pro or M5 Max) technical specifications (148301)", "url": "https://support.apple.com/en-us/148301"},
+      {"id": "apple-support-148302", "publisher": "Apple Support", "quote": "3472-by-2266 native resolution at 254 pixels per inch", "read": "2026-12-05", "supports": "panel native resolution", "title": "MacBook Pro (16-inch PROLED XDR, M5 Pro or M5 Max) technical specifications (148302)", "url": "https://support.apple.com/en-us/148302"},
       {"id": "ifixit-neo", "publisher": "iFixit", "quote": "A3404 EMC 8984 2026 Mac17,5 A18 Pro", "read": "2026-11-29", "supports": "model identifier Mac17,5", "title": "MacBook Neo device page", "url": "https://www.ifixit.com/Device/MacBook_Neo"},
       {"dated": "Thursday October 29, 2026 8:58 AM PDT", "id": "macrumors-miniled-oled", "publisher": "MacRumors", "read": "2026-11-29", "supports": "mini-LED and PROLED models sold side by side; resolutions compared", "title": "Mini-LED vs OLED guide", "url": "https://www.macrumors.com/guide/macbook-pro-mini-led-vs-oled/"},
       {"dated": "Nov 9, 2026", "id": "macworld-16-review", "publisher": "Macworld", "quote": "16.3-inch tandem OLED; 3472-by-2266 native resolution at 254 pixels per inch", "read": "2026-11-29", "supports": "16-inch PROLED native resolution", "title": "16-inch MacBook Pro with PROLED XDR Display review: Simply irresistible", "url": "https://www.macworld.com/article/3279129/touchscreen-macbook-pro-proled-display-review.html"},

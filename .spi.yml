@@ -1,0 +1,6 @@
+# Swift Package Index: build the documentation of Notched, the supported product (ScreenShape), on macOS.
+version: 1
+builder:
+  configs:
+    - documentation_targets: [Notched]
+      platform: macos-spm

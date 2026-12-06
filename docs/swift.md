@@ -47,9 +47,21 @@ let mask = shape.coverage(for: CGSize(width: capture.width, height: capture.heig
 
 `model(_:mode:)` needs no screen, so it works in CI, in tests, and on Linux, where `notchOutline(outset:)` and `coverageAlpha(width:height:)` give the same geometry without CoreGraphics. It is nil for a model that no published profile outlines yet.
 
-## Lower-level products
+## Products
 
-`NotchedCore`, `NotchedDesign`, `NotchedProfiles`, `NotchedMac`, `NotchedSwiftUI`, and `NotchedAppKit` stay available for tools that need panel pixels, typed coordinate spaces, or the fitting code. They carry no stability promise. `Notch` from `NotchedMac` is deprecated and goes at 1.0:
+| Product | Platforms | Purpose |
+|---|---|---|
+| `Notched` | macOS, Linux | `ScreenShape`: the one product an app needs |
+| `NotchedCore` | macOS, Linux | Profiles, canonical JSON and digests, coordinate transforms, coverage, reduction |
+| `NotchedDesign` | macOS, Linux | Offsets, rings, smooth unions, clearance, morphs, fits |
+| `NotchedProfiles` | macOS, Linux | The published profiles and the model catalogue |
+| `NotchFitCore` | macOS, Linux | The logic of a hand fit |
+| `NotchedMac` | macOS | Display identification, what macOS reports, and the deprecated `Notch` |
+| `NotchedSwiftUI`, `NotchedAppKit` | macOS | `Shape`, `CGPath`, and `CAShapeLayer` adapters |
+
+Notched is 0.x: a minor release may break callers, and the [changelog](../CHANGELOG.md) lists each break. The supported surface is the command line and MCP contracts and, from 0.5.0, `ScreenShape`; the other products carry no promise. Adding the package also resolves `swift-argument-parser`, which only the command line links.
+
+`Notch` from `NotchedMac` is deprecated and goes at 1.0:
 
 | `Notch` | `ScreenShape` |
 |---|---|

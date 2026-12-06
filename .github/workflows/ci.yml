@@ -75,9 +75,12 @@ jobs:
         run: |
           swift build
           swift test
-      - name: No test wrote to the Notched Measure folder
+      # the seeds folder is `Notched/seeds` since 0.5.0; `Notched Measure` is the folder releases up to 0.4 used
+      - name: No test wrote to the Notched or Notched Measure folder
         if: ${{ !cancelled() }}
-        run: test ! -e "$HOME/Library/Application Support/Notched Measure"
+        run: |
+          test ! -e "$HOME/Library/Application Support/Notched"
+          test ! -e "$HOME/Library/Application Support/Notched Measure"
       - name: Release assets
         run: |
           swift run -c release notched release-assets --out release-assets

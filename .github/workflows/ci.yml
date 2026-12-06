@@ -107,9 +107,10 @@ jobs:
       - run: xcodebuild -version
       - name: Swift 6.0 compiler
         run: swift --version 2>&1 | grep -q 'Swift version 6\.0'
-      - run: swift build -c release --build-tests
+      # debug: @testable imports need modules compiled for testing, which a release `swift build` does not do
+      - run: swift build --build-tests
       - name: Build the examples
-        run: swift build --package-path Examples -c release --build-tests
+        run: swift build --package-path Examples --build-tests
       - name: Build the NotchFit app
         working-directory: apps/NotchFit
         run: swift build --build-tests

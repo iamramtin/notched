@@ -21,7 +21,7 @@ Five steps take a new user from nothing to a check of their own Mac's notch, and
 
 ### Install
 
-Requires Swift 6.0 or later (Xcode 16 or its Command Line Tools) and macOS 13. Notched Measure needs macOS 15. The portable parts also build on Linux. The macOS builds are tested with Xcode 26.6 on macOS 26.5.
+Requires Swift 6.0 or later (Xcode 16 or its Command Line Tools) and macOS 13. Notched Measure needs macOS 15. The portable parts also build on Linux. The macOS builds are tested with Xcode 26.6 on macOS 26.5, and CI also builds them with Xcode 16.0 for macOS 13.
 
 ```sh
 git clone https://github.com/iamramtin/notched && cd notched

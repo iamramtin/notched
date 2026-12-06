@@ -45,7 +45,7 @@ let copy = shape.applied(to: capture)  // the notch drawn in black at the captur
 let mask = shape.coverage(for: CGSize(width: capture.width, height: capture.height))  // 255 = hidden
 ```
 
-`model(_:mode:)` needs no screen, so it works in CI, in tests, and on Linux, where `notchOutline(outset:)` and `coverageAlpha(width:height:)` give the same geometry without CoreGraphics. It is nil for an unknown model and for a model with a notch that no profile outlines yet.
+`model(_:mode:)` needs no screen, so it works in CI, in tests, and on Linux, where `notchOutline(outset:)` and `coverageAlpha(width:height:)` give the same geometry without CoreGraphics. It is nil for a model that no published profile outlines yet.
 
 ## Lower-level products
 

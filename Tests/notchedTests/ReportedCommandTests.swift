@@ -237,3 +237,114 @@ private func edited(_ document: JSONValue, _ path: [String], to value: JSONValue
   }
   return .object(o)
 }
+
+/// The 0.5 command-line changes: `models` with `coverage` as a hidden alias, `notched mcp`, and grouped help.
+@Suite struct CommandLineBatchTests {
+  @Test func modelsAndItsHiddenAliasPrintTheSameJSON() throws {
+    let models = try run(["models", "--json"])
+    let coverage = try run(["coverage", "--json"])
+    #expect(models.status == 0 && coverage.status == 0, "\(models.stderr) \(coverage.stderr)")
+    #expect(models.stdout == coverage.stdout && !models.stdout.isEmpty)
+    let help = try run(["--help"]).stdout
+    #expect(help.contains("  models "), "\(help)")
+    #expect(!help.contains("  coverage "), "the alias is hidden")
+  }
+
+  @Test func theHelpIsInFourGroups() throws {
+    let help = try run(["--help"]).stdout
+    let order = ["EVERYDAY SUBCOMMANDS:", "DESIGN SUBCOMMANDS:", "MEASURING SUBCOMMANDS:", "MAINTENANCE SUBCOMMANDS:"]
+    let positions = order.compactMap { help.range(of: $0)?.lowerBound }
+    #expect(positions.count == 4 && positions == positions.sorted(), "\(help)")
+    #expect(help.range(of: "  mcp ") != nil, "mcp is listed")
+  }
+
+  @Test func notchedMcpAnswersAnInitializeRequest() throws {
+    let process = Process()
+    process.executableURL = try binary()
+    process.arguments = ["mcp"]
+    let input = Pipe()
+    let out = Pipe()
+    process.standardInput = input
+    process.standardOutput = out
+    try process.run()
+    input.fileHandleForWriting.write(
+      Data(#"{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}"#.utf8 + [0x0a]))
+    try input.fileHandleForWriting.close()
+    let data = out.fileHandleForReading.readDataToEndOfFile()
+    process.waitUntilExit()
+    let doc = try JSONValue.parse(Array(data))
+    #expect(process.terminationStatus == 0)
+    #expect(doc["result"]?["serverInfo"]?["name"] != nil, "\(String(decoding: data, as: UTF8.self))")
+  }
+
+  @Test func theErrorCodesAreTheFourInUse() {
+    #expect(ErrorCode.allCases.map(\.rawValue) == ["display", "profile", "file", "usage"])
+  }
+}
+
+/// `--no-open` only qualifies `--contribute`.
+@Suite struct ReportContributeFlagTests {
+  @Test func noOpenWithoutContributeIsAUsageError() throws {
+    let r = try run(["report", "--no-open"])
+    #expect(r.status == 2 && r.stderr.contains("--no-open goes with --contribute"), "\(r.stderr)")
+  }
+}
+
+/// `notched doctor` on a record file, so it runs on any platform: the report, `--json`, and the distinct exit status
+/// when no profile matches.
+@Suite struct DoctorCommandTests {
+  private let vectors = packageRoot.appendingPathComponent("vectors").path
+
+  @Test func aMatchingProfileExitsZeroAndSaysWhatItIsGoodFor() throws {
+    let r = try run(["doctor", "--record", nativeRecord, "--profiles", vectors])
+    #expect(r.status == 0, "\(r.stderr)")
+    let lines = r.stdout.split(separator: "\n").map(String.init)
+    #expect(lines.count == 4, "\(lines)")
+    #expect(lines[0].hasPrefix("This Mac: Test1,1, panel 3024×1964, macOS "), "\(lines[0])")
+    #expect(lines[1] == "Profile: synthetic-seed: seed (not authoritative)", "\(lines[1])")
+    #expect(lines[2].hasPrefix("Good for: A hand fit or other starting point"), "\(lines[2])")
+    #expect(lines[3] == "Next: Measure it properly: docs/measuring.md", "\(lines[3])")
+  }
+
+  @Test func noMatchingProfileExitsFourAndStillReports() throws {
+    let r = try run(["doctor", "--record", nativeRecord])
+    #expect(r.status == 4, "\(r.stderr)")
+    #expect(r.stdout.contains("Profile: none published for Test1,1"), "\(r.stdout)")
+    #expect(r.stdout.contains("Next: Make a profile: docs/check-a-mac.md"), "\(r.stdout)")
+    let j = try run(["doctor", "--record", nativeRecord, "--json"])
+    #expect(j.status == 4)
+    let doc = try JSONValue.parse(Array(j.stdout.utf8))
+    #expect(doc["ok"] == .bool(true) && doc["profile"] == .null && doc["model"] == .string("Test1,1"))
+  }
+
+  @Test func theJSONNamesTheProfile() throws {
+    let j = try run(["doctor", "--record", nativeRecord, "--profiles", vectors, "--json"])
+    #expect(j.status == 0, "\(j.stderr)")
+    let doc = try JSONValue.parse(Array(j.stdout.utf8))
+    #expect(doc["profile"]?["id"] == .string("synthetic-seed") && doc["profile"]?["status"] == .string("seed"))
+    #expect(doc["reportedRectangle"]?["width"] != nil && doc["os"]?["build"] != nil)
+  }
+}
+
+/// A binary copied away from its resource bundle still finds the published profiles and catalogue.
+@Suite struct CopiedBinaryTests {
+  @Test func aCopiedBinaryKnowsThePublishedProfilesAndCatalogue() throws {
+    let dir = try scratch()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let copy = dir.appendingPathComponent("notched")
+    try FileManager.default.copyItem(at: try binary(), to: copy)
+    let process = Process()
+    process.executableURL = copy
+    process.arguments = ["coverage", "--json"]
+    process.currentDirectoryURL = dir
+    let out = Pipe()
+    process.standardOutput = out
+    try process.run()
+    let data = out.fileHandleForReading.readDataToEndOfFile()
+    process.waitUntilExit()
+    let text = String(decoding: data, as: UTF8.self)
+    #expect(process.terminationStatus == 0, "\(text)")
+    #expect(text.contains("Mac17,2-3024x1964-hand-fit-2026-11-07"), "the published profile is counted")
+    #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path) == ["notched"])
+  }
+}

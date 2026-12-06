@@ -350,7 +350,7 @@ extension StorageTests {
     }
     #expect(Set(found.map { $0[1] }).count == count, "every task read back its own seed")
     let realSeeds = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-      .appendingPathComponent("Notched Measure/seeds", isDirectory: true)
+      .appendingPathComponent("Notched/seeds", isDirectory: true)
     let leaked = ((try? FileManager.default.contentsOfDirectory(atPath: realSeeds.path)) ?? [])
       .filter { $0.hasPrefix("Parallel") }
     #expect(leaked.isEmpty, "seeds reached the real folder: \(leaked)")

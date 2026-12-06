@@ -97,9 +97,9 @@ fit stadium: no straight part, centre 1512.000, 40.000, radius 12.000; max devia
 fit bezier: 6 curves, max deviation 0.033 px
 ```
 
-A hole has no edge to hang from, so the free rectangles ring it: `above` and `below` span the panel's width, and `left` and `right` fill the band between them, each 4 px from the outline. The fits are a circle and a stadium (a circle has no straight part, which the stadium line says) and Bézier curves; the notch models need a contour that meets the top edge. The one segment is named `corner-left` because the segment names come from the notch's vocabulary. The vector is a synthetic circle of radius 12 px and describes no real display. `--svg FILE` draws it:
+A hole has no edge to hang from, so the free rectangles ring it: `above` and `below` span the panel's width, and `left` and `right` fill the band between them, each 4 px from the outline. The fits are a circle and a stadium (a circle has no straight part, which the stadium line says) and Bézier curves; the notch models need a contour that meets the top edge. The one segment is named `corner-left` because the segment names come from the notch's vocabulary. The vector is a synthetic circle of radius 12 px and describes no real display. `--svg FILE` draws it. The picture shows the `above`, `left` and `right` rectangles; no `below` rectangle is drawn:
 
-![The synthetic hole, a circle of radius 12 px, with its 4 px offset and the fitted circle](images/hole-fit.svg)
+![The synthetic hole, a circle of radius 12 px, in black, with its 4 px offset outline, the Bézier fit in blue, and the free rectangles above, left and right of the hole in pale green](images/hole-fit.svg)
 
 ## Where does panel pixel (1512, 64) land in the display's points?
 
@@ -153,15 +153,15 @@ The outline of the largest area of that colour is traced, to a fraction of a pix
 ## Which Mac models have a profile or records?
 
 ```sh
-notched coverage --markdown
+notched models --markdown
 ```
 
 ```
 # Model coverage
 
-Which catalogued Mac models have profiles and records. The committed copy of this file is the output of `notched coverage --markdown --records records`, run at the repository root for the published catalogue and profiles; regenerate it instead of editing it.
+Which catalogued Mac models have profiles and records. The committed copy of this file is the output of `notched models --markdown --records records`, run at the repository root for the published catalogue and profiles; regenerate it instead of editing it.
 
-Catalogue digest: `sha256:b0adc1dda97450b665f37486a9b15bd4b5e32aab86b002817fa2adb320727720`. Profiles read: 1. Records read: 0.
+Catalogue digest: `sha256:8801d044f05074a014b35c1db5e8632ed30d29170aadfee0f90adeb37c2334af`. Profiles read: 1. Records read: 0.
 
 | Model | Identifier | Panel (catalogue) | Expected kind | Records | OS builds | Modes | Best profile | Scope | Profile kind | Sources |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -177,10 +177,10 @@ notched validate Sources/NotchedProfiles/Catalogue/models.json
 ```
 
 ```
-Sources/NotchedProfiles/Catalogue/models.json: valid catalogue, 21 models
+Sources/NotchedProfiles/Catalogue/models.json: valid catalogue, 40 models
 ```
 
-The same check names the problem that breaks a rule the schema cannot express, such as `unknown-source` or `not-canonical`. A catalogue file of any other name is used with `notched coverage --catalogue FILE`. The path is relative to a checkout of the repository; from a release archive the file is `Notched_NotchedProfiles.bundle/Catalogue/models.json`, beside `notched`.
+The same check names the problem that breaks a rule the schema cannot express, such as `unknown-source` or `not-canonical`. A catalogue file of any other name is used with `notched models --catalogue FILE`. The path is relative to a checkout of the repository; from a release archive the file is `Notched_NotchedProfiles.bundle/Catalogue/models.json`, beside `notched`.
 
 ## The same from Swift
 

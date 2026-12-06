@@ -278,7 +278,7 @@ extension FitSession {
 public struct ReviewContext: Equatable, Sendable {
   /// Such as "Built-in Retina Display · Mac17,2 · 1512 × 982 pt (default size)".
   public var display: String
-  /// The seed file, as shown: `~/Library/Application Support/Notched Measure/seeds/Mac17,2-3024x1964.json`.
+  /// The seed file, as shown: `~/Library/Application Support/Notched/seeds/Mac17,2-3024x1964.json`.
   public var seedPath: String
   public var previousName: String
   /// The hole file, as shown, beside the seed: `.../Mac17,2-3024x1964.hole.json`.

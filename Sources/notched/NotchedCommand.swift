@@ -1,6 +1,6 @@
 // notched: reads, validates, reduces, and exports display cut-out profiles, reports what macOS says about the built-in
 // display (`report`), compares a profile with it (`compare`), and lists which catalogued models have profiles and
-// records (`coverage`). Needs no Screen Recording permission.
+// records (`models`). Needs no Screen Recording permission.
 //
 // Exit status: 0 ok, 1 failed, 2 usage. With --json, every command prints one JSON object, and failures print
 // {"ok": false, "error": CODE, "message": TEXT} with CODE one of permission, display, profile, capture, encoder, file,
@@ -21,10 +21,14 @@ struct NotchedCommand: ParsableCommand {
     commandName: "notched",
     abstract: "Measured display cut-out geometry: profiles, validation, reduction, and export; and what macOS reports.",
     version: Notched.version,
-    subcommands: [
-      Identify.self, Show.self, Validate.self, Target.self, Reduce.self, Export.self, ReleaseAssetsCommand.self,
-      Design.self,
-      TransformPoints.self, ValidateShape.self, Report.self, Compare.self, Coverage.self,
+    subcommands: [Coverage.self],
+    groupedSubcommands: [
+      CommandGroup(
+        name: "Everyday",
+        subcommands: [Identify.self, Doctor.self, Report.self, Compare.self, Show.self, Validate.self, Export.self]),
+      CommandGroup(name: "Design", subcommands: [Design.self, TransformPoints.self, ValidateShape.self]),
+      CommandGroup(name: "Measuring", subcommands: [Target.self, Reduce.self]),
+      CommandGroup(name: "Maintenance", subcommands: [Models.self, ReleaseAssetsCommand.self, Mcp.self]),
     ])
 
   /// Runs the command; parse errors exit 2, failures 1.
@@ -72,7 +76,7 @@ func fail(_ e: NotchedError, json: Bool) -> Never {
   if json {
     printJSON(e.json)
   } else {
-    FileHandle.standardError.write(Data("notched: \(e.message)\n".utf8))
+    FileHandle.standardError.write(Data("notched: \(e.brief ?? e.message)\n".utf8))
   }
   exit(e.exitStatus)
 }
@@ -126,6 +130,30 @@ struct Identify: ParsableCommand {
     #else
       throw NotchedError(.display, "identify reads displays through macOS; it is not available on this platform")
     #endif
+  }
+}
+
+struct Doctor: ParsableCommand {
+  static let configuration = CommandConfiguration(
+    abstract: "Say which profile applies to this Mac, what its status is good for, and the one next step.",
+    discussion: """
+      Prints this Mac (model, panel, macOS), the most trusted profile for the built-in display and its status in \
+      plain words, what that status is good for, and one next step. Exits 0 when a profile matches and 4 when none \
+      does; the report is printed either way. --record reads a reported-geometry record file instead of this Mac's own \
+      display, so the command also runs where macOS is not available.
+      """)
+
+  @Option(help: "A reported-geometry record file; the built-in display's record when omitted (macOS).") var record:
+    String?
+  @Option(help: "A directory of profiles to match against, besides the published ones.") var profiles: String?
+  @Flag(help: "Print JSON.") var json = false
+
+  func run() throws {
+    let r =
+      try record.map(Operations.loadRecord) ?? MainActor.assumeIsolated { try Operations.reportedGeometryRecord() }
+    let report = Operations.doctor(record: r, profiles: Operations.profiles(in: profiles.map { [$0] } ?? []))
+    if json { printJSON(report.json) } else { print(report.text) }
+    if report.exitStatus != 0 { terminate(report.exitStatus) }
   }
 }
 
@@ -242,15 +270,45 @@ struct Report: ParsableCommand {
 
   @Flag(help: "Print JSON: {\"ok\": true, \"record\": ...}.") var json = false
   @Option(name: .shortAndLong, help: "Where to write the record file.") var out: String?
+  @Flag(help: "Write the record to ID.json (or --out), say what it holds, and open the contribution form, pre-filled.")
+  var contribute = false
+  @Flag(help: "With --contribute: print the form's address instead of opening it.") var noOpen = false
 
   func run() throws {
+    if noOpen && !contribute { throw NotchedError(.usage, "--no-open goes with --contribute") }
     let record = try MainActor.assumeIsolated { try Operations.reportedGeometryRecord() }
-    if let out { try writeOutput(try record.fileBytes(), to: out) }
+    if contribute { try contributeRecord(record) }
+    if let out, !contribute { try writeOutput(try record.fileBytes(), to: out) }
     if json {
       printJSON(Operations.reportedGeometryJSON(record))
     } else {
       print(Operations.reportText(record))
     }
+  }
+}
+
+extension Report {
+  /// `--contribute`: the record's file, the notice of what it holds, and the pre-filled form. Nothing is posted.
+  func contributeRecord(_ record: ReportedGeometry) throws {
+    let path = out ?? "\(record.id).json"
+    try writeOutput(try record.fileBytes(), to: path)
+    let url = try Operations.contributionURL(record: record, version: Notched.version)
+    var lines = ["wrote \(path)", Operations.contributionNotice(record: record), "contribution form: \(url)"]
+    #if os(macOS)
+      if !noOpen {
+        let open = Process()
+        open.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+        open.arguments = [url]
+        do {
+          try open.run()
+          open.waitUntilExit()
+          lines.append("opened the form in the default browser")
+        } catch {
+          lines.append("could not open a browser; open the address above")
+        }
+      }
+    #endif
+    FileHandle.standardError.write(Data((lines.joined(separator: "\n") + "\n").utf8))
   }
 }
 
@@ -487,10 +545,14 @@ struct Export: ParsableCommand {
     abstract:
       "Derive geometry from a profile: a coverage raster for a display mode (JSON or a greyscale PNG), row spans, or the outline (optionally offset) as SVG, SVG path data, or points.",
     discussion: """
-      coverage and rows always print JSON. coverage-png writes the coverage as an 8-bit greyscale PNG, the size of the
-      framebuffer, 0 uncovered and 255 covered; with --json it prints the derivation, size, and sha256 instead. svg
-      writes the SVG document, svg-path the path data, and points JSON loops; with --json each prints one JSON object
-      with the derivation record, as the MCP server's export_path does.
+      coverage and rows always print JSON.
+
+      coverage-png writes the coverage as an 8-bit greyscale PNG the size of the framebuffer, 0 uncovered and 255 \
+      covered; with --json it prints the derivation, bytes, and sha256 instead.
+
+      svg writes the SVG document, svg-path the path data, and points JSON loops; with --json each prints one JSON \
+      object with the derivation record, as the MCP server's export_path does.
+
       --offset is for svg, svg-path, and points only. Negative offsets need the --name=value form: --offset=-4.
       """)
 
@@ -1051,20 +1113,8 @@ struct Design: ParsableCommand {
   }
 }
 
-struct Coverage: ParsableCommand {
-  static let configuration = CommandConfiguration(
-    abstract:
-      "Print which catalogued Mac models have profiles and records (not a coverage raster: see export --format coverage).",
-    discussion: """
-      Exactly one of --markdown and --json. The table has a row for every model in the catalogue, with the best \
-      profile for it and the records held, counted by distinct record ids, OS builds, and modes, never devices. \
-      Profiles and records that match no catalogue row are listed apart. The catalogue's expected kind and panel \
-      size are documentary, from cited sources, and decide nothing about geometry. The catalogue is the published \
-      one unless --catalogue names a file; --profiles adds to the published profiles; no record is published, so \
-      --records names the folders to read. An invalid .json file in a folder is an error. The command takes no \
-      profile: for the covered fraction of a profile's pixels, use export PROFILE --format coverage.
-      """)
-
+/// The options of `models` and of its earlier name, `coverage`.
+struct ModelsOptions: ParsableArguments {
   @Flag(help: "Print the table as Markdown: the text of docs/coverage.md.") var markdown = false
   @Flag(help: "Print JSON.") var json = false
   @Option(help: "A catalogue file; the published catalogue when omitted.") var catalogue: String?
@@ -1077,11 +1127,11 @@ struct Coverage: ParsableCommand {
     guard unexpected.isEmpty else {
       throw NotchedError(
         .usage,
-        "coverage takes no argument, but got \(unexpected.joined(separator: " ")); for the covered fraction of a profile's pixels use: notched export PROFILE --format coverage"
+        "models takes no argument, but got \(unexpected.joined(separator: " ")); for the covered fraction of a profile's pixels use: notched export PROFILE --format coverage"
       )
     }
     guard markdown != json else {
-      throw NotchedError(.usage, "coverage needs exactly one of --markdown and --json")
+      throw NotchedError(.usage, "models needs exactly one of --markdown and --json")
     }
     let coverage = try Operations.modelCoverage(
       catalogue: catalogue, profileDirectories: profiles, recordDirectories: records)
@@ -1091,4 +1141,52 @@ struct Coverage: ParsableCommand {
       FileHandle.standardOutput.write(Data(coverage.markdown.utf8))
     }
   }
+}
+
+struct Models: ParsableCommand {
+  static let configuration = CommandConfiguration(
+    commandName: "models",
+    abstract:
+      "Print which catalogued Mac models have profiles and records (not a coverage raster: see export --format coverage).",
+    discussion: """
+      Exactly one of --markdown and --json. The table has a row for every model in the catalogue, with the best \
+      profile for it and the records held, counted by distinct record ids, OS builds, and modes, never devices. \
+      Profiles and records that match no catalogue row are listed apart. The catalogue's expected kind and panel \
+      size are documentary, from cited sources, and decide nothing about geometry. The catalogue is the published \
+      one unless --catalogue names a file; --profiles adds to the published profiles; no record is published, so \
+      --records names the folders to read. An invalid .json file in a folder is an error. The command takes no \
+      profile: for the covered fraction of a profile's pixels, use export PROFILE --format coverage. `coverage` is the \
+      earlier name of this command and still works for one release.
+      """)
+
+  @OptionGroup var options: ModelsOptions
+
+  func run() throws { try options.run() }
+}
+
+/// `coverage`, the earlier name of `models`; hidden, and removed after one release.
+struct Coverage: ParsableCommand {
+  static let configuration = CommandConfiguration(
+    commandName: "coverage", abstract: "The earlier name of models.", shouldDisplay: false)
+
+  @OptionGroup var options: ModelsOptions
+
+  func run() throws { try options.run() }
+}
+
+/// `notched mcp`: the geometry MCP server over standard input and output, as `notched-mcp` runs it.
+struct Mcp: ParsableCommand {
+  static let configuration = CommandConfiguration(
+    commandName: "mcp",
+    abstract: "Run the geometry MCP server over standard input and output (the same server as notched-mcp).",
+    discussion: """
+      One JSON-RPC message per line in, one response per line out; diagnostics go to standard error. It ends when its \
+      input does. No tool captures the screen, so the server needs no Screen Recording permission. `notched-mcp` \
+      stays as an alias of this command.
+      """)
+
+  @Option(help: "A directory of profiles to search besides the published ones. May be repeated.") var profiles:
+    [String] = []
+
+  func run() throws { serveMCP(profileDirectories: profiles) }
 }

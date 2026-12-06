@@ -171,7 +171,7 @@ private func record(_ path: String = nativeRecordPath, build: String? = nil) thr
     let committed = try String(contentsOf: packageRoot.appendingPathComponent("docs/coverage.md"), encoding: .utf8)
     #expect(
       generated == committed,
-      "docs/coverage.md differs: run `notched coverage --markdown --records records > docs/coverage.md` at the repository root"
+      "docs/coverage.md differs: run `notched models --markdown --records records > docs/coverage.md` at the repository root"
     )
   }
 

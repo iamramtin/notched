@@ -26,7 +26,7 @@ No sample evidence ships with Notched. `vectors/` holds no trial log, panel desc
 
 Rung 1 needs a Mac with a built-in display and the `notched` program. The default display size is not required: a record is made for the mode the display is in.
 
-1. Get `notched` and put it on the `PATH`, from a checkout or a release archive, as the [README's install step](../README.md#install) shows. The steps below write `notched`.
+1. Get `notched` and put it on the `PATH`, from a checkout or a release archive, as [Install](install.md) shows. The steps below write `notched`.
 2. Check that the built-in display is listed, with the Mac's model identifier:
 
    ```sh

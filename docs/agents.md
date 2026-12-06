@@ -81,7 +81,7 @@ notched transform --from panel-px --to global-pt --geometry 3024x1964,3024x1964,
 
 ## MCP server
 
-Take `notched-mcp` from a release archive (macOS on Apple silicon; [Releasing](../CONTRIBUTING.md#releasing)), or build it with the package (`swift build -c release`), which writes `.build/release/notched-mcp`. It is a separate program from `notched`: `notched mcp` is not a subcommand. An unknown argument prints `notched-mcp: unknown argument --nope` on standard error and exits 2; `--help` prints `usage: notched-mcp [--profiles DIR]...` and a line about the server, and exits 0.
+Take `notched-mcp` from a release archive (macOS on Apple silicon; [Releasing](../CONTRIBUTING.md#releasing)), or build it with the package (`swift build -c release`), which writes `.build/release/notched-mcp`. `notched mcp` runs the same server. An unknown argument prints `notched-mcp: unknown argument --nope` on standard error and exits 2; `--help` prints `usage: notched-mcp [--profiles DIR]...` and a line about the server, and exits 0.
 
 ```sh
 notched-mcp [--profiles DIR]...

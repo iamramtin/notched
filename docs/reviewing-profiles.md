@@ -2,7 +2,7 @@
 
 For a reviewer of a pull request that adds a profile or a reported record: the checks to make before it is merged. Reduction is deterministic, so a reviewer reduces the evidence again and compares digests instead of trusting the submitted file. How a contributor makes and submits each kind is in [`contributing-profiles.md`](contributing-profiles.md).
 
-Run each check from the repository root with `notched` built and on the `PATH` ([README](../README.md#install)). FILE is the submitted profile or record.
+Run each check from the repository root with `notched` built and on the `PATH` ([Install](install.md)). FILE is the submitted profile or record.
 
 Checks 7 and 8 need the checkout. With a `notched` from a release archive, check 7 reads the published profiles from `Notched_NotchedProfiles.bundle/Profiles` beside the executable instead of `Sources/NotchedProfiles/Profiles`, which does not exist there and gives exit 1 with `cannot read`; the bundle's `Profiles` folder also holds a `README.md`, which `release-assets` ignores.
 

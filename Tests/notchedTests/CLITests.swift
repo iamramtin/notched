@@ -1547,11 +1547,13 @@ private func readFileBytes(_ path: String) throws -> [UInt8] {
   }
 }
 
-/// The commands the README, the checking, contribution, and review guides, the issue forms, and the pull request template show name real
+/// The commands the README, the install, command line, MCP, check-a-Mac, checking, contribution, and review guides, the
+/// issue forms, and the pull request template show name real
 /// subcommands and real flags.
 @Suite struct GuideCommandTests {
   private static let texts = [
     "README.md", "docs/checking.md", "docs/contributing-profiles.md", "docs/reviewing-profiles.md",
+    "docs/install.md", "docs/cli.md", "docs/mcp.md", "docs/check-a-mac.md",
     ".github/pull_request_template.md",
     ".github/ISSUE_TEMPLATE/bug_report.yml",
     ".github/ISSUE_TEMPLATE/submit-profile.yml", ".github/ISSUE_TEMPLATE/submit-record.yml",

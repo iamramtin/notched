@@ -52,7 +52,7 @@ private func scratch(_ files: [String: String] = [:]) throws -> URL {
     let committed = try String(contentsOf: packageRoot.appendingPathComponent("docs/coverage.md"), encoding: .utf8)
     #expect(
       r.stdout == committed,
-      "docs/coverage.md differs: run `notched coverage --markdown --records records > docs/coverage.md` at the repository root"
+      "docs/coverage.md differs: run `notched models --markdown --records records > docs/coverage.md` at the repository root"
     )
   }
 
@@ -77,8 +77,8 @@ private func scratch(_ files: [String: String] = [:]) throws -> URL {
   @Test func jsonCarriesTheRowsAndTheNote() throws {
     let r = try run(["coverage", "--json", "--records", "records"], in: packageRoot)
     let doc = try JSONValue.parse(r.stdout)
-    #expect(doc["ok"] == .bool(true) && doc["models"]?.arrayValue?.count == 21)
-    #expect(doc["catalogue"]?["models"]?.intValue == 21)
+    #expect(doc["ok"] == .bool(true) && doc["models"]?.arrayValue?.count == 40)
+    #expect(doc["catalogue"]?["models"]?.intValue == 40)
     #expect(doc["catalogue"]?["digest"]?.stringValue?.hasPrefix("sha256:") == true)
     #expect(doc["note"]?.stringValue == ModelCoverage.note)
     let committed = try Data(contentsOf: URL(fileURLWithPath: catalogueFile))
@@ -127,7 +127,7 @@ private func scratch(_ files: [String: String] = [:]) throws -> URL {
 
   @Test func validateAcceptsTheCatalogue() throws {
     let r = try run(["validate", catalogueFile])
-    #expect(r.status == 0 && r.stdout == "\(catalogueFile): valid catalogue, 21 models\n", "\(r.stdout)\(r.stderr)")
+    #expect(r.status == 0 && r.stdout == "\(catalogueFile): valid catalogue, 40 models\n", "\(r.stdout)\(r.stderr)")
     let j = try run(["validate", "--json", catalogueFile])
     let doc = try JSONValue.parse(j.stdout)
     #expect(doc["ok"] == .bool(true) && doc["files"]?[0]?["schema"]?.stringValue == "model-catalogue/1")

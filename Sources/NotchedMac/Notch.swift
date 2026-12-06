@@ -78,10 +78,12 @@ public struct Notch: Sendable {
     self.bounds = bounds
   }
 
-  /// Notched Measure's and NotchFit's seeds folder, `~/Library/Application Support/Notched Measure/seeds`.
+  /// The seeds folder of Notched Measure and NotchFit, `~/Library/Application Support/Notched/seeds`. Reading it
+  /// first moves a `Notched Measure/seeds` folder of 0.4 or earlier there, once.
   public static var seedsFolder: URL {
-    FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-      .appendingPathComponent("Notched Measure", isDirectory: true).appendingPathComponent("seeds", isDirectory: true)
+    let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+    _ = try? SeedsFolder.migrate(applicationSupport: support)
+    return SeedsFolder.url(applicationSupport: support)
   }
 
   /// The valid profiles in `folder` that are current notch seeds: `<model>-<width>x<height>.previous.json` copies are

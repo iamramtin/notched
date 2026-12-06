@@ -121,7 +121,7 @@ struct DocImageTests {
     let review = cards.staged(.review)
     let context = ReviewContext(
       display: "Built-in Retina Display · Mac17,2 · 1512 × 982 pt (default size)",
-      seedPath: "~/Library/Application Support/Notched Measure/seeds/Mac17,2-3024x1964.json",
+      seedPath: "~/Library/Application Support/Notched/seeds/Mac17,2-3024x1964.json",
       previousName: "Mac17,2-3024x1964.previous.json")
     try writeDocImage(try renderOnTheCPU(ReviewCard(session: review, context: context)), "notchfit-review.png")
   }

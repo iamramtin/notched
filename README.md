@@ -35,27 +35,15 @@ swift run -c release notched --version
 
 The package has two products, `notched` and `notched-mcp`, so a plain `swift run` stops with `error: multiple executable products available: notched, notched-mcp`. Name the product, as above, or run the built file at `.build/release/notched`.
 
-To run `notched` from any folder, link both programs into `~/.local/bin` and make sure that folder is on the `PATH`:
+To run `notched` from any folder, link both programs into `~/.local/bin` and put that folder on the `PATH`. `scripts/install.sh` does both, prints each change before it makes it, and changes nothing on a repeat run:
 
 ```sh
-mkdir -p ~/.local/bin
-ls -l ~/.local/bin
+sh scripts/install.sh --dry-run   # print the changes only
+sh scripts/install.sh             # link notched and notched-mcp, add the PATH line if needed
+sh scripts/install.sh status      # what is linked, and whether the folder is on the PATH
 ```
 
-`ls -l` lists what the folder holds already, and prints nothing for an empty folder. `ln -s` never replaces a link, so it stops with `File exists` for a name that is taken. If that happens, `ls -l` shows where the old link points, and the old link can be removed before linking again. Then link, and check whether `~/.local/bin` is already on the `PATH`:
-
-```sh
-ln -s "$PWD/.build/release/notched" "$PWD/.build/release/notched-mcp" ~/.local/bin/
-echo "$PATH" | tr ':' '\n' | grep -Fx "$HOME/.local/bin"
-```
-
-The second command prints the folder when it is on the `PATH` and nothing when it is not. If it prints the folder, skip the next block. Otherwise append the folder to the `PATH` in `~/.zshrc` (zsh is the macOS default shell). Bash users append to `~/.bash_profile` instead. When `~/.zshrc` is a symlink, for example into a dotfiles repository, the append and the removal below act on the link's target file, and the link stays. The comment at the end of the line marks it as the install's, for the removal below. The leading newline in `printf` keeps the line apart from a last line that has no newline of its own:
-
-```sh
-printf '\n%s\n' 'export PATH="$HOME/.local/bin:$PATH" # added for notched' >> ~/.zshrc
-```
-
-A new terminal reads the file, so open one and check:
+It never replaces a file or a link that is not its own: a name already taken is reported and skipped. The only file it edits is the shell's rc file (`~/.zshrc`, or `~/.bash_profile` when `SHELL` is bash; `--rc FILE` and `--bin DIR` override), and only one line marked `# added for notched`, after a backup to `FILE.notched-backup`. A new terminal reads the file, so open one and check:
 
 ```sh
 notched --version
@@ -65,16 +53,9 @@ notched --version
 0.4.0
 ```
 
-The programs read the published profiles from `Notched_NotchedProfiles.bundle`, which sits beside the real file in `.build/release`. A link finds it there. A copied `notched` without the bundle finds no published profile: `identify` lists none, `compare` reports a profile id as not found, and `coverage` with `--markdown` or `--json` (bare `coverage` asks for one of them first) stops with `the published model catalogue is not found; pass --catalogue FILE`. Commands given a file path, such as `notched validate vectors/profile-synthetic-seed.json`, still work. Copy the bundle beside a copied `notched` to restore the profiles. A link breaks when the clone moves or `.build` is removed.
+The published profiles and the model catalogue are compiled into the programs, so a copied `notched` or `notched-mcp` finds them without any other file. `Notched_NotchedProfiles.bundle`, beside the programs in `.build/release`, holds the same files for tools that read them as files. A link breaks when the clone moves or `.build` is removed.
 
-To remove the install, run this from the clone to delete the two links and the line the install added to `~/.zshrc` (`~/.bash_profile` for bash):
-
-```sh
-for n in notched notched-mcp; do case "$(readlink "$HOME/.local/bin/$n")" in "$PWD/.build/release/"*) rm "$HOME/.local/bin/$n";; esac; done
-tmp=$(mktemp) && sed '/# added for notched$/d' ~/.zshrc > "$tmp" && cat "$tmp" > ~/.zshrc; rm -f "$tmp"
-```
-
-The loop removes a name only when it is a link into this clone's `.build/release`. A different `notched` in `~/.local/bin`, whether a file or a link elsewhere, stays. The `sed` line writes to a temporary file and `cat` copies it back, which keeps `~/.zshrc` the same file (or link) and leaves the temporary file to `rm`. It deletes only lines that end in `# added for notched`, so an identical `export PATH` line that was there before stays, and nothing is deleted when the append was skipped. When the file already ended with a newline, the blank line the append added stays too. `~/.local/bin` stays, and `rmdir ~/.local/bin` removes it when it is empty.
+To remove the install, run `sh scripts/install.sh remove` from the clone. It deletes a link only when it points into this install, deletes only the marked line from the rc file (after a backup), and leaves `~/.local/bin` in place; `rmdir ~/.local/bin` removes it when it is empty. `--dry-run` shows the changes first.
 
 **Release archive.** A release also has `notched-0.4.0-macos-arm64.tar.gz` for Apple silicon, with a `SHA256SUMS` file. The programs in it are not notarised, so macOS can refuse to open them after a download. Check the download and unpack it. Removing the quarantine mark from the unpacked folder is the user's own decision:
 
@@ -84,7 +65,7 @@ tar xzf notched-0.4.0-macos-arm64.tar.gz
 xattr -dr com.apple.quarantine notched-0.4.0
 ```
 
-Then link `notched` and `notched-mcp` from `notched-0.4.0/` as above. The folder keeps the profiles bundle beside them.
+Then copy `scripts/install.sh` from a clone into `notched-0.4.0/` and run `sh notched-0.4.0/install.sh` (or `status`, `remove`): beside the programs, the script links those. The folder keeps the profiles bundle beside them, so it stays where it is.
 
 ### This machine
 
@@ -96,7 +77,7 @@ notched identify
 Built-in Retina Display (1, main): Mac15,13, panel 2880×1864, vendor 1552, product 41045, mode 2880×1864, reported rectangle 156.0×28.0 pt at (642.0, 0.0)
 ```
 
-Under the display line, `identify` lists each published profile for the Mac, for example `  profile Mac17,2-3024x1964-hand-fit-2026-11-07: seed (not authoritative)`. The Mac in these examples (a Mac15,13) prints only the display line, which means no published profile matches it.
+Under the display line, `identify` lists each published profile for the Mac, for example `  profile Mac17,2-3024x1964-hand-fit-2026-11-07: seed (not authoritative)`. The Mac in these examples (a Mac15,13) prints a line `no published profile for Mac15,13; outline falls back to the reported rectangle. Make one: docs/check-a-mac.md` instead, which means no published profile matches it.
 
 A Mac with no notch lists its display without a reported rectangle: [`docs/checking.md`](docs/checking.md#on-a-mac-with-no-notch) shows what each tool prints there.
 
@@ -198,14 +179,14 @@ vectors/profile-synthetic-seed.json: valid, status seed
 
 `notched identify` lists under a display each published profile for it, most trusted first. A Mac with none, like the Mac in these examples, can make a first seed with NotchFit: [`docs/checking.md`](docs/checking.md#on-a-mac-with-no-profile-yet) walks through it and saves the seed to the real seeds folder. On a Mac with a published profile, `notched compare` sets that profile's box against the rectangle this Mac reports, edge by edge, in panel pixels:
 
-`notched compare` takes a profile id or a profile file path ([which commands take which](docs/agents.md#profile-id-or-file-path)). The usage is `notched compare PROFILE_ID`, where `PROFILE_ID` is a placeholder for an id that `identify` lists under the display, never a literal id. The published profile, a hand-fit seed for a Mac17,2, has a real id. The Mac in these examples (a Mac15,13) has no profile listed, and the profile of another panel is refused:
+`notched compare` takes a profile id or a profile file path ([which commands take which](docs/agents.md#profile-id-or-file-path)). The usage is `notched compare <profile>`, where `<profile>` is a placeholder for an id that `identify` lists under the display, never a literal id. The published profile, a hand-fit seed for a Mac17,2, has a real id. The Mac in these examples (a Mac15,13) has no profile listed, and the profile of another panel is refused:
 
 ```sh
 notched compare Mac17,2-3024x1964-hand-fit-2026-11-07
 ```
 
 ```
-notched: profile Mac17,2-3024x1964-hand-fit-2026-11-07 is for model Mac17,2, panel 3024×1964, vendor 1552, product 41052; record reported-Mac15,13-2880x1864-25F84-2880x1864-1440x932-60hz is for model Mac15,13, panel 2880×1864, vendor 1552, product 41045
+notched: profile Mac17,2-3024x1964-hand-fit-2026-11-07 is for Mac17,2, panel 3024×1964; this display is Mac15,13, panel 2880×1864
 ```
 
 The command exits with status 2 in that case. An id that matches no published profile and no file exits with status 1:
@@ -215,20 +196,14 @@ notched compare no-such-profile
 ```
 
 ```
-notched: no profile file or id no-such-profile among the published profiles or in no directories
+notched: no profile file or id no-such-profile among the published profiles
 ```
 
 With a matching profile it prints the difference per edge, profile minus record, and exits 0 whatever the figures are. [`docs/recipes.md`](docs/recipes.md#how-does-a-profile-compare-with-what-macos-reports) shows the output with a synthetic pair, where every difference is +0.000. A real pair does not give zeros: macOS reports a rectangle in points, a hand fit is set by eye in whole panel pixels, and the rectangle has square corners where the housing's are rounded, so the profile's edges are not expected to equal the rectangle's, and the figures are never a pass mark. [`docs/checking.md`](docs/checking.md#this-notch-against-its-profile) reads each figure.
 
 ### See the outline on screen
 
-NotchFit draws a dotted outline over the notch, and NotchHalo draws a ring round it. NotchFit needs the notch's display at its default size ([display conditions](docs/checking.md#display-conditions)). NotchFit is signed with a certificate made once: [`docs/checking.md`](docs/checking.md#one-time-setup) walks through creating it, and then the build is:
-
-```sh
-(cd apps/NotchFit && NOTCHED_SIGN_IDENTITY="Notched Development" sh scripts/build-app.sh)
-```
-
-`Notched Development` is the certificate's name from that walkthrough. Use the name of the certificate that was made when it differs.
+NotchFit draws a dotted outline over the notch, and NotchHalo draws a ring round it. NotchFit needs the notch's display at its default size ([display conditions](docs/checking.md#display-conditions)). NotchFit is signed with a certificate made once: [`docs/checking.md`](docs/checking.md#one-time-setup) walks through creating it, and [Build NotchFit](docs/checking.md#build-notchfit) has the build command.
 
 The build script refuses to run without the identity, and this step stops there on a Mac without the certificate. With the signed NotchFit built, open it with seeds going to a temporary folder:
 
@@ -237,7 +212,7 @@ SEEDS=$(mktemp -d)
 open apps/NotchFit/build/NotchFit.app --args --seeds "$SEEDS"
 ```
 
-`--seeds` points NotchFit at a temporary folder, so NotchFit saves nothing to the real seeds folder, `~/Library/Application Support/Notched Measure/seeds`. NotchHalo also reads that folder, and a newer seed there can win over the one in `$SEEDS` ([`docs/checking.md`](docs/checking.md#see-the-outline)). Press ← until the dots meet the housing, then Return to step through the stages ([Box, Corners, Shoulders, and Review](docs/measuring.md#the-seed)) and save. NotchHalo then draws the ring from that seed:
+`--seeds` points NotchFit at a temporary folder, so NotchFit saves nothing to the real seeds folder, `~/Library/Application Support/Notched/seeds`. NotchHalo also reads that folder, and a newer seed there can win over the one in `$SEEDS` ([`docs/checking.md`](docs/checking.md#see-the-outline)). Press ← until the dots meet the housing, then Return to step through the stages ([Box, Corners, Shoulders, and Review](docs/measuring.md#the-seed)) and save. NotchHalo then draws the ring from that seed:
 
 ```sh
 swift run -c release --package-path Examples NotchHalo --profiles "$SEEDS" --allow-seed
@@ -251,14 +226,9 @@ A good fit has dots touching the housing all the way round, no dot vanishing, an
 
 ### Measure it properly
 
-A hand fit gives a `seed`. A measured profile comes from Notched Measure: one session of about 90 minutes in a dark room, under the [display conditions](docs/checking.md#display-conditions). A session exports no higher than `seed` until one close-up photo of the panel's subpixels has verified the layout. The app is signed like NotchFit, with the same certificate:
+A hand fit gives a `seed`. A measured profile comes from Notched Measure: one session of about 90 minutes in a dark room, under the [display conditions](docs/checking.md#display-conditions). A session exports no higher than `seed` until one close-up photo of the panel's subpixels has verified the layout. The app is signed like NotchFit, with the same certificate; [Build Notched Measure](docs/checking.md#build-notched-measure) has the command.
 
-```sh
-(cd apps/Measure && NOTCHED_SIGN_IDENTITY="Notched Development" sh scripts/build-app.sh)
-open "apps/Measure/build/Notched Measure.app"
-```
-
-[`docs/measuring.md`](docs/measuring.md) covers the session, which keeps its files, the seeds included, in `~/Library/Application Support/Notched Measure`.
+[`docs/measuring.md`](docs/measuring.md) covers the session, which keeps its files, its sessions and panel descriptions in `~/Library/Application Support/Notched Measure` and the seeds in `~/Library/Application Support/Notched/seeds`.
 
 ## Where next
 
@@ -293,6 +263,8 @@ let package = Package(
   ]
 )
 ```
+
+Adding the package also resolves `swift-argument-parser`, which only the `notched` command uses: SwiftPM resolves every dependency a package's manifest declares, whichever products a caller uses, and splitting the command line into a package of its own, or manifest traits (Swift 6.1 and later, above the 6.0 floor), would be needed to avoid it. The library targets do not link it, so it adds no code to a caller's build.
 
 ```swift
 // Sources/demo/main.swift
@@ -357,6 +329,10 @@ Both are signed locally, as [`docs/checking.md`](docs/checking.md#one-time-setup
 
 Every result from a profile carries its status, and a `seed` stays a seed through every operation. `notched validate` refuses a status above `seed` unless a camera or observer method is among the measurements. No measured profiles are published yet; one hand-fit seed is, for a 14-inch MacBook Pro (M5). [`docs/contributing-profiles.md`](docs/contributing-profiles.md) covers adding one.
 
+## Stability
+
+Notched is 0.x: a minor release (0.5, 0.6, and so on) may break callers, and each break is listed in the [changelog](CHANGELOG.md). The supported surface is the command line and MCP contracts (arguments, `--json` documents, and exit statuses) and, from 0.5.0, `ScreenShape`. The other library types are public but carry no promise and may change in any minor release.
+
 ## What's included
 
 | Part | Platforms | Purpose |
@@ -367,7 +343,7 @@ Every result from a profile carries its status, and a `seed` stays a seed throug
 | `NotchFitCore` | macOS, Linux | The logic of a hand fit: parameters, pointer zones, dots, contour, and the seed profile |
 | `NotchedMac` | macOS | Display identification, what macOS reports (`ReportedGeometry.builtIn()`), and `Notch` |
 | `NotchedSwiftUI`, `NotchedAppKit` | macOS | `Shape`, `CGPath`, and `CAShapeLayer` adapters |
-| `notched` | macOS, Linux | The command line: `identify` (macOS only), `show`, `validate`, `target` (draws the frames a camera session photographs), `reduce`, `export`, `release-assets` (the files of a release of the published profiles, and a check of a written set), `design`, `transform`, `validate-shape`, `report` (macOS only), `compare`, and `coverage` (needs `--markdown` or `--json`; which catalogued models have profiles and records; the pixel raster is `export --format coverage`, and `--format coverage-png` writes it as a greyscale picture) |
+| `notched` | macOS, Linux | The command line: `identify` (macOS only), `doctor` (this Mac, its profile and the next step; exits 4 when no profile matches; macOS, or `--record FILE` anywhere), `show`, `validate`, `target` (draws the frames a camera session photographs), `reduce`, `export`, `release-assets` (the files of a release of the published profiles, and a check of a written set), `design`, `transform`, `validate-shape`, `report` (macOS only), `compare`, and `models` (needs `--markdown` or `--json`; formerly `coverage`, which still works for one release; which catalogued models have profiles and records; the pixel raster is `export --format coverage`, and `--format coverage-png` writes it as a greyscale picture) |
 | `notched-mcp` | macOS, Linux | Seven of the operations as an MCP server |
 | Notched Measure | macOS 15 | The measuring app and camera target viewer, in `apps/Measure` |
 | NotchFit | macOS 13 | The hand-fit app, in `apps/NotchFit` |

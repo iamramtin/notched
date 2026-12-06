@@ -26,7 +26,7 @@ docker run --rm -v "$PWD":/src:ro swift:6.0.3 bash -c 'cp -r /src /tmp/a && cd /
 
 The blocks leave out the artifact uploads, the check that the tests left the `Notched Measure` folder absent, and the `lint` and `assets-compare` jobs.
 
-Every test passes on both. The `Examples` tests run `mask-png` on a generated image and render NotchHalo's view offscreen; with `NOTCHED_SNAPSHOTS=DIR` set they save those images in `DIR` to look at. The NotchFit app's tests render its HUD, Review card, and toast the same way, saving them with `NOTCHFIT_SNAPSHOTS=DIR`. The README and design guide's Swift programs are type-checked against the built modules, and every command in `docs/recipes.md` is run and its output compared with the page. Four tests are skipped unless `NOTCHED_ROW_MASK` is set (see the hardware checks). `NOTCHED_ROW_MASK` replaces the variable of the earlier name, which is no longer read: with only the earlier variable set, the four tests skip without a message. The typed-space tests run `swiftc -typecheck` against the modules the build just made, so they need `swiftc` on the path.
+After changing a file under `Sources/NotchedProfiles/Profiles` or `Catalogue`, run `sh scripts/embed-profiles.sh`: the library carries a compiled-in copy, and `EmbeddedDataTests` fail when it differs from the files. Every test passes on both. The `Examples` tests run `mask-png` on a generated image and render NotchHalo's view offscreen; with `NOTCHED_SNAPSHOTS=DIR` set they save those images in `DIR` to look at. The NotchFit app's tests render its HUD, Review card, and toast the same way, saving them with `NOTCHFIT_SNAPSHOTS=DIR`. The README and design guide's Swift programs are type-checked against the built modules, and every command in `docs/recipes.md` is run and its output compared with the page. Four tests are skipped unless `NOTCHED_ROW_MASK` is set (see the hardware checks). `NOTCHED_ROW_MASK` replaces the variable of the earlier name, which is no longer read: with only the earlier variable set, the four tests skip without a message. The typed-space tests run `swiftc -typecheck` against the modules the build just made, so they need `swiftc` on the path.
 
 ## Documentation pictures
 
@@ -56,23 +56,15 @@ tar xzf notched-0.4.0-macos-arm64.tar.gz
 (cd notched-0.4.0/release-assets && shasum -a 256 -c SHA256SUMS)
 ```
 
-Not run: the workflows on GitHub, the artifact uploads and downloads, `gh release create` and `gh release upload`. The macOS jobs use the `macos-26` image's default Xcode, read from the image's list of installed versions and not checked on a runner. No macOS job builds with Xcode 16 or Swift 6.0; Swift 6.0 is exercised only by the Linux `swift:6.0.3` job, on the portable modules.
+Both workflows have run on GitHub, and `release.yml` published 0.4.0. The macOS jobs use the `macos-26` image's default Xcode, read from the image's list of installed versions and not checked on a runner. No macOS job builds with Xcode 16 or Swift 6.0; Swift 6.0 is exercised only by the Linux `swift:6.0.3` job, on the portable modules.
 
 ## Signing the apps
 
 `apps/Measure/scripts/build-app.sh` and `apps/NotchFit/scripts/build-app.sh` sign each app with a stable identity from `NOTCHED_SIGN_IDENTITY` and the Hardened Runtime, and never ad hoc. The identity is a certificate made once; [`docs/checking.md`](docs/checking.md#one-time-setup) walks through making and checking it. Both apps need no permissions, and neither captures the screen. Build and open each from its folder:
 
-```sh
-(cd apps/Measure && NOTCHED_SIGN_IDENTITY="Notched Development" sh scripts/build-app.sh)
-open "apps/Measure/build/Notched Measure.app"
-```
+[`docs/checking.md`](docs/checking.md#build-notchfit) owns the build commands for both apps ([Notched Measure](docs/checking.md#build-notched-measure)).
 
-```sh
-(cd apps/NotchFit && NOTCHED_SIGN_IDENTITY="Notched Development" sh scripts/build-app.sh)
-open "apps/NotchFit/build/NotchFit.app"
-```
-
-Each script refuses to run without `NOTCHED_SIGN_IDENTITY`. NotchFit writes one file under `~/Library/Application Support/Notched Measure/seeds`, and asks once for a handle, which it remembers; `--handle NAME` sets it without asking. `--seeds DIR` reads and writes seeds in `DIR` instead, for trying it out: `open apps/NotchFit/build/NotchFit.app --args --seeds "$(mktemp -d)"`.
+Each script refuses to run without `NOTCHED_SIGN_IDENTITY`. NotchFit writes one file under `~/Library/Application Support/Notched/seeds`, and asks once for a handle, which it remembers; `--handle NAME` sets it without asking. `--seeds DIR` reads and writes seeds in `DIR` instead, for trying it out: `open apps/NotchFit/build/NotchFit.app --args --seeds "$(mktemp -d)"`.
 
 ## Checks on hardware
 

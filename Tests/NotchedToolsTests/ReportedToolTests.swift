@@ -69,3 +69,29 @@ import Testing
     #expect(r?["isError"] == .bool(true) && r?["structuredContent"]?["error"] == .string("display"))
   }
 }
+
+/// `report --contribute` prepares a form and says what the record holds; the tool posts nothing.
+@Suite struct ContributionTests {
+  private func record() throws -> ReportedGeometry {
+    try loadReportedGeometry(
+      atPath: packageRoot.appendingPathComponent("vectors/reported-geometry-1/record-synthetic-native.json").path)
+  }
+
+  @Test func theFormAddressCarriesTheRecordUnchanged() throws {
+    let r = try record()
+    let url = try Operations.contributionURL(record: r, version: "0.4.0")
+    let prefix = "https://github.com/iamramtin/notched/issues/new?template=submit-record.yml&record="
+    #expect(url.hasPrefix(prefix) && url.hasSuffix("&version=0.4.0"), "\(url.prefix(120))")
+    let encoded = String(url.dropFirst(prefix.count).dropLast("&version=0.4.0".count))
+    let bytes = String(decoding: try r.fileBytes(), as: UTF8.self)
+    #expect(encoded.removingPercentEncoding == bytes)
+    #expect(!encoded.contains(" ") && !encoded.contains("&") && !encoded.contains("\n"))
+  }
+
+  @Test func theNoticeNamesWhatTheRecordHoldsAndWhatItLeavesOut() throws {
+    let text = Operations.contributionNotice(record: try record())
+    #expect(text.contains("Test1,1") && text.contains("3024×1964"), "\(text)")
+    #expect(text.contains("no serial number, host name, user name, path, or date"))
+    #expect(text.contains("posts nothing"))
+  }
+}

@@ -1,7 +1,17 @@
 name: Bug report
-description: Something in Notched doesn't work as documented.
+description: Something in Notched does not work as documented, or a profile or measuring session went wrong.
 labels: [bug]
 body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What went wrong
+      options:
+        - A command, the MCP server, or the library
+        - A profile that fails validation
+        - A measuring session or a NotchFit hand fit
+    validations:
+      required: true
   - type: input
     id: version
     attributes:
@@ -11,7 +21,7 @@ body:
     id: what
     attributes:
       label: What happened
-      description: The command or code, the expected result, and the actual result. Paste output as text.
+      description: The command or code, the expected result, and the actual result. Paste output as text. For a profile, the `notched validate` output, with the profile file attached and not the evidence photos.
     validations:
       required: true
   - type: input

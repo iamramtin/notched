@@ -1,0 +1,22 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: swift
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: swift
+    directory: /apps/Measure
+    schedule:
+      interval: weekly
+  - package-ecosystem: swift
+    directory: /apps/NotchFit
+    schedule:
+      interval: weekly
+  - package-ecosystem: swift
+    directory: /Examples
+    schedule:
+      interval: weekly

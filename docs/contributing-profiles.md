@@ -39,7 +39,7 @@ Rung 1 needs a Mac with a built-in display and the `notched` program. The defaul
    notched report --out record.json
    ```
 
-   The command prints the record's `id` and digest and the reported figures, and writes the file. It changes no display mode.
+   The command prints the record's `id` and digest and the reported figures, and writes the file. It changes no display mode. `notched report --contribute` writes the record to `<id>.json`, says what it holds (model, panel, OS build; nothing personal), and opens the "Submit a reported record" form with the record filled in; `--no-open` prints the address instead. The tool posts nothing: the form is reviewed and submitted by the person.
 4. Check it:
 
    ```sh
@@ -59,7 +59,7 @@ One record is kept per mode and OS build. Switch the display to another mode in 
 
 ## Hand fit
 
-Rung 2 makes a seed with NotchFit, which draws a dotted outline over the notch and sets it against the housing by eye. Build and sign it ([Signing the apps](../CONTRIBUTING.md#signing-the-apps)), then follow [`checking.md`](checking.md#on-a-mac-with-no-profile-yet), with the details in [`measuring.md`](measuring.md#the-seed). NotchFit asks once for a handle and saves the seed as `seeds/<model>-<width>x<height>.json` under `~/Library/Application Support/Notched Measure`, or a hole fit as `seeds/<model>-<width>x<height>.hole.json`.
+Rung 2 makes a seed with NotchFit, which draws a dotted outline over the notch and sets it against the housing by eye. Build and sign it ([Build NotchFit](checking.md#build-notchfit)), then follow [`checking.md`](checking.md#on-a-mac-with-no-profile-yet), with the details in [`measuring.md`](measuring.md#the-seed). NotchFit asks once for a handle and saves the seed as `seeds/<model>-<width>x<height>.json` under `~/Library/Application Support/Notched Measure`, or a hole fit as `seeds/<model>-<width>x<height>.hole.json`.
 
 ```sh
 notched validate seed.json
@@ -181,19 +181,19 @@ A profile never contains a serial number, a host name, a file path, a real name,
 
 ## Submit
 
-A record goes in as a pull request that adds `records/<id>.json`, or through the "Submit a reported record" issue form for a contributor without git: the maintainer commits the pasted bytes and validates them again. A profile goes in as a pull request that adds one file to `Sources/NotchedProfiles/Profiles/`; the "Submit a profile" issue form opens the review for a contributor without git, and the maintainer opens the pull request. A profile is too large for the issue body, which GitHub limits to 65,536 characters (the published hand fit is 215,085 bytes), so the form takes the file as an attachment (renamed to end in `.txt`, or zipped) or a link to a gist, and the digest from the first line of `notched show FILE`. The maintainer runs `notched show` on the downloaded file and compares the digest. The pull request template carries the checklist. A question about a profile that fails validation, or about a measuring session that went wrong, goes in the "Profile or measurement question" issue form.
+A record goes in as a pull request that adds `records/<id>.json`, or through the "Submit a reported record" issue form for a contributor without git: the maintainer commits the pasted bytes and validates them again. A profile goes in as a pull request that adds one file to `Sources/NotchedProfiles/Profiles/`; the "Submit a profile" issue form opens the review for a contributor without git, and the maintainer opens the pull request. A profile is too large for the issue body, which GitHub limits to 65,536 characters (the published hand fit is 215,085 bytes), so the form takes the file as an attachment (renamed to end in `.txt`, or zipped) or a link to a gist, and the digest from the first line of `notched show FILE`. The maintainer runs `notched show` on the downloaded file and compares the digest. The pull request template carries the checklist. A question about a profile that fails validation, or about a measuring session that went wrong, goes in the "Bug report" issue form, with "A profile that fails validation" or "A measuring session or a NotchFit hand fit" chosen.
 
 Before opening either:
 
 1. `notched validate FILE` exits 0.
-2. Regenerate the coverage table from the repository root, and commit it with the file: `notched coverage --markdown --records records > docs/coverage.md`. A test fails when the table differs from the command's output.
+2. Regenerate the coverage table from the repository root, and commit it with the file: `notched models --markdown --records records > docs/coverage.md`. A test fails when the table differs from the command's output.
 3. A new catalogue row needs a cited source (see Model catalogue rows).
 4. Never edit a published profile or record. A new measurement is a new file.
 5. Never commit evidence: trial logs, photos, session files, and start profiles stay with the contributor. A reviewer asks for them in the pull request or issue conversation. Observer evidence is the trial logs as a zip; with a panel description, `panel.json` and the macro photo its `photoDigest` names; camera evidence is the session file, its start profile, and the photos. Photos go by a link the contributor controls. A reviewer reduces them again and compares digests ([`reviewing-profiles.md`](reviewing-profiles.md)).
 
 ## Seed profiles
 
-Notched Measure keeps the seeds it makes in `~/Library/Application Support/Notched Measure/seeds`. A seed may also be copied to `profiles/local/`, which version control ignores. A seed is published only when a display has no measured profile, as a stand-in for one unit, and a measured profile replaces it. `Notch` never gives a published seed as the outline unless the caller passes `allowSeed`.
+Notched Measure keeps the seeds it makes in `~/Library/Application Support/Notched/seeds`. A seed may also be copied to `profiles/local/`, which version control ignores. A seed is published only when a display has no measured profile, as a stand-in for one unit, and a measured profile replaces it. `Notch` never gives a published seed as the outline unless the caller passes `allowSeed`.
 
 A hand fit made with NotchFit is a seed: method `hand-fit`, status `seed`, no measured error. `notched validate` refuses it at any higher status. Only a Notched Measure session or a camera reduction can make a profile `measured`. A hole fit made with NotchFit is a seed too, at schema 0.4 with `cutout` hole and attachment interior. It is saved to its own file, `<model>-<width>x<height>.hole.json`, and never as the display's seed.
 
@@ -206,4 +206,4 @@ A row of [`models.json`](../Sources/NotchedProfiles/Catalogue/models.json) is a 
 3. Write the file in [canonical form](definition.md#model-catalogue) (sorted keys, two-space indent, arrays and objects of scalars on one line, one final newline) and check it with `notched validate Sources/NotchedProfiles/Catalogue/models.json`. The expected kind is documentary: it never replaces a measured outline.
 
    The path in step 3 needs a checkout of the repository: with a release archive the command exits 1 with `cannot read`. The archive holds the same file as `Notched_NotchedProfiles.bundle/Catalogue/models.json`, beside `notched`, and `notched validate` accepts that path. For profiles, `notched release-assets --profiles Notched_NotchedProfiles.bundle/Profiles` works the same way; that folder also holds a `README.md`, which `release-assets` ignores.
-4. Regenerate the table from the repository root: `notched coverage --markdown --records records > docs/coverage.md`. The same step is needed after adding a profile or a record, since the table lists both; a test fails when `docs/coverage.md` differs from the command's output.
+4. Regenerate the table from the repository root: `notched models --markdown --records records > docs/coverage.md`. The same step is needed after adding a profile or a record, since the table lists both; a test fails when `docs/coverage.md` differs from the command's output.

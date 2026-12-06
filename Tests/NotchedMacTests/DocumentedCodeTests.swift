@@ -1,4 +1,4 @@
-// The Swift programs in the README and the design guide compile against the built modules, so they cannot drift from
+// The Swift programs in the README, the design guide, and the Swift guide compile against the built modules, so they cannot drift from
 // the API.
 import Foundation
 import Testing
@@ -53,7 +53,7 @@ private func typecheck(_ source: String) throws -> (Int32, String) {
 }
 
 @Suite(.enabled(if: builtModules != nil, "needs the built modules")) struct DocumentedCodeTests {
-  @Test(arguments: ["README.md", "docs/design.md"])
+  @Test(arguments: ["README.md", "docs/design.md", "docs/swift.md"])
   func everyProgramCompiles(_ document: String) throws {
     let found = try programs(in: document)
     #expect(!found.isEmpty, "no Swift program in \(document)")

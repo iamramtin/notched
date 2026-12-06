@@ -1,6 +1,6 @@
 # Recipes
 
-The command line, one question at a time. For anyone who has `notched` installed ([README](../README.md#install)) and wants one command's output. Each output below is real: `identify` is from a MacBook Air 15-inch (M3) with a 2880 × 1864 panel, so it differs from one Mac to the next, and the rest are from the synthetic test profile in `vectors/`, which describes no real display. Every command also takes `--json`.
+The command line, one question at a time. For anyone who has `notched` installed ([Install](install.md)) and wants one command's output. Each output below is real: `identify` is from a MacBook Air 15-inch (M3) with a 2880 × 1864 panel, so it differs from one Mac to the next, and the rest are from the synthetic test profile in `vectors/`, which describes no real display. Every command also takes `--json`.
 
 ## Does this Mac have a notch, and is there a profile for it?
 

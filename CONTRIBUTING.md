@@ -6,7 +6,7 @@ Notched is a Swift package, with Notched Measure and NotchFit as packages of the
 
 ## Tests
 
-Continuous integration (`.github/workflows/ci.yml`) runs on pull requests and on pushes to `main`. Its jobs: `lint` (the format lint above and `sh -n` on every shell script, in the `swift:6.0.3` container), `linux` (the test suite in a release build, in the same container, then the release files written and checked), `macos` (the test suite, the examples, both apps, then the release files written and checked), and `assets-compare` (the Linux and macOS release files must be byte for byte the same). Release builds run the synthetic measurement tests about 100 times faster than debug builds. To run the macOS job's steps locally, on macOS:
+Continuous integration (`.github/workflows/ci.yml`) runs on pull requests and on pushes to `main`. Its jobs: `lint` (the format lint above and `sh -n` on every shell script, in the `swift:6.0.3` container), `linux` (the test suite in a release build, in the same container, then the release files written and checked), `macos` (the test suite, the examples, both apps, then the release files written and checked), `macos-floor` (the package, its tests, the examples and NotchFit built, not run, with Xcode 16.0 on the `macos-15` image: Swift 6.0 and the macOS 13 deployment target, the stated floor), and `assets-compare` (the Linux and macOS release files must be byte for byte the same). Release builds run the synthetic measurement tests about 100 times faster than debug builds. To run the macOS job's steps locally, on macOS:
 
 ```sh
 swift test -c release
@@ -56,7 +56,7 @@ tar xzf notched-0.4.0-macos-arm64.tar.gz
 (cd notched-0.4.0/release-assets && shasum -a 256 -c SHA256SUMS)
 ```
 
-Both workflows have run on GitHub, and `release.yml` published 0.4.0. The macOS jobs use the `macos-26` image's default Xcode, read from the image's list of installed versions and not checked on a runner. No macOS job builds with Xcode 16 or Swift 6.0; Swift 6.0 is exercised only by the Linux `swift:6.0.3` job, on the portable modules.
+Both workflows have run on GitHub, and `release.yml` published 0.4.0. The macOS jobs use the `macos-26` image's default Xcode, read from the image's list of installed versions and not checked on a runner. The `macos-floor` job builds with Xcode 16.0 (Swift 6.0) for macOS 13; it builds and does not run the tests, and Notched Measure (macOS 15) is left out. Xcode 16.0's path is from the `macos-15` image's list of installed versions.
 
 ## Signing the apps
 

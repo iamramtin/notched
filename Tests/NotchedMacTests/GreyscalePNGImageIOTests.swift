@@ -62,9 +62,12 @@ import Testing
       let evidence = try loadEvidenceImage(url)
       let pixels = evidence.image.channels[0].pixels
       #expect(pixels.count == levels.count)
-      #expect(
-        zip(pixels, levels).allSatisfy { ($0 > 0.5) == ($1 == 255) && ($1 == 255 ? abs($0 - 1) < 1e-3 : $0 == 0) },
-        "\(frame.name)")
+      let matches = zip(pixels, levels).allSatisfy { (pixel: Float, level: UInt8) -> Bool in
+        let white = level == 255
+        let exact = white ? abs(pixel - 1) < 1e-3 : pixel == 0
+        return (pixel > 0.5) == white && exact
+      }
+      #expect(matches, "\(frame.name)")
     }
   }
 }

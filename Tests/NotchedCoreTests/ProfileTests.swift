@@ -11,6 +11,23 @@ import Testing
   @Test func schemaLoadsWithSupportedKeywordsOnly() throws {
     _ = try JSONSchema(try JSONValue.parse(profileSchemaText))
   }
+
+  /// A panel side is at most 16384 px, the largest raster `notched export` writes; one more is a schema violation.
+  @Test(arguments: [("panelWidth", 16384, true), ("panelWidth", 16385, false), ("panelHeight", 16385, false)])
+  func panelSideHasAMaximum(side: String, value: Int, valid: Bool) throws {
+    let schema = try JSONSchema(try JSONValue.parse(profileSchemaText))
+    guard case .object(var doc) = try JSONValue.parse(try syntheticProfile().fileBytes()),
+      case .object(var key)? = doc["key"]
+    else {
+      Issue.record("a profile has a key object")
+      return
+    }
+    key[side] = .integer(value)
+    doc["key"] = .object(key)
+    let violations = try schema.validate(.object(doc))
+    #expect(violations.isEmpty == valid, "\(side) \(value): \(violations)")
+    if !valid { #expect(violations.contains { $0.path.contains(side) }, "\(violations)") }
+  }
 }
 
 @Suite struct ProfileTests {

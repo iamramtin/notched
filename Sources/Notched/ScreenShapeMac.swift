@@ -79,7 +79,7 @@
 
     /// A layer the size of the screen in points, geometry flipped so its coordinates match `notchPath`, filled black
     /// with `notchPath(outset:)`: a mask or an overlay.
-    public func notchLayer(outset: CGFloat = 0) -> CAShapeLayer {
+    public func cutoutLayer(outset: CGFloat = 0) -> CAShapeLayer {
       let layer = CAShapeLayer()
       layer.frame = CGRect(origin: .zero, size: size)
       layer.isGeometryFlipped = true

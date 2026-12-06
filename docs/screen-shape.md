@@ -61,8 +61,8 @@ extension ScreenShape { public var swiftUIShape: some Shape { get } }
 
 | # | Question | Decision |
 |---|---|---|
-| 1 | `model(_:)` by model identifier alone; the profile key also needs the display vendor and product | The most trusted published profile for the model gives the key. With none, the catalogue answers only for a model listed with no cut-out, and the result is nil otherwise: without a screen there is no reported rectangle |
-| 2 | A Mac without a notch | `cutout: .none` with empty geometry. A screen that reports no notch, and a catalogue model listed without one, give it; `none` profiles wait for schema 0.5 |
+| 1 | `model(_:)` by model identifier alone; the profile key also needs the display vendor and product | The most trusted published profile for the model gives the key. With none the result is nil: without a screen there is no reported rectangle, and the model catalogue stays out of geometry (a test holds that boundary) |
+| 2 | A Mac without a notch | `cutout: .none` with empty geometry, for a screen that reports no notch. `model(_:)` answers it once `none` profiles exist (schema 0.5) |
 | 3 | Should `trust` carry the profile digest | Yes, as `profileDigest`, beside `profileID` |
 | 4 | `@MainActor` | `init(for:)`, `builtIn`, and `changes` read the screens, so are main-actor. `model(_:)` and the geometry are nonisolated |
 | 5 | Linux | `model(_:)`, `notchOutline`, `notchRingOutline`, `notchRect`, and `coverageAlpha` work on Linux. `CGPath`, `CGImage`, `NSScreen`, and layers exist on macOS only, so `notchPath`, `coverage(for:)`, `applied(to:)`, `init(for:)`, `changes`, and `notchLayer` are macOS only |

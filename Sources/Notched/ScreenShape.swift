@@ -102,29 +102,19 @@ public struct ScreenShape: Sendable, Equatable {
     }
   }
 
-  /// The shape of a model's built-in display from the published profiles and model catalogue, with no screen: for CI,
-  /// tests, and Linux. `mode` is the framebuffer size in pixels (default: the panel's own), at 2 pixels per point.
+  /// The shape of a model's built-in display from the published profiles, with no screen: for CI, tests, and Linux.
+  /// `mode` is the framebuffer size in pixels (default: the panel's own), at 2 pixels per point.
   ///
-  /// Nil for an identifier the catalogue and the profiles do not know, and for a model with a notch that no profile
-  /// gives the outline of (there is no reported rectangle without a screen). A model the catalogue lists without a
-  /// cut-out has `cutout == .none`.
+  /// Nil when no published profile outlines the model's cut-out: without a screen there is no reported rectangle to
+  /// fall back to. The model catalogue is not read: it lists models and panels, never geometry.
   public static func model(_ id: String, mode: CGSize? = nil, allowSeed: Bool = true) -> ScreenShape? {
     let profiles = BundledProfiles.all.filter { $0.key.modelIdentifier == id && $0.resolvedCutout.kind == .notch }
     let usable = profiles.filter { $0.status.isAuthoritative || (allowSeed && $0.status == .seed) }
-    if let best = mostTrusted(usable) {
-      let geometry = modelGeometry(panelWidth: best.key.panelWidth, panelHeight: best.key.panelHeight, mode: mode)
-      return ScreenShape(
-        key: best.key, geometry: geometry, reportedNotch: best.fingerprint.reportedNotch, profiles: usable,
-        allowSeed: allowSeed)
-    }
-    guard let entry = BundledCatalogue.catalogue?.model(id), let panel = entry.panel,
-      entry.expectedCutout?.kind == .noCutout
-    else { return nil }
-    let key = ProfileKey(
-      modelIdentifier: id, panelWidth: panel.width, panelHeight: panel.height, displayVendor: 0, displayProduct: 0)
+    guard let best = mostTrusted(usable) else { return nil }
+    let geometry = modelGeometry(panelWidth: best.key.panelWidth, panelHeight: best.key.panelHeight, mode: mode)
     return ScreenShape(
-      key: key, geometry: modelGeometry(panelWidth: panel.width, panelHeight: panel.height, mode: mode),
-      reportedNotch: nil, profiles: [], allowSeed: allowSeed)
+      key: best.key, geometry: geometry, reportedNotch: best.fingerprint.reportedNotch, profiles: usable,
+      allowSeed: allowSeed)
   }
 
   private static func modelGeometry(panelWidth: Int, panelHeight: Int, mode: CGSize?) -> DisplayGeometry {

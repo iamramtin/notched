@@ -36,7 +36,7 @@ import Notched
 
 @MainActor func maskNotch(_ view: NSView) {
   let shape = ScreenShape(for: view.window?.screen ?? NSScreen.main!)  // points, never nil
-  view.layer?.mask = shape.notchLayer(outset: 6)
+  view.layer?.mask = shape.cutoutLayer(outset: 6)
   print(shape.trust)  // systemReported, seed, or measured
 }
 ```

@@ -10,7 +10,7 @@ import Testing
     #expect(!path.isEmpty)
     #expect(path.boundingBoxOfPath.minY < 1, "the outline starts at the top edge, y down")
     #expect(!shape.notchRing(inner: 3, outer: 7).isEmpty)
-    let layer = shape.notchLayer(outset: 2)
+    let layer = shape.cutoutLayer(outset: 2)
     #expect(layer.path != nil && layer.frame.size == shape.size && layer.isGeometryFlipped)
     let drawn = shape.swiftUIShape.path(in: CGRect(origin: .zero, size: shape.size)).boundingRect
     #expect(abs(drawn.width - path.boundingBoxOfPath.width) < 0.01)

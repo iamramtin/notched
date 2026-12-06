@@ -22,7 +22,7 @@ The notch is today's cut-out, not the only one. Reports point to OLED MacBook Pr
 
 ## Plan
 
-Four issues already exist for this. Four more cover the rest.
+Eight issues cover it.
 
 | Issue | What | Milestone | Level |
 | --- | --- | --- | --- |
@@ -31,29 +31,29 @@ Four issues already exist for this. Four more cover the rest.
 | #82 | No cut-out is an answer with its source, not a fallback | 0.5.0 | supervised |
 | #83 | Same names and JSON across Swift, CLI and MCP | 1.0 | supervised |
 | #84 | Turn a seed into a measured profile. See the note below | 1.0 | supervised |
-| N1 | Name the cut-out API for any cut-out before `ScreenShape` is first tagged | 0.5.0 | supervised |
-| N5 | Handle a top-edge hole and an interior hole in every tool | 0.6.0 | supervised |
-| N6 | NotchFit and Notched Measure in Mimeo's look | 0.6.0 | supervised, stills |
-| N7 | Audit Notched against this target, and reframe the README for cut-outs | 1.0 | supervised |
+| #85 | Name the cut-out API for any cut-out before `ScreenShape` is first tagged | 0.5.0 | supervised |
+| #86 | Handle a top-edge hole and an interior hole in every tool | 0.6.0 | supervised |
+| #87 | NotchFit and Notched Measure in Mimeo's look | 0.6.0 | supervised, stills |
+| #88 | Audit Notched against this target, and reframe the README for cut-outs | 1.0 | supervised |
 
 **Two corrections to the existing issues:**
 - **#82.** Schema 0.4 already has the kinds `notch`, `hole` and `none`, so no new kind is needed. The change is letting `none` through validation, which #40 also plans.
 - **#84.** A capture can't measure a cut-out, because the framebuffer runs under it. A seed becomes measured only through the physical methods in [measuring](../measuring.md): photos, or the observer method in Notched Measure. #84 should drive that flow, with Mimeo only reading the result.
 
-- **N1. Done when:**
+- **#85. Done when:**
   - `ScreenShape`'s `notchOutline`, `notchRingOutline`, `notchRect` and `notchLayer` are named `cutoutOutline`, `cutoutRingOutline`, `cutoutRect` and `cutoutLayer`;
   - the docs, DocC and examples use the new names;
   - since `ScreenShape` has not shipped in a tag, no deprecated aliases are kept;
   - tosh and Mimeo are told the new names in their issues for following Notched 0.5.0.
-- **N5. Done when:**
+- **#86. Done when:**
   - synthetic vectors cover a stadium on the top edge (island-style) and an interior circle (hole-punch);
   - every row of [Shapes each tool handles](../definition.md#shapes-each-tool-handles) says yes for both, or states the reason it can't;
   - the Measure probe handles a top-edge hole;
   - `ScreenShape` masks and screenshots are tested for each.
-- **N6. Done when:**
+- **#87. Done when:**
   - NotchFit and Measure use Mimeo's tokens and card style (Mimeo `docs/product/README.md#look`): HUD surface, paper, amber, 28 pt buttons, keycaps beside actions, and no three-dot buttons;
   - the PR shows before and after stills at 2x, and the owner checks them.
-- **N7. Done when:**
+- **#88. Done when:**
   - the README's opening describes cut-outs and corners, and the status line and coverage are current;
   - every rule above is checked: a run on a Mac with no cut-out, the #83 test, a network-blocked test run, and a trust label on every result;
   - `docs/verdicts/target-1.0.md` records each rule as holds or differs, and nothing marked "differs" is left without an issue.

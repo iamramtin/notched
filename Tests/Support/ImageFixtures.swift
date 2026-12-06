@@ -141,8 +141,12 @@
       for _ in 0..<8 { crc = crc & 1 == 1 ? crc >> 1 ^ 0xEDB8_8320 : crc >> 1 }
     }
     crc = ~crc
-    let chunk: [UInt8] =
-      [0, 0, 0, 1] + Array("sRGB".utf8) + [0] + (0..<4).map { UInt8(crc >> (24 - 8 * UInt32($0)) & 255) }
+    // split up: Swift 6.0 cannot type-check the one-expression form in reasonable time
+    let crcBytes: [UInt8] = [24, 16, 8, 0].map { (shift: UInt32) -> UInt8 in UInt8((crc >> shift) & 255) }
+    var chunk: [UInt8] = [0, 0, 0, 1]
+    chunk += Array("sRGB".utf8)
+    chunk.append(0)
+    chunk += crcBytes
     let ihdrEnd = 8 + 12 + 13
     return png.prefix(ihdrEnd) + Data(chunk) + png.dropFirst(ihdrEnd)
   }

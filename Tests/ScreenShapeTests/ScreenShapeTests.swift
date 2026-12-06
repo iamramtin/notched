@@ -52,16 +52,16 @@ private func close(_ a: CGRect, _ b: CGRect, _ tolerance: CGFloat = 1e-6) -> Boo
     #expect(shape.trust == .systemReported)
     #expect(shape.profileID == nil && shape.profileDigest == nil)
     #expect(shape.size == CGSize(width: 1512, height: 982))
-    let box = try #require(bounds(shape.notchOutline()))
+    let box = try #require(bounds(shape.cutoutOutline()))
     #expect(close(box, CGRect(x: 664, y: 0, width: 184, height: 32)))
     // AppKit global coordinates: y up from the bottom of a 982 pt screen
-    #expect(close(shape.notchRect, CGRect(x: 664, y: 950, width: 184, height: 32)))
+    #expect(close(shape.cutoutRect, CGRect(x: 664, y: 950, width: 184, height: 32)))
   }
 
   @Test func noReportedNotchIsNoCutoutAndEmptyGeometry() {
     let shape = ScreenShape(key: key, geometry: geometry, reportedNotch: nil, profiles: [], allowSeed: true)
     #expect(shape.cutout == .none && shape.trust == .systemReported)
-    #expect(shape.notchOutline().isEmpty && shape.notchRect == .zero)
+    #expect(shape.cutoutOutline().isEmpty && shape.cutoutRect == .zero)
     #expect(shape.coverageAlpha(width: 30, height: 20).allSatisfy { $0 == 0 })
   }
 
@@ -90,11 +90,11 @@ private func close(_ a: CGRect, _ b: CGRect, _ tolerance: CGFloat = 1e-6) -> Boo
 
   @Test func anOutsetGrowsTheOutlineByThatManyPoints() throws {
     let shape = ScreenShape(key: key, geometry: geometry, reportedNotch: reported, profiles: [], allowSeed: true)
-    let base = try #require(bounds(shape.notchOutline()))
-    let grown = try #require(bounds(shape.notchOutline(outset: 3)))
+    let base = try #require(bounds(shape.cutoutOutline()))
+    let grown = try #require(bounds(shape.cutoutOutline(outset: 3)))
     #expect(close(grown, CGRect(x: base.minX - 3, y: grown.minY, width: base.width + 6, height: grown.height), 0.01))
     #expect(close(grown.maxY, base.maxY + 3, 0.01))
-    #expect(!shape.notchRingOutline(inner: 3, outer: 7).isEmpty)
+    #expect(!shape.cutoutRingOutline(inner: 3, outer: 7).isEmpty)
   }
 
   @Test func coverageOfTheReportedRectangleIsItsArea() {
@@ -127,7 +127,7 @@ private func close(_ a: CGRect, _ b: CGRect, _ tolerance: CGFloat = 1e-6) -> Boo
     #expect(shape.size == CGSize(width: 1512, height: 982))
     let scaled = try #require(ScreenShape.model("Mac17,2", mode: CGSize(width: 3456, height: 2234)))
     #expect(scaled.size == CGSize(width: 1728, height: 1117))
-    #expect(!scaled.notchOutline().isEmpty)
+    #expect(!scaled.cutoutOutline().isEmpty)
   }
 
   @Test func anUnknownModelIsNil() {

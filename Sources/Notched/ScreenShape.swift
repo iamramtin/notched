@@ -163,19 +163,19 @@ public struct ScreenShape: Sendable, Equatable {
 
   /// The outline grown by `outset` points as closed polygons in points, from the screen's top-left, y down; curves are
   /// flattened. Empty with no cut-out, or when the offset cannot be made.
-  public func notchOutline(outset: CGFloat = 0) -> [[CGPoint]] {
+  public func cutoutOutline(outset: CGFloat = 0) -> [[CGPoint]] {
     outlinePath(outset: Double(outset)).map(polygons) ?? []
   }
 
   /// The ring between the outline grown by `inner` and by `outer` points, as closed polygons in points (nonzero fill).
   /// Empty with no cut-out, or when the distances are out of range.
-  public func notchRingOutline(inner: CGFloat, outer: CGFloat) -> [[CGPoint]] {
+  public func cutoutRingOutline(inner: CGFloat, outer: CGFloat) -> [[CGPoint]] {
     ringPath(inner: Double(inner), outer: Double(outer)).map(polygons) ?? []
   }
 
   /// The outline's bounding rectangle in AppKit global coordinates (origin at the main display's bottom-left, y up), for
   /// a window frame; `.zero` with no cut-out.
-  public var notchRect: CGRect {
+  public var cutoutRect: CGRect {
     guard let bounds = outlinePath(outset: 0)?.transformed(by: geometry.pointsToGlobal).bounds else { return .zero }
     return CGRect(x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height)
   }

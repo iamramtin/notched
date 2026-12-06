@@ -20,7 +20,7 @@ import Notched
 @MainActor func placeOverNotch(_ window: NSWindow) {
   let shape = ScreenShape(for: window.screen!)
   guard shape.cutout == .notch else { return }
-  window.setFrame(shape.notchRect.insetBy(dx: -32, dy: 0), display: true)
+  window.setFrame(shape.cutoutRect.insetBy(dx: -32, dy: 0), display: true)
 }
 ```
 
@@ -31,8 +31,8 @@ import Notched
 | `profileID`, `profileDigest` | The profile the outline comes from; nil for the reported rectangle |
 | `notchPath(outset:)` | The outline in points, from the screen's top-left, y down |
 | `notchRing(inner:outer:)` | The band between two outsets, in points; fill it with the nonzero rule |
-| `notchLayer(outset:)` | A `CAShapeLayer` the size of the screen, for a mask or an overlay |
-| `notchRect` | A frame over the notch, in AppKit global points |
+| `cutoutLayer(outset:)` | A `CAShapeLayer` the size of the screen, for a mask or an overlay |
+| `cutoutRect` | A frame over the cut-out, in AppKit global points |
 | `swiftUIShape` | The outline as a SwiftUI `Shape` |
 
 `ScreenShape.builtIn` is the built-in display's shape, nil only when there is none. `for await shape in ScreenShape.changes` sends it again after every mode or display change. Seeds are allowed by default and labelled `seed`; pass `allowSeed: false` to keep to measured profiles and the reported rectangle.
@@ -45,7 +45,7 @@ let copy = shape.applied(to: capture)  // the notch drawn in black at the captur
 let mask = shape.coverage(for: CGSize(width: capture.width, height: capture.height))  // 255 = hidden
 ```
 
-`model(_:mode:)` needs no screen, so it works in CI, in tests, and on Linux, where `notchOutline(outset:)` and `coverageAlpha(width:height:)` give the same geometry without CoreGraphics. It is nil for a model that no published profile outlines yet.
+`model(_:mode:)` needs no screen, so it works in CI, in tests, and on Linux, where `cutoutOutline(outset:)` and `coverageAlpha(width:height:)` give the same geometry without CoreGraphics. It is nil for a model that no published profile outlines yet.
 
 ## Products
 
@@ -68,7 +68,7 @@ Notched is 0.x: a minor release may break callers, and the [changelog](../CHANGE
 | `Notch.builtIn(allowSeed: true)` | `ScreenShape.builtIn` or `ScreenShape(for: screen)` |
 | `notch.status`, `notch.source` | `shape.trust`, `shape.profileID` |
 | `try notch.ring(6, 14)` (pixels) | `shape.notchRing(inner: 3, outer: 7)` (points) |
-| `notch.screenRect(padding: 64)` | `shape.notchRect.insetBy(dx: -32, dy: 0)` |
+| `notch.screenRect(padding: 64)` | `shape.cutoutRect.insetBy(dx: -32, dy: 0)` |
 | `coverageRaster(_:mode:)` | `shape.coverage(for:)` |
 
 The [status ladder](definition.md) explains reported, seed, measured, corroborated, and validated.

@@ -12,7 +12,7 @@ import Notched
 
 @MainActor func maskNotch(_ view: NSView) {
   let shape = ScreenShape(for: view.window?.screen ?? NSScreen.main!)
-  view.layer?.mask = shape.notchLayer(outset: 6)
+  view.layer?.mask = shape.cutoutLayer(outset: 6)
   print(shape.trust)  // systemReported, seed, or measured
 }
 ```
@@ -40,11 +40,11 @@ Geometry is in points from the screen's top-left, y down. Pixels appear only in 
 
 - ``ScreenShape/notchPath(outset:)``
 - ``ScreenShape/notchRing(inner:outer:)``
-- ``ScreenShape/notchLayer(outset:)``
-- ``ScreenShape/notchRect``
+- ``ScreenShape/cutoutLayer(outset:)``
+- ``ScreenShape/cutoutRect``
 - ``ScreenShape/swiftUIShape``
-- ``ScreenShape/notchOutline(outset:)``
-- ``ScreenShape/notchRingOutline(inner:outer:)``
+- ``ScreenShape/cutoutOutline(outset:)``
+- ``ScreenShape/cutoutRingOutline(inner:outer:)``
 
 ### Screenshots
 

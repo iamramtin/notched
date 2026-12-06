@@ -32,8 +32,8 @@ public struct ScreenShape: Sendable, Equatable {
   // geometry in points, local to the screen's top-left; empty when cutout == .none
   public func notchPath(outset: CGFloat = 0) -> CGPath
   public func notchRing(inner: CGFloat, outer: CGFloat) -> CGPath
-  public func notchLayer(outset: CGFloat = 0) -> CAShapeLayer
-  public var notchRect: CGRect { get }        // AppKit global coordinates, for a window frame
+  public func cutoutLayer(outset: CGFloat = 0) -> CAShapeLayer
+  public var cutoutRect: CGRect { get }        // AppKit global coordinates, for a window frame
 
   // screenshots, in pixels
   public func coverage(for pixelSize: CGSize) -> CGImage   // 8-bit alpha, 255 = hidden
@@ -42,8 +42,8 @@ public struct ScreenShape: Sendable, Equatable {
   public static var changes: AsyncStream<ScreenShape> { get }
 
   // portable (Linux too): the same geometry without CoreGraphics
-  public func notchOutline(outset: CGFloat = 0) -> [[CGPoint]]
-  public func notchRingOutline(inner: CGFloat, outer: CGFloat) -> [[CGPoint]]
+  public func cutoutOutline(outset: CGFloat = 0) -> [[CGPoint]]
+  public func cutoutRingOutline(inner: CGFloat, outer: CGFloat) -> [[CGPoint]]
   public func coverageAlpha(width: Int, height: Int) -> [UInt8]
 }
 extension ScreenShape { public var swiftUIShape: some Shape { get } }
@@ -65,7 +65,7 @@ extension ScreenShape { public var swiftUIShape: some Shape { get } }
 | 2 | A Mac without a notch | `cutout: .none` with empty geometry, for a screen that reports no notch. `model(_:)` answers it once `none` profiles exist (schema 0.5) |
 | 3 | Should `trust` carry the profile digest | Yes, as `profileDigest`, beside `profileID` |
 | 4 | `@MainActor` | `init(for:)`, `builtIn`, and `changes` read the screens, so are main-actor. `model(_:)` and the geometry are nonisolated |
-| 5 | Linux | `model(_:)`, `notchOutline`, `notchRingOutline`, `notchRect`, and `coverageAlpha` work on Linux. `CGPath`, `CGImage`, `NSScreen`, and layers exist on macOS only, so `notchPath`, `coverage(for:)`, `applied(to:)`, `init(for:)`, `changes`, and `notchLayer` are macOS only |
+| 5 | Linux | `model(_:)`, `cutoutOutline`, `cutoutRingOutline`, `cutoutRect`, and `coverageAlpha` work on Linux. `CGPath`, `CGImage`, `NSScreen`, and layers exist on macOS only, so `notchPath`, `coverage(for:)`, `applied(to:)`, `init(for:)`, `changes`, and `cutoutLayer` are macOS only |
 | 6 | Several built-in panels at different modes | `changes` emits on every screen change. The geometry is computed from the mode each time, not cached |
 | 7 | Corners | Not yet: `visibleOutline()` arrives with the corner work (#40) and schema 0.5 |
 | 8 | Narrowing the other public types | Not in 0.5.0: Mimeo builds on `NotchedCore` and `NotchedMac`. The per-module products stay, with no stability promise |
@@ -79,7 +79,7 @@ extension ScreenShape { public var swiftUIShape: some Shape { get } }
 | `Notch.builtIn(allowSeed: true)` → `Notch?` | `ScreenShape.builtIn` or `ScreenShape(for: screen)` |
 | `notch.status`, `notch.source` | `shape.trust`, `shape.profileID` |
 | `try notch.ring(6, 14)` (pixels) | `shape.notchRing(inner: 3, outer: 7)` (points) |
-| `notch.screenRect(padding: 64)` | `shape.notchRect.insetBy(dx: -32, dy: 0)` |
+| `notch.screenRect(padding: 64)` | `shape.cutoutRect.insetBy(dx: -32, dy: 0)` |
 | `coverageRaster(_:mode:)` | `shape.coverage(for:)` |
 | Observe `NSApplication.didChangeScreenParametersNotification` and rebuild | `for await s in ScreenShape.changes` |
 
@@ -92,7 +92,7 @@ extension ScreenShape { public var swiftUIShape: some Shape { get } }
 ```swift
 import Notched
 let shape = ScreenShape(for: window.screen!)
-glow.layer?.mask = shape.notchLayer(outset: 6)
+glow.layer?.mask = shape.cutoutLayer(outset: 6)
 ```
 
 **Mimeo** (dependency, public)

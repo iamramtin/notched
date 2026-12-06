@@ -277,7 +277,7 @@ private func schemaFileText() throws -> String {
     let wholeFiles: Set<String> = ["NotchedCore/Catalogue", "NotchedProfiles/BundledCatalogue.swift"]
     let partly: [String: [(start: String, close: String)]] = [
       "NotchedTools/Operations.swift": [("public static func modelCoverage(", "  }")],
-      "notched/NotchedCommand.swift": [
+      "NotchedCLI/NotchedCommand.swift": [
         ("struct Validate: ParsableCommand", "}"), ("struct ModelsOptions: ParsableArguments", "}"),
       ],
     ]

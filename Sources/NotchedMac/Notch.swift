@@ -21,6 +21,7 @@ public enum NotchSource: String, Sendable {
 /// rectangle macOS reports: `source` is `reportedGeometry`, `status` is `reported`, and no profile is made from it. A `seed` is never presented as the real outline: a seed for the
 /// display is kept apart, in `seed`, unless the caller passes `allowSeed`. Then a seed gives the outline when no
 /// measured profile exists, and `status` stays `seed`, so every result still says it is not authoritative.
+@available(*, deprecated, message: "use ScreenShape from the Notched product; Notch is removed at 1.0")
 public struct Notch: Sendable {
   /// The display the notch is on.
   public let display: DisplayFacts

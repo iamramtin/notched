@@ -6,11 +6,13 @@ import PackageDescription
 // portable modules.
 
 var products: [Product] = [
+  // the one product an app needs: ScreenShape
+  .library(name: "Notched", targets: ["Notched"]),
   .library(name: "NotchedCore", targets: ["NotchedCore"]),
   .library(name: "NotchedDesign", targets: ["NotchedDesign"]),
   .library(name: "NotchedProfiles", targets: ["NotchedProfiles"]),
   .library(name: "NotchFitCore", targets: ["NotchFitCore"]),
-  .executable(name: "notched", targets: ["notched"]),
+  .executable(name: "notched", targets: ["NotchedCLI"]),
   .executable(name: "notched-mcp", targets: ["notched-mcp"]),
 ]
 
@@ -27,7 +29,7 @@ var targets: [Target] = [
   .testTarget(name: "NotchedDesignTests", dependencies: ["NotchedCore", "NotchedDesign", "NotchedTestSupport"]),
   .testTarget(name: "NotchedProfilesTests", dependencies: ["NotchedCore", "NotchedProfiles"]),
   .testTarget(name: "NotchFitCoreTests", dependencies: ["NotchedCore", "NotchedDesign", "NotchFitCore"]),
-  .testTarget(name: "notchedTests", dependencies: ["notched", "notched-mcp", "NotchedCore", "NotchedDesign", "NotchedTestSupport"]),
+  .testTarget(name: "notchedTests", dependencies: ["NotchedCLI", "notched-mcp", "NotchedCore", "NotchedDesign", "NotchedTestSupport"]),
 ]
 
 var cliDependencies: [Target.Dependency] = [
@@ -37,6 +39,8 @@ var cliDependencies: [Target.Dependency] = [
 // the operations the command line and the MCP server share
 var toolsDependencies: [Target.Dependency] = ["NotchedCore", "NotchedDesign", "NotchedProfiles"]
 var toolsTestDependencies: [Target.Dependency] = ["NotchedCore", "NotchedDesign", "NotchedTools", "NotchedTestSupport"]
+// ScreenShape: the portable part builds on Linux; NSScreen, CGPath, layers, and screenshots need NotchedMac
+var umbrellaDependencies: [Target.Dependency] = ["NotchedCore", "NotchedDesign", "NotchedProfiles"]
 
 #if os(macOS)
   products += [
@@ -58,11 +62,17 @@ var toolsTestDependencies: [Target.Dependency] = ["NotchedCore", "NotchedDesign"
   cliDependencies.append("NotchedMac")
   toolsDependencies.append("NotchedMac")
   toolsTestDependencies.append("NotchedMac")
+  umbrellaDependencies.append("NotchedMac")
 #endif
 
 targets += [
+  .target(name: "Notched", dependencies: umbrellaDependencies),
+  .testTarget(
+    name: "ScreenShapeTests", dependencies: ["Notched", "NotchedCore", "NotchedProfiles"],
+    path: "Tests/ScreenShapeTests"),
   .target(name: "NotchedTools", dependencies: toolsDependencies),
-  .executableTarget(name: "notched", dependencies: cliDependencies),
+  // the `notched` command; a module named notched would share its build folder with Notched on a case-insensitive disk
+  .executableTarget(name: "NotchedCLI", dependencies: cliDependencies),
   .executableTarget(name: "notched-mcp", dependencies: ["NotchedCore", "NotchedTools"]),
   .testTarget(name: "NotchedToolsTests", dependencies: toolsTestDependencies),
 ]

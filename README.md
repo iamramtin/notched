@@ -247,63 +247,41 @@ A hand fit gives a `seed`. A measured profile comes from Notched Measure: one se
 
 ## Use it from Swift
 
-Add the package to a new project:
-
-```text
-// Package.swift
-// swift-tools-version: 6.0
-import PackageDescription
-
-let package = Package(
-  name: "demo",
-  platforms: [.macOS(.v13)],
-  dependencies: [.package(url: "https://github.com/iamramtin/notched", from: "0.4.0")],
-  targets: [
-    .executableTarget(name: "demo", dependencies: [.product(name: "NotchedMac", package: "notched")])
-  ]
-)
-```
-
-Adding the package also resolves `swift-argument-parser`, which only the `notched` command uses: SwiftPM resolves every dependency a package's manifest declares, whichever products a caller uses, and splitting the command line into a package of its own, or manifest traits (Swift 6.1 and later, above the 6.0 floor), would be needed to avoid it. The library targets do not link it, so it adds no code to a caller's build.
+One product, one call: `ScreenShape` is a screen's cut-out in points, labelled with how far to trust it.
 
 ```swift
-// Sources/demo/main.swift
-import NotchedMac
-
-// nil when no built-in display with a notch is active
-if let notch = Notch.builtIn(allowSeed: true) {
-  print(notch.status)  // measured or better when one exists, else a seed, else reported
-  print(notch.source)  // profile, or reportedGeometry when only macOS's rectangle is there
-  let band = try notch.ring(6, 14)  // the band 6 to 14 px outside the outline
-  print(band.bounds!)
-  print(notch.screenRect(padding: 64))  // a window frame over the notch, in AppKit points
-}
+// Package.swift
+.package(url: "https://github.com/iamramtin/notched", from: "0.5.0")
+// target dependency
+.product(name: "Notched", package: "notched")
 ```
 
-`swift run -c release demo` on a Mac with no profile, here a MacBook Air 15-inch (M3), prints:
+```swift
+import AppKit
+import Notched
+
+let shape = ScreenShape.builtIn!  // nil only on a Mac with no built-in display
+print(shape.cutout, shape.trust)  // notch systemReported, until a profile exists
+print(shape.notchPath().boundingBox)  // the outline in points, from the screen's top-left
+print(shape.notchRect)  // a window frame over the notch, in AppKit points
+print(ScreenShape.model("Mac17,2")!.trust)  // no screen needed: CI, tests, Linux
+```
+
+On a MacBook Air 15-inch (M3), which has no profile yet, it prints:
 
 ```
-reported
-reportedGeometry
-Rect<PanelPixels>(x: 1270.0, y: 0.0, width: 340.0, height: 70.0)
-(610.0, 872.0, 220.0, 60.0)
-```
-
-On a MacBook Pro with a 3024 × 1964 panel and a hand-fit seed it prints:
-
-```
+notch systemReported
+(642.0, 0.0, 156.0, 28.0)
+(642.0, 904.0, 156.0, 28.0)
 seed
-profile
-Rect<PanelPixels>(x: 1303.0, y: 0.0, width: 418.0, height: 78.0)
-(626.5, 918.0, 259.0, 64.0)
 ```
 
-`Notch` reads the published profiles and, optionally, a folder of others. Without `allowSeed`, a seed never gives the outline, so `status` is `reported`, `source` is `reportedGeometry`, and the outline is macOS's rectangle, reported geometry that no profile stands behind, until a measured profile exists. With it, a seed such as a NotchFit hand fit gives the outline, and `status` stays `seed` so nothing presents it as measured. [`Examples/`](Examples) has NotchHalo, a ring of light around the notch, and `mask-png`, which draws the notch into a screenshot.
+`ScreenShape(for: screen)` works for any `NSScreen` and is never nil: a screen without a cut-out has `cutout == .none`. `trust` comes with every value (`systemReported`, `seed`, or `measured(errorPixels:)`), so a seed is never shown as a measurement. [`docs/swift.md`](docs/swift.md) covers rings, layers, screenshots, and changes; [`docs/screen-shape.md`](docs/screen-shape.md) is the design. `Notch` from `NotchedMac` is deprecated and goes at 1.0. [`Examples/`](Examples) has NotchHalo, a ring of light around the notch, and `mask-png`, which draws the notch into a screenshot.
 
 ## Who it's for
 
-- **Apps around the notch.** `Notch.builtIn()` gives the outline, rings, offsets, and a window frame over the notch.
-- **Screenshots and recordings.** `coverageRaster(_:mode:)` gives each pixel's covered fraction, so a copy shows what the panel shows.
+- **Apps around the notch.** `ScreenShape` gives the outline, rings, a layer, and a window frame over the notch, in points.
+- **Screenshots and recordings.** `ScreenShape.applied(to:)` draws the notch into a capture from each pixel's covered fraction, so a copy shows what the panel shows.
 - **Design and mock-ups.** `notched export` writes the outline and offsets as SVG, and `notched validate-shape` checks a drawn shape, or a picture of one (macOS), against a profile.
 - **MCP clients.** `notched-mcp` offers seven of the operations (`list_displays`, `get_profile`, `get_coverage`, `export_path`, `transform`, `validate_shape`, `get_reported_geometry`) over standard input and output; [`docs/agents.md`](docs/agents.md) lists which commands have no tool.
 
@@ -337,11 +315,12 @@ Notched is 0.x: a minor release (0.5, 0.6, and so on) may break callers, and eac
 
 | Part | Platforms | Purpose |
 | --- | --- | --- |
+| `Notched` | macOS, Linux | `ScreenShape`, the one product an app needs: `model(_:)`, outlines, and coverage everywhere; `NSScreen`, `CGPath`, layers, screenshots, and changes on macOS |
 | `NotchedCore` | macOS, Linux | Profiles, canonical JSON and SHA-256 digests, coordinate transforms, coverage, and reduction |
 | `NotchedDesign` | macOS, Linux | Offsets, rings, smooth unions, clearance, morphs, and fits |
 | `NotchedProfiles` | macOS, Linux | The published profiles, as `BundledProfiles`, and the model catalogue, as `BundledCatalogue` |
 | `NotchFitCore` | macOS, Linux | The logic of a hand fit: parameters, pointer zones, dots, contour, and the seed profile |
-| `NotchedMac` | macOS | Display identification, what macOS reports (`ReportedGeometry.builtIn()`), and `Notch` |
+| `NotchedMac` | macOS | Display identification, what macOS reports (`ReportedGeometry.builtIn()`), and the deprecated `Notch` |
 | `NotchedSwiftUI`, `NotchedAppKit` | macOS | `Shape`, `CGPath`, and `CAShapeLayer` adapters |
 | `notched` | macOS, Linux | The command line: `identify` (macOS only), `doctor` (this Mac, its profile and the next step; exits 4 when no profile matches; macOS, or `--record FILE` anywhere), `show`, `validate`, `target` (draws the frames a camera session photographs), `reduce`, `export`, `release-assets` (the files of a release of the published profiles, and a check of a written set), `design`, `transform`, `validate-shape`, `report` (macOS only), `compare`, and `models` (needs `--markdown` or `--json`; formerly `coverage`, which still works for one release; which catalogued models have profiles and records; the pixel raster is `export --format coverage`, and `--format coverage-png` writes it as a greyscale picture) |
 | `notched-mcp` | macOS, Linux | Seven of the operations as an MCP server |

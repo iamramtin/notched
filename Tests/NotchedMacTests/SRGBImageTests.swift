@@ -190,9 +190,12 @@ private func temporary(_ data: Data) throws -> URL {
     }
     crc = ~crc
     let length = UInt32(alphas.count)
-    let chunk: [UInt8] =
-      (0..<4).map { UInt8(length >> (24 - 8 * UInt32($0)) & 255) } + Array("tRNS".utf8) + alphas
-      + (0..<4).map { UInt8(crc >> (24 - 8 * UInt32($0)) & 255) }
+    // split up: Swift 6.0 cannot type-check the one-expression form in reasonable time
+    let shifts: [UInt32] = [24, 16, 8, 0]
+    var chunk: [UInt8] = shifts.map { (shift: UInt32) -> UInt8 in UInt8((length >> shift) & 255) }
+    chunk += Array("tRNS".utf8)
+    chunk += alphas
+    chunk += shifts.map { (shift: UInt32) -> UInt8 in UInt8((crc >> shift) & 255) }
     let bytes = [UInt8](png)
     var i = 8
     while i + 12 <= bytes.count {
@@ -200,7 +203,10 @@ private func temporary(_ data: Data) throws -> URL {
       i += 12 + size
       if String(decoding: bytes[i - 8 - size..<i - 4 - size], as: UTF8.self) == "PLTE" { break }
     }
-    return Data(bytes.prefix(i) + chunk + bytes.dropFirst(i))
+    var out = Array(bytes.prefix(i))
+    out += chunk
+    out += bytes.dropFirst(i)
+    return Data(out)
   }
 
   @Test func aPalettePNGWithLowAlphaTransparencyKeepsItsStraightColour() throws {

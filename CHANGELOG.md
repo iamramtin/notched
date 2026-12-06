@@ -10,6 +10,8 @@ Notched is 0.x: a minor release may break callers, and each break is listed unde
 
 - **`ScreenShape` and the `Notched` product.** One product and one call: a screen's cut-out in points with `trust` on every value, never nil for a real screen. `ScreenShape(for:)`, `builtIn`, and `changes` on macOS; `model(_:mode:)`, outlines, and coverage on Linux too. See `docs/screen-shape.md`.
 
+- **Documentation.** A DocC catalog for `Notched`, and `.spi.yml` so the Swift Package Index builds it.
+
 ### Deprecated
 
 - **`Notch`.** Use `ScreenShape`; `Notch` is removed at 1.0.

@@ -20,6 +20,12 @@ The notch is today's cut-out, not the only one. Reports point to OLED MacBook Pr
 - **No capture UI or history.** Notched is read by apps, and people seldom open it. Its only screens are NotchFit (hand fit) and Notched Measure (the observer method).
 - **Measurement stays in Notched's tools.** A screenshot holds the framebuffer, which extends under the cut-out, so it can't show the outline. Measuring needs the physical methods that NotchFit and Measure provide. Mimeo only uses the result.
 
+## Versioning
+
+Notched follows [Semantic Versioning 2.0.0](https://semver.org/), and its milestones are its versions: 0.4.x, 0.5.0, 0.6.0, then 1.0.0. A release tag is the version with no prefix (`0.5.0`), as [CONTRIBUTING](../../CONTRIBUTING.md) describes, and a pushed tag is never moved or re-created. Pre-releases are `-alpha.N`, `-beta.N`, and `-rc.N`.
+
+Notched is a library and a set of tool interfaces that other apps depend on, so it follows SemVer strictly. Below 1.0.0 a minor release may break callers, and the [changelog](../../CHANGELOG.md) lists each break under Changed. From 1.0.0 a breaking change to the supported surface (the command line and MCP contracts, and `ScreenShape`) raises the major, and only a breaking change does. The profile schema keeps its own version, separate from the library's.
+
 ## Plan
 
 Eight issues cover it.
@@ -29,12 +35,12 @@ Eight issues cover it.
 | #81 | Decision: the scope is cut-outs and corners. This page is its docs PR | — | owner |
 | #40 | Schema 0.5 adds the panel's rounded corners, and a `none` profile becomes valid | 0.5.0 | supervised |
 | #82 | No cut-out is an answer with its source, not a fallback | 0.5.0 | supervised |
-| #83 | Same names and JSON across Swift, CLI and MCP | 1.0 | supervised |
-| #84 | Turn a seed into a measured profile. See the note below | 1.0 | supervised |
+| #83 | Same names and JSON across Swift, CLI and MCP | 1.0.0 | supervised |
+| #84 | Turn a seed into a measured profile. See the note below | 1.0.0 | supervised |
 | #85 | Name the cut-out API for any cut-out before `ScreenShape` is first tagged | 0.5.0 | supervised |
 | #86 | Handle a top-edge hole and an interior hole in every tool | 0.6.0 | supervised |
 | #87 | NotchFit and Notched Measure in Mimeo's look | 0.6.0 | supervised, stills |
-| #88 | Audit Notched against this target, and reframe the README for cut-outs | 1.0 | supervised |
+| #88 | Audit Notched against this target, and reframe the README for cut-outs | 1.0.0 | supervised |
 
 **Two corrections to the existing issues:**
 - **#82.** Schema 0.4 already has the kinds `notch`, `hole` and `none`, so no new kind is needed. The change is letting `none` through validation, which #40 also plans.

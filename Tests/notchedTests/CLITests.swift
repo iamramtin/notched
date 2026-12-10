@@ -120,6 +120,29 @@ private func scratch() throws -> URL {
     #expect(try runCLI(["validate", crisp, "--profiles", same.path]).status == 0)
   }
 
+  @Test func validateProfilesFindsTheProfileByIdAndDigestThenByIdAndNamesAMissingOne() throws {
+    let crisp = packageRoot.appendingPathComponent("vectors/visual-check-1/record-synthetic-crisp.json").path
+    var edited = try Profile.decode(try JSONValue.parse(try String(contentsOfFile: seedVector, encoding: .utf8)))
+    edited.measurements[0].date = "2026-11-04"
+    // a folder with an edited copy of the profile, sorted first, and the profile itself: the record's digest is found
+    let both = try scratch()
+    try Data(try edited.sealed().fileBytes()).write(to: both.appendingPathComponent("a.json"))
+    try FileManager.default.copyItem(atPath: seedVector, toPath: both.appendingPathComponent("b.json").path)
+    let found = try runCLI(["validate", crisp, "--profiles", both.path])
+    #expect(found.status == 0, "\(found.stdout)")
+    // only the edited one: the record is of an earlier digest
+    let edit = try scratch()
+    try Data(try edited.sealed().fileBytes()).write(to: edit.appendingPathComponent("a.json"))
+    let earlier = try runCLI(["validate", crisp, "--profiles", edit.path])
+    #expect(earlier.status == 1 && earlier.stdout.contains("profile-mismatch"), "\(earlier.stdout)")
+    // no profile of its id
+    let empty = try scratch()
+    let missing = try runCLI(["validate", crisp, "--profiles", empty.path, "--json"])
+    #expect(missing.status == 1 && missing.stdout.contains("profile-not-found"), "\(missing.stdout)")
+    // without --profiles nothing is looked for
+    #expect(try runCLI(["validate", crisp]).status == 0)
+  }
+
   @Test func tamperedProfileFailsValidation() throws {
     let dir = try scratch()
     var text = try String(contentsOfFile: seedVector, encoding: .utf8)

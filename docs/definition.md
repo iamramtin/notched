@@ -136,9 +136,9 @@ Schema 0.5's optional `corners` states the panel's four outer corners, in panel 
   - `status` is a profile status, the corner's own: it does not change the profile's `status`, and the profile's `status` does not cap it.
   - `error.max95` is the 95th-percentile outline error along the normal, px; null where not measured.
 
-A corner follows the cut-out's rules. A hand-fit corner is at most `seed`: a status above `seed` needs a camera or observer method (`corner-status-exceeds-method`, the same caps as the contour's, so `reported`, `row-mask`, and `probe` also stay at `seed`). A measured corner without `method` is refused by name (`corner-method-missing`); the schema leaves `method` optional so that this rule, and not an anonymous schema violation, is the refusal.
+A corner follows the cut-out's rules. A hand-fit corner is at most `seed`: a status above `seed` needs a camera or observer method (`corner-status-exceeds-method`, the same caps as the contour's, so `reported`, `row-mask`, and `probe` also stay at `seed`). A measured corner without `method` is refused by name (`corner-method-missing`); the schema leaves `method` optional so that this rule, and not an anonymous schema violation, is the refusal. A measured corner's outline lies on its own corner of the panel (`corner-outline-bounds`): every vertex inside the corner's quadrant (x and y each within the half of the panel the corner is in, so inside the panel), and its two end vertices on the two panel edges that meet at the corner, one on each. Each test allows 0.5 px.
 
-A profile without `corners` is written as before: the absence is never filled in, and its digest does not change. `corners` is part of the digest when present. The vectors [`vectors/schema-0.5/profile-synthetic-corners.json`](../vectors/schema-0.5/profile-synthetic-corners.json) (one hand-fit corner at `seed`, one not measured, two measured) and the refusal vector [`vectors/schema-0.5/profile-synthetic-corner-no-method.json`](../vectors/schema-0.5/profile-synthetic-corner-no-method.json) show both.
+A profile without `corners` is written as before: the absence is never filled in, and its digest does not change. `corners` is part of the digest when present. The vectors [`vectors/schema-0.5/profile-synthetic-corners.json`](../vectors/schema-0.5/profile-synthetic-corners.json) (one hand-fit corner at `seed`, one not measured, two measured) and the refusal vectors [`vectors/schema-0.5/profile-synthetic-corner-no-method.json`](../vectors/schema-0.5/profile-synthetic-corner-no-method.json) and [`vectors/schema-0.5/profile-synthetic-corner-outside.json`](../vectors/schema-0.5/profile-synthetic-corner-outside.json) (the bottom-right outline moved 10 px off the panel) show both.
 
 ## Visual check
 
@@ -160,7 +160,7 @@ A visual check is a record of what one person saw when a profile's outline was d
 - `result` is `fits`, `does-not-fit`, or `not-checked`.
 - `misfit` is `gap` (unlit visible pixels between the line and the housing), `hidden` (the line is missing or under the housing), `doubled` (two separate lines with a dark row between them: the profile's edge doubles back, or runs 2 px or more from the housing in two places; a brightness split across two neighbouring rows at a fractional edge is normal and is a fit), or `step`, and only a segment whose `result` is `does-not-fit` has one; the schema refuses it elsewhere.
 
-A `glow` record is labelled not for judging: every segment is `not-checked`, and a glow record that marks any segment is refused (`glow-not-for-judging`). A record kept for a profile is named `<profile-id>.<date>.<handle>.check.json` and lives in `Application Support/Notched/checks`, beside `seeds`. The vectors are in [`vectors/visual-check-1/`](../vectors/visual-check-1).
+A `glow` record is labelled not for judging: every segment is `not-checked`, and a glow record that marks any segment is refused (`glow-not-for-judging`). A segment is listed at most once (`segment-duplicate`). Against a profile, a record is also refused for a segment the profile cannot have (`segment-not-in-profile`), by the profile's cut-out kind: the top edge and the four corners belong to every profile; `shoulder-left`, `shoulder-right`, `cutout-side-left`, `cutout-side-right`, and `cutout-bottom` only to a notch; `cutout-ring` only to a hole. A record kept for a profile is named `<profile-id>.<date>.<handle>.check.json` and lives in `Application Support/Notched/checks`, beside `seeds`. A record is never written over an earlier one: when that name is in use, the number `2`, then `3`, and so on, goes before `.check.json` (`<profile-id>.<date>.<handle>.2.check.json`). The vectors are in [`vectors/visual-check-1/`](../vectors/visual-check-1).
 
 ## Edge line
 
@@ -283,6 +283,7 @@ Besides the schema, `notched validate` reports these named problems, each as `na
 | `corner-method-missing` | a measured corner without `method` |
 | `corner-status-exceeds-method` | a measured corner with a status above `seed` by a method that is not a camera or observer method, such as `hand-fit` |
 | `corner-outline-spacing` | a corner outline with consecutive vertices more than 0.25 px apart |
+| `corner-outline-bounds` | a corner outline with a vertex outside its corner's quadrant of the panel, or whose two ends are not on the two panel edges meeting at the corner, each within 0.5 px |
 | `cutout-none-refused` | kind `none`, whatever else the profile states |
 | `cutout-none-has-contour` | kind `none` with a contour or coverage |
 | `cutout-none-not-reported` | kind `none` with a status other than `reported` |

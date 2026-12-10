@@ -27,6 +27,19 @@ public enum VisualCheckSegment: String, Sendable, CaseIterable {
   case cornerBottomLeft = "corner-bottom-left"
 }
 
+extension VisualCheckSegment {
+  /// Whether a profile with `cutout` can have this segment: the top edge and the four corners any profile has; the
+  /// shoulders, sides, and bottom only a notch; the ring only a hole. This is the kind-based table; whether a corner is
+  /// measured, or a notch's contour has a shoulder, is not asked here.
+  func canBelong(to cutout: Cutout) -> Bool {
+    switch self {
+    case .topEdge, .cornerTopLeft, .cornerTopRight, .cornerBottomRight, .cornerBottomLeft: true
+    case .shoulderLeft, .shoulderRight, .cutoutSideLeft, .cutoutSideRight, .cutoutBottom: cutout.kind == .notch
+    case .cutoutRing: cutout.kind == .hole
+    }
+  }
+}
+
 public enum VisualCheckResult: String, Sendable, CaseIterable {
   case fits
   case doesNotFit = "does-not-fit"
@@ -127,8 +140,10 @@ public struct VisualCheck: Equatable, Sendable {
     self.digest = digest
   }
 
-  /// Why the record does not belong to `profile`: a different id, digest, or display key. Empty when it does. Reads the
-  /// profile and changes nothing: a record is attached to a profile by these three fields, never by editing it.
+  /// Why the record does not belong to `profile`: a different id, digest, or display key (`profile-mismatch`), or a
+  /// segment the profile cannot have (`segment-not-in-profile`: the ring for a notch, a notch's shoulders, sides, or
+  /// bottom for a hole or for no cut-out). Empty when it does. Reads the profile and changes nothing: a record is
+  /// attached to a profile by these fields, never by editing it.
   public func problems(against profile: Profile) -> [String] {
     var out: [String] = []
     if profileID != profile.id { out.append("profile-mismatch: the record is of \(profileID), not \(profile.id)") }
@@ -136,7 +151,25 @@ public struct VisualCheck: Equatable, Sendable {
       out.append("profile-mismatch: the record is of the profile with digest \(profileDigest), not \(profile.digest)")
     }
     if display != profile.key { out.append("profile-mismatch: the record's display is not the profile's display") }
+    let cutout = profile.resolvedCutout
+    for entry in segments where !entry.segment.canBelong(to: cutout) {
+      out.append(
+        "segment-not-in-profile: the record marks \(entry.segment.rawValue), which a profile with cut-out kind \(cutout.kind.rawValue) does not have"
+      )
+    }
     return out
+  }
+
+  /// Why the record does not belong to any of `profiles`, the profiles found for it. The profile with its id and digest
+  /// is looked for first and then one with its id alone, so a record of an earlier digest is named
+  /// `profile-mismatch` only when no profile has its digest; when no profile has its id, `profile-not-found`. Empty
+  /// when the record belongs to the profile found.
+  public func problems(among profiles: [Profile]) -> [String] {
+    let named = profiles.filter { $0.id == profileID }
+    guard let found = named.first(where: { $0.digest == profileDigest }) ?? named.first else {
+      return ["profile-not-found: no profile with the id \(profileID) was found"]
+    }
+    return problems(against: found)
   }
 }
 

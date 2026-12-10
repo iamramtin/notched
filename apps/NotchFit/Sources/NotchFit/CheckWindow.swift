@@ -30,7 +30,8 @@ final class CheckOverlayWindow: NSWindow {
 final class CheckWindowController {
   let model: CheckModel
   let window: CheckOverlayWindow
-  private let picture = CALayer()
+  /// The layer that shows the edge line: one image pixel on one panel pixel, no interpolation.
+  let picture = CALayer()
   private var cancellable: AnyCancellable?
   private var drawn: VisualCheckSegment??
   /// Called when Return saves in the summary, and when the check closes.

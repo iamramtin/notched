@@ -11,6 +11,7 @@ public struct VisualCheckValidation: Equatable, Sendable {
 
 /// Validates a document against `schema/visual-check.schema.json`, then the named rules:
 /// - `glow-not-for-judging`: a record of style `glow` marks no segment: every segment is `not-checked`;
+/// - `segment-duplicate`: no segment is listed twice;
 /// - `digest-mismatch`: the digest matches the canonical serialisation.
 ///
 /// The schema also keeps `misfit` to a segment that does not fit.
@@ -51,6 +52,10 @@ func semanticProblems(_ r: VisualCheck) -> [String] {
     out.append(
       "glow-not-for-judging: a glow record is not for judging, yet it marks \(marked.segment.rawValue) \(marked.result.rawValue)"
     )
+  }
+  var seen = Set<VisualCheckSegment>()
+  for entry in r.segments where !seen.insert(entry.segment).inserted {
+    out.append("segment-duplicate: the segment \(entry.segment.rawValue) is listed more than once")
   }
   do {
     let computed = try r.computedDigest()

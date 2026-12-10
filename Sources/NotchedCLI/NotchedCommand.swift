@@ -274,7 +274,7 @@ struct Validate: ParsableCommand {
   @Option(
     name: .customLong("profiles"),
     help:
-      "A directory of profiles: a visual-check record whose profile id is found there is also checked against that profile (id, digest, display)."
+      "A directory of profiles: a visual-check record is also checked against the profile there with its id and digest, or else its id (id, digest, display, segments); no profile of its id is profile-not-found."
   ) var profilesDirectory: String?
   @Flag(help: "Print JSON.") var json = false
 
@@ -301,10 +301,8 @@ struct Validate: ParsableCommand {
       if let document = try? JSONValue.parse(bytes), document["schema"]?.stringValue == VisualCheck.schemaName {
         let report = validateVisualCheck(document)
         var problems = report.problems
-        if let record = report.record, let folder = profilesDirectory,
-          let profile = validProfiles(in: folder).first(where: { $0.id == record.profileID })
-        {
-          problems += record.problems(against: profile)
+        if let record = report.record, let folder = profilesDirectory {
+          problems += record.problems(among: validProfiles(in: folder))
         }
         allOK = allOK && problems.isEmpty
         var o: [String: JSONValue] = [

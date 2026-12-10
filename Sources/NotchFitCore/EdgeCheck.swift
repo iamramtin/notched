@@ -422,8 +422,9 @@ func segmentOwners(of image: EdgeLineImage) -> [Int: Int] {
 // MARK: saving
 
 /// Writes `record` into `folder` as `<profile-id>.<date>.<handle>.check.json`, creating the folder, and returns the
-/// file. The record is validated first; a file of the same name is kept as `.previous.json`. Nothing else is written, and
-/// no profile is touched.
+/// file. The record is validated first. An earlier record is never replaced or removed: when the name is in use, the
+/// file is `<profile-id>.<date>.<handle>.2.check.json`, then `.3`, and so on. Nothing else is written, and no profile is
+/// touched.
 /// - Throws: a `file` error naming the problem when the record does not validate or the file cannot be written.
 public func saveCheckRecord(_ record: VisualCheck, in folder: URL) throws -> URL {
   let bytes = try record.fileBytes()
@@ -431,10 +432,15 @@ public func saveCheckRecord(_ record: VisualCheck, in folder: URL) throws -> URL
   guard report.ok else {
     throw NotchedError(.file, "the check record is not valid: " + report.problems.prefix(3).joined(separator: "; "))
   }
-  let url = folder.appendingPathComponent(VisualCheckFolder.fileName(for: record))
   do {
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    try writeKeepingPrevious(bytes, to: url)
+  } catch {
+    throw NotchedError(.file, "cannot write in \(folder.path)")
+  }
+  // an earlier record is never replaced: a name in use takes the next free number
+  let url = VisualCheckFolder.freeURL(for: record, in: folder)
+  do {
+    try Data(bytes).write(to: url, options: .withoutOverwriting)
   } catch {
     throw NotchedError(.file, "cannot write \(url.path)")
   }

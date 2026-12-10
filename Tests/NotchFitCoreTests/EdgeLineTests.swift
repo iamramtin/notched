@@ -399,4 +399,44 @@ private func components(_ image: EdgeLineImage, atLeast level: UInt8 = 1) -> Int
     profile.digest = "sha256:" + String(repeating: "0", count: 64)
     #expect(throws: NotchedError.self) { try edgeLine(profile, mode: native(profile)) }
   }
+
+  @Test func aNotchContourOffTheTopEdgeIsAProfileErrorNotACrash() throws {
+    var profile = try loadProfile("profile-synthetic-seed.json")
+    profile.contour = profile.contour.map { ContourVertex(x: $0.x, y: $0.y + 3, sigma: $0.sigma) }
+    profile = try profile.sealed()
+    do {
+      _ = try edgeLine(profile, mode: native(profile))
+      Issue.record("a contour off the top edge was drawn")
+    } catch let e as NotchedError {
+      #expect(e.code == .profile && e.message.contains("top edge"), "\(e.message)")
+    }
+  }
+
+  @Test func aHoleInTheTopEdgeIsOneNamedRing() throws {
+    var profile = try loadProfile("profile-synthetic-seed.json")
+    profile.schema = Profile.cutoutSchemaVersion
+    profile.cutout = .hole(.topEdge)
+    profile = try profile.sealed()
+    let image = try edgeLine(profile, mode: native(profile))
+    #expect(checkSegments(of: image) == [.topEdge, .cutoutRing])
+    #expect(image.segments.filter { $0.name == .cutoutRing }.count == 1)
+    #expect(image.segments.filter { $0.name == nil && $0.label == "cut-out" }.isEmpty)
+  }
+
+  @Test func aRegionTooSmallToInsetIsRefusedNotDrawnBlank() throws {
+    var profile = try loadProfile("profile-synthetic-seed.json")
+    profile.schema = Profile.cutoutSchemaVersion
+    profile.cutout = .noOpening
+    profile.contour = []
+    profile.coverage = nil
+    profile.key.panelWidth = 2
+    profile.key.panelHeight = 2
+    profile = try profile.sealed()
+    do {
+      _ = try edgeLine(profile, mode: native(profile))
+      Issue.record("a blank picture was drawn")
+    } catch let e as NotchedError {
+      #expect(e.code == .profile && e.message.contains("moved 1 px inwards"), "\(e.message)")
+    }
+  }
 }

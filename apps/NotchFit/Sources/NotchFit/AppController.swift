@@ -111,7 +111,8 @@ final class AppController {
   }
 
   /// The fit's starting state: from the display's saved seed when there is one, its parameters and its corners, so a
-  /// refit keeps and shows the corners already fitted and saving keeps them; a hole fit from the saved hole file.
+  /// refit keeps and shows the corners already fitted and saving keeps them; a hole fit from the saved hole file,
+  /// whose corners are the ones kept when there is no seed.
   static func fitSession(
     display: DisplayFacts, notch reported: Rect<PanelPixels>, notchPoints: Rect<DisplayPoints>, existing: Profile?,
     existingHole: Profile?, seedFileExists: Bool, holeFileExists: Bool
@@ -131,7 +132,7 @@ final class AppController {
         ?? HoleFit.start(
           panelWidth: display.key.panelWidth, panelHeight: display.key.panelHeight, reportedDepth: reported.maxY,
           within: region),
-      replacesHoleFile: holeFileExists, panelCorners: existing.map { PanelCornerFit.start(from: $0) })
+      replacesHoleFile: holeFileExists, panelCorners: (existing ?? existingHole).map { PanelCornerFit.start(from: $0) })
   }
 
   private func save(_ session: FitSession, display: DisplayFacts, handle: String) {

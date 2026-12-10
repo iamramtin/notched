@@ -144,7 +144,14 @@ func operatingSystemVersion() -> String {
 }
 
 /// The OS build, such as `25B78`: `kern.osversion`.
-func operatingSystemBuild() -> String { sysctlString("kern.osversion") ?? "unknown" }
+func operatingSystemBuild() -> String { kernelOSBuild() ?? "unknown" }
+
+/// The OS build, such as `25B78`, read from `kern.osversion`; nil when it cannot be read or is empty. Reads nothing of
+/// the display, so a caller that needs only the build does not need a built-in display.
+public func kernelOSBuild() -> String? {
+  guard let build = sysctlString("kern.osversion"), !build.isEmpty else { return nil }
+  return build
+}
 
 func sysctlString(_ name: String) -> String? {
   var size = 0

@@ -79,10 +79,24 @@ private func display(_ profile: Profile, scale: Double = 2) -> DisplayFacts {
     // the top edge, away from the dashed corners: white at full alpha on black
     #expect(pixel(1000, 0) == [255, 255, 255, 255])
     #expect(pixel(1000, 5) == [0, 0, 0, 255])
-    // the picture is drawn with no interpolation: the layer's filters are nearest
-    let layer = CALayer()
-    layer.magnificationFilter = .nearest
-    #expect(layer.magnificationFilter == .nearest)
+  }
+
+  @Test @MainActor func theWindowsPictureLayerShowsOneImagePixelOnOnePanelPixelWithNoInterpolation() throws {
+    let m = try model()
+    let d = display(m.profile)
+    let layer = CheckWindowController(display: d, model: m).picture
+    #expect(layer.magnificationFilter == .nearest && layer.minificationFilter == .nearest)
+    #expect(abs(layer.contentsScale - d.geometry.scale) < 1e-6)
+    // the layer's size in points times its scale is the panel in pixels
+    #expect(abs(layer.frame.width * layer.contentsScale - Double(d.key.panelWidth)) < 1e-6)
+    #expect(abs(layer.frame.height * layer.contentsScale - Double(d.key.panelHeight)) < 1e-6)
+    // once drawn, the image is the panel's size: nothing to resample
+    let controller = CheckWindowController(display: d, model: m)
+    controller.redraw()
+    let contents = try #require(controller.picture.contents)
+    #expect(CFGetTypeID(contents as CFTypeRef) == CGImage.typeID)
+    let image = contents as! CGImage  // swiftlint:disable:this force_cast
+    #expect(image.width == d.key.panelWidth && image.height == d.key.panelHeight)
   }
 
   @Test @MainActor func aKeyMovesThroughTheMarksAndReturnSavesFromTheSummary() throws {
@@ -277,5 +291,25 @@ private func display(_ profile: Profile, scale: Double = 2) -> DisplayFacts {
     for name in PanelCornerName.allCases where stated.radius(of: name) != nil {
       #expect(saved.corners?[name].measuredCorner != nil, "\(name) is kept")
     }
+  }
+
+  @Test @MainActor func aHoleFitStartsFromTheHoleFilesCornersWhenThereIsNoSeed() throws {
+    var fitted = PanelCornerFit(panelWidth: 3024, panelHeight: 1964)
+    fitted.setRadius(22, of: .bottomLeft)
+    var hole = try vector("schema-0.4/profile-synthetic-hole.json")
+    hole.schema = Profile.cornersSchemaVersion
+    hole.corners = fitted.corners
+    hole = try hole.sealed()
+    let geometry = DisplayGeometry(
+      panelWidth: 3024, panelHeight: 1964, framebufferWidth: 3024, framebufferHeight: 1964, pointWidth: 1512,
+      pointHeight: 982)
+    let display = DisplayFacts(
+      displayID: 1, isMain: true, isBuiltIn: true, name: "Built-in Retina Display", key: hole.key,
+      fingerprint: Fingerprint(reportedNotch: Rect(x: 664, y: 0, width: 184, height: 32), scale: 2), geometry: geometry)
+    let session = AppController.fitSession(
+      display: display, notch: Rect(x: 1328, y: 0, width: 368, height: 64),
+      notchPoints: Rect(x: 664, y: 0, width: 184, height: 32), existing: nil, existingHole: hole,
+      seedFileExists: false, holeFileExists: true)
+    #expect(session.panelCorners.radius(of: .bottomLeft) == 22)
   }
 }

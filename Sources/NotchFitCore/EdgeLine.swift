@@ -151,13 +151,23 @@ private func renderEdgeLine(_ profile: Profile, mode: DisplayMode, style: EdgeLi
   }
   func open(_ range: Range<Int>) -> [Point<PanelPixels>] { Array(region.points[range].dropLast()) }
 
+  /// The loop moved 1 px inwards. A loop of three points or more that leaves nothing is refused: drawn, it would be a
+  /// white screen with no line.
+  func inset(_ loop: [Point<PanelPixels>], _ what: String) throws -> [Point<PanelPixels>] {
+    let moved = insetLoop(loop, by: 1)
+    if moved.isEmpty && loop.count >= 3 {
+      throw NotchedError(.profile, "profile \(profile.id): the \(what) leaves no region when moved 1 px inwards")
+    }
+    return moved
+  }
+
   // V, then V eroded by 1 px: the border inset, and each hole grown
   var visible = coverage(open(region.loops[0]))
-  var eroded = coverage(insetLoop(open(region.loops[0]), by: 1))
+  var eroded = coverage(try inset(open(region.loops[0]), "visible region"))
   for loop in region.loops.dropFirst() {
     let hole = open(loop)
     let cut = coverage(hole)
-    let grown = coverage(insetLoop(hole, by: 1))
+    let grown = coverage(try inset(hole, "hole"))
     for i in visible.indices {
       visible[i] -= cut[i]
       eroded[i] -= grown[i]

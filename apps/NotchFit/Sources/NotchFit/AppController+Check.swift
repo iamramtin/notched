@@ -19,10 +19,9 @@ extension AppController {
     guard let display = activeDisplayFacts().first(where: \.isBuiltIn) else {
       return show(.checkNoBuiltInDisplay)
     }
-    // a record names the OS build, and a build that cannot be read has no honest stand-in
-    guard let build = try? ReportedGeometry.builtIn().os.build, !build.isEmpty else {
-      return show(.checkNoOSBuild)
-    }
+    // a record names the OS build, and a build that cannot be read has no honest stand-in; a glow check saves no record
+    let build = kernelOSBuild() ?? ""
+    if options.style.forJudging && build.isEmpty { return show(.checkNoOSBuild) }
     let profile: Profile
     do {
       var folders = options.profiles.map { [expand($0)] } ?? []
@@ -61,7 +60,7 @@ extension AppController {
     let model = CheckModel(
       profile: profile, image: image,
       displayLine:
-        "\(display.name) · \(display.key.modelIdentifier) · mode \(mode) (the panel's own) · macOS build \(build)",
+        "\(display.name) · \(display.key.modelIdentifier) · mode \(mode) (the panel's own) · macOS build \(build.isEmpty ? "unknown" : build)",
       checksPath: (checks.path as NSString).abbreviatingWithTildeInPath)
     let controller = CheckWindowController(display: display, model: model)
     controller.onSave = { [weak self] marking in

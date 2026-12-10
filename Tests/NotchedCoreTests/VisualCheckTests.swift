@@ -85,7 +85,21 @@ private func named(_ problems: [String], _ name: String) -> Bool { problems.cont
         VisualCheckEntry(segment: .topEdge, result: .fits),
         VisualCheckEntry(segment: .cutoutBottom, result: .notChecked),
       ])
+    let duplicate = try makeCheck(
+      of: seed,
+      segments: [
+        VisualCheckEntry(segment: .topEdge, result: .fits),
+        VisualCheckEntry(segment: .topEdge, result: .doesNotFit),
+      ])
+    let ringOnNotch = try makeCheck(
+      of: seed,
+      segments: [
+        VisualCheckEntry(segment: .topEdge, result: .fits),
+        VisualCheckEntry(segment: .cutoutRing, result: .fits),
+      ])
     let vectors: [(String, VisualCheck, String?)] = [
+      ("record-synthetic-duplicate.json", duplicate, "segment-duplicate"),
+      ("record-synthetic-ring-on-notch.json", ringOnNotch, nil),
       ("record-synthetic-crisp.json", crisp, nil),
       ("record-synthetic-glow.json", glow, nil),
       ("record-synthetic-glow-marked.json", glowMarked, "glow-not-for-judging"),
@@ -103,7 +117,9 @@ private func named(_ problems: [String], _ name: String) -> Bool { problems.cont
       }
       #expect(report.record == record)
       #expect(try report.record?.fileBytes() == stored)
-      #expect(record.problems(against: seed) == [])
+      // the ring is refused only against a profile, by the record of it alone
+      let against = record.problems(against: seed)
+      #expect(name == "record-synthetic-ring-on-notch.json" ? against.count == 1 : against == [], "\(name)")
     }
     // the profile the vectors name is the vector profile
     let profileFile = try Data(contentsOf: packageRoot.appendingPathComponent("vectors/profile-synthetic-seed.json"))
@@ -125,7 +141,10 @@ private func named(_ problems: [String], _ name: String) -> Bool { problems.cont
   @Test func everyVectorInTheFolderIsAccountedFor() throws {
     let names = try FileManager.default.contentsOfDirectory(atPath: checkVectorDir.path).sorted()
     #expect(
-      names == ["record-synthetic-crisp.json", "record-synthetic-glow-marked.json", "record-synthetic-glow.json"])
+      names == [
+        "record-synthetic-crisp.json", "record-synthetic-duplicate.json", "record-synthetic-glow-marked.json",
+        "record-synthetic-glow.json", "record-synthetic-ring-on-notch.json",
+      ])
   }
 
   @Test func glowRecordThatMarksASegmentIsRefusedByName() throws {
@@ -187,16 +206,75 @@ private func named(_ problems: [String], _ name: String) -> Bool { problems.cont
     }
   }
 
+  @Test func aSegmentListedTwiceIsRefusedByName() throws {
+    let seed = try syntheticProfile()
+    let twice = try makeCheck(
+      of: seed,
+      segments: [
+        VisualCheckEntry(segment: .cutoutBottom, result: .fits),
+        VisualCheckEntry(segment: .cutoutBottom, result: .notChecked),
+      ])
+    let found = validateVisualCheck(twice.json).problems
+    #expect(found.count == 1 && named(found, "segment-duplicate"), "\(found)")
+  }
+
+  @Test func aSegmentTheProfileCannotHaveIsRefusedAgainstTheProfile() throws {
+    let notch = try syntheticProfile(id: "synthetic-seed")
+    let hole = try syntheticHoleProfile()
+    let none = try syntheticNoneProfile()
+    func found(_ segment: VisualCheckSegment, in profile: Profile) throws -> [String] {
+      try makeCheck(of: profile, segments: [VisualCheckEntry(segment: segment, result: .fits)])
+        .problems(against: profile)
+    }
+    // by itself the record is valid: the rule needs the profile
+    let ring = try makeCheck(of: notch, segments: [VisualCheckEntry(segment: .cutoutRing, result: .fits)])
+    #expect(validateVisualCheck(ring.json).problems == [])
+    let stored = try #require(validateVisualCheck(bytes: try vectorBytes("record-synthetic-ring-on-notch.json")).record)
+    let refused = stored.problems(against: notch)
+    #expect(refused.count == 1 && named(refused, "segment-not-in-profile"), "\(refused)")
+    #expect(try found(.cutoutRing, in: notch).count == 1)
+    #expect(named(try found(.cutoutRing, in: notch), "segment-not-in-profile"))
+    for segment in [VisualCheckSegment.shoulderLeft, .shoulderRight, .cutoutSideLeft, .cutoutSideRight, .cutoutBottom] {
+      #expect(try found(segment, in: hole).count == 1, "\(segment) in a hole")
+      #expect(try found(segment, in: none).count == 1, "\(segment) with no cut-out")
+      #expect(try found(segment, in: notch) == [])
+    }
+    #expect(try found(.cutoutRing, in: hole) == [])
+    #expect(try found(.cutoutRing, in: none).count == 1)
+    for segment in [VisualCheckSegment.topEdge, .cornerTopLeft, .cornerTopRight, .cornerBottomRight, .cornerBottomLeft]
+    {
+      for profile in [notch, hole, none] { #expect(try found(segment, in: profile) == []) }
+    }
+  }
+
   @Test func recordOfAnotherProfileIsNamed() throws {
     let seed = try syntheticProfile(id: "synthetic-seed")
     let record = try makeCheck(of: seed)
     let other = try syntheticHoleProfile()
     let found = record.problems(against: other)
-    #expect(found.count == 3 && found.allSatisfy { $0.hasPrefix("profile-mismatch: ") }, "\(found)")
+    let mismatches = found.filter { $0.hasPrefix("profile-mismatch: ") }
+    #expect(mismatches.count == 3, "\(found)")
+    // the seed's notch segments are not a hole's
+    #expect(found.contains { $0.hasPrefix("segment-not-in-profile: ") })
     var edited = seed
     edited.contour[0].x += 0.5
     edited = try edited.sealed()
     #expect(record.problems(against: edited).count == 1)
+  }
+
+  @Test func recordIsHeldToTheProfileWithItsDigestThenItsId() throws {
+    let seed = try syntheticProfile(id: "synthetic-seed")
+    var edited = seed
+    edited.contour[0].x += 0.5
+    edited = try edited.sealed()
+    let record = try makeCheck(of: seed)
+    #expect(record.problems(among: [edited, seed]) == [])
+    #expect(record.problems(among: [seed, edited]) == [])
+    let earlier = record.problems(among: [edited])
+    #expect(earlier.count == 1 && named(earlier, "profile-mismatch"), "\(earlier)")
+    let none = record.problems(among: [try syntheticHoleProfile()])
+    #expect(none.count == 1 && named(none, "profile-not-found"), "\(none)")
+    #expect(named(record.problems(among: []), "profile-not-found"))
   }
 
   @Test func foldersAndFileNames() throws {
@@ -208,6 +286,18 @@ private func named(_ problems: [String], _ name: String) -> Bool { problems.cont
     let record = try makeCheck(of: try syntheticProfile(id: "Mac17,2-3024x1964-hand-fit-2026-11-07"))
     #expect(
       VisualCheckFolder.fileName(for: record) == "Mac17,2-3024x1964-hand-fit-2026-11-07.2026-11-03.test.check.json")
+    #expect(
+      VisualCheckFolder.fileName(for: record, copy: 3)
+        == "Mac17,2-3024x1964-hand-fit-2026-11-07.2026-11-03.test.3.check.json")
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("names-" + UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    #expect(
+      VisualCheckFolder.freeURL(for: record, in: folder).lastPathComponent == VisualCheckFolder.fileName(for: record))
+    try Data().write(to: folder.appendingPathComponent(VisualCheckFolder.fileName(for: record)))
+    #expect(
+      VisualCheckFolder.freeURL(for: record, in: folder).lastPathComponent
+        == VisualCheckFolder.fileName(for: record, copy: 2))
   }
 }
 
@@ -225,7 +315,7 @@ private func named(_ problems: [String], _ name: String) -> Bool { problems.cont
     let digest = profile.digest
     let bytes = try profile.fileBytes()
 
-    let record = try makeCheck(of: profile)  // creating
+    let record = try makeCheck(of: profile, segments: [VisualCheckEntry(segment: .topEdge, result: .fits)])  // creating
     let encoded = try record.fileBytes()  // encoding
     let report = validateVisualCheck(bytes: encoded)  // validating
     #expect(report.ok)

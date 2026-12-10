@@ -344,8 +344,24 @@ private let mode = VisualCheck.Mode(framebufferWidth: 3024, framebufferHeight: 1
     #expect(url.lastPathComponent == VisualCheckFolder.fileName(for: r))
     #expect(try validateVisualCheck(bytes: [UInt8](try Data(contentsOf: url))).ok)
     #expect(try Data(contentsOf: url) == Data(try r.fileBytes()))
-    _ = try saveCheckRecord(r, in: folder.appendingPathComponent("nested"))
-    #expect(FileManager.default.fileExists(atPath: previousURL(of: url).path))
+  }
+
+  @Test func neverReplacesAnEarlierRecord() throws {
+    let (_, r) = try record()
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("checks-" + UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let first = try saveCheckRecord(r, in: folder)
+    let before = try Data(contentsOf: first)
+    let second = try saveCheckRecord(r, in: folder)
+    let third = try saveCheckRecord(r, in: folder)
+    let stem = String(VisualCheckFolder.fileName(for: r).dropLast(".check.json".count))
+    #expect(
+      [first, second, third].map(\.lastPathComponent) == [
+        stem + ".check.json", stem + ".2.check.json", stem + ".3.check.json",
+      ])
+    #expect(try Data(contentsOf: first) == before)
+    #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).count == 3)
+    #expect(try validateVisualCheck(bytes: [UInt8](try Data(contentsOf: third))).ok)
   }
 
   @Test func leavesTheProfileFolderAndTheProfileFileAlone() throws {

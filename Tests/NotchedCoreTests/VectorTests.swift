@@ -318,6 +318,37 @@ private let polygons: [(name: String, points: [(Double, Double)], bounds: PixelR
     #expect(p.corners?.bottomRight.measuredCorner?.method == nil)
   }
 
+  /// A refusal vector: the corners profile with the bottom-right outline moved 10 px to the right, off the panel.
+  /// Validation refuses it by name and that is its only problem.
+  @Test func cornerOutsideThePanelProfile() throws {
+    let p = try syntheticCornersProfile(id: "synthetic-corner-outside", bottomRightShift: 10)
+    try checkProfileVector(
+      p, folder: "schema-0.5", name: "profile-synthetic-corner-outside.json", refusal: "corner-outline-bounds")
+  }
+
+  @Test func cornerBoundsRuleChecksQuadrantAndEnds() throws {
+    func problems(_ edit: (inout Profile) -> Void) throws -> [String] {
+      var p = try syntheticCornersProfile()
+      edit(&p)
+      return try validateProfile(bytes: try p.sealed().fileBytes()).problems
+    }
+    // a bottom-right outline whose ends lie inside the panel, not on its edges
+    let inset = try problems { p in
+      guard case .measured(var c) = p.corners!.bottomRight else { return }
+      c.outline = c.outline.map { ContourVertex(x: $0.x - 5, y: $0.y - 5, sigma: $0.sigma) }
+      p.corners!.bottomRight = .measured(c)
+    }
+    #expect(inset.count == 1 && inset[0].hasPrefix("corner-outline-bounds: "), "\(inset)")
+    // 0.5 px off an edge is within the tolerance; the corners vector as it stands is valid
+    let near = try problems { p in
+      guard case .measured(var c) = p.corners!.bottomRight else { return }
+      c.outline = c.outline.map { ContourVertex(x: $0.x + 0.4, y: $0.y, sigma: $0.sigma) }
+      p.corners!.bottomRight = .measured(c)
+    }
+    #expect(near == [])
+    #expect(try problems { _ in } == [])
+  }
+
   /// Every profile vector, in every folder, validates (the none vector is refused by name) and none claims measured
   /// or better.
   @Test func everyVectorProfileValidates() throws {
@@ -328,10 +359,13 @@ private let polygons: [(name: String, points: [(Double, Double)], bounds: PixelR
     #expect(names.contains("schema-0.4/profile-synthetic-none.json"))
     #expect(names.contains("schema-0.5/profile-synthetic-corners.json"))
     #expect(names.contains("schema-0.5/profile-synthetic-corner-no-method.json"))
+    #expect(names.contains("schema-0.5/profile-synthetic-corner-outside.json"))
     for name in names {
       let report = try validateProfile(bytes: [UInt8](try Data(contentsOf: vectorDir.appendingPathComponent(name))))
       if name == "schema-0.4/profile-synthetic-none.json" {
         #expect(report.problems.map { String($0.prefix(19)) } == ["cutout-none-refused"], "\(name)")
+      } else if name == "schema-0.5/profile-synthetic-corner-outside.json" {
+        #expect(report.problems.map { String($0.prefix(21)) } == ["corner-outline-bounds"], "\(name)")
       } else if name == "schema-0.5/profile-synthetic-corner-no-method.json" {
         #expect(report.problems.map { String($0.prefix(21)) } == ["corner-method-missing"], "\(name)")
       } else {

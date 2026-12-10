@@ -123,12 +123,18 @@ private func cornerPath(
 private func topEdgePath(_ profile: Profile, named: Bool) throws -> [(point: XY, name: VisualCheckSegment?)] {
   let polygon = profile.polygon
   let split = try splitAtTopEdge(polygon)
+  guard let top = split.top else {
+    throw NotchedError(
+      .profile,
+      "profile \(profile.id): a cut-out attached to the top edge needs a contour vertex on the panel's top edge")
+  }
   // contour order runs from the top edge's right end to its left end, clockwise; the visible region meets it the
   // other way
   let indices = Array(split.indices.reversed())
-  guard named else { return indices.map { (polygon[$0], nil) } }
+  // a hole in the top edge is one ring, named for every vertex like a hole in the interior
+  guard named else { return indices.map { (polygon[$0], .cutoutRing) } }
   let curvature = try ContourCurvature(polygon)
-  let centre = (split.top!.lowerBound + split.top!.upperBound) / 2
+  let centre = (top.lowerBound + top.upperBound) / 2
   var names: [VisualCheckSegment?] = indices.map { index in
     guard let segment = curvature.vertexSegments[index] else { return nil }
     let left = (segment.side.map { $0 == .left }) ?? (polygon[index].x < centre)

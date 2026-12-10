@@ -179,6 +179,42 @@ private func schemaPrecedes(_ a: String, _ b: String) -> Bool {
   return i < j
 }
 
+/// How far, in panel pixels, a measured corner's outline may lie outside its quadrant or off the panel's edges at its
+/// ends (`corner-outline-bounds`).
+let cornerBoundsTolerance = 0.5
+
+/// Why `outline` is not the outline of the panel's corner `name`: it leaves the panel, strays out of the corner's own
+/// quadrant, or an end does not lie on one of the two panel edges meeting at the corner; nil when it is. Each test
+/// allows `cornerBoundsTolerance`.
+private func cornerBoundsProblem(
+  _ outline: [Point<PanelPixels>], _ name: PanelCornerName, width: Double, height: Double
+)
+  -> String?
+{
+  guard let first = outline.first, let last = outline.last else { return nil }
+  let tolerance = cornerBoundsTolerance
+  // the corner's quadrant: x and y each in the half of the panel the corner is in
+  let right = name == .topRight || name == .bottomRight
+  let bottom = name == .bottomRight || name == .bottomLeft
+  let xRange = right ? (width / 2)...width : 0...(width / 2)
+  let yRange = bottom ? (height / 2)...height : 0...(height / 2)
+  if let outside = outline.first(where: {
+    $0.x < xRange.lowerBound - tolerance || $0.x > xRange.upperBound + tolerance
+      || $0.y < yRange.lowerBound - tolerance || $0.y > yRange.upperBound + tolerance
+  }) {
+    return
+      "has a vertex (\(outside.x), \(outside.y)) outside the panel's corner quadrant, x \(xRange.lowerBound) to \(xRange.upperBound), y \(yRange.lowerBound) to \(yRange.upperBound)"
+  }
+  let sideX = right ? width : 0
+  let sideY = bottom ? height : 0
+  func onSide(_ p: Point<PanelPixels>) -> Bool { abs(p.x - sideX) <= tolerance }
+  func onRow(_ p: Point<PanelPixels>) -> Bool { abs(p.y - sideY) <= tolerance }
+  guard (onSide(first) && onRow(last)) || (onRow(first) && onSide(last)) else {
+    return "must run from the panel edge x = \(sideX) to the panel edge y = \(sideY), within \(tolerance) px"
+  }
+  return nil
+}
+
 /// The rules on `corners`. Each problem is `"<name>: <sentence>"`.
 private func cornerProblems(_ p: Profile) -> [String] {
   guard let corners = p.corners else { return [] }
@@ -205,6 +241,11 @@ private func cornerProblems(_ p: Profile) -> [String] {
       out.append(
         "corner-outline-spacing: corner \(name.rawValue) outline vertices \(i) and \(i + 1) are more than \(maximumContourSpacing) px apart"
       )
+    }
+    if let reason = cornerBoundsProblem(
+      points, name, width: Double(p.key.panelWidth), height: Double(p.key.panelHeight))
+    {
+      out.append("corner-outline-bounds: corner \(name.rawValue) outline \(reason)")
     }
   }
   return out

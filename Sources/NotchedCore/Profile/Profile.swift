@@ -1,5 +1,5 @@
-// Profile: one display cut-out, schema 0.3 by default and 0.4 when it states a cut-out kind or panel construction (0.2
-// profiles still decode). See schema/profile.schema.json and docs/definition.md.
+// Profile: one display cut-out, schema 0.3 by default, 0.4 when it states a cut-out kind or panel construction, and 0.5
+// when it states panel corners (0.2 profiles still decode). See schema/profile.schema.json and docs/definition.md.
 
 /// How far a profile's geometry can be trusted. Ordered: each level implies the ones before it.
 public enum ProfileStatus: String, Sendable, CaseIterable, Comparable {
@@ -319,6 +319,73 @@ public struct PanelConstruction: Equatable, Sendable {
   }
 }
 
+/// One measured outer corner of the panel. Schema 0.5.
+public struct MeasuredCorner: Equatable, Sendable {
+  /// An open polyline in panel pixels along the corner arc, from the panel's one edge to the other; spacing at most
+  /// `maximumContourSpacing`.
+  public var outline: [ContourVertex]
+  /// How the outline was made; nil only in a document that omits it, which `semanticProblems` refuses as
+  /// `corner-method-missing`.
+  public var method: MeasurementMethod?
+  public var status: ProfileStatus
+  /// The 95th-percentile outline error along the normal, px; nil when not measured.
+  public var max95: Double?
+
+  public init(outline: [ContourVertex], method: MeasurementMethod?, status: ProfileStatus, max95: Double? = nil) {
+    self.outline = outline
+    self.method = method
+    self.status = status
+    self.max95 = max95
+  }
+}
+
+/// One outer corner of the panel: measured, or not measured with nothing guessed. Schema 0.5.
+public enum PanelCorner: Equatable, Sendable {
+  case notMeasured
+  case measured(MeasuredCorner)
+
+  /// The measured corner, or nil when the corner is not measured.
+  public var measuredCorner: MeasuredCorner? {
+    if case .measured(let corner) = self { return corner }
+    return nil
+  }
+}
+
+/// The names of the four panel corners, in the order the schema lists them.
+public enum PanelCornerName: String, Sendable, CaseIterable {
+  case topLeft
+  case topRight
+  case bottomRight
+  case bottomLeft
+}
+
+/// The panel's four outer corners, each measured or not. Schema 0.5.
+public struct PanelCorners: Equatable, Sendable {
+  public var topLeft: PanelCorner
+  public var topRight: PanelCorner
+  public var bottomRight: PanelCorner
+  public var bottomLeft: PanelCorner
+
+  public init(
+    topLeft: PanelCorner = .notMeasured, topRight: PanelCorner = .notMeasured,
+    bottomRight: PanelCorner = .notMeasured, bottomLeft: PanelCorner = .notMeasured
+  ) {
+    self.topLeft = topLeft
+    self.topRight = topRight
+    self.bottomRight = bottomRight
+    self.bottomLeft = bottomLeft
+  }
+
+  public subscript(name: PanelCornerName) -> PanelCorner {
+    switch name {
+    case .topLeft: return topLeft
+    case .topRight: return topRight
+    case .bottomRight: return bottomRight
+    case .bottomLeft: return bottomLeft
+    }
+  }
+}
+
 /// A display cut-out profile. Immutable once published: derived geometry never changes it. `digest` covers every
 /// other field; `Profile.sealed` computes it.
 public struct Profile: Equatable, Sendable {
@@ -327,8 +394,10 @@ public struct Profile: Equatable, Sendable {
   /// The first schema version that allows `cutout` and `panel`. A profile that uses either is written in it; one that
   /// uses neither stays in `schemaVersion`.
   public static let cutoutSchemaVersion = "0.4"
+  /// The first schema version that allows `corners`. A profile that uses it is written in it.
+  public static let cornersSchemaVersion = "0.5"
   /// The schema versions `decode` accepts, oldest first.
-  public static let supportedSchemaVersions = ["0.2", "0.3", "0.4"]
+  public static let supportedSchemaVersions = ["0.2", "0.3", "0.4", "0.5"]
   /// The first schema version that allows a hand-fit measurement and a vertex without a sigma.
   public static let handFitSchemaVersion = "0.3"
   public static let definition = "orthographic-occlusion/1"
@@ -343,6 +412,8 @@ public struct Profile: Equatable, Sendable {
   public var cutout: Cutout?
   /// How the panel is built; nil when the profile does not state it. Schema 0.4.
   public var panel: PanelConstruction?
+  /// The panel's four outer corners; nil when the profile does not state them. Schema 0.5.
+  public var corners: PanelCorners?
   /// Empty only when `cutout` is `none`; `semanticProblems` reports it otherwise.
   public var contour: [ContourVertex]
   public var coverage: [CoveragePixel]?
@@ -364,9 +435,13 @@ public struct Profile: Equatable, Sendable {
     error: ProfileError = ProfileError(), parallax: Parallax? = nil, measurements: [Measurement] = [],
     evidenceDigest: String? = nil, observer: ObserverSummary? = nil, alignment: Alignment = .none,
     instrumentVerification: InstrumentVerification = .none, cutout: Cutout? = nil, panel: PanelConstruction? = nil,
-    digest: String = ""
+    corners: PanelCorners? = nil, digest: String = ""
   ) {
-    self.schema = schema ?? (cutout != nil || panel != nil ? Profile.cutoutSchemaVersion : Profile.schemaVersion)
+    self.schema =
+      schema
+      ?? (corners != nil
+        ? Profile.cornersSchemaVersion
+        : cutout != nil || panel != nil ? Profile.cutoutSchemaVersion : Profile.schemaVersion)
     self.id = id
     self.key = key
     self.fingerprint = fingerprint
@@ -383,6 +458,7 @@ public struct Profile: Equatable, Sendable {
     self.instrumentVerification = instrumentVerification
     self.cutout = cutout
     self.panel = panel
+    self.corners = corners
     self.digest = digest
   }
 

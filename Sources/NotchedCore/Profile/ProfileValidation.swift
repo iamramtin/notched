@@ -21,6 +21,10 @@ public let maximumContourSpacing = 0.25
 ///   the catalogue's `expectedCutout`. Its shape is still checked, so the refusal vector fails on that alone: no
 ///   contour and no coverage (`cutout-none-has-contour`), status `reported` (`cutout-none-not-reported`), and
 ///   `reported` measurements alone, with no observer record or parallax (`cutout-none-evidence`);
+/// - `corners` needs schema 0.5 (`corners-need-schema-0.5`); a measured corner names its method
+///   (`corner-method-missing`), has status `seed` unless its method is a reduction method, so a hand-fit corner stays a
+///   seed (`corner-status-exceeds-method`, the cut-out's cap), and has an outline spaced at most 0.25 px
+///   (`corner-outline-spacing`);
 /// - a notch or hole has a contour (`contour-missing`) that meets the panel as its attachment says: a vertex on the
 ///   top edge for `top-edge`, every vertex inside the border for `interior` (`cutout-attachment-mismatch`, checked
 ///   only when the profile states a cutout);
@@ -40,7 +44,7 @@ public func validateProfile(_ document: JSONValue) throws -> ProfileReport {
   guard violations.isEmpty else {
     // the named cut-out rules first, when the document still decodes, so a fault the schema also states keeps its
     // name; the other semantic rules assume a schema-valid document (coverage indices, contour bounds)
-    let named = (try? Profile.decode(document)).map(cutoutProblems) ?? []
+    let named = (try? Profile.decode(document)).map { cutoutProblems($0) + cornerProblems($0) } ?? []
     return ProfileReport(problems: named + violations.map(\.description), profile: nil)
   }
   let profile = try Profile.decode(document)
@@ -68,6 +72,7 @@ public func semanticProblems(_ p: Profile) -> [String] {
   let w = Double(p.key.panelWidth)
   let h = Double(p.key.panelHeight)
   out += cutoutProblems(p)
+  out += cornerProblems(p)
   for (i, a) in pts.enumerated() {
     let b = pts[(i + 1) % pts.count]
     let gap = a.distance(to: b)
@@ -172,6 +177,37 @@ private func schemaPrecedes(_ a: String, _ b: String) -> Bool {
   let order = Profile.supportedSchemaVersions
   guard let i = order.firstIndex(of: a), let j = order.firstIndex(of: b) else { return false }
   return i < j
+}
+
+/// The rules on `corners`. Each problem is `"<name>: <sentence>"`.
+private func cornerProblems(_ p: Profile) -> [String] {
+  guard let corners = p.corners else { return [] }
+  var out: [String] = []
+  if schemaPrecedes(p.schema, Profile.cornersSchemaVersion) {
+    out.append(
+      "corners-need-schema-0.5: schema \(p.schema) has no corners; it needs schema \(Profile.cornersSchemaVersion)")
+  }
+  for name in PanelCornerName.allCases {
+    guard let corner = corners[name].measuredCorner else { continue }
+    guard let method = corner.method else {
+      out.append("corner-method-missing: the measured corner \(name.rawValue) names no method")
+      continue
+    }
+    if corner.status > .seed && !method.isReduction {
+      out.append(
+        "corner-status-exceeds-method: corner \(name.rawValue) has status \(corner.status.rawValue) by method \(method.rawValue); a status above seed needs a camera or observer method, so a hand fit stays a seed"
+      )
+    }
+    let points = corner.outline.map(\.point)
+    if let i = points.indices.dropLast().first(where: {
+      points[$0].distance(to: points[$0 + 1]) > maximumContourSpacing + 1e-9
+    }) {
+      out.append(
+        "corner-outline-spacing: corner \(name.rawValue) outline vertices \(i) and \(i + 1) are more than \(maximumContourSpacing) px apart"
+      )
+    }
+  }
+  return out
 }
 
 /// The rules on `cutout`, `panel`, and how the contour agrees with them. Each problem is `"<name>: <sentence>"`.

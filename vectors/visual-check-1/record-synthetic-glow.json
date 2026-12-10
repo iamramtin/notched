@@ -1,0 +1,24 @@
+{
+  "date": "2026-11-03",
+  "digest": "sha256:e3f96797ce9d00149ea28c6d9aa5a5419e4067b0b387c59946b3aa7166a5aad3",
+  "display": {"displayProduct": 41227, "displayVendor": 1552, "modelIdentifier": "Test1,1", "panelHeight": 1964, "panelWidth": 3024},
+  "handle": "test",
+  "mode": {"framebufferHeight": 1964, "framebufferWidth": 3024, "native": true, "scale": 2.000},
+  "osBuild": "0A0",
+  "profileDigest": "sha256:a63d90a90cc9ebc738fda7e2eaa775cc054dc1e6bdce3d063dfebfb37947fae7",
+  "profileId": "synthetic-seed",
+  "schema": "visual-check-1",
+  "segments": [
+    {"result": "not-checked", "segment": "top-edge"},
+    {"result": "not-checked", "segment": "shoulder-left"},
+    {"result": "not-checked", "segment": "shoulder-right"},
+    {"result": "not-checked", "segment": "cutout-side-left"},
+    {"result": "not-checked", "segment": "cutout-side-right"},
+    {"result": "not-checked", "segment": "cutout-bottom"},
+    {"result": "not-checked", "segment": "corner-top-left"},
+    {"result": "not-checked", "segment": "corner-top-right"},
+    {"result": "not-checked", "segment": "corner-bottom-right"},
+    {"result": "not-checked", "segment": "corner-bottom-left"}
+  ],
+  "style": "glow"
+}

@@ -20,6 +20,10 @@ notched validate record.json
 
 A record holds no serial number, host name, user name, home or other path, machine identifier, or date. Every string field in the schema has a fixed pattern or value, so a field of free text cannot be added without changing the schema.
 
+## Visual checks
+
+A visual-check record is what one person saw when a profile's outline was drawn over the display, per segment: fits, does not fit, or not checked. It follows [`schema/visual-check.schema.json`](../schema/visual-check.schema.json), is named `<profile-id>.<date>.<handle>.check.json`, and is kept in `Application Support/Notched/checks`. It names the profile by id and digest and never changes the profile or its status. The fields and rules are in [`docs/definition.md`](../docs/definition.md#visual-check); the synthetic records in [`vectors/visual-check-1/`](../vectors/visual-check-1) describe no real display.
+
 ## How a record links to a profile
 
 By the panel key: the model identifier, the panel size in pixels, and the display vendor and product. `notched compare PROFILE --record record.json` sets the profile's bounding box against the record's cut-out rectangle per edge, and refuses a profile and a record of different panels. A record never raises a profile's status.

@@ -10,6 +10,10 @@ Notched is 0.x: a minor release may break callers, and each break is listed unde
 
 - **`ScreenShape` and the `Notched` product.** One product and one call: a screen's cut-out in points with `trust` on every value, never nil for a real screen. `ScreenShape(for:)`, `builtIn`, and `changes` on macOS; `model(_:mode:)`, outlines, and coverage on Linux too. See `docs/screen-shape.md`.
 
+- **Schema 0.5: `corners`.** A profile may state the panel's four outer corners, each `{"measured": false}` or an open outline with its method, status, and error. A measured corner without a method is refused as `corner-method-missing`; a hand-fit corner stays a seed (`corner-status-exceeds-method`). Schema 0.2, 0.3, and 0.4 profiles stay valid and keep their digests; the default schema for a new profile stays 0.3. `PanelCorners`, `PanelCorner`, and `Profile.corners` in `NotchedCore`; vectors in `vectors/schema-0.5/`.
+
+- **Visual-check record.** `visual-check-1` (`schema/visual-check.schema.json`): what one person saw when a profile's outline was drawn over the display, per segment (fits, does not fit, not checked, with a gap, doubled, or step misfit), with its own digest. A record never changes a profile. A `glow` record is not for judging and is refused if it marks a segment (`glow-not-for-judging`). `VisualCheck`, `validateVisualCheck`, and `VisualCheckFolder` in `NotchedCore`; vectors in `vectors/visual-check-1/`.
+
 - **Documentation.** A DocC catalog for `Notched`, and `.spi.yml` so the Swift Package Index builds it.
 
 ### Deprecated

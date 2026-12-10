@@ -53,6 +53,7 @@ extension Profile {
     }
     if let cutout { o["cutout"] = cutout.json }
     if let panel { o["panel"] = panel.json }
+    if let corners { o["corners"] = corners.json }
     if let coverage {
       o["coverage"] = .array(
         coverage.map {
@@ -171,12 +172,14 @@ extension Profile {
     if let c = v["cutout"] { cutout = try Cutout.decode(c) }
     var panel: PanelConstruction?
     if let p = v["panel"] { panel = try PanelConstruction.decode(p) }
+    var corners: PanelCorners?
+    if let c = v["corners"] { corners = try PanelCorners.decode(c) }
     return Profile(
       schema: schema, id: try str(v["id"], "id"), key: key, fingerprint: fingerprint, contour: contour,
       coverage: coverage,
       status: status, scope: scope, error: error, parallax: parallax, measurements: measurements,
       evidenceDigest: evidence, observer: observer, alignment: alignment, instrumentVerification: verification,
-      cutout: cutout, panel: panel, digest: digest)
+      cutout: cutout, panel: panel, corners: corners, digest: digest)
   }
 }
 
@@ -203,6 +206,78 @@ extension Cutout {
       }
       return kind == .notch ? .notch(attachment) : .hole(attachment)
     }
+  }
+}
+
+extension PanelCorners {
+  var json: JSONValue {
+    .object(Dictionary(uniqueKeysWithValues: PanelCornerName.allCases.map { ($0.rawValue, self[$0].json) }))
+  }
+
+  static func decode(_ v: JSONValue) throws -> PanelCorners {
+    func corner(_ name: PanelCornerName) throws -> PanelCorner {
+      guard let c = v[name.rawValue] else {
+        throw NotchedError(.profile, "profile: corners has no \(name.rawValue)")
+      }
+      return try PanelCorner.decode(c, name: name.rawValue)
+    }
+    return PanelCorners(
+      topLeft: try corner(.topLeft), topRight: try corner(.topRight), bottomRight: try corner(.bottomRight),
+      bottomLeft: try corner(.bottomLeft))
+  }
+}
+
+extension PanelCorner {
+  var json: JSONValue {
+    switch self {
+    case .notMeasured: return .object(["measured": .bool(false)])
+    case .measured(let c):
+      var o: [String: JSONValue] = [
+        "measured": .bool(true),
+        "outline": .array(
+          c.outline.map {
+            .object(["x": .number($0.x), "y": .number($0.y), "sigma": $0.sigma.map(JSONValue.number) ?? .null])
+          }),
+        "status": .string(c.status.rawValue),
+        "error": .object(["max95": c.max95.map(JSONValue.number) ?? .null]),
+      ]
+      if let method = c.method { o["method"] = .string(method.rawValue) }
+      return .object(o)
+    }
+  }
+
+  static func decode(_ v: JSONValue, name: String) throws -> PanelCorner {
+    func fail(_ what: String) -> NotchedError { NotchedError(.profile, "profile: corner \(name) \(what)") }
+    guard let measured = v["measured"]?.boolValue else { throw fail("has no measured flag") }
+    guard measured else { return .notMeasured }
+    guard let items = v["outline"]?.arrayValue else { throw fail("has no outline") }
+    let outline = try items.map { item -> ContourVertex in
+      guard let x = item["x"]?.doubleValue, let y = item["y"]?.doubleValue else {
+        throw fail("has an outline vertex without x and y")
+      }
+      var sigma: Double?
+      if let s = item["sigma"], !s.isNull {
+        guard let d = s.doubleValue else { throw fail("has a sigma that is not a number") }
+        sigma = d
+      }
+      return ContourVertex(x: x, y: y, sigma: sigma)
+    }
+    var method: MeasurementMethod?
+    if let m = v["method"] {
+      guard let parsed = m.stringValue.flatMap(MeasurementMethod.init(rawValue:)) else {
+        throw fail("has an unknown method")
+      }
+      method = parsed
+    }
+    guard let status = v["status"]?.stringValue.flatMap(ProfileStatus.init(rawValue:)) else {
+      throw fail("has an unknown status")
+    }
+    var max95: Double?
+    if let e = v["error"]?["max95"], !e.isNull {
+      guard let d = e.doubleValue else { throw fail("has an error that is not a number") }
+      max95 = d
+    }
+    return .measured(MeasuredCorner(outline: outline, method: method, status: status, max95: max95))
   }
 }
 

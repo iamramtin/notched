@@ -292,6 +292,32 @@ private let polygons: [(name: String, points: [(Double, Double)], bounds: PixelR
     #expect(p.status == .reported && p.cutout == Cutout.noOpening && p.contour.isEmpty)
   }
 
+  /// A synthetic profile with four panel corners in schema 0.5: one hand fit at seed, one not measured, two measured.
+  @Test func cornersProfile() throws {
+    let p = try syntheticCornersProfile()
+    try checkProfileVector(p, folder: "schema-0.5", name: "profile-synthetic-corners.json")
+    #expect(p.schema == "0.5" && p.corners?.topRight == .notMeasured)
+    #expect(p.corners?.topLeft.measuredCorner?.method == .handFit && p.corners?.topLeft.measuredCorner?.status == .seed)
+    let modes = [
+      DisplayMode(width: 3024, height: 1964), DisplayMode(width: 1512, height: 982),
+      DisplayMode(width: 1800, height: 1169),
+    ]
+    try check(
+      "schema-0.5/profile-synthetic-corners.expected.json",
+      try derivedVector(p, file: "schema-0.5/profile-synthetic-corners.json", modes: modes))
+  }
+
+  /// A refusal vector: a schema 0.5 profile whose measured bottom-right corner names no method. Validation refuses it
+  /// by name and that is its only problem.
+  @Test func cornerWithoutMethodProfile() throws {
+    let p = try syntheticCornersProfile(id: "synthetic-corner-no-method", methodMissing: true)
+    try checkProfileVector(
+      p, folder: "schema-0.5", name: "profile-synthetic-corner-no-method.json", refusal: "corner-method-missing")
+    let text = String(decoding: try p.fileBytes(), as: UTF8.self)
+    #expect(text.contains("\"corners\""))
+    #expect(p.corners?.bottomRight.measuredCorner?.method == nil)
+  }
+
   /// Every profile vector, in every folder, validates (the none vector is refused by name) and none claims measured
   /// or better.
   @Test func everyVectorProfileValidates() throws {
@@ -300,10 +326,14 @@ private let polygons: [(name: String, points: [(Double, Double)], bounds: PixelR
     #expect(names.contains("schema-0.2/profile-synthetic-seed.json"))
     #expect(names.contains("schema-0.4/profile-synthetic-hole.json"))
     #expect(names.contains("schema-0.4/profile-synthetic-none.json"))
+    #expect(names.contains("schema-0.5/profile-synthetic-corners.json"))
+    #expect(names.contains("schema-0.5/profile-synthetic-corner-no-method.json"))
     for name in names {
       let report = try validateProfile(bytes: [UInt8](try Data(contentsOf: vectorDir.appendingPathComponent(name))))
       if name == "schema-0.4/profile-synthetic-none.json" {
         #expect(report.problems.map { String($0.prefix(19)) } == ["cutout-none-refused"], "\(name)")
+      } else if name == "schema-0.5/profile-synthetic-corner-no-method.json" {
+        #expect(report.problems.map { String($0.prefix(21)) } == ["corner-method-missing"], "\(name)")
       } else {
         #expect(report.problems == [], "\(name)")
       }

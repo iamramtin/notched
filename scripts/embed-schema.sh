@@ -3,7 +3,8 @@
 #   Sources/NotchedCore/Profile/ProfileSchema.swift from schema/profile.schema.json
 #   Sources/NotchedCore/Reported/ReportedGeometrySchema.swift from schema/reported-geometry.schema.json
 #   Sources/NotchedCore/Catalogue/ModelCatalogueSchema.swift from schema/model-catalogue.schema.json
-# ProfileSchemaTests, the reported-geometry tests, and the model catalogue tests fail when a copy and its file differ.
+#   Sources/NotchedCore/VisualCheck/VisualCheckSchema.swift from schema/visual-check.schema.json
+# ProfileSchemaTests, the reported-geometry tests, the model catalogue tests, and the visual-check tests fail when a copy and its file differ.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -24,3 +25,4 @@ embed() { # schema file, output file, Swift name
 embed schema/profile.schema.json Sources/NotchedCore/Profile/ProfileSchema.swift profileSchemaText
 embed schema/reported-geometry.schema.json Sources/NotchedCore/Reported/ReportedGeometrySchema.swift reportedGeometrySchemaText
 embed schema/model-catalogue.schema.json Sources/NotchedCore/Catalogue/ModelCatalogueSchema.swift modelCatalogueSchemaText
+embed schema/visual-check.schema.json Sources/NotchedCore/VisualCheck/VisualCheckSchema.swift visualCheckSchemaText

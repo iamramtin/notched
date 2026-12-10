@@ -1,6 +1,6 @@
 # Definition
 
-For anyone who writes, reviews, or implements the profile format: the reference for what a profile measures, its coordinates, and its error figures. A Notched profile describes a display cut-out as **orthographic occlusion in panel pixels**: the set of points on the panel's pixel plane that the cut-out hides when viewed straight on, perpendicular to the panel. Schema 0.3 names this definition `orthographic-occlusion/1`. Schema 0.2 profiles stay valid; 0.3 adds the `hand-fit` method and a vertex `sigma` that may be null; 0.4 adds `cutout` and `panel`. Profiles that need neither stay in schema 0.3, which is the schema the tools write by default, and still validate. A profile that uses `cutout` or `panel` is written in schema 0.4.
+For anyone who writes, reviews, or implements the profile format: the reference for what a profile measures, its coordinates, and its error figures. A Notched profile describes a display cut-out as **orthographic occlusion in panel pixels**: the set of points on the panel's pixel plane that the cut-out hides when viewed straight on, perpendicular to the panel. Schema 0.3 names this definition `orthographic-occlusion/1`. Schema 0.2 profiles stay valid; 0.3 adds the `hand-fit` method and a vertex `sigma` that may be null; 0.4 adds `cutout` and `panel`; 0.5 adds `corners`. Profiles that need none of them stay in schema 0.3, which is the schema the tools write by default, and still validate with the digest they were sealed with. A profile that uses `cutout` or `panel` is written in schema 0.4, and one that uses `corners` in schema 0.5.
 
 ## Coordinates
 
@@ -125,6 +125,43 @@ Schema 0.4's optional `panel` states how the panel is built:
 
 `subpixelLayout` here is a statement in the profile. It is separate from the stripe model the observer method uses to plan its measurements.
 
+## Corners
+
+Schema 0.5's optional `corners` states the panel's four outer corners, in panel pixels (origin at the top-left, y down), as an object with exactly the keys `topLeft`, `topRight`, `bottomRight`, and `bottomLeft`. Each corner is one of:
+
+- `{"measured": false}`: not measured. Nothing is guessed: no outline, no figure.
+- `{"measured": true, "outline": [...], "method": ..., "status": ..., "error": {"max95": ...}}`: measured.
+  - `outline` is an open polyline of vertices `{x, y, sigma}` (`sigma` null where not measured, as in a hand fit) with at least two vertices, running along the corner's arc from the panel's one edge to the other. Consecutive vertices are at most 0.25 px apart, as in the contour. It is not closed: the last vertex is not joined to the first.
+  - `method` is a measurement method, the same names as `measurements[].method`.
+  - `status` is a profile status, the corner's own: it does not change the profile's `status`, and the profile's `status` does not cap it.
+  - `error.max95` is the 95th-percentile outline error along the normal, px; null where not measured.
+
+A corner follows the cut-out's rules. A hand-fit corner is at most `seed`: a status above `seed` needs a camera or observer method (`corner-status-exceeds-method`, the same caps as the contour's, so `reported`, `row-mask`, and `probe` also stay at `seed`). A measured corner without `method` is refused by name (`corner-method-missing`); the schema leaves `method` optional so that this rule, and not an anonymous schema violation, is the refusal.
+
+A profile without `corners` is written as before: the absence is never filled in, and its digest does not change. `corners` is part of the digest when present. The vectors [`vectors/schema-0.5/profile-synthetic-corners.json`](../vectors/schema-0.5/profile-synthetic-corners.json) (one hand-fit corner at `seed`, one not measured, two measured) and the refusal vector [`vectors/schema-0.5/profile-synthetic-corner-no-method.json`](../vectors/schema-0.5/profile-synthetic-corner-no-method.json) show both.
+
+## Visual check
+
+A visual check is a record of what one person saw when a profile's outline was drawn over the real display: per segment, whether the drawn edge fits the housing. It is an opinion about a profile and never a measurement: it names the profile by `profileId` and `profileDigest`, never changes the profile, and never raises its `status`. Like a reported-geometry record, it shares no type with `Profile`: the library reads a profile's id, digest, and key to make a record and returns no profile. A record is a JSON document, schema [`schema/visual-check.schema.json`](../schema/visual-check.schema.json), `visual-check-1`, in canonical form with its own `digest` (the SHA-256 of the compact canonical form without the `digest` field).
+
+| Field | Meaning |
+| --- | --- |
+| `schema` | `visual-check-1` |
+| `profileId`, `profileDigest` | the profile that was drawn, by id and by the digest of its exact content |
+| `display` | the profile key: model identifier, panel size in pixels, display vendor and product |
+| `mode` | `framebufferWidth`, `framebufferHeight`, `native` (the framebuffer is the panel's size), and `scale` (framebuffer pixels per point) |
+| `osBuild` | `kern.osversion`, such as `25B78` |
+| `handle` | a pseudonymous handle, the pattern of a measurement's contributor |
+| `date` | `YYYY-MM-DD` |
+| `style` | `crisp`, a hairline edge to judge by, or `glow`, a soft edge that is not for judging |
+| `segments` | a list of `{segment, result}` and, for a segment that does not fit, an optional `misfit` |
+
+- `segment` is one of `top-edge`, `shoulder-left`, `shoulder-right`, `cutout-side-left`, `cutout-side-right`, `cutout-bottom`, `corner-top-left`, `corner-top-right`, `corner-bottom-right`, `corner-bottom-left`.
+- `result` is `fits`, `does-not-fit`, or `not-checked`.
+- `misfit` is `gap`, `doubled`, or `step`, and only a segment whose `result` is `does-not-fit` has one; the schema refuses it elsewhere.
+
+A `glow` record is labelled not for judging: every segment is `not-checked`, and a glow record that marks any segment is refused (`glow-not-for-judging`). A record kept for a profile is named `<profile-id>.<date>.<handle>.check.json` and lives in `Application Support/Notched/checks`, beside `seeds`. The vectors are in [`vectors/visual-check-1/`](../vectors/visual-check-1).
+
 ## Model catalogue
 
 The model catalogue lists Mac models with what cited sources say about each. It is documentary: nothing that composites, selects, designs, or fits an outline reads it, and a profile's cut-out kind never comes from it. A test scans the sources to keep it that way.
@@ -221,7 +258,7 @@ A failure exits 1 for `file` (an unreadable or invalid catalogue, record, or fol
 
 ## Problems the schema cannot express
 
-The schema also requires a `contour` unless the cutout kind is `none`, and allows `cutout` and `panel` only in schema 0.4. A document that breaks one of these fails the schema, and `notched validate` then lists the named problem below, when the document still decodes, ahead of the schema violation.
+The schema also requires a `contour` unless the cutout kind is `none`, allows `cutout` and `panel` only in schema 0.4 or 0.5, and `corners` only in schema 0.5. A document that breaks one of these fails the schema, and `notched validate` then lists the named problem below, when the document still decodes, ahead of the schema violation.
 
 Besides the schema, `notched validate` reports these named problems, each as `name: sentence`:
 
@@ -229,6 +266,10 @@ Besides the schema, `notched validate` reports these named problems, each as `na
 | --- | --- |
 | `cutout-needs-schema-0.4` | `cutout` in a profile of schema 0.2 or 0.3 |
 | `panel-needs-schema-0.4` | `panel` in a profile of schema 0.2 or 0.3 |
+| `corners-need-schema-0.5` | `corners` in a profile of schema 0.2, 0.3, or 0.4 |
+| `corner-method-missing` | a measured corner without `method` |
+| `corner-status-exceeds-method` | a measured corner with a status above `seed` by a method that is not a camera or observer method, such as `hand-fit` |
+| `corner-outline-spacing` | a corner outline with consecutive vertices more than 0.25 px apart |
 | `cutout-none-refused` | kind `none`, whatever else the profile states |
 | `cutout-none-has-contour` | kind `none` with a contour or coverage |
 | `cutout-none-not-reported` | kind `none` with a status other than `reported` |
@@ -238,6 +279,13 @@ Besides the schema, `notched validate` reports these named problems, each as `na
 | `corroborated-camera-independence` | status `corroborated` or above without observer methods, with fewer than two camera methods and fewer than two dates |
 | `observer-layout-unverified` | status above `seed` by an observer method without a `panel` `subpixelLayout` named `rgb-stripe` or `bgr-stripe` whose `verification` is `photo` |
 | `validated-needs-artefact` | status `validated` without `instrumentVerification` `artefact` |
+
+A visual-check record has its own named problems, reported by `validateVisualCheck`:
+
+| Name | When |
+| --- | --- |
+| `glow-not-for-judging` | `style` `glow` with any segment whose `result` is not `not-checked` |
+| `digest-mismatch` | the digest does not match the canonical serialisation |
 
 ## Shapes each tool handles
 

@@ -454,8 +454,27 @@ extension RowMask {
     #expect(try p.fileBytes() == stored)
     #expect(p.digest == digest)
     #expect(try p.computedDigest() == digest)
-    #expect(p.cutout == nil && p.panel == nil)
+    #expect(p.cutout == nil && p.panel == nil && p.corners == nil)
     #expect(p.resolvedCutout == .notch(.topEdge))
+  }
+
+  /// Schema 0.4 profiles, which state a cut-out and a panel, validate under schema 0.5 with the digest they were
+  /// sealed with, and write back to the same bytes.
+  @Test(arguments: [
+    (
+      "vectors/schema-0.4/profile-synthetic-hole.json",
+      "sha256:b0b8ff752174cbfb49e710a7e9ab45c7128e1220454734b1db2ae70d15e57d62"
+    )
+  ])
+  func schema04ProfilesKeepBytesAndDigests(path: String, digest: String) throws {
+    let stored = [UInt8](try Data(contentsOf: packageRoot.appendingPathComponent(path)))
+    let report = try validateProfile(bytes: stored)
+    #expect(report.ok, "\(report.problems)")
+    let p = try #require(report.profile)
+    #expect(p.schema == "0.4" && p.cutout != nil && p.panel != nil && p.corners == nil)
+    #expect(try p.fileBytes() == stored)
+    #expect(p.digest == digest)
+    #expect(try p.computedDigest() == digest)
   }
 
   @Test func absentCutoutResolvesToATopEdgeNotchAndIsNeverFilledIn() throws {
@@ -669,11 +688,11 @@ extension RowMask {
 
   @Test func schemaAcceptsEverySupportedVersionAndRefusesOthers() throws {
     let plain = try syntheticProfile()
-    for v in ["0.2", "0.3", "0.4"] {
+    for v in ["0.2", "0.3", "0.4", "0.5"] {
       let r = try report(plain) { $0["schema"] = .string(v) }
       #expect(!r.problems.contains { $0.hasPrefix("/schema") }, "\(v): \(r.problems)")
     }
-    let bad = try report(plain) { $0["schema"] = .string("0.5") }
+    let bad = try report(plain) { $0["schema"] = .string("0.6") }
     #expect(bad.problems.contains { $0.hasPrefix("/schema") })
   }
 
@@ -821,5 +840,159 @@ extension RowMask {
     #expect(try validateProfile(bytes: try bgr.sealed().fileBytes()).problems == [])
     let camera = try syntheticProfile(status: .measured)
     #expect(try validateProfile(bytes: try camera.fileBytes()).problems == [])
+  }
+}
+
+/// Schema 0.5's `corners`.
+@Suite struct CornersSchemaTests {
+  private func problems(_ p: Profile) throws -> [String] { semanticProblems(try p.sealed()) }
+
+  private func report(_ p: Profile, _ edit: (inout [String: JSONValue]) -> Void) throws -> ProfileReport {
+    var doc = try #require(p.json.objectValue)
+    edit(&doc)
+    return try validateProfile(.object(doc))
+  }
+
+  private func named(_ problems: [String], _ name: String) -> Bool { problems.contains { $0.hasPrefix(name + ":") } }
+
+  @Test func syntheticCornersValidate() throws {
+    let p = try syntheticCornersProfile()
+    #expect(p.schema == "0.5")
+    #expect(try validateProfile(bytes: try p.fileBytes()).problems == [])
+  }
+
+  @Test func roundTripKeepsCornersAndDigest() throws {
+    let p = try syntheticCornersProfile()
+    let back = try Profile.decode(try JSONValue.parse(try p.fileBytes()))
+    #expect(back == p)
+    #expect(back.corners == p.corners)
+    #expect(back.digest == p.digest)
+    #expect(try back.computedDigest() == p.digest)
+    #expect(try back.fileBytes() == (try p.fileBytes()))
+  }
+
+  @Test func cornersChangeTheDigestAndOnlyThen() throws {
+    let with = try syntheticCornersProfile()
+    var without = with
+    without.corners = nil
+    without.schema = "0.3"
+    #expect(try without.sealed().digest != with.digest)
+    #expect(try without.sealed().digest == (try syntheticProfile(id: with.id)).digest)
+  }
+
+  @Test func encoderWritesOneKeyPerCornerAndOmitsAbsentCorners() throws {
+    let p = try syntheticCornersProfile()
+    let corners = try #require(p.json["corners"]?.objectValue)
+    #expect(corners.keys.sorted() == ["bottomLeft", "bottomRight", "topLeft", "topRight"])
+    #expect(corners["topRight"] == .object(["measured": .bool(false)]))
+    let plain = try #require(try syntheticProfile().json.objectValue)
+    #expect(plain["corners"] == nil)
+  }
+
+  @Test func initDefaultsTheSchemaToZeroPointFiveForCorners() throws {
+    let base = try syntheticProfile()
+    let p = Profile(
+      id: "x", key: base.key, fingerprint: base.fingerprint, contour: base.contour, status: .seed, scope: .model,
+      corners: PanelCorners())
+    #expect(p.schema == Profile.cornersSchemaVersion && p.schema == "0.5")
+    #expect(Profile.supportedSchemaVersions.contains("0.5") && Profile.schemaVersion == "0.3")
+  }
+
+  @Test func measuredCornerWithoutMethodIsRefusedByName() throws {
+    let p = try syntheticCornersProfile(id: "x", methodMissing: true)
+    let found = try problems(p)
+    #expect(found.count == 1 && named(found, "corner-method-missing"), "\(found)")
+    let r = try validateProfile(bytes: try p.fileBytes())
+    #expect(r.profile != nil && r.problems.count == 1 && named(r.problems, "corner-method-missing"), "\(r.problems)")
+    // an unmeasured corner needs no method
+    #expect(try problems(try syntheticCornersProfile()) == [])
+  }
+
+  @Test(arguments: [ProfileStatus.measured, .corroborated, .validated])
+  func handFitCornerStaysASeed(_ status: ProfileStatus) throws {
+    var p = try syntheticCornersProfile()
+    var corner = try #require(p.corners?.topLeft.measuredCorner)
+    corner.status = status
+    p.corners?.topLeft = .measured(corner)
+    let found = try problems(p)
+    #expect(found.count == 1 && named(found, "corner-status-exceeds-method"), "\(found)")
+    corner.status = .seed
+    p.corners?.topLeft = .measured(corner)
+    #expect(try problems(p) == [])
+  }
+
+  @Test func cornerOutlineSpacingIsCapped() throws {
+    var p = try syntheticCornersProfile()
+    var corner = try #require(p.corners?.bottomLeft.measuredCorner)
+    corner.outline.remove(at: 10)
+    corner.outline.remove(at: 10)
+    corner.outline.remove(at: 10)
+    p.corners?.bottomLeft = .measured(corner)
+    let found = try problems(p)
+    #expect(found.count == 1 && named(found, "corner-outline-spacing"), "\(found)")
+  }
+
+  @Test(arguments: ["0.2", "0.3", "0.4"])
+  func cornersNeedSchema05(_ schema: String) throws {
+    var p = try syntheticCornersProfile()
+    p.schema = schema
+    #expect(named(try problems(p), "corners-need-schema-0.5"))
+    // the schema states the same rule, and the named problem still comes first
+    let r = try report(try syntheticCornersProfile()) { $0["schema"] = .string(schema) }
+    #expect(r.profile == nil && r.problems.contains { $0.hasPrefix("/:") }, "\(r.problems)")
+    #expect(named(r.problems, "corners-need-schema-0.5") && r.problems[0].hasPrefix("corners-need-schema-0.5:"))
+    // cutout and panel are allowed in 0.5
+    let hole = try syntheticHoleProfile()
+    let atFive = try report(hole) { $0["schema"] = .string("0.5") }
+    #expect(!atFive.problems.contains { $0.hasPrefix("/") }, "\(atFive.problems)")
+  }
+
+  @Test func schemaRefusesMalformedCorners() throws {
+    let p = try syntheticCornersProfile()
+    func refused(_ label: String, _ edit: (inout [String: JSONValue]) -> Void) throws {
+      let r = try report(p) { doc in
+        var corners = doc["corners"]!.objectValue!
+        edit(&corners)
+        doc["corners"] = .object(corners)
+      }
+      #expect(r.profile == nil && r.problems.contains { $0.hasPrefix("/") }, "\(label): \(r.problems)")
+    }
+    try refused("missing corner") { $0["topLeft"] = nil }
+    try refused("unknown corner") { $0["middle"] = .object(["measured": .bool(false)]) }
+    try refused("unmeasured with outline") {
+      $0["topRight"] = .object(["measured": .bool(false), "outline": .array([])])
+    }
+    try refused("measured without outline") {
+      $0["topRight"] = .object([
+        "measured": .bool(true), "method": .string("probe"), "status": .string("seed"),
+        "error": .object(["max95": .null]),
+      ])
+    }
+    try refused("measured with one vertex") {
+      $0["topRight"] = .object([
+        "measured": .bool(true), "method": .string("probe"), "status": .string("seed"),
+        "error": .object(["max95": .null]),
+        "outline": .array([.object(["x": .number(0), "y": .number(0), "sigma": .null])]),
+      ])
+    }
+    try refused("unknown method") {
+      var c = $0["bottomLeft"]!.objectValue!
+      c["method"] = .string("by-feel")
+      $0["bottomLeft"] = .object(c)
+    }
+    try refused("negative error") {
+      var c = $0["bottomLeft"]!.objectValue!
+      c["error"] = .object(["max95": .number(-1)])
+      $0["bottomLeft"] = .object(c)
+    }
+    // a measured corner with no method is well formed for the schema: the named rule refuses it
+    let noMethod = try report(p) { doc in
+      var corners = doc["corners"]!.objectValue!
+      var c = corners["bottomLeft"]!.objectValue!
+      c["method"] = nil
+      corners["bottomLeft"] = .object(c)
+      doc["corners"] = .object(corners)
+    }
+    #expect(noMethod.profile != nil && !noMethod.problems.contains { $0.hasPrefix("/") }, "\(noMethod.problems)")
   }
 }

@@ -44,6 +44,39 @@ func syntheticHoleProfile(id: String = "synthetic-hole") throws -> Profile {
   ).sealed()
 }
 
+/// A quarter-circle arc of radius 20 px about `centre`, `count` chords, from the point at angle 0 to the one at π/2.
+private func cornerArc(_ point: (Double) -> (Double, Double), sigma: Double?) -> [ContourVertex] {
+  let count = 160
+  return (0...count).map { i in
+    let (x, y) = point(Double.pi / 2 * Double(i) / Double(count))
+    return ContourVertex(x: x, y: y, sigma: sigma)
+  }
+}
+
+/// A synthetic notch profile in schema 0.5 with the panel's four corners, each a quarter circle of radius 20 px on a
+/// 3024×1964 panel: the top left a hand fit at status `seed`, the top right not measured, and the two lower corners
+/// measured by edge integration. With `methodMissing`, the bottom right names no method. Not a measurement of any
+/// device.
+func syntheticCornersProfile(id: String = "synthetic-corners", methodMissing: Bool = false) throws -> Profile {
+  let w = 3024.0
+  let h = 1964.0
+  let r = 20.0
+  let topLeft = cornerArc({ t in (r - r * cos(t), r - r * sin(t)) }, sigma: nil)
+  let bottomRight = cornerArc({ t in (w - r + r * cos(t), h - r + r * sin(t)) }, sigma: 0.25)
+  let bottomLeft = cornerArc({ t in (r - r * sin(t), h - r + r * cos(t)) }, sigma: 0.25)
+  var base = try syntheticProfile(status: .seed, id: id)
+  base.corners = PanelCorners(
+    topLeft: .measured(MeasuredCorner(outline: topLeft, method: .handFit, status: .seed)),
+    topRight: .notMeasured,
+    bottomRight: .measured(
+      MeasuredCorner(
+        outline: bottomRight, method: methodMissing ? nil : .edgeIntegration, status: .measured, max95: 0.3)),
+    bottomLeft: .measured(
+      MeasuredCorner(outline: bottomLeft, method: .edgeIntegration, status: .measured, max95: 0.3)))
+  base.schema = Profile.cornersSchemaVersion
+  return try base.sealed()
+}
+
 /// A synthetic display with no cut-out: no contour, one `reported` measurement, a panel whose layout was checked
 /// against a photo (the digest of a made-up string, no photo exists). Not a measurement of any device.
 func syntheticNoneProfile(id: String = "synthetic-none") throws -> Profile {

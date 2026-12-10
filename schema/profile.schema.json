@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/iamramtin/notched/schema/profile.schema.json",
   "title": "Notched display cut-out profile",
-  "description": "Schema 0.4. The cut-out as orthographic occlusion in panel pixels, origin at the panel's top-left, y down. See docs/definition.md.",
+  "description": "Schema 0.5. The cut-out as orthographic occlusion in panel pixels, origin at the panel's top-left, y down. See docs/definition.md.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema", "id", "key", "fingerprint", "definition", "status", "scope", "error", "parallax", "units", "measurements", "evidenceDigest", "observer", "alignment", "instrumentVerification", "digest"],
@@ -18,21 +18,29 @@
       ]
     },
     {
-      "description": "cutout and panel need schema 0.4.",
+      "description": "cutout and panel need schema 0.4 or later.",
       "anyOf": [
-        { "properties": { "schema": { "const": "0.4" } } },
+        { "properties": { "schema": { "enum": ["0.4", "0.5"] } } },
         { "properties": { "cutout": false, "panel": false } }
+      ]
+    },
+    {
+      "description": "corners needs schema 0.5.",
+      "anyOf": [
+        { "properties": { "schema": { "const": "0.5" } } },
+        { "properties": { "corners": false } }
       ]
     }
   ],
   "properties": {
-    "schema": { "enum": ["0.2", "0.3", "0.4"] },
+    "schema": { "enum": ["0.2", "0.3", "0.4", "0.5"] },
     "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9,._-]{0,127}$" },
     "key": { "$ref": "#/$defs/key" },
     "fingerprint": { "$ref": "#/$defs/fingerprint" },
     "definition": { "const": "orthographic-occlusion/1" },
     "cutout": { "$ref": "#/$defs/cutout" },
     "panel": { "$ref": "#/$defs/panel" },
+    "corners": { "$ref": "#/$defs/corners" },
     "contour": {
       "description": "Closed polyline, the last vertex joined to the first, clockwise as seen on the panel. Arc spacing at most 0.25 px. Required unless the cut-out kind is none, which has no contour.",
       "type": "array",
@@ -97,6 +105,46 @@
           "properties": {
             "kind": { "const": "none" },
             "attachment": false
+          }
+        }
+      ]
+    },
+    "corners": {
+      "description": "The panel's four outer corners, each measured or not. Schema 0.5.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["topLeft", "topRight", "bottomRight", "bottomLeft"],
+      "properties": {
+        "topLeft": { "$ref": "#/$defs/corner" },
+        "topRight": { "$ref": "#/$defs/corner" },
+        "bottomRight": { "$ref": "#/$defs/corner" },
+        "bottomLeft": { "$ref": "#/$defs/corner" }
+      }
+    },
+    "corner": {
+      "description": "One panel corner. measured false: not measured, nothing guessed. measured true: the outline, an open polyline along the corner arc from the panel's one edge to the other (spacing at most 0.25 px), with the method, the status and the error that apply to it. method is required by the rule corner-method-missing, which `notched validate` reports by name.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["measured"],
+          "properties": { "measured": { "const": false } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["measured", "outline", "status", "error"],
+          "properties": {
+            "measured": { "const": true },
+            "outline": { "type": "array", "minItems": 2, "items": { "$ref": "#/$defs/vertex" } },
+            "method": { "enum": ["reported", "row-mask", "probe", "edge-integration", "photometry", "observer-vernier", "observer-matching", "hand-fit"] },
+            "status": { "enum": ["reported", "seed", "measured", "corroborated", "validated"] },
+            "error": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["max95"],
+              "properties": { "max95": { "type": ["number", "null"], "minimum": 0 } }
+            }
           }
         }
       ]

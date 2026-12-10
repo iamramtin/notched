@@ -47,6 +47,12 @@ version: 0.4.0
 
 Open a new terminal, then run `notched --version`.
 
+The last step is the edge check. `notched check` opens NotchFit in check mode and draws the profile's outline over the whole built-in display as a one-pixel line. It looks for `NotchFit.app` beside the program, in `/Applications`, in `~/Applications`, and in `apps/NotchFit/build` of the clone, and exits 1 with the build command when none is there. NotchFit is built and signed on its own ([Build NotchFit](checking.md#build-notchfit)); [Check a profile](check-a-profile.md) describes the screen.
+
+```sh
+notched check
+```
+
 ## Remove
 
 ```sh

@@ -47,7 +47,7 @@ struct StageStrip: View {
           }
           .frame(width: 16, height: 16)
           Text(s.title).font(.system(size: 11, weight: s.state == .current ? .semibold : .regular))
-            .foregroundStyle(s.state == .current ? Color.white : Palette.secondary)
+            .foregroundStyle(s.state == .current ? Color.white : Palette.secondary).lineLimit(1)
         }
         if s.number < stages.count { Spacer(minLength: 2) }
       }
@@ -85,7 +85,7 @@ struct HUDCard: View {
       }
       HStack(spacing: 6) {
         ForEach(Array(hud.chips.enumerated()), id: \.offset) { _, chip in
-          Text(chip.title).font(.system(size: 11, weight: chip.selected ? .semibold : .regular))
+          Text(chip.title).font(.system(size: 11, weight: chip.selected ? .semibold : .regular)).lineLimit(1)
             .foregroundStyle(chip.selected ? Color.black : Palette.secondary)
             .padding(.horizontal, 8).padding(.vertical, 2)
             .background(Capsule().fill(chip.selected ? Palette.ring : Color.white.opacity(0.1)))

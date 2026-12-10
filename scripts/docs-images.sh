@@ -49,6 +49,7 @@ sips -Z 1024 "$work/target/edge.png" --out "$work/camera-target.png" >/dev/null
 
 mkdir -p "$out"
 for name in notchfit-hud.png notchfit-corners.png notchfit-detail.png notchfit-review.png notchfit-dots.png \
+  notchfit-panel-corner.png check-fit.png check-gap.png check-hidden.png check-doubled.png check-step.png \
   halo-even.png halo-uneven.png; do
   cp "$work/screens/$name" "$out/$name"
 done

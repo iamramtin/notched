@@ -76,6 +76,7 @@ extension FitSession {
     var content = HUDContent(
       stages: stages, target: "", value: "", detail: "", chips: [], step: "1 px", pointerHint: "", keys: [],
       caption: trustCaption, notice: nil)
+    if stage == .panelCorner { return panelCornerHUD(content) }
     if kind == .hole { return holeHUD(content) }
     let f = fit
     let apart = f.sides == .apart
@@ -152,7 +153,7 @@ extension FitSession {
         KeyHint(keys: "⏎", action: "save"), KeyHint(keys: "D", action: "detail"), KeyHint(keys: "⌫", action: "back"),
         KeyHint(keys: "esc", action: "cancel"),
       ]
-    case .place, .size:
+    case .place, .size, .panelCorner:
       break
     case .detail:
       content.target = "Corner squareness, both"
@@ -196,6 +197,44 @@ extension FitSession {
 }
 
 extension FitSession {
+  /// The HUD of the panel-corner stage: the corner being set, its radius or that it is skipped, and the four corners'
+  /// states as chips.
+  fileprivate func panelCornerHUD(_ base: HUDContent) -> HUDContent {
+    var content = base
+    let all = PanelCornerName.allCases
+    let position = (all.firstIndex(of: activeCorner) ?? 0) + 1
+    let radius = panelCorners.radius(of: activeCorner)
+    content.target = "Panel corner, \(activeCorner.spoken) (\(position) of \(all.count))"
+    content.value = radius.map(px) ?? "skipped"
+    content.detail =
+      radius == nil
+      ? "not measured: → or ↓ starts an arc of \(px(PanelCornerFit.startRadius)); ⏎ leaves the corner skipped"
+      : "circular arc · the dots are the visible pixels just inside it, set against the bezel; ← or ↑ to 0 skips"
+    content.chips = all.map { name in
+      let r = panelCorners.radius(of: name)
+      return HUDChip(title: "\(name.abbreviation) \(r.map(px) ?? "skip")", selected: name == activeCorner)
+    }
+    content.pointerHint = "Keys only · the corners lie away from this window"
+    content.keys = [
+      KeyHint(keys: "→ ↓", action: "grow"), KeyHint(keys: "← ↑", action: "shrink"), KeyHint(keys: "⇧", action: "4 px"),
+      KeyHint(keys: "⏎", action: position == all.count ? "review" : "next corner"), KeyHint(keys: "⌫", action: "back"),
+      KeyHint(keys: "B", action: "blink"), KeyHint(keys: "esc", action: "cancel"),
+    ]
+    if confirmingCancel { content.notice = "Close without saving? esc again closes · any other key resumes" }
+    return content
+  }
+
+  /// The row of the Review screen for the panel's corners: how many are set, and each one.
+  fileprivate var panelCornerRow: ReviewRow {
+    let all = PanelCornerName.allCases
+    let set = all.filter { panelCorners.radius(of: $0) != nil }.count
+    return ReviewRow(
+      label: "Panel corners", value: set == 0 ? "none set" : "\(set) of \(all.count) set",
+      detail: set == 0
+        ? "every corner skipped: the seed states none"
+        : all.map { "\($0.spoken) \(panelCorners.radius(of: $0).map(px) ?? "skipped")" }.joined(separator: ", "))
+  }
+
   /// The HUD while a hole is fitted: Place, Size, and Review.
   fileprivate func holeHUD(_ base: HUDContent) -> HUDContent {
     var content = base
@@ -270,6 +309,7 @@ extension FitSession {
       ReviewRow(
         label: "Reported", value: px(reported.width),
         detail: "the notch macOS reports, for scale; it sizes only the default start"),
+      panelCornerRow,
     ]
   }
 }
@@ -355,6 +395,7 @@ extension FitSession {
         detail:
           "\(Int(reported.minX)) to \(Int(reported.maxX)), centre \(Int(reported.minX + reported.width / 2)), as macOS gives it"
       ),
+      panelCornerRow,
     ]
     return rows
   }
@@ -364,7 +405,14 @@ extension FitSession {
     "seed · method hand-fit, schema 0.4, cut-out hole · no measured error · saved apart from the display's seed, which it never replaces · not checked on a real display with a hole."
 
   /// The line under the rows of what is being fitted.
-  public var reviewStatusLine: String { kind == .hole ? Self.holeReviewStatus : Self.reviewStatus }
+  ///
+  /// With a panel corner set the file is schema 0.5 and the line says its corners are a hand fit and a seed too.
+  public var reviewStatusLine: String {
+    let line = kind == .hole ? Self.holeReviewStatus : Self.reviewStatus
+    guard panelCorners.anySet else { return line }
+    let schema = kind == .hole ? "schema 0.4" : "schema 0.3"
+    return line.replacingOccurrences(of: schema, with: "schema 0.5, panel corners method hand-fit, status seed")
+  }
 
   /// The line under the rows: what the file is, and what it is not.
   public static let reviewStatus =

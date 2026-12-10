@@ -73,7 +73,7 @@ import Testing
     let h = session().hud
     #expect(h.target == "Width, both sides" && h.value == "370 px" && h.step == "1 px a side")
     #expect(h.detail == "start: reported width, recentred · edges 1327 and 1697")
-    #expect(h.stages.map(\.state) == [.current, .upcoming, .upcoming, .upcoming, .upcoming])
+    #expect(h.stages.map(\.state) == [.current, .upcoming, .upcoming, .upcoming, .upcoming, .upcoming])
     #expect(h.caption == "hand fit, saves as a seed, below measured")
     #expect(h.keys.first == KeyHint(keys: "← →", action: "width"))
   }
@@ -99,7 +99,7 @@ import Testing
     _ = s.press(.right, shift: true)
     var h = s.hud
     #expect(h.target == "Lower corners, both" && h.value == "4 × 4 px" && h.chips.map(\.selected) == [true, false])
-    #expect(h.stages.map(\.state) == [.done, .current, .upcoming, .upcoming, .upcoming])
+    #expect(h.stages.map(\.state) == [.done, .current, .upcoming, .upcoming, .upcoming, .upcoming])
     _ = s.press(.toggleCorners)
     h = s.hud
     #expect(h.chips.map(\.selected) == [false, true] && h.keys.contains(KeyHint(keys: "E", action: "circular")))
@@ -120,17 +120,20 @@ import Testing
     #expect(s.hud.notice?.contains("esc again closes") == true)
     _ = s.press(.other)
     #expect(s.hud.notice == nil)
-    for _ in 0..<4 { _ = s.press(.lock) }
+    for _ in 0..<8 { _ = s.press(.lock) }
     #expect(s.hud.notice?.contains("replaces it") == true)
   }
 
   @Test func neitherTheHUDNorTheReviewMentionASide() {
     var s = session()
     var texts: [String] = []
-    for _ in 0..<4 {
-      let h = s.hud
-      texts += [h.target, h.value, h.detail, h.pointerHint, h.caption] + h.keys.map(\.action) + h.chips.map(\.title)
-      texts += s.reviewRows.flatMap { [$0.label, $0.value, $0.detail] }
+    // the panel corners have sides of their own, the display's, and are not the notch's
+    for _ in 0..<8 {
+      if s.stage != .panelCorner {
+        let h = s.hud
+        texts += [h.target, h.value, h.detail, h.pointerHint, h.caption] + h.keys.map(\.action) + h.chips.map(\.title)
+        texts += s.reviewRows.flatMap { [$0.label, $0.value, $0.detail] }
+      }
       _ = s.press(.lock)
     }
     for t in texts { #expect(!t.lowercased().contains("left") && !t.lowercased().contains("right"), "\(t)") }

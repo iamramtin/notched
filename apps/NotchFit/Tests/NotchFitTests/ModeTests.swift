@@ -116,7 +116,7 @@ private func session() -> FitSession {
   }
 
   @Test @MainActor func theHoleReviewCardFitsTheWindow() throws {
-    let s = atStage(2)
+    let s = atStage(6)
     #expect(s.stage == .review)
     let context = ReviewContext(
       display: "Built-in Retina Display · Mac17,2 · 1512 × 982 pt (default size)",

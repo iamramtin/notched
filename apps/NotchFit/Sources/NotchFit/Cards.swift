@@ -1,5 +1,6 @@
 // The cards that are not the fit: why it cannot run, and the toast after a save.
 import AppKit
+import NotchedCore
 import SwiftUI
 
 /// Why the fit cannot run, with what to do.
@@ -32,6 +33,43 @@ struct EdgeCase: Equatable {
     note:
       "Only the default size puts each framebuffer pixel on one panel pixel, the condition Notched Measure also sets. Fitting is blocked, not approximated. A saved profile is in panel pixels, so it serves every mode afterwards.",
     opensDisplaySettings: true)
+}
+
+extension EdgeCase {
+  /// The check on a Mac with no active built-in display.
+  static let checkNoBuiltInDisplay = EdgeCase(
+    title: "No built-in display", tag: "Lid closed",
+    body:
+      "The built-in display is not active, so there is no screen to check. Open the lid and run the check again. An external display is never checked.",
+    note: "A closed lid counts as no built-in display. The check closes on ⏎ or esc.", opensDisplaySettings: false)
+
+  /// The check on a display no profile matches.
+  static func checkNoProfile(_ key: ProfileKey) -> EdgeCase {
+    EdgeCase(
+      title: "No profile for this display", tag: "None to check",
+      body:
+        "No profile matches \(key.modelIdentifier), panel \(key.panelWidth)×\(key.panelHeight), among the published profiles and the seeds folder, so there is no outline to draw over the screen.",
+      note:
+        "Nothing is drawn as a profile. Fit one first: NotchFit without --check saves a seed, and its corner stage adds the panel's corners. --profile names a file or an id, and --profiles a folder.",
+      opensDisplaySettings: false)
+  }
+
+  /// The check at a scaled mode: `message` names the mode, from `edgeLineModeProblem`.
+  static func checkScaled(_ message: String) -> EdgeCase {
+    EdgeCase(
+      title: "Switch to the default size", tag: "Scaled display mode",
+      body: message.prefix(1).uppercased() + message.dropFirst() + ".",
+      note:
+        "A one-pixel line across two panel pixels cannot be judged, so the check is refused, not drawn with a caveat. Only the default size puts each framebuffer pixel on one panel pixel.",
+      opensDisplaySettings: true)
+  }
+
+  /// The check could not start: a bad option, or a profile that cannot be read.
+  static func checkProblem(_ message: String) -> EdgeCase {
+    EdgeCase(
+      title: "The check cannot start", tag: "Not started", body: message,
+      note: "Nothing was drawn or written. The check closes on ⏎ or esc.", opensDisplaySettings: false)
+  }
 }
 
 struct EdgeCaseCard: View {

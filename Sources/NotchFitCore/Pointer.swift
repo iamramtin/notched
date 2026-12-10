@@ -4,7 +4,7 @@ import Foundation
 import NotchedCore
 
 /// The steps of a hand fit, then the review. A notch is fitted in `box`, `corners`, and `shoulders`; a hole in `place`
-/// and `size`. `review` closes both.
+/// and `size`. Then comes `panelCorner`, the panel's four corners one after the other, and `review` closes both.
 public enum Stage: Int, CaseIterable, Sendable {
   case box, corners, shoulders, review
   /// Optional, after the review: the corners' squareness.
@@ -13,6 +13,8 @@ public enum Stage: Int, CaseIterable, Sendable {
   case place
   /// A hole: how large the box is.
   case size
+  /// After the cut-out's stages: the panel's four outer corners, one turn each (`FitSession.activeCorner`).
+  case panelCorner
 
   public var title: String {
     switch self {
@@ -23,14 +25,15 @@ public enum Stage: Int, CaseIterable, Sendable {
     case .detail: "Detail"
     case .place: "Place"
     case .size: "Size"
+    case .panelCorner: "Panel"
     }
   }
 
   /// The stages a fit of `kind` goes through, in order.
   public static func sequence(for kind: FitKind) -> [Stage] {
     switch kind {
-    case .notch: [.box, .corners, .shoulders, .review, .detail]
-    case .hole: [.place, .size, .review]
+    case .notch: [.box, .corners, .shoulders, .panelCorner, .review, .detail]
+    case .hole: [.place, .size, .panelCorner, .review]
     }
   }
 }
@@ -92,7 +95,7 @@ extension HandFit {
       let reach = max(shoulder, zoneReach)
       guard dx >= halfWidth, dx <= halfWidth + reach, y >= 0, y <= reach else { return nil }
       return .shoulder
-    case .review, .detail, .place, .size:
+    case .review, .detail, .place, .size, .panelCorner:
       return nil
     }
   }

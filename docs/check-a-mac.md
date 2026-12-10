@@ -66,7 +66,7 @@ A real pair never gives zeros: the rectangle has square corners, and a hand fit 
 | NotchFit | A `seed`: a dotted outline set against the housing by hand | Minutes; a signed local build ([`checking.md`](checking.md#build-notchfit)) |
 | Notched Measure | A `measured` profile with 95% bounds | One session of about 90 minutes in a dark room, plus one close-up photo of the subpixels ([`measuring.md`](measuring.md)) |
 
-NotchHalo, in [`Examples/`](../Examples), draws a ring round the notch from a profile or seed, so a misfit shows: a hidden dot means the outline is too small there, a gap means too big. [`checking.md`](checking.md#on-a-mac-with-no-profile-yet) walks through a hand fit to the ring. [`contributing-profiles.md`](contributing-profiles.md) sends the result.
+The edge check, `notched check`, draws a profile's outline as a one-pixel line over the whole screen and saves a record of each segment's verdict ([Check a profile](check-a-profile.md)). NotchHalo, in [`Examples/`](../Examples), draws a ring round the notch from a profile or seed, so a misfit shows: a hidden dot means the outline is too small there, a gap means too big. [`checking.md`](checking.md#on-a-mac-with-no-profile-yet) walks through a hand fit to the ring. [`contributing-profiles.md`](contributing-profiles.md) sends the result.
 
 ## How far to trust a profile
 

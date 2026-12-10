@@ -16,7 +16,13 @@ Notched is 0.x: a minor release may break callers, and each break is listed unde
 
 - **Edge line.** `NotchFitCore` renders the one-pixel line a visual check draws on the last visible pixels of the display (`edgeLine`): the panel, less its corners and the cut-out, minus the same eroded by 1 px, by exact area, with the outline's named segments, corners the profile does not measure flagged, a `glow` style that is not for judging (`edgeLineGlow`), a refusal naming a scaled mode (`edgeLineModeProblem`), and a header of profile id, status and digest. Vectors in `vectors/edge-line-1`. See [`docs/definition.md`](docs/definition.md#edge-line).
 
-- **Documentation.** A DocC catalog for `Notched`, and `.spi.yml` so the Swift Package Index builds it.
+- **`notched check`.** Opens NotchFit's edge check on the built-in display: it finds `NotchFit.app` (beside the program, in `/Applications`, in `~/Applications`, or in `apps/NotchFit/build`), runs `open -a NotchFit.app --args --check`, and passes `--profile`, `--profiles`, `--checks`, and `--style` through. Without the app it exits 1 and prints the build command; a style other than `crisp` or `glow` is a usage error. Listed under Everyday in `notched --help`. See [`docs/check-a-profile.md`](docs/check-a-profile.md).
+
+- **NotchFit edge check.** `NotchFit.app --check` draws the chosen profile (most trusted for the built-in display among the published ones, the seeds folder and `--profiles`, or `--profile`) as the crisp one-pixel line over the whole screen, white on black at native pixels, with its id, status and digest on screen, dashed and named unmeasured corners, and a glow style labelled not for judging. A scaled mode, and a display with no profile, show a card instead. At the end each segment is marked fits, does not fit (with a gap, hidden, doubled or step misfit) or skipped, and a visual-check record is saved in `Application Support/Notched/checks` (or `--checks`). A record never changes a profile, and a glow check saves none. Logic in `NotchFitCore` (`CheckOptions`, `chooseCheckProfile`, `checkSegments`, `CheckMarking`, `edgeCheckPicture`, `saveCheckRecord`); not run on a real display.
+
+- **NotchFit corner stage.** A Panel stage, after Shoulders (or Size, for a hole) and before Review, sets each of the panel's four outer corners as a circular arc against the bezel, or skips it. A fit with a corner set is saved as a schema 0.5 seed with `corners` (method `hand-fit`, status `seed`, outline spaced at most 0.2 px, skipped corners `{"measured": false}`); a fit with none is saved as before, byte for byte. `PanelCornerFit` in `NotchFitCore`. Not checked on a real display.
+
+- **Documentation.** A DocC catalog for `Notched`, and `.spi.yml` so the Swift Package Index builds it. [`docs/checking.md`](docs/checking.md) has Corner stage and Edge check sections, the README quick start and [`docs/install.md`](docs/install.md) end with `notched check`, and `docs/images/` has the check pictures (`check-fit`, `check-gap`, `check-hidden`, `check-doubled`, `check-step`) and NotchFit's Panel card, rendered offscreen by `scripts/docs-images.sh`.
 
 ### Deprecated
 
@@ -25,6 +31,7 @@ Notched is 0.x: a minor release may break callers, and each break is listed unde
 ### Changed
 
 Each change below alters what an existing caller sees.
+- **NotchFit stages.** The stage strip is Box, Corners, Shoulders, Panel, Review (and Detail from Review), and a hole's is Place, Size, Panel, Review: Return reaches Review after four more presses than before. The Panel stage is the new one.
 - **Seeds folder.** `~/Library/Application Support/Notched Measure/seeds` is now `~/Library/Application Support/Notched/seeds`, for Notched Measure, NotchFit, and `Notch.builtIn`. The old folder moves there once, on first use, unless the new one already exists. Library: `measureSeedsDirectory(applicationSupport:)` is now `seedsDirectory(applicationSupport:)`, and `SeedsFolder` holds the paths and the move. Announced for 0.4.1 so that dependents can follow in the same cycle.
 - **`coverage` is `models`.** `notched models` is the model table; `coverage` stays as a hidden alias for one release.
 - **`notched mcp`.** Runs the MCP server; `notched-mcp` stays as an alias.

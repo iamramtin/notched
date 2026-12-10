@@ -13,7 +13,11 @@ extension HandFit {
   ///   - fingerprint: what macOS reported for it.
   ///   - date: YYYY-MM-DD.
   ///   - contributor: the contributor's handle.
-  public func profile(key: ProfileKey, fingerprint: Fingerprint, date: String, contributor: String) throws -> Profile {
+  ///   - corners: the panel's corners as a person set them; nil, or a fit with no corner set, writes none and leaves
+  ///     the output as it was. When one is set the profile is schema 0.5.
+  public func profile(
+    key: ProfileKey, fingerprint: Fingerprint, date: String, contributor: String, corners: PanelCornerFit? = nil
+  ) throws -> Profile {
     guard key.panelWidth == panelWidth, key.panelHeight == panelHeight else {
       throw NotchedError(
         .profile, "the fit is for a \(panelWidth)×\(panelHeight) panel, not \(key.panelWidth)×\(key.panelHeight)")
@@ -21,30 +25,32 @@ extension HandFit {
     let shape = shape
     return try handFitProfile(
       contour: shape.contour(), cutout: nil, idSuffix: "", version: shape.isMirrored ? notchFitVersion : handFitVersion,
-      key: key, fingerprint: fingerprint, date: date, contributor: contributor)
+      key: key, fingerprint: fingerprint, date: date, contributor: contributor, corners: corners?.corners)
   }
 }
 
 extension HoleFit {
   /// A sealed seed profile for this hole: schema 0.4 with `cutout` hole and attachment interior, otherwise as a notch
   /// fit's: status `seed`, scope `device`, one `hand-fit` measurement of version `handFitVersion`.
-  public func profile(key: ProfileKey, fingerprint: Fingerprint, date: String, contributor: String) throws -> Profile {
+  public func profile(
+    key: ProfileKey, fingerprint: Fingerprint, date: String, contributor: String, corners: PanelCornerFit? = nil
+  ) throws -> Profile {
     guard key.panelWidth == panelWidth, key.panelHeight == panelHeight else {
       throw NotchedError(
         .profile, "the fit is for a \(panelWidth)×\(panelHeight) panel, not \(key.panelWidth)×\(key.panelHeight)")
     }
     return try handFitProfile(
       contour: outline(), cutout: .hole(.interior), idSuffix: "-hole", version: handFitVersion, key: key,
-      fingerprint: fingerprint, date: date, contributor: contributor)
+      fingerprint: fingerprint, date: date, contributor: contributor, corners: corners?.corners)
   }
 }
 
-/// The profile both kinds of hand fit write: the contour rounded to thousandths, and the one hand-fit measurement. Its
-/// id is `<model>-<width>x<height>-hand-fit-<date>` plus `idSuffix`, so a notch and a hole fit of one day differ.
+/// The profile both kinds of hand fit write: the contour rounded to thousandths, the one hand-fit measurement, and the
+/// panel corners when one is set (schema 0.5; none leaves the schema and the digest as they were). Its id is `<model>-<width>x<height>-hand-fit-<date>` plus `idSuffix`, so a notch and a hole fit of one day differ.
 private func handFitProfile(
   contour: [Point<PanelPixels>], cutout: Cutout?, idSuffix: String, version: String, key: ProfileKey,
   fingerprint: Fingerprint,
-  date: String, contributor: String
+  date: String, contributor: String, corners: PanelCorners?
 ) throws -> Profile {
   try Profile(
     id: "\(key.modelIdentifier)-\(key.panelWidth)x\(key.panelHeight)-hand-fit-\(date)\(idSuffix)", key: key,
@@ -52,7 +58,7 @@ private func handFitProfile(
     contour: contour.map { ContourVertex(x: thousandths($0.x), y: thousandths($0.y), sigma: nil) }, status: .seed,
     scope: .device,
     measurements: [Measurement(method: .handFit, version: version, date: date, contributor: contributor)],
-    cutout: cutout
+    cutout: cutout, corners: corners
   ).sealed()
 }
 

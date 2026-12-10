@@ -407,7 +407,7 @@ private func inside(_ p: Point<PanelPixels>, _ polygon: [Point<PanelPixels>]) ->
 
   @Test func sOnlyActsInTheThreeFittingStages() {
     var s = session()
-    for _ in 0..<3 { _ = s.press(.lock) }
+    for _ in 0..<7 { _ = s.press(.lock) }
     #expect(s.stage == .review)
     _ = s.press(.sides)
     #expect(s.fit.sides == .mirrored)
@@ -574,7 +574,7 @@ private func inside(_ p: Point<PanelPixels>, _ polygon: [Point<PanelPixels>]) ->
     var s = apartSession(unread: true, replaces: true)
     #expect(s.hud.detail.contains("could not be rebuilt"))
     #expect(!apartSession().hud.detail.contains("could not be rebuilt"))
-    for _ in 0..<3 { _ = s.press(.lock) }
+    for _ in 0..<7 { _ = s.press(.lock) }
     #expect(s.press(.lock) == .none && s.confirmingReplace)
   }
 

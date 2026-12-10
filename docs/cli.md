@@ -1,6 +1,6 @@
 # Command line
 
-For anyone with `notched` installed ([Install](install.md)) who wants the one command for a job. Every command takes `--json` and none needs Screen Recording permission. `notched help` followed by a command shows its options; [`agents.md`](agents.md) has the JSON documents and exit statuses, and [`recipes.md`](recipes.md) answers longer questions.
+For anyone with `notched` installed ([Install](install.md)) who wants the one command for a job. Every command but `check`, which opens an app, takes `--json`, and none needs Screen Recording permission. `notched help` followed by a command shows its options; [`agents.md`](agents.md) has the JSON documents and exit statuses, and [`recipes.md`](recipes.md) answers longer questions.
 
 Profile-based recipes below use the synthetic test profile in `vectors/`, which describes no real display, so they run on any Mac from the repository root.
 
@@ -10,6 +10,7 @@ Profile-based recipes below use the synthetic test profile in `vectors/`, which 
 |---|---|---|
 | `identify` | Lists each display, the rectangle macOS reports, and any published profile (macOS) | `notched identify` |
 | `doctor` | Names this Mac's profile, what it is good for, and the next step; exits 4 with no profile | `notched doctor` |
+| `check` | Opens NotchFit's edge check: the profile's outline as a one-pixel line over the whole screen, marked segment by segment (macOS; needs NotchFit built) | `notched check` ([Check a profile](check-a-profile.md)) |
 | `report` | Prints what macOS reports about the built-in display as a record (macOS) | `notched report --out record.json` |
 | `compare` | Sets a profile's box against the rectangle macOS reports, edge by edge | `notched compare PROFILE` |
 | `show` | Summarises a profile: key, status, errors, shape | `notched show vectors/profile-synthetic-seed.json` |

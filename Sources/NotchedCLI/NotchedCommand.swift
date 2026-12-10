@@ -25,7 +25,9 @@ struct NotchedCommand: ParsableCommand {
     groupedSubcommands: [
       CommandGroup(
         name: "Everyday",
-        subcommands: [Identify.self, Doctor.self, Report.self, Compare.self, Show.self, Validate.self, Export.self]),
+        subcommands: [
+          Identify.self, Doctor.self, Check.self, Report.self, Compare.self, Show.self, Validate.self, Export.self,
+        ]),
       CommandGroup(name: "Design", subcommands: [Design.self, TransformPoints.self, ValidateShape.self]),
       CommandGroup(name: "Measuring", subcommands: [Target.self, Reduce.self]),
       CommandGroup(name: "Maintenance", subcommands: [Models.self, ReleaseAssetsCommand.self, Mcp.self]),
@@ -155,6 +157,71 @@ struct Doctor: ParsableCommand {
     if json { printJSON(report.json) } else { print(report.text) }
     if report.exitStatus != 0 { terminate(report.exitStatus) }
   }
+}
+
+struct Check: ParsableCommand {
+  static let configuration = CommandConfiguration(
+    abstract: "Open NotchFit's edge check: a one-pixel line of the profile over the whole built-in display.",
+    discussion: """
+      Finds NotchFit.app (beside this program, in /Applications, in ~/Applications, or in apps/NotchFit/build) and opens \
+      it in check mode on the built-in display, at its default size. The app draws the profile's outline as a one-pixel \
+      line, and a person marks each segment fits or does not fit; the marks are saved as a visual-check record in \
+      ~/Library/Application Support/Notched/checks. A record never changes a profile. Exits 1 when the app is not \
+      found, and prints the command that builds it.
+      """)
+
+  @Option(help: "A profile file, or the id of a published profile; the most trusted one for this Mac when omitted.")
+  var profile: String?
+  @Option(help: "A directory of profiles to choose from, besides the seeds folder and the published ones.")
+  var profiles: String?
+  @Option(help: "The directory records are saved in, instead of the checks folder.") var checks: String?
+  @Option(help: "crisp, to judge by (the default), or glow, which is not for judging and marks nothing.")
+  var style: String?
+
+  func run() throws {
+    #if os(macOS)
+      let fm = FileManager.default
+      let places = CheckLauncher.searchPaths(
+        program: programPath(), home: NSHomeDirectory(), workingDirectory: fm.currentDirectoryPath)
+      let request = CheckLauncher.resolved(
+        CheckRequest(profile: profile, profiles: profiles, checks: checks, style: style),
+        workingDirectory: fm.currentDirectoryPath, exists: { fm.fileExists(atPath: $0) })
+      // the style is checked before the app is looked for, so a bad flag is a usage error wherever the app is
+      try CheckLauncher.checkStyle(style)
+      let launch = try CheckLauncher.launch(
+        app: try CheckLauncher.findApp(in: places, exists: { fm.fileExists(atPath: $0) }), request: request)
+      let process = Process()
+      process.executableURL = URL(fileURLWithPath: launch.executable)
+      process.arguments = launch.arguments
+      do {
+        try process.run()
+      } catch {
+        throw NotchedError(.display, "cannot open \(CheckLauncher.appName): \(error.localizedDescription)")
+      }
+      process.waitUntilExit()
+      if process.terminationStatus != 0 {
+        throw NotchedError(.display, "open exited with status \(process.terminationStatus)")
+      }
+    #else
+      throw NotchedError(.display, "check opens NotchFit through macOS; it is not available on this platform")
+    #endif
+  }
+}
+
+/// Where this program is, as `.build/release/notched` is reached through a link (`scripts/install.sh` links it): the
+/// path it was started by, made absolute, with a link to the file followed and folders left as they are. Following a
+/// folder's link would turn `.build/release` into the build's architecture folder, one level deeper than the clone's.
+func programPath() -> String? {
+  let fm = FileManager.default
+  guard var path = Bundle.main.executablePath ?? CommandLine.arguments.first else { return nil }
+  if !path.hasPrefix("/") { path = (fm.currentDirectoryPath as NSString).appendingPathComponent(path) }
+  for _ in 0..<8 {
+    guard let target = try? fm.destinationOfSymbolicLink(atPath: path) else { break }
+    path =
+      target.hasPrefix("/")
+      ? target : ((path as NSString).deletingLastPathComponent as NSString).appendingPathComponent(target)
+  }
+  return (path as NSString).standardizingPath
 }
 
 struct Show: ParsableCommand {

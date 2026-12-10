@@ -470,13 +470,17 @@ private struct HoleHousing {
   @Test func holeStagesArePlaceSizeReview() {
     var s = session()
     _ = s.press(.mode)
-    #expect(s.hud.stages.map(\.title) == ["Place", "Size", "Review"])
-    #expect(s.hud.stages.map(\.state) == [.current, .upcoming, .upcoming])
+    #expect(s.hud.stages.map(\.title) == ["Place", "Size", "Panel", "Review"])
+    #expect(s.hud.stages.map(\.state) == [.current, .upcoming, .upcoming, .upcoming])
     _ = s.press(.lock)
-    #expect(s.stage == .size && s.hud.stages.map(\.state) == [.done, .current, .upcoming])
+    #expect(s.stage == .size && s.hud.stages.map(\.state) == [.done, .current, .upcoming, .upcoming])
     _ = s.press(.lock)
-    #expect(s.stage == .review && s.hud.stages.map(\.state) == [.done, .done, .current])
+    #expect(s.stage == .panelCorner && s.hud.stages.map(\.state) == [.done, .done, .current, .upcoming])
+    for _ in 0..<4 { _ = s.press(.lock) }
+    #expect(s.stage == .review && s.hud.stages.map(\.state) == [.done, .done, .done, .current])
     _ = s.press(.back)
+    #expect(s.stage == .panelCorner)
+    for _ in 0..<4 { _ = s.press(.back) }
     #expect(s.stage == .size)
     _ = s.press(.back)
     #expect(s.stage == .place)
@@ -538,17 +542,17 @@ private struct HoleHousing {
   @Test func saveAsksOnlyWhenAHoleFileExistsNeverForTheSeed() {
     var s = session(replaces: true)
     _ = s.press(.mode)
-    for _ in 0..<2 { _ = s.press(.lock) }
+    for _ in 0..<6 { _ = s.press(.lock) }
     #expect(s.stage == .review)
     #expect(s.press(.lock) == .save, "a notch seed does not make a hole save ask")
     var t = session(replacesHole: true)
     _ = t.press(.mode)
-    for _ in 0..<2 { _ = t.press(.lock) }
+    for _ in 0..<6 { _ = t.press(.lock) }
     #expect(t.press(.lock) == .none && t.confirmingReplace)
     #expect(t.hud.notice?.contains("not the display's seed") == true && t.hud.notice?.contains("replaces it") == true)
     #expect(t.press(.lock) == .save)
     var n = session(replaces: true, replacesHole: true)
-    for _ in 0..<3 { _ = n.press(.lock) }
+    for _ in 0..<7 { _ = n.press(.lock) }
     #expect(n.press(.lock) == .none, "the notch still asks about its own seed")
     #expect(n.hud.notice?.contains("A seed for this display") == true)
   }
@@ -556,8 +560,8 @@ private struct HoleHousing {
   @Test func theReviewNamesWhereItSavesAndWhatItIsNot() {
     var s = session()
     _ = s.press(.mode)
-    for _ in 0..<2 { _ = s.press(.lock) }
-    #expect(s.reviewRows.map(\.label) == ["Centre", "Box", "Shape", "Reported"])
+    for _ in 0..<6 { _ = s.press(.lock) }
+    #expect(s.reviewRows.map(\.label) == ["Centre", "Box", "Shape", "Reported", "Panel corners"])
     let reported = s.reviewRows.first { $0.label == "Reported" }
     #expect(reported?.detail.contains("sizes only the default start") == true)
     #expect(s.reviewStatusLine == FitSession.holeReviewStatus)
@@ -605,13 +609,14 @@ private struct HoleHousing {
       s.hud.stages == [
         StageStep(number: 1, title: "Box", state: .current), StageStep(number: 2, title: "Corners", state: .upcoming),
         StageStep(number: 3, title: "Shoulders", state: .upcoming),
-        StageStep(number: 4, title: "Review", state: .upcoming),
-        StageStep(number: 5, title: "Detail", state: .upcoming),
+        StageStep(number: 4, title: "Panel", state: .upcoming),
+        StageStep(number: 5, title: "Review", state: .upcoming),
+        StageStep(number: 6, title: "Detail", state: .upcoming),
       ])
-    for _ in 0..<3 { _ = s.press(.lock) }
+    for _ in 0..<7 { _ = s.press(.lock) }
     _ = s.press(.refine)
-    #expect(s.hud.stages.map(\.state) == [.done, .done, .done, .done, .current])
-    #expect(Stage.sequence(for: .notch).map(\.rawValue) == [0, 1, 2, 3, 4])
+    #expect(s.hud.stages.map(\.state) == [.done, .done, .done, .done, .done, .current])
+    #expect(Stage.sequence(for: .notch).map(\.rawValue) == [0, 1, 2, 7, 3, 4])
   }
 }
 

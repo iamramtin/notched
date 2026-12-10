@@ -17,9 +17,10 @@ The real outline of a MacBook's notch, in pixels, with a stated error. macOS rep
 git clone https://github.com/iamramtin/notched && cd notched
 swift build -c release
 .build/release/notched doctor
+.build/release/notched check
 ```
 
-`doctor` names this Mac, its profile, what that profile is good for, and the next step; it exits 4 when no profile matches. Requires macOS 13 and Swift 6.0 (Xcode 16 or its Command Line Tools). [Install](docs/install.md) puts `notched` on the `PATH` or uses the release archive.
+`doctor` names this Mac, its profile, what that profile is good for, and the next step; it exits 4 when no profile matches. `check` ends the quick start: it opens NotchFit's edge check, which draws the profile's outline as a one-pixel line over the whole screen for a person to judge, once NotchFit is built ([Check a profile](docs/check-a-profile.md)). Requires macOS 13 and Swift 6.0 (Xcode 16 or its Command Line Tools). [Install](docs/install.md) puts `notched` on the `PATH` or uses the release archive.
 
 ## In a Swift app
 
@@ -54,6 +55,7 @@ Notched needs no Screen Recording permission and makes no network requests.
 | [MCP server](docs/mcp.md) | Tools, and the entry for an MCP client |
 | [Swift](docs/swift.md) | `ScreenShape`, screenshots, the other products |
 | [Check a Mac](docs/check-a-mac.md) | This Mac's notch, its profile, and making one |
+| [Check a profile](docs/check-a-profile.md) | The edge check: a profile's outline over the real screen |
 | [Contribute a profile](docs/contributing-profiles.md) | Measure a panel and send the result |
 | [Definition](docs/definition.md) | Schema, status ladder, error terms |
 

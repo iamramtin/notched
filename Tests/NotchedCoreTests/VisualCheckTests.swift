@@ -166,7 +166,7 @@ private func named(_ problems: [String], _ name: String) -> Bool { problems.cont
     refused("bad digest") { $0["profileDigest"] = .string("abc") }
     refused("extra key") { $0["serial"] = .string("C02") }
     refused("missing mode") { $0["mode"] = nil }
-    for misfit in ["gap", "doubled", "step"] {
+    for misfit in ["gap", "hidden", "doubled", "step"] {
       var doc = base
       doc["segments"] = .array([entry("cutout-bottom", "does-not-fit", misfit: misfit)])
       let sealed = try VisualCheck.decode(.object(doc))

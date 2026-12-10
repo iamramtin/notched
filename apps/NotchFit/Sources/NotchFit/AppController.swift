@@ -4,6 +4,7 @@ import Foundation
 import NotchFitCore
 import NotchedCore
 import NotchedMac
+import NotchedProfiles
 import SwiftUI
 
 /// Today as YYYY-MM-DD in the local calendar.
@@ -33,14 +34,24 @@ final class ToastWindow: NSWindow {
 final class AppController {
   private let seeds: URL
   private let handleOverride: String?
+  /// The check's options, or why they could not be read; nil when the app is not asked to check.
+  private let check: Result<CheckOptions, NotchedError>?
   private var fit: FitWindowController?
+  var checking: CheckWindowController?
   private var card: CardWindow?
   private var toast: ToastWindow?
   private var dismiss: DispatchWorkItem?
 
   /// - Parameter arguments: `--handle NAME` remembers a handle without asking; `--seeds DIR` saves and reads seeds in
-  ///   DIR instead of the default seeds folder.
+  ///   DIR instead of the default seeds folder; `--check` runs the edge check instead of the fit (`CheckOptions`).
   init(arguments: [String]) {
+    if arguments.contains("--check") {
+      check = Result { try CheckOptions(arguments: arguments) }.mapError {
+        $0 as? NotchedError ?? NotchedError(.usage, "\($0)")
+      }
+    } else {
+      check = nil
+    }
     func value(_ flag: String) -> String? {
       arguments.firstIndex(of: flag).flatMap { $0 + 1 < arguments.count ? arguments[$0 + 1] : nil }
     }
@@ -55,6 +66,7 @@ final class AppController {
   }
 
   func start() {
+    if let check { return startCheck(check) }
     switch DisplayVerdict(displays: activeDisplayFacts()) {
     case .noBuiltInDisplay: show(.noBuiltInDisplay)
     case .noNotch: show(.noNotch)
@@ -144,7 +156,7 @@ final class AppController {
 
   // MARK: cards
 
-  private func show(_ edge: EdgeCase) {
+  func show(_ edge: EdgeCase) {
     let view = EdgeCaseCard(
       edge: edge,
       openSettings: {

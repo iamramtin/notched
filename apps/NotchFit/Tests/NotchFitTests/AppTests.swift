@@ -140,7 +140,7 @@ private func session(replaces: Bool = false, unread: Bool = false) -> FitSession
     var s = session(replaces: true, unread: unread)
     _ = s.press(.left)
     if stage == .detail {
-      for _ in 0..<3 { _ = s.press(.lock) }
+      for _ in 0..<7 { _ = s.press(.lock) }
       _ = s.press(.refine)
       return s
     }

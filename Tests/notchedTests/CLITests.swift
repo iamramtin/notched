@@ -1547,13 +1547,14 @@ private func readFileBytes(_ path: String) throws -> [UInt8] {
   }
 }
 
-/// The commands the README, the install, command line, MCP, check-a-Mac, checking, contribution, and review guides, the
+/// The commands the README, the install, command line, MCP, check-a-Mac, check-a-profile, checking, contribution, and
+/// review guides, the
 /// issue forms, and the pull request template show name real
 /// subcommands and real flags.
 @Suite struct GuideCommandTests {
   private static let texts = [
     "README.md", "docs/checking.md", "docs/contributing-profiles.md", "docs/reviewing-profiles.md",
-    "docs/install.md", "docs/cli.md", "docs/mcp.md", "docs/check-a-mac.md",
+    "docs/install.md", "docs/cli.md", "docs/mcp.md", "docs/check-a-mac.md", "docs/check-a-profile.md",
     ".github/pull_request_template.md",
     ".github/ISSUE_TEMPLATE/bug_report.yml",
     ".github/ISSUE_TEMPLATE/submit-profile.yml", ".github/ISSUE_TEMPLATE/submit-record.yml",
@@ -1653,4 +1654,33 @@ private func readFileBytes(_ path: String) throws -> [UInt8] {
       none.stderr.contains("no profile file or id no-such-profile among the published profiles"), "\(none.stderr)")
     #expect(!none.stderr.contains("no directories"), "\(none.stderr)")
   }
+}
+
+/// `notched check` opens an app, so these cases never reach the launch: help, and a flag refused before the app is
+/// looked for.
+@Suite struct CheckCommandTests {
+  @Test func isListedUnderEverydayWithItsOptions() throws {
+    let root = try runCLI(["--help"]).stdout
+    let everyday = try #require(root.range(of: "EVERYDAY SUBCOMMANDS:"))
+    let design = try #require(root.range(of: "DESIGN SUBCOMMANDS:"))
+    let listed = try #require(root.range(of: "\n  check "))
+    #expect(everyday.upperBound < listed.lowerBound && listed.upperBound < design.lowerBound)
+    let help = try runCLI(["help", "check"]).stdout
+    for flag in ["--profile", "--profiles", "--checks", "--style"] { #expect(help.contains(flag), "\(flag)") }
+    #expect(help.contains("NotchFit.app") && help.contains("never changes a profile"))
+  }
+
+  #if os(macOS)
+    @Test func aStyleThatIsNeitherCrispNorGlowIsRefusedBeforeAnythingIsOpened() throws {
+      let r = try runCLI(["check", "--style", "soft"])
+      #expect(r.status == 2)
+      #expect(r.stderr.contains("--style is soft; use crisp or glow"))
+      let j = try JSONValue.parse(try runCLI(["check", "--style", "soft", "--json"]).stdout)
+      #expect(j["error"] == .string("usage"))
+    }
+
+    @Test func anUnknownOptionIsAUsageError() throws {
+      #expect(try runCLI(["check", "--nope"]).status == 2)
+    }
+  #endif
 }

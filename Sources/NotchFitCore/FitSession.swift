@@ -73,6 +73,10 @@ public struct FitSession: Equatable, Sendable {
   public private(set) var confirmingReplace = false
   /// Whether the dots blink (0.4 s on, 0.4 s off).
   public private(set) var blinking = false
+  /// The panel's corners as set so far; shared by a notch and a hole fit, and kept when the kind switches.
+  public private(set) var panelCorners: PanelCornerFit
+  /// The corner the panel-corner stage is on.
+  public private(set) var activeCorner = PanelCornerName.topLeft
 
   /// - Parameters:
   ///   - reported: the rectangle macOS reports, in panel px.
@@ -82,10 +86,13 @@ public struct FitSession: Equatable, Sendable {
   ///   - startedFromSeed: whether `start` is the fit the saved seed describes.
   ///   - hole: the hole fit to start from; by default a circle sized from the reported depth.
   ///   - replacesHoleFile: whether a hole file for this display is already saved.
+  ///   - panelCorners: the corners to start from, such as a saved seed's; by default none is set.
   public init(
     reported: Rect<PanelPixels>, start: HandFit, replacesSeed: Bool, seedUnread: Bool = false,
-    startedFromSeed: Bool = false, hole: HoleFit? = nil, replacesHoleFile: Bool = false
+    startedFromSeed: Bool = false, hole: HoleFit? = nil, replacesHoleFile: Bool = false,
+    panelCorners: PanelCornerFit? = nil
   ) {
+    self.panelCorners = panelCorners ?? PanelCornerFit(panelWidth: start.panelWidth, panelHeight: start.panelHeight)
     self.seedUnread = seedUnread
     self.startedFromSeed = startedFromSeed
     self.reported = reported
@@ -105,6 +112,7 @@ public struct FitSession: Equatable, Sendable {
 
   /// Follows the pointer: the target changes to the zone under it, nothing else.
   public mutating func hover(at point: Point<PanelPixels>) {
+    if stage == .panelCorner { return }
     if kind == .hole {
       if let t = hole.target(at: point, stage: stage) { holeTarget = t }
       return
@@ -116,6 +124,7 @@ public struct FitSession: Equatable, Sendable {
 
   /// A drag with the button held: sets the value the zone under the pointer owns.
   public mutating func drag(to point: Point<PanelPixels>) {
+    if stage == .panelCorner { return }
     if kind == .hole {
       guard let t = hole.target(at: point, stage: stage) else { return }
       holeTarget = t
@@ -175,6 +184,7 @@ public struct FitSession: Equatable, Sendable {
   }
 
   private mutating func lock() -> FitEvent {
+    if stage == .panelCorner { return lockCorner() }
     if kind == .hole { return lockHole() }
     switch stage {
     case .box:
@@ -184,7 +194,7 @@ public struct FitSession: Equatable, Sendable {
       stage = .shoulders
       target = .shoulder
     case .shoulders:
-      stage = .review
+      enterPanelCorners()
     case .review:
       if replacesSeed && !confirmingReplace {
         confirmingReplace = true
@@ -193,13 +203,14 @@ public struct FitSession: Equatable, Sendable {
       }
     case .detail:
       stage = .review
-    case .place, .size:
+    case .place, .size, .panelCorner:
       break
     }
     return .none
   }
 
   private mutating func goBack() {
+    if stage == .panelCorner { return goBackCorner() }
     if kind == .hole { return goBackHole() }
     switch stage {
     case .box:
@@ -212,18 +223,60 @@ public struct FitSession: Equatable, Sendable {
       stage = .corners
       target = fit.circular ? .cornerRadius : .cornerX
     case .review:
-      stage = .shoulders
-      target = .shoulder
+      backToCorners()
     case .detail:
       stage = .review
-    case .place, .size:
+    case .place, .size, .panelCorner:
       break
     }
+  }
+
+  // MARK: panel corners
+
+  private mutating func enterPanelCorners() {
+    stage = .panelCorner
+    activeCorner = .topLeft
+  }
+
+  /// Return: the next corner, and the review after the last.
+  private mutating func lockCorner() -> FitEvent {
+    if let next = activeCorner.next {
+      activeCorner = next
+    } else {
+      stage = .review
+    }
+    return .none
+  }
+
+  /// Backspace: the corner before, and the cut-out's last stage before the first.
+  private mutating func goBackCorner() {
+    if let previous = activeCorner.previous {
+      activeCorner = previous
+    } else if kind == .hole {
+      stage = .size
+      holeTarget = .edge(.right)
+    } else {
+      stage = .shoulders
+      target = .shoulder
+    }
+  }
+
+  /// Backspace in the review: the last corner.
+  private mutating func backToCorners() {
+    stage = .panelCorner
+    activeCorner = .bottomLeft
+  }
+
+  /// A key in the panel-corner stage: right and down grow the active corner's radius, left and up shrink it; a corner
+  /// that shrinks below 1 px is skipped. The pointer is not used here: the corners lie far from the window.
+  private mutating func moveCorner(sign: Double, by step: Double) {
+    panelCorners.adjust(activeCorner, by: sign * step)
   }
 
   private mutating func move(_ key: FitKey, by step: Double) {
     let sign: Double = (key == .left || key == .up) ? -1 : 1
     let horizontal = key == .left || key == .right
+    if stage == .panelCorner { return moveCorner(sign: sign, by: step) }
     if kind == .hole { return moveHole(sign: sign, horizontal: horizontal, by: step) }
     if fit.sides == .apart, moveApart(sign: sign, horizontal: horizontal, by: step) { return }
     switch stage {
@@ -256,7 +309,7 @@ public struct FitSession: Equatable, Sendable {
     case .detail:
       target = .squareness
       fit.setExponent(fit.exponent + sign * (step == 1 ? 0.1 : 0.5))
-    case .place, .size:
+    case .place, .size, .panelCorner:
       break
     }
   }
@@ -287,7 +340,7 @@ public struct FitSession: Equatable, Sendable {
       guard horizontal else { return true }
       target = .shoulder
       fit.setShoulder(own.shoulder + sign * step, side: side)
-    case .review, .detail, .place, .size:
+    case .review, .detail, .place, .size, .panelCorner:
       return false
     }
     return true
@@ -295,6 +348,7 @@ public struct FitSession: Equatable, Sendable {
 
   /// The marks for the value the next key moves: both mirrored places, or the focused side's alone.
   public var marks: [TargetMark] {
+    if stage == .panelCorner { return [] }
     if kind == .hole { return hole.marks(for: holeTarget) }
     return fit.sides == .apart ? fit.marks(for: target, side: side) : fit.marks(for: target)
   }
@@ -314,7 +368,7 @@ public struct FitSession: Equatable, Sendable {
       stage = .size
       holeTarget = .edge(.right)
     case .size:
-      stage = .review
+      enterPanelCorners()
     case .review:
       if replacesHoleFile && !confirmingReplace {
         confirmingReplace = true
@@ -335,6 +389,8 @@ public struct FitSession: Equatable, Sendable {
     case .size:
       stage = .place
       holeTarget = .move
+    case .review:
+      backToCorners()
     default:
       stage = .size
       holeTarget = .edge(.right)
@@ -362,9 +418,11 @@ public struct FitSession: Equatable, Sendable {
   /// The profile of what is being fitted: a notch seed, or a hole file's.
   public func profile(key: ProfileKey, fingerprint: Fingerprint, date: String, contributor: String) throws -> Profile {
     if kind == .hole {
-      return try hole.profile(key: key, fingerprint: fingerprint, date: date, contributor: contributor)
+      return try hole.profile(
+        key: key, fingerprint: fingerprint, date: date, contributor: contributor, corners: panelCorners)
     }
-    return try fit.profile(key: key, fingerprint: fingerprint, date: date, contributor: contributor)
+    return try fit.profile(
+      key: key, fingerprint: fingerprint, date: date, contributor: contributor, corners: panelCorners)
   }
 
   /// The picture over the panel for what is being fitted.

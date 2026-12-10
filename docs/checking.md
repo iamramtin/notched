@@ -127,9 +127,44 @@ Both ring pictures are simulated from the synthetic test profile, captioned `see
 
 ![Simulated: NotchHalo's ring round the same housing's lower part, drawn from an outline moved 4 px to the left, with a wider gap on the left and a narrower one on the right, under the caption seed · hand fit](images/halo-uneven.png)
 
+## Corner stage
+
+The Panel stage of NotchFit sets the four outer corners of the screen against the bezel, after the notch's stages and before Review. Each corner is one circular arc, and its dots are the visible pixels just inside it. Press → or ↓ to grow a corner's radius and ← or ↑ to shrink it, then Return for the next corner:
+
+| Seen | Means |
+|---|---|
+| A dot is hidden behind the bezel | The arc is too small there: the corner is more rounded than the arc |
+| Grey, or nothing lit, between the dots and the bezel | The arc is too large: the corner is squarer than the arc |
+| Dots touch the bezel all the way round the corner | The radius fits |
+
+A corner left alone, or shrunk to 0 px, is skipped, and the seed states it as not measured. A seed with at least one corner set is schema 0.5 and lists its corners; a seed with none is as it was. The stage runs on a Mac with a notch and, as the hole fit does, is tested on synthetic shapes only until it has been checked on a real display: [Check a profile](check-a-profile.md) judges its result like any other segment.
+
+![NotchFit's HUD card in the Panel stage, with the top left corner's radius, the four corners' states, and the keys that change them](images/notchfit-panel-corner.png)
+
+## Edge check
+
+The edge check draws a profile over the whole screen, so the notch, the shoulders, the panel's edges, and its corners can be judged at once. From the repository root, with NotchFit built:
+
+```sh
+notched check
+```
+
+NotchFit opens in check mode on the built-in display at its default size, and draws the most trusted profile for the display: a published one, or a seed in the seeds folder. `--profile` names a file or an id, `--profiles` a folder of profiles, `--checks` the folder a record is saved in, and `--style glow` draws the soft edge. The same options go to the app directly: `open apps/NotchFit/build/NotchFit.app --args --check --style glow`. Quit a NotchFit that is already open first: `open` hands the options to a running copy, which ignores them.
+
+The line is one pixel wide on the last visible pixel of the panel's edges, corners, and cut-out, white on black, with the profile's id, status, and digest on the screen. [Check a profile](check-a-profile.md) says what each look means. Press Return, then mark each segment: F fits, N does not fit (then G, H, D, or S for a gap, hidden, doubled, or step misfit, or Return for none), space to skip, Backspace to go back. Return in the summary saves a record in `~/Library/Application Support/Notched/checks`, or in the `--checks` folder.
+
+| Seen | Means |
+|---|---|
+| A card names the display mode and offers Displays settings | A scaled mode: the check is refused, because a one-pixel line across two panel pixels cannot be judged. Choose the default size |
+| A card says no profile matches this display | None is published or in the seeds folder for it. Fit one first; nothing is drawn as a profile |
+| A dashed corner with a label | The profile does not measure that corner: it is drawn square, and no verdict is asked for it |
+| The screen says glow, not for judging | A soft edge cannot be read to the pixel: nothing can be marked, and nothing is saved |
+
+The edge check has not been run on a real display. The hardware checks that remain are listed in [CONTRIBUTING.md](../CONTRIBUTING.md#edge-check-and-corner-stage).
+
 ## What these checks cannot show
 
-The screen's corners are not part of a profile, so neither check says anything about them. A visual check is not a measurement: it never changes a profile's status, and a seed stays a seed however well the dots sit. [Measuring](measuring.md) covers what raises a status.
+NotchFit's dots and NotchHalo's ring judge the notch, or the hole, and say nothing about the screen's corners or edges. The corner stage and the edge check do. A visual check is not a measurement: it never changes a profile's status, and a seed stays a seed however well the dots sit. [Measuring](measuring.md) covers what raises a status.
 
 ## On a Mac with no profile yet
 
@@ -139,12 +174,13 @@ NotchFit makes the first seed. Unlike the check above, this walkthrough saves in
 open apps/NotchFit/build/NotchFit.app
 ```
 
-NotchFit asks once for a handle, which it remembers in its preferences, the domain `com.iamramtin.notched.fit` (Notched Measure keeps its own, `com.iamramtin.notched.measure`); `--args --handle NAME` sets it without asking. To see or forget the remembered handle: `defaults read com.iamramtin.notched.fit handle`, then `defaults delete com.iamramtin.notched.fit handle`. Fit in four stages ([Measuring](measuring.md#the-seed) names them all, including the optional Detail stage opened from Review):
+NotchFit asks once for a handle, which it remembers in its preferences, the domain `com.iamramtin.notched.fit` (Notched Measure keeps its own, `com.iamramtin.notched.measure`); `--args --handle NAME` sets it without asking. To see or forget the remembered handle: `defaults read com.iamramtin.notched.fit handle`, then `defaults delete com.iamramtin.notched.fit handle`. Fit in five stages ([Measuring](measuring.md#the-seed) names them all, including the optional Detail stage opened from Review):
 
 1. **Box.** Press ← until the dots touch the housing on both sides, and ↓ or ↑ for the depth, then Return.
 2. **Corners.** Press → or ↑ ↓ until the dots follow the housing round each corner, then Return.
 3. **Shoulders.** Press → from 0 px until the dots follow the housing where it meets the top edge, then Return.
-4. **Review.** Read the values, the file, and `seed`, then Return to save.
+4. **Panel.** The panel's four outer corners, one after another: → or ↓ grows a corner's radius until the dots follow the bezel, Return takes the next corner, and a corner left alone is skipped ([Corner stage](#corner-stage)).
+5. **Review.** Read the values, the file, and `seed`, then Return to save.
 
    ![Simulated: NotchFit's review card on a Mac17,2 test display, listing centre, width, depth, corners, shoulders, the file it saves to in the default seeds folder, and the status seed. With `--seeds`, the card names that folder instead](images/notchfit-review.png)
 

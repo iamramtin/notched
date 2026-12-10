@@ -1,4 +1,4 @@
-# Check a profile on your Mac
+# Check a profile on this Mac
 
 For anyone who wants to know whether a profile's outline fits this Mac's real screen. The check draws the profile over the whole screen, a person judges each segment, and the verdicts are saved as a record. A check is an opinion, never a measurement: it never changes a profile's status.
 
@@ -6,7 +6,9 @@ For anyone who wants to know whether a profile's outline fits this Mac's real sc
 notched check
 ```
 
-The command opens NotchFit's check mode on the built-in display. NotchFit.app must be built first ([`checking.md`](checking.md#build-notchfit)), with the display conditions of that page: default size, True Tone off, automatic brightness off.
+The command opens NotchFit's check mode on the built-in display, with `open -a NotchFit.app --args --check`. NotchFit.app must be built first ([`checking.md`](checking.md#build-notchfit)), with the display conditions of that page: default size, True Tone off, automatic brightness off. Without it the command exits 1 and prints the build command. The options are passed through: `--profile` (a file or an id), `--profiles` (a folder of profiles), `--checks` (the folder a record is saved in), and `--style crisp` or `glow`.
+
+The profile is the most trusted one for the built-in display among the published profiles, the seeds folder, and `--profiles`; a seed made with NotchFit, corners included, is drawn like any other. When none matches the display, a card says so and nothing is drawn as a profile.
 
 ## What is drawn
 
@@ -15,9 +17,9 @@ A one-pixel line on the last visible pixels of the whole screen: the panel's edg
 The screen names the profile's id, its status, and its digest, so a record is tied to the exact profile drawn.
 
 - **Crisp** is for judging: a hairline, one pixel wide.
-- **Glow** is for showing and not for judging: a soft edge that cannot be read to the pixel. A glow check marks no segment.
+- **Glow** is for showing and not for judging: a soft edge that cannot be read to the pixel. The screen says so, and a glow check marks no segment and saves no record.
 - **Unmeasured corners** are drawn dashed and named. A dashed corner is the display's, not the profile's, and a verdict on it says nothing about the profile.
-- **Scaled display modes** are refused, or drawn with a warning that names the mode. A one-pixel line across two panel pixels cannot be judged. Set the default size in System Settings > Displays.
+- **Scaled display modes** are refused: a card names the mode and offers Displays settings, and no line is drawn. A one-pixel line across two panel pixels cannot be judged. Set the default size in System Settings > Displays.
 
 ## What fitting looks like
 
@@ -39,21 +41,23 @@ The screen names the profile's id, its status, and its digest, so a record is ti
 
 ![Simulated: a gap, with a strip of unlit pixels between the line and the housing](images/check-gap.png)
 
+![Simulated: a hidden line, the line missing along the side and the bottom of the cut-out because it lies under the housing](images/check-hidden.png)
+
 ![Simulated: a doubled line, two half-bright parallel lines where one bright line should be](images/check-doubled.png)
 
 ![Simulated: a step, the line jumping sideways where the cut-out meets the top edge](images/check-step.png)
 
-The pictures are simulated, not photographs.
+The pictures are simulated, not photographs: each is the edge line of a synthetic profile over a simulated housing, cropped round the notch's lower left corner and enlarged six times, and no display stands behind them.
 
 ## Marking and saving
 
-Each segment is marked fits or does not fit, and a segment that does not fit also gets one misfit from the table:
+Press Return to start. Each segment is marked in turn, in gold on the screen: F for fits, or N for does not fit, then one misfit from the table (G gap, H hidden, D doubled, S step) or Return to name none. Space skips a segment, and Backspace goes one step back. The segments are:
 
 - the top edge
 - each shoulder
 - each side of the cut-out, and its bottom
-- each corner
+- each corner the profile measures
 
-A segment not looked at stays not checked. The corner hand fit is a stage in NotchFit ([`measuring.md`](measuring.md#the-seed)); the check judges its result like any other segment.
+A corner the profile does not measure is not offered. A segment skipped stays not checked. A summary lists every mark before Return saves the record; Esc asks, and a second Esc closes with nothing saved. The corner hand fit is a stage in NotchFit ([`measuring.md`](measuring.md#the-seed), [`checking.md`](checking.md#corner-stage)); the check judges its result like any other segment.
 
-The verdicts are saved as a visual-check record beside the profile, in the `checks` folder next to `seeds`, named `<profile-id>.<date>.<handle>.check.json`. The record holds the display, the mode, the OS build, the handle, the date, the style, and the profile's id and digest. Its schema is [`schema/visual-check.schema.json`](../schema/visual-check.schema.json), and [`definition.md`](definition.md#visual-check) lists each field. A record never changes a profile's status: a seed stays a seed however well the line sits. [Measuring](measuring.md) covers what raises a status.
+The verdicts are saved as a visual-check record beside the profile, in the `checks` folder next to `seeds` (`~/Library/Application Support/Notched/checks`, or the `--checks` folder), named `<profile-id>.<date>.<handle>.check.json`. A record of the same name made earlier is kept as `.previous.json`. The record holds the display, the mode, the OS build, the handle, the date, the style, and the profile's id and digest. Its schema is [`schema/visual-check.schema.json`](../schema/visual-check.schema.json), and [`definition.md`](definition.md#visual-check) lists each field. A record never changes a profile's status: a seed stays a seed however well the line sits. [Measuring](measuring.md) covers what raises a status.

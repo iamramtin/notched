@@ -34,6 +34,8 @@ final class FitWindowController {
   let displayID: UInt32
   let window: OverlayWindow
   private let canvas: CanvasView
+  /// The corner stage's dots, over the whole panel.
+  private let corners: CornerOverlay
   private var blinkTimer: Timer?
   private var buttonDown = false
   private var cursorParked = false
@@ -47,6 +49,7 @@ final class FitWindowController {
     displayID = display.displayID
     layout = FitLayout(geometry: display.geometry)
     canvas = CanvasView(layout: layout)
+    corners = CornerOverlay(display: display)
     window = OverlayWindow(contentRect: layout.frame, styleMask: .borderless, backing: .buffered, defer: false)
     window.controller = self
     window.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
@@ -97,12 +100,16 @@ final class FitWindowController {
     blinkTimer?.invalidate()
     if cursorParked { NSCursor.unhide() }
     cursorParked = false
+    corners.close()
     window.orderOut(nil)
   }
 
   func redraw() {
     let s = model.session
     canvas.update(session: s, dotsVisible: model.dotsVisible || !s.blinking)
+    corners.update(
+      corners: s.panelCorners, active: s.activeCorner, visible: s.stage == .panelCorner,
+      dotsVisible: model.dotsVisible || !s.blinking)
     if s.blinking, blinkTimer == nil {
       blinkTimer = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: true) { [weak self] _ in
         MainActor.assumeIsolated { self?.model.dotsVisible.toggle() }

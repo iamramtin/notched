@@ -71,7 +71,7 @@ public let visualCheckSchemaText = #"""
             "properties": {
               "segment": { "$ref": "#/$defs/segmentName" },
               "result": { "const": "does-not-fit" },
-              "misfit": { "enum": ["gap", "doubled", "step"] }
+              "misfit": { "enum": ["gap", "hidden", "doubled", "step"] }
             }
           }
         ]

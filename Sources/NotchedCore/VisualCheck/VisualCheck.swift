@@ -33,9 +33,11 @@ public enum VisualCheckResult: String, Sendable, CaseIterable {
 
 /// How an edge that does not fit misses.
 public enum VisualCheckMisfit: String, Sendable, CaseIterable {
-  /// The drawn edge and the housing leave a gap.
+  /// Unlit visible pixels lie between the drawn edge and the housing: the profile hides too much.
   case gap
-  /// The housing's edge shows beside the drawn one.
+  /// The line is missing or partly under the housing: the profile hides too little.
+  case hidden
+  /// Two half-bright lines lie side by side: the profile's edge sits between pixels.
   case doubled
   /// The drawn edge jumps along the housing.
   case step

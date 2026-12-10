@@ -133,6 +133,20 @@ Build it signed (see [Signing the apps](#signing-the-apps)), then on the built-i
 | External display | Make an external display main | The outline and HUD open on the built-in display only |
 | Full screen | Run it with an app in full screen | The outline stays over the notch, the pointer is hidden, and a drag shows it |
 
+### Edge check and corner stage
+
+Build NotchFit signed (see [Signing the apps](#signing-the-apps)), then on the built-in display at its default size, with True Tone off, on a Mac17,2 (a published profile) and on a Mac15,13 (none). [`docs/check-a-profile.md`](docs/check-a-profile.md) describes the screen.
+
+| Check | How | Expected |
+| --- | --- | --- |
+| Check opens on the built-in display | `notched check` on a Mac17,2 | NotchFit opens in check mode; the screen names the profile's id, status, and digest |
+| One-pixel line round the screen | Mac17,2, crisp style | A one-pixel line on the last visible pixels of the panel's edges, corners, and cut-out; the corners the profile does not measure are dashed and named |
+| Glow is not judged | Switch to glow | A soft edge; no segment can be marked |
+| A scaled mode | Choose another size in System Settings > Displays, then `notched check` | Refused, or drawn with a warning that names the mode |
+| Marking and the record | Mark every segment fits, or does not fit with a misfit, then save | `<profile-id>.<date>.<handle>.check.json` in the `checks` folder; `notched validate` accepts it; the profile's status is unchanged |
+| No profile | `notched check` on a Mac15,13 | No outline is drawn as a profile; the screen or the command says no profile matches |
+| Corner stage | Mac17,2 and Mac15,13: in NotchFit, Return through Box, then the corner stage | The dots follow each panel corner in turn; the saved seed lists the corners; the check line then follows them |
+
 ### Design geometry
 
 | Check | How | Expected |

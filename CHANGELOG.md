@@ -14,6 +14,8 @@ Notched is 0.x: a minor release may break callers, and each break is listed unde
 
 - **Visual-check record.** `visual-check-1` (`schema/visual-check.schema.json`): what one person saw when a profile's outline was drawn over the display, per segment (fits, does not fit, not checked, with a gap, doubled, or step misfit), with its own digest. A record never changes a profile. A `glow` record is not for judging and is refused if it marks a segment (`glow-not-for-judging`). `VisualCheck`, `validateVisualCheck`, and `VisualCheckFolder` in `NotchedCore`; vectors in `vectors/visual-check-1/`.
 
+- **Edge line.** `NotchFitCore` renders the one-pixel line a visual check draws on the last visible pixels of the display (`edgeLine`): the panel, less its corners and the cut-out, minus the same eroded by 1 px, by exact area, with the outline's named segments, corners the profile does not measure flagged, a `glow` style that is not for judging (`edgeLineGlow`), a refusal naming a scaled mode (`edgeLineModeProblem`), and a header of profile id, status and digest. Vectors in `vectors/edge-line-1`. See [`docs/definition.md`](docs/definition.md#edge-line).
+
 - **Documentation.** A DocC catalog for `Notched`, and `.spi.yml` so the Swift Package Index builds it.
 
 ### Deprecated

@@ -55,7 +55,7 @@ struct CheckCard: View {
         Text("Look at the line, all the way round.").font(.system(size: 13, weight: .semibold))
         bullets([
           "One continuous line, with no break.", "No unlit pixels between the line and the housing.",
-          "One bright line, not two dim ones side by side.", "No step where the cut-out meets the top edge.",
+          "No second line with a dark row between it and the first.", "No step where the cut-out meets the top edge.",
         ])
         if !model.labels.isEmpty {
           Text("A dashed corner is not measured by this profile and is not judged.").font(.system(size: 11))

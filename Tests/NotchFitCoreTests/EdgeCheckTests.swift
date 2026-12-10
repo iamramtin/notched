@@ -48,10 +48,13 @@ private let mode = VisualCheck.Mode(framebufferWidth: 3024, framebufferHeight: 1
     var measured = seed
     measured.status = .measured
     measured.id = "other"
-    #expect(try chooseCheckProfile(for: seed.key, reference: nil, folders: [], published: [seed])?.id == seed.id)
+    #expect(
+      try chooseCheckProfile(for: seed.key, displayHasNotch: true, reference: nil, folders: [], published: [seed])?.id
+        == seed.id)
     let other = ProfileKey(
       modelIdentifier: "Mac1,1", panelWidth: 1, panelHeight: 1, displayVendor: 1, displayProduct: 1)
-    #expect(try chooseCheckProfile(for: other, reference: nil, folders: [], published: [seed]) == nil)
+    #expect(
+      try chooseCheckProfile(for: other, displayHasNotch: true, reference: nil, folders: [], published: [seed]) == nil)
   }
 
   @Test func aFolderOfSeedsIsReadAndItsProfileIsPreferredToAPublishedOneOfTheSameStatus() throws {
@@ -61,22 +64,60 @@ private let mode = VisualCheck.Mode(framebufferWidth: 3024, framebufferHeight: 1
     mine = try mine.sealed()
     let dir = try folder(with: [mine])
     defer { try? FileManager.default.removeItem(atPath: dir) }
-    let chosen = try chooseCheckProfile(for: seed.key, reference: nil, folders: [dir], published: [seed])
+    let chosen = try chooseCheckProfile(
+      for: seed.key, displayHasNotch: true, reference: nil, folders: [dir], published: [seed])
     #expect(chosen?.id == "my-seed")
+  }
+
+  @Test func theHoleAndPreviousFilesOfTheSeedsFolderAreNotDrawnOnANotchDisplay() throws {
+    let seed = try profile("profile-synthetic-seed.json")
+    var notch = seed
+    notch.id = "notch-seed"
+    notch = try notch.sealed()
+    var previous = seed
+    previous.id = "notch-previous"
+    previous = try previous.sealed()
+    var hole = try profile("schema-0.4/profile-synthetic-hole.json")
+    hole.key = seed.key
+    hole.id = "hole-seed"
+    hole = try hole.sealed()
+    // the same status and date throughout: the file names alone order them, and `.hole.json` sorts before `.json`
+    #expect(hole.status == notch.status && hole.measurements.map(\.date) == notch.measurements.map(\.date))
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("check-" + UUID().uuidString)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    for (name, p) in [("K.json", notch), ("K.hole.json", hole), ("K.previous.json", previous)] {
+      try Data(try p.fileBytes()).write(to: dir.appendingPathComponent(name))
+    }
+    let onNotch = try chooseCheckProfile(
+      for: seed.key, displayHasNotch: true, reference: nil, folders: [dir.path], published: [])
+    #expect(onNotch?.id == "notch-seed")
+    let onHole = try chooseCheckProfile(
+      for: seed.key, displayHasNotch: false, reference: nil, folders: [dir.path], published: [])
+    #expect(onHole?.id == "hole-seed")
+    try FileManager.default.removeItem(at: dir.appendingPathComponent("K.json"))
+    let withoutSeed = try chooseCheckProfile(
+      for: seed.key, displayHasNotch: true, reference: nil, folders: [dir.path], published: [])
+    #expect(withoutSeed == nil, "a previous copy is never chosen")
   }
 
   @Test func aReferenceIsAFileOrAnIdAndMustBeForThisDisplay() throws {
     let seed = try profile("profile-synthetic-seed.json")
     let path = packageRoot.appendingPathComponent("vectors/profile-synthetic-seed.json").path
-    #expect(try chooseCheckProfile(for: seed.key, reference: path, folders: [], published: [])?.id == seed.id)
-    #expect(try chooseCheckProfile(for: seed.key, reference: seed.id, folders: [], published: [seed])?.id == seed.id)
+    #expect(
+      try chooseCheckProfile(for: seed.key, displayHasNotch: true, reference: path, folders: [], published: [])?.id
+        == seed.id)
+    #expect(
+      try chooseCheckProfile(for: seed.key, displayHasNotch: true, reference: seed.id, folders: [], published: [seed])?
+        .id == seed.id)
     #expect(throws: NotchedError.self) {
-      try chooseCheckProfile(for: seed.key, reference: "no-such-profile", folders: [], published: [seed])
+      try chooseCheckProfile(
+        for: seed.key, displayHasNotch: true, reference: "no-such-profile", folders: [], published: [seed])
     }
     let other = ProfileKey(
       modelIdentifier: "Mac1,1", panelWidth: 1, panelHeight: 1, displayVendor: 1, displayProduct: 1)
     do {
-      _ = try chooseCheckProfile(for: other, reference: seed.id, folders: [], published: [seed])
+      _ = try chooseCheckProfile(for: other, displayHasNotch: true, reference: seed.id, folders: [], published: [seed])
       Issue.record("a profile for another display was accepted")
     } catch let e as NotchedError {
       #expect(e.code == .profile && e.message.contains("this display is Mac1,1"))
@@ -96,10 +137,10 @@ private let mode = VisualCheck.Mode(framebufferWidth: 3024, framebufferHeight: 1
     for corner in withCorners.unmeasuredCorners { #expect(!names.contains(corner.segmentName)) }
   }
 
-  @Test func aHoleHasNoShouldersSidesOrBottom() throws {
+  @Test func aHoleHasItsRingAndNoShouldersSidesOrBottom() throws {
     let (_, hole) = try image("schema-0.4/profile-synthetic-hole.json")
     let names = checkSegments(of: hole)
-    #expect(names == [.topEdge])
+    #expect(names == [.topEdge, .cutoutRing])
   }
 }
 

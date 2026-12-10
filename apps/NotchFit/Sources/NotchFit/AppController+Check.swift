@@ -19,13 +19,18 @@ extension AppController {
     guard let display = activeDisplayFacts().first(where: \.isBuiltIn) else {
       return show(.checkNoBuiltInDisplay)
     }
+    // a record names the OS build, and a build that cannot be read has no honest stand-in
+    guard let build = try? ReportedGeometry.builtIn().os.build, !build.isEmpty else {
+      return show(.checkNoOSBuild)
+    }
     let profile: Profile
     do {
       var folders = options.profiles.map { [expand($0)] } ?? []
       folders.append(seedsFolder(options).path)
       guard
         let chosen = try chooseCheckProfile(
-          for: display.key, reference: options.profile, folders: folders, published: BundledProfiles.all)
+          for: display.key, displayHasNotch: display.fingerprint.reportedNotch != nil, reference: options.profile,
+          folders: folders, published: BundledProfiles.all)
       else { return show(.checkNoProfile(display.key)) }
       profile = chosen
     } catch let error as NotchedError {
@@ -51,7 +56,6 @@ extension AppController {
       }
       handle = resolved
     }
-    let build = (try? ReportedGeometry.builtIn().os.build) ?? "unknown"
     let checks = checksFolder(options)
     let g = display.geometry
     let model = CheckModel(

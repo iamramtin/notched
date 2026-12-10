@@ -317,7 +317,7 @@ private func components(_ image: EdgeLineImage, atLeast level: UInt8 = 1) -> Int
     #expect(cutout[0].name == .cutoutSideLeft && cutout[2].name == .cutoutSideRight)
     for (a, b) in zip(cutout, cutout.dropFirst()) { #expect(a.range.upperBound == b.range.lowerBound) }
     let hole = try crisp("schema-0.4/profile-synthetic-hole.json")
-    #expect(hole.segments.last?.label == "hole" && hole.segments.last?.name == nil)
+    #expect(hole.segments.last?.label == "hole" && hole.segments.last?.name == .cutoutRing)
     #expect(hole.loops.count == 2)
   }
 
@@ -377,6 +377,21 @@ private func components(_ image: EdgeLineImage, atLeast level: UInt8 = 1) -> Int
     let listed = try edgeLine(profile, mode: native(profile))
     #expect(listed.value(x: 1500, y: 64) == 102)
     #expect(listed.value(x: 1501, y: 64) == 255)
+  }
+
+  @Test func lineStaysOnePixelThickAtListedPixels() throws {
+    // a listed cut-out coverage moves the edge within the pixel; the line across the edge keeps a sum of one
+    for value in [0.3, 0.6, 0.9] {
+      var profile = try loadProfile("profile-synthetic-seed.json")
+      profile.coverage = (1450...1550).map { CoveragePixel(x: $0, y: 64, value: value, sigma: 0.05) }
+      profile = try profile.sealed()
+      let image = try edgeLine(profile, mode: native(profile))
+      for x in stride(from: 1460, to: 1540, by: 7) {
+        #expect(abs(sum(image, x: x..<x + 1, y: 56..<76) - 1) < 0.01, "value \(value), column \(x)")
+      }
+      #expect(abs(Int(image.value(x: 1500, y: 64)) - Int(((1 - value) * 255).rounded())) <= 1)
+      #expect(abs(Int(image.value(x: 1500, y: 65)) - Int((value * 255).rounded())) <= 1)
+    }
   }
 
   @Test func refusesAProfileWhoseDigestIsWrong() throws {

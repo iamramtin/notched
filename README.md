@@ -17,10 +17,11 @@ The real outline of a MacBook's notch, in pixels, with a stated error. macOS rep
 git clone https://github.com/iamramtin/notched && cd notched
 swift build -c release
 .build/release/notched doctor
+# the edge check, once NotchFit is built (see below)
 .build/release/notched check
 ```
 
-`doctor` names this Mac, its profile, what that profile is good for, and the next step; it exits 4 when no profile matches. `check` ends the quick start: it opens NotchFit's edge check, which draws the profile's outline as a one-pixel line over the whole screen for a person to judge, once NotchFit is built ([Check a profile](docs/check-a-profile.md)). Requires macOS 13 and Swift 6.0 (Xcode 16 or its Command Line Tools). [Install](docs/install.md) puts `notched` on the `PATH` or uses the release archive.
+`doctor` names this Mac, its profile, what that profile is good for, and the next step; it exits 4 when no profile matches. `check` ends the quick start: it opens NotchFit's edge check, which draws the profile's outline as a one-pixel line over the whole screen for a person to judge ([Check a profile](docs/check-a-profile.md)). It needs NotchFit built first, which a fresh clone does not have: without it `check` exits 1 and prints the build command. [Build NotchFit](docs/checking.md#build-notchfit) signs the app with a code-signing identity, named by `NOTCHED_SIGN_IDENTITY`, and the page says how to make one. Requires macOS 13 and Swift 6.0 (Xcode 16 or its Command Line Tools). [Install](docs/install.md) puts `notched` on the `PATH` or uses the release archive.
 
 ## In a Swift app
 

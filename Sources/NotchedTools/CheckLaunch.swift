@@ -7,7 +7,8 @@ import NotchedCore
 public struct CheckLaunch: Equatable, Sendable {
   /// `/usr/bin/open`.
   public let executable: String
-  /// `-a APP --args --check ...`: the app is opened by path, and the rest is the app's own arguments.
+  /// `-n -a APP --args --check ...`: a new copy of the app is opened by path, so a NotchFit that is already running
+  /// still gets the arguments, and the rest is the app's own arguments.
   public let arguments: [String]
 
   /// The command as typed, for an error or a dry run.
@@ -106,7 +107,7 @@ public enum CheckLauncher {
   /// - Throws: a `usage` error when the style is neither `crisp` nor `glow`.
   public static func launch(app: String, request: CheckRequest) throws -> CheckLaunch {
     try checkStyle(request.style)
-    var args = ["-a", app, "--args", "--check"]
+    var args = ["-n", "-a", app, "--args", "--check"]
     if let profile = request.profile { args += ["--profile", profile] }
     if let profiles = request.profiles { args += ["--profiles", profiles] }
     if let checks = request.checks { args += ["--checks", checks] }

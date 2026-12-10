@@ -181,11 +181,16 @@ private func changed(_ profile: Profile, _ change: (ContourVertex) -> ContourVer
 private let checkWindow = PixelRect(x: 1300, y: 0, width: 100, height: 80)
 private let checkScale = 6
 
-/// The edge line of `profile` drawn as the app draws it, over the simulated `housing`, which hides the panel's pixels
-/// behind it, cropped to `checkWindow` and scaled by `checkScale` with no smoothing.
-private func checkPicture(housing: HandFit, profile: Profile) throws -> CGImage {
-  let line = try edgeLine(profile, mode: DisplayMode(width: 3024, height: 1964))
-  let rgba = edgeCheckPicture(line)
+/// The edge line of each of `profiles` drawn as the app draws it (the brightest where they overlap), over the
+/// simulated `housing`, which hides the panel's pixels behind it, cropped to `checkWindow` and scaled by `checkScale`
+/// with no smoothing.
+private func checkPicture(housing: HandFit, profiles: [Profile]) throws -> CGImage {
+  var rgba: [UInt8] = []
+  for profile in profiles {
+    let line = try edgeLine(profile, mode: DisplayMode(width: 3024, height: 1964))
+    let next = edgeCheckPicture(line)
+    rgba = rgba.isEmpty ? next : zip(rgba, next).map { max($0, $1) }
+  }
   let shape = housing.shape
   let w = checkWindow.width * checkScale
   let h = checkWindow.height * checkScale
@@ -208,8 +213,8 @@ private func checkPicture(housing: HandFit, profile: Profile) throws -> CGImage 
 
 extension DocImageTests {
   /// The check's pictures: the edge line of a profile over a simulated housing. One fits; the others are the profile
-  /// drawn too large (a gap), too small (the line hidden), half a pixel low (doubled), and with its side out of line
-  /// near the top (a step).
+  /// drawn too large (a gap), too small (the line hidden), two outlines of the notch 3 px apart (doubled: two separate
+  /// lines with unlit pixels between), and with its side out of line near the top (a step).
   @MainActor fileprivate func writeChecks() throws {
     let housing = checkHousing()
     func inflated(_ d: Double) throws -> Profile {
@@ -219,17 +224,21 @@ extension DocImageTests {
       return try checkProfile(f)
     }
     let exact = try checkProfile(housing)
-    let doubled = try changed(exact) { $0.y > 0.5 ? ContourVertex(x: $0.x, y: $0.y + 0.5, sigma: nil) : $0 }
+    let beside = try changed(exact) { v in
+      guard v.y > 0.5 else { return v }
+      return ContourVertex(x: v.x < 1512 ? v.x - 3 : v.x + 3, y: v.y, sigma: nil)
+    }
     let step = try changed(exact) { v in
       guard v.y > 0.5, v.y < 12 else { return v }
       return ContourVertex(x: v.x < 1512 ? v.x - 3 : v.x + 3, y: v.y, sigma: nil)
     }
     for (name, profile) in [
       ("check-fit.png", exact), ("check-gap.png", try inflated(3)), ("check-hidden.png", try inflated(-3)),
-      ("check-doubled.png", doubled), ("check-step.png", step),
+      ("check-step.png", step),
     ] {
-      try writeDocImage(try checkPicture(housing: housing, profile: profile), name)
+      try writeDocImage(try checkPicture(housing: housing, profiles: [profile]), name)
     }
+    try writeDocImage(try checkPicture(housing: housing, profiles: [exact, beside]), "check-doubled.png")
   }
 }
 

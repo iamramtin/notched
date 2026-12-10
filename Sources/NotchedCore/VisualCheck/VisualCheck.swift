@@ -19,6 +19,8 @@ public enum VisualCheckSegment: String, Sendable, CaseIterable {
   case cutoutSideLeft = "cutout-side-left"
   case cutoutSideRight = "cutout-side-right"
   case cutoutBottom = "cutout-bottom"
+  /// The ring round a hole cut-out.
+  case cutoutRing = "cutout-ring"
   case cornerTopLeft = "corner-top-left"
   case cornerTopRight = "corner-top-right"
   case cornerBottomRight = "corner-bottom-right"
@@ -37,7 +39,8 @@ public enum VisualCheckMisfit: String, Sendable, CaseIterable {
   case gap
   /// The line is missing or partly under the housing: the profile hides too little.
   case hidden
-  /// Two half-bright lines lie side by side: the profile's edge sits between pixels.
+  /// Two separate lines lie with a dark row between them: the profile's edge doubles back, or runs 2 px or more from
+  /// the housing in two places. Unequal brightness on two neighbouring rows at a fractional edge is a fit, not this.
   case doubled
   /// The drawn edge jumps along the housing.
   case step

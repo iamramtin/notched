@@ -88,24 +88,11 @@ final class AppController {
       show(.noNotch)
       return
     }
-    let reported = toPanel.apply(notchPoints)
-    let existing = existingSeed(display.key, in: seeds)
-    let started = HandFit.start(
-      panelWidth: display.key.panelWidth, panelHeight: display.key.panelHeight, reported: notchPoints,
-      scale: display.geometry.scale)
-    let reading = existing.map { HandFit.start(reading: $0) }
-    let start = reading?.fit ?? started
-    // a hole fit starts from the hole file saved before, if any; it never starts from, or replaces, the seed
-    let region = FitLayout(geometry: display.geometry).holeRegion
-    let holeStart = existingHoleSeed(display.key, in: seeds).flatMap { HoleFit.start(from: $0, within: region) }
-    let session = FitSession(
-      reported: reported, start: start, replacesSeed: seedFileExists(display.key, in: seeds),
-      seedUnread: reading?.unreadableApart ?? false, startedFromSeed: reading?.fit != nil,
-      hole: holeStart
-        ?? HoleFit.start(
-          panelWidth: display.key.panelWidth, panelHeight: display.key.panelHeight, reportedDepth: reported.maxY,
-          within: region),
-      replacesHoleFile: holeSeedFileExists(display.key, in: seeds))
+    let session = Self.fitSession(
+      display: display, notch: toPanel.apply(notchPoints), notchPoints: notchPoints,
+      existing: existingSeed(display.key, in: seeds), existingHole: existingHoleSeed(display.key, in: seeds),
+      seedFileExists: seedFileExists(display.key, in: seeds),
+      holeFileExists: holeSeedFileExists(display.key, in: seeds))
     let url = seedURL(display.key, in: seeds)
     let holeURL = holeSeedURL(display.key, in: seeds)
     let g = display.geometry
@@ -121,6 +108,30 @@ final class AppController {
     controller.onClose = { NSApp.terminate(nil) }
     fit = controller
     controller.show()
+  }
+
+  /// The fit's starting state: from the display's saved seed when there is one, its parameters and its corners, so a
+  /// refit keeps and shows the corners already fitted and saving keeps them; a hole fit from the saved hole file.
+  static func fitSession(
+    display: DisplayFacts, notch reported: Rect<PanelPixels>, notchPoints: Rect<DisplayPoints>, existing: Profile?,
+    existingHole: Profile?, seedFileExists: Bool, holeFileExists: Bool
+  ) -> FitSession {
+    let started = HandFit.start(
+      panelWidth: display.key.panelWidth, panelHeight: display.key.panelHeight, reported: notchPoints,
+      scale: display.geometry.scale)
+    let reading = existing.map { HandFit.start(reading: $0) }
+    let start = reading?.fit ?? started
+    // a hole fit starts from the hole file saved before, if any; it never starts from, or replaces, the seed
+    let region = FitLayout(geometry: display.geometry).holeRegion
+    let holeStart = existingHole.flatMap { HoleFit.start(from: $0, within: region) }
+    return FitSession(
+      reported: reported, start: start, replacesSeed: seedFileExists,
+      seedUnread: reading?.unreadableApart ?? false, startedFromSeed: reading?.fit != nil,
+      hole: holeStart
+        ?? HoleFit.start(
+          panelWidth: display.key.panelWidth, panelHeight: display.key.panelHeight, reportedDepth: reported.maxY,
+          within: region),
+      replacesHoleFile: holeFileExists, panelCorners: existing.map { PanelCornerFit.start(from: $0) })
   }
 
   private func save(_ session: FitSession, display: DisplayFacts, handle: String) {

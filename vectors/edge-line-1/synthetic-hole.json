@@ -1981,7 +1981,7 @@
     {"from": 2, "label": "bottom edge", "loop": 0, "name": null, "to": 3, "unmeasured": false},
     {"from": 3, "label": "corner-bottom-left", "loop": 0, "name": "corner-bottom-left", "to": 3, "unmeasured": true},
     {"from": 3, "label": "left edge", "loop": 0, "name": null, "to": 4, "unmeasured": false},
-    {"from": 5, "label": "hole", "loop": 1, "name": null, "to": 389, "unmeasured": false}
+    {"from": 5, "label": "hole", "loop": 1, "name": "cutout-ring", "to": 389, "unmeasured": false}
   ],
   "style": "crisp",
   "width": 3024

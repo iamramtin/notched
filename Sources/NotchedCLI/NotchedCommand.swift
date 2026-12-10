@@ -267,10 +267,15 @@ struct Show: ParsableCommand {
 struct Validate: ParsableCommand {
   static let configuration = CommandConfiguration(
     abstract:
-      "Check profiles, reported-geometry records, and model catalogues against their schemas and the semantic rules, the digest included."
+      "Check profiles, reported-geometry records, visual-check records, and model catalogues against their schemas and the semantic rules, the digest included."
   )
 
   @Argument(help: "Profile, record, or catalogue files.") var profiles: [String]
+  @Option(
+    name: .customLong("profiles"),
+    help:
+      "A directory of profiles: a visual-check record whose profile id is found there is also checked against that profile (id, digest, display)."
+  ) var profilesDirectory: String?
   @Flag(help: "Print JSON.") var json = false
 
   func run() throws {
@@ -290,6 +295,29 @@ struct Validate: ParsableCommand {
         if !json {
           print("\(path): " + (report.ok ? "valid record, \(report.record!.id)" : "invalid record"))
           for problem in report.problems { print("  \(problem)") }
+        }
+        continue
+      }
+      if let document = try? JSONValue.parse(bytes), document["schema"]?.stringValue == VisualCheck.schemaName {
+        let report = validateVisualCheck(document)
+        var problems = report.problems
+        if let record = report.record, let folder = profilesDirectory,
+          let profile = validProfiles(in: folder).first(where: { $0.id == record.profileID })
+        {
+          problems += record.problems(against: profile)
+        }
+        allOK = allOK && problems.isEmpty
+        var o: [String: JSONValue] = [
+          "file": .string(path), "ok": .bool(problems.isEmpty), "problems": .array(problems.map(JSONValue.string)),
+          "schema": .string(VisualCheck.schemaName),
+        ]
+        if let r = report.record { o["profileId"] = .string(r.profileID) }
+        items.append(.object(o))
+        if !json {
+          print(
+            "\(path): "
+              + (problems.isEmpty ? "valid visual check, of \(report.record!.profileID)" : "invalid visual check"))
+          for problem in problems { print("  \(problem)") }
         }
         continue
       }

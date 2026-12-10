@@ -64,6 +64,13 @@ extension EdgeCase {
       opensDisplaySettings: true)
   }
 
+  /// The check on a Mac whose OS build cannot be read: a record names the build, so nothing is drawn.
+  static let checkNoOSBuild = EdgeCase(
+    title: "The OS build cannot be read", tag: "Not started",
+    body:
+      "A check record names the macOS build it was made on, and this Mac's build cannot be read, so no record could be written. Nothing is drawn.",
+    note: "Nothing was drawn or written. The check closes on ⏎ or esc.", opensDisplaySettings: false)
+
   /// The check could not start: a bad option, or a profile that cannot be read.
   static func checkProblem(_ message: String) -> EdgeCase {
     EdgeCase(

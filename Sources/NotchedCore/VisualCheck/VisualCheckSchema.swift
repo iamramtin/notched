@@ -71,7 +71,7 @@ public let visualCheckSchemaText = #"""
             "properties": {
               "segment": { "$ref": "#/$defs/segmentName" },
               "result": { "const": "does-not-fit" },
-              "misfit": { "enum": ["gap", "hidden", "doubled", "step"] }
+              "misfit": { "description": "gap: unlit visible pixels between the line and the housing. hidden: the line is missing or under the housing. doubled: two separate lines with a dark row between them. step: the line jumps along the housing.", "enum": ["gap", "hidden", "doubled", "step"] }
             }
           }
         ]
@@ -79,7 +79,7 @@ public let visualCheckSchemaText = #"""
       "segmentName": {
         "enum": [
           "top-edge", "shoulder-left", "shoulder-right", "cutout-side-left", "cutout-side-right", "cutout-bottom",
-          "corner-top-left", "corner-top-right", "corner-bottom-right", "corner-bottom-left"
+          "cutout-ring", "corner-top-left", "corner-top-right", "corner-bottom-right", "corner-bottom-left"
         ]
       }
     }

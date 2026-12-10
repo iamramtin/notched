@@ -47,8 +47,8 @@ import Testing
   @Test func withNoOptionsTheCommandOpensTheAppInCheckMode() throws {
     let launch = try CheckLauncher.launch(app: "/Applications/NotchFit.app", request: CheckRequest())
     #expect(launch.executable == "/usr/bin/open")
-    #expect(launch.arguments == ["-a", "/Applications/NotchFit.app", "--args", "--check"])
-    #expect(launch.text == "/usr/bin/open -a /Applications/NotchFit.app --args --check")
+    #expect(launch.arguments == ["-n", "-a", "/Applications/NotchFit.app", "--args", "--check"])
+    #expect(launch.text == "/usr/bin/open -n -a /Applications/NotchFit.app --args --check")
   }
 
   @Test func everyOptionIsPassedThrough() throws {
@@ -56,7 +56,8 @@ import Testing
     let launch = try CheckLauncher.launch(app: "/A/NotchFit.app", request: request)
     #expect(
       launch.arguments == [
-        "-a", "/A/NotchFit.app", "--args", "--check", "--profile", "/p/x.json", "--profiles", "/p", "--checks", "/c",
+        "-n", "-a", "/A/NotchFit.app", "--args", "--check", "--profile", "/p/x.json", "--profiles", "/p", "--checks",
+        "/c",
         "--style", "glow",
       ])
   }

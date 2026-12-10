@@ -64,7 +64,7 @@ Both workflows have run on GitHub, and `release.yml` published 0.4.0. The macOS 
 
 [`docs/checking.md`](docs/checking.md#build-notchfit) owns the build commands for both apps ([Notched Measure](docs/checking.md#build-notched-measure)).
 
-Each script refuses to run without `NOTCHED_SIGN_IDENTITY`. NotchFit writes one file under `~/Library/Application Support/Notched/seeds`, and asks once for a handle, which it remembers; `--handle NAME` sets it without asking. `--seeds DIR` reads and writes seeds in `DIR` instead, for trying it out: `open apps/NotchFit/build/NotchFit.app --args --seeds "$(mktemp -d)"`. `--check` runs the edge check instead of the fit, with `--profile ID|FILE`, `--profiles DIR`, `--checks DIR`, and `--style crisp|glow`; `notched check` passes them. A NotchFit that is already open ignores the options of a second `open`: quit it first.
+Each script refuses to run without `NOTCHED_SIGN_IDENTITY`. NotchFit writes one file under `~/Library/Application Support/Notched/seeds`, and asks once for a handle, which it remembers; `--handle NAME` sets it without asking. `--seeds DIR` reads and writes seeds in `DIR` instead, for trying it out: `open -n apps/NotchFit/build/NotchFit.app --args --seeds "$(mktemp -d)"`. `--check` runs the edge check instead of the fit, with `--profile ID|FILE`, `--profiles DIR`, `--checks DIR`, and `--style crisp|glow`; `notched check` passes them. `notched check` opens a new copy with `open -n`, so a NotchFit that is already open still gets the options; a plain `open` hands them to the running copy, which ignores them.
 
 ## Checks on hardware
 
@@ -143,7 +143,7 @@ Build NotchFit signed (see [Signing the apps](#signing-the-apps)), then on the b
 | One-pixel line round the screen | Mac17,2, crisp style | A one-pixel line on the last visible pixels of the panel's edges, corners, and cut-out; the corners the profile does not measure are dashed and named |
 | Glow is not judged | Switch to glow | A soft edge; no segment can be marked |
 | A scaled mode | Choose another size in System Settings > Displays, then `notched check` | Refused, or drawn with a warning that names the mode |
-| Marking and the record | Mark every segment fits, or does not fit with a misfit, then save | `<profile-id>.<date>.<handle>.check.json` in the `checks` folder; the file is written without error (`notched validate` does not read check records yet); the profile's status is unchanged |
+| Marking and the record | Mark every segment fits, or does not fit with a misfit, then save | `<profile-id>.<date>.<handle>.check.json` in the `checks` folder; `notched validate` accepts the record (`valid visual check`); the profile's status is unchanged |
 | No profile | `notched check` on a Mac15,13 | No outline is drawn as a profile; the screen or the command says no profile matches |
 | Corner stage | Mac17,2 and Mac15,13: in NotchFit, Return through Box, then the corner stage | The dots follow each panel corner in turn; the saved seed lists the corners; the check line then follows them |
 

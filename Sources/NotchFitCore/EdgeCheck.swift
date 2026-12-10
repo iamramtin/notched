@@ -57,14 +57,20 @@ public struct CheckOptions: Equatable, Sendable {
 /// `folders` and the `published` ones; the profile must be for `key`. Without it, the most trusted profile for `key`
 /// among the same, the folders first, and among equally trusted ones the newest. Nil when none matches: the check draws
 /// nothing as a profile.
+///
+/// A `.previous.json` file in a folder is a copy of what a file replaced and is never chosen. Without `reference`, only a
+/// profile whose cut-out matches the display is chosen: a notch when the display reports one (`displayHasNotch`), and
+/// otherwise a hole or none, so the hole file beside a notch seed is not drawn on a notch display.
 /// - Throws: a `profile` error when `reference` names no profile, an invalid one, or one for another display.
 public func chooseCheckProfile(
-  for key: ProfileKey, reference: String?, folders: [String], published: [Profile]
+  for key: ProfileKey, displayHasNotch: Bool, reference: String?, folders: [String], published: [Profile]
 ) throws -> Profile? {
-  let found = folders.flatMap(validProfiles(in:))
+  let found = folders.flatMap(currentProfiles(in:))
   let digests = Set(found.map(\.digest))
   let candidates = found + published.filter { !digests.contains($0.digest) }
-  guard let reference else { return mostTrusted(candidates, for: key) }
+  guard let reference else {
+    return mostTrusted(candidates.filter { ($0.resolvedCutout.kind == .notch) == displayHasNotch }, for: key)
+  }
   let chosen: Profile
   if FileManager.default.fileExists(atPath: reference) {
     chosen = try loadProfile(atPath: reference)
@@ -83,11 +89,20 @@ public func chooseCheckProfile(
   return chosen
 }
 
+/// The valid profiles among the `.json` files of `folder` except the `.previous.json` copies, in file name order.
+private func currentProfiles(in folder: String) -> [Profile] {
+  let names = (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []
+  return names.sorted().filter { $0.hasSuffix(".json") && !$0.hasSuffix(".previous.json") }.compactMap {
+    try? loadProfile(atPath: (folder as NSString).appendingPathComponent($0))
+  }
+}
+
 // MARK: segments
 
 /// The segments of `image` a person judges, in the record's order: the top edge, the shoulders, the cut-out's sides and
 /// bottom, and the corners the profile measures. A corner it does not measure is left out, because a verdict on it
-/// says nothing about the profile; the panel's own edges and a hole have no name in a record.
+/// says nothing about the profile; a hole's ring is `cutout-ring`, and the panel's own left, right, and bottom edges
+/// have no name in a record.
 public func checkSegments(of image: EdgeLineImage) -> [VisualCheckSegment] {
   let present = Set(image.segments.filter { !$0.unmeasured }.compactMap(\.name))
   return VisualCheckSegment.allCases.filter(present.contains)
@@ -260,6 +275,7 @@ extension VisualCheckSegment {
     case .cutoutSideLeft: "cut-out, left side"
     case .cutoutSideRight: "cut-out, right side"
     case .cutoutBottom: "cut-out, bottom"
+    case .cutoutRing: "ring round the hole"
     case .cornerTopLeft: "top left corner"
     case .cornerTopRight: "top right corner"
     case .cornerBottomRight: "bottom right corner"
@@ -274,7 +290,7 @@ extension VisualCheckMisfit {
     switch self {
     case .gap: "unlit pixels between the line and the housing"
     case .hidden: "the line is missing or under the housing"
-    case .doubled: "two half-bright lines side by side"
+    case .doubled: "two separate lines with a dark row between them"
     case .step: "the line jumps sideways"
     }
   }

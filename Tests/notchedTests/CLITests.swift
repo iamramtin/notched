@@ -96,6 +96,30 @@ private func scratch() throws -> URL {
     #expect(try runCLI(["show", seedVector]).stdout.contains("not authoritative"))
   }
 
+  @Test func validateReadsAVisualCheckRecordAndNamesItsProblems() throws {
+    let crisp = packageRoot.appendingPathComponent("vectors/visual-check-1/record-synthetic-crisp.json").path
+    let glow = packageRoot.appendingPathComponent("vectors/visual-check-1/record-synthetic-glow-marked.json").path
+    let ok = try runCLI(["validate", crisp])
+    #expect(ok.status == 0 && ok.stdout.contains("valid visual check, of synthetic-seed"), "\(ok.stdout) \(ok.stderr)")
+    let refused = try runCLI(["validate", glow])
+    #expect(refused.status == 1 && refused.stdout.contains("glow-not-for-judging"), "\(refused.stdout)")
+    let json = try JSONValue.parse(try runCLI(["validate", crisp, glow, "--json"]).stdout)
+    let files = try #require(json["files"]?.arrayValue)
+    #expect(json["ok"] == .bool(false) && files.count == 2)
+    #expect(files[0]["ok"] == .bool(true) && files[0]["schema"] == .string("visual-check-1"))
+    #expect(files[1]["ok"] == .bool(false))
+    // with a folder of profiles, the record is also held to the profile of its id
+    let folder = try scratch()
+    var other = try Profile.decode(try JSONValue.parse(try String(contentsOfFile: seedVector, encoding: .utf8)))
+    other.key.displayProduct += 1
+    try Data(try other.sealed().fileBytes()).write(to: folder.appendingPathComponent("synthetic-seed.json"))
+    let mismatch = try runCLI(["validate", crisp, "--profiles", folder.path])
+    #expect(mismatch.status == 1 && mismatch.stdout.contains("profile-mismatch"), "\(mismatch.stdout)")
+    let same = try scratch()
+    try FileManager.default.copyItem(atPath: seedVector, toPath: same.appendingPathComponent("s.json").path)
+    #expect(try runCLI(["validate", crisp, "--profiles", same.path]).status == 0)
+  }
+
   @Test func tamperedProfileFailsValidation() throws {
     let dir = try scratch()
     var text = try String(contentsOfFile: seedVector, encoding: .utf8)

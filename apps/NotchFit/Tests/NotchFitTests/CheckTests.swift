@@ -197,18 +197,19 @@ private func display(_ profile: Profile, scale: Double = 2) -> DisplayFacts {
     try snapshot(image, "notchfit-check-screen.png")
   }
 
-  @Test(arguments: [0, 1, 2, 3])
+  @Test(arguments: [0, 1, 2, 3, 4])
   @MainActor func theCheckCardsFitAndNameTheirCause(_ index: Int) throws {
     let profile = try vector("profile-synthetic-seed.json")
     let problem = try #require(
       edgeLineModeProblem(for: DisplayMode(width: 2880, height: 1864), profile: profile))
     let edge = [
       EdgeCase.checkNoBuiltInDisplay, .checkNoProfile(profile.key), .checkScaled(problem.message),
-      .checkProblem("--style is soft; use crisp or glow"),
+      .checkProblem("--style is soft; use crisp or glow"), .checkNoOSBuild,
     ][index]
     let image = try rendered.render(EdgeCaseCard(edge: edge))
     #expect(image.width == Int((EdgeCaseCard.width + 40) * 2) && Double(image.height) / 2 < 400)
     try snapshot(image, "notchfit-check-card-\(index).png")
+    if index == 4 { #expect(edge.title.contains("OS build") && !edge.body.contains("unknown")) }
     if index == 1 { #expect(edge.body.contains(profile.key.modelIdentifier) && edge.body.contains("3024×1964")) }
     if index == 2 {
       #expect(edge.body.contains("2880x1864") && edge.opensDisplaySettings, "the mode is named: \(edge.body)")
@@ -247,5 +248,34 @@ private func display(_ profile: Profile, scale: Double = 2) -> DisplayFacts {
     #expect(blink.rgba.allSatisfy { $0 == 0 })
     let image = try #require(makeImage(rgba: rgba, width: 24, height: 24))
     #expect(image.width == 24)
+  }
+}
+
+@Suite struct RefitKeepsCornersTests {
+  @Test @MainActor func aRefitStartsFromTheSeedsCornersAndSavingKeepsThem() throws {
+    var fitted = PanelCornerFit(panelWidth: 3024, panelHeight: 1964)
+    fitted.setRadius(24, of: .topLeft)
+    fitted.setRadius(18, of: .bottomRight)
+    var seed = try vector("profile-synthetic-seed.json")
+    seed.corners = fitted.corners
+    seed = try seed.sealed()
+    let stated = PanelCornerFit.start(from: seed)
+    #expect(stated.radius(of: .topLeft) == 24 && stated.radius(of: .bottomRight) == 18)
+    let geometry = DisplayGeometry(
+      panelWidth: 3024, panelHeight: 1964, framebufferWidth: 3024, framebufferHeight: 1964, pointWidth: 1512,
+      pointHeight: 982)
+    let display = DisplayFacts(
+      displayID: 1, isMain: true, isBuiltIn: true, name: "Built-in Retina Display", key: seed.key,
+      fingerprint: Fingerprint(reportedNotch: Rect(x: 664, y: 0, width: 184, height: 32), scale: 2), geometry: geometry)
+    let session = AppController.fitSession(
+      display: display, notch: Rect(x: 1328, y: 0, width: 368, height: 64),
+      notchPoints: Rect(x: 664, y: 0, width: 184, height: 32), existing: seed, existingHole: nil,
+      seedFileExists: true, holeFileExists: false)
+    #expect(session.panelCorners == stated)
+    let saved = try session.profile(
+      key: seed.key, fingerprint: display.fingerprint, date: "2026-12-10", contributor: "tester")
+    for name in PanelCornerName.allCases where stated.radius(of: name) != nil {
+      #expect(saved.corners?[name].measuredCorner != nil, "\(name) is kept")
+    }
   }
 }

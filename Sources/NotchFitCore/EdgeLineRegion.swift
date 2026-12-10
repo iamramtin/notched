@@ -84,7 +84,7 @@ func visibleRegion(_ profile: Profile) throws -> VisibleRegion {
     region.loops.append(start..<region.points.count)
     region.segments.append(
       RegionSegment(
-        name: nil, label: "hole", loop: 1, range: start...(region.points.count - 1), unmeasured: false))
+        name: .cutoutRing, label: "hole", loop: 1, range: start...(region.points.count - 1), unmeasured: false))
   }
   return region
 }

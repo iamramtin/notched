@@ -29,7 +29,7 @@ public enum EdgeLineStyle: String, Sendable, CaseIterable {
 /// One named stretch of the outline, for colouring, marking, or naming it on screen.
 public struct EdgeSegment: Equatable, Sendable {
   /// The visual-check segment this stretch is, or nil for a stretch the record has no name for: the panel's left,
-  /// right, and bottom edges, and a hole.
+  /// right, and bottom edges. A hole's ring is `cutout-ring`.
   public let name: VisualCheckSegment?
   /// A short plain name for the stretch, such as `left edge` or `corner-top-right`.
   public let label: String
@@ -164,18 +164,37 @@ private func renderEdgeLine(_ profile: Profile, mode: DisplayMode, style: EdgeLi
     }
   }
 
-  // the profile's listed coverage replaces the derived coverage of the cut-out at its pixels
+  // The profile's listed coverage replaces the derived coverage of the cut-out at its pixels. The eroded region moves
+  // with it: the change at a listed pixel (the edge is further in or out than the contour says) is applied to the
+  // pixel one step inwards, where the eroded boundary lies, so the line across the boundary still sums to one.
   if let listed = profile.coverage, !listed.isEmpty, !profile.contour.isEmpty {
     let derived = coverage(profile.polygon)
+    let contourVisible = visible
     for c in listed where c.x >= 0 && c.x < width && c.y >= 0 && c.y < height {
       let i = c.y * width + c.x
-      visible[i] = min(1, max(0, visible[i] + derived[i] - c.value))
+      visible[i] = min(1, max(0, contourVisible[i] + derived[i] - c.value))
+      let delta = visible[i] - contourVisible[i]
+      guard delta != 0 else { continue }
+      // the pixel one step inwards: along the steeper rise of the contour's visibility across two pixels
+      func seen(_ x: Int, _ y: Int) -> Double {
+        contourVisible[min(height - 1, max(0, y)) * width + min(width - 1, max(0, x))]
+      }
+      let gx = seen(c.x + 2, c.y) - seen(c.x - 2, c.y)
+      let gy = seen(c.x, c.y + 2) - seen(c.x, c.y - 2)
+      var inward: Int?
+      if max(abs(gx), abs(gy)) > 1e-9 {
+        let (dx, dy) = abs(gx) >= abs(gy) ? (gx > 0 ? 1 : -1, 0) : (0, gy > 0 ? 1 : -1)
+        let x = c.x + dx
+        let y = c.y + dy
+        if x >= 0, x < width, y >= 0, y < height { inward = y * width + x }
+      }
+      if let j = inward { eroded[j] = max(0, eroded[j] + delta) }
     }
   }
 
   var alpha = [UInt8](repeating: 0, count: width * height)
   for i in alpha.indices {
-    let band = min(1, max(0, visible[i] - eroded[i]))
+    let band = min(1, max(0, visible[i] - min(eroded[i], visible[i])))
     alpha[i] = UInt8((band * 255).rounded())
   }
   if style == .glow { alpha = glowed(alpha, width: width, height: height) }

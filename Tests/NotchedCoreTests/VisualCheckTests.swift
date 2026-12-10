@@ -7,7 +7,8 @@ import Testing
 private let checkVectorDir = packageRoot.appendingPathComponent("vectors/visual-check-1")
 private let writingChecks = ProcessInfo.processInfo.environment["NOTCHED_WRITE_VECTORS"] == "1"
 
-private let allSegments: [VisualCheckSegment] = VisualCheckSegment.allCases
+/// A notch's segments, which the vectors list: the ring round a hole is the hole's alone.
+private let allSegments: [VisualCheckSegment] = VisualCheckSegment.allCases.filter { $0 != .cutoutRing }
 
 /// A crisp check of the synthetic seed: mixed results, one misfit stated and one not.
 private func crispEntries() -> [VisualCheckEntry] {
@@ -54,11 +55,11 @@ private func named(_ problems: [String], _ name: String) -> Bool { problems.cont
     _ = try JSONSchema(try JSONValue.parse(visualCheckSchemaText))
   }
 
-  @Test func segmentNamesAreTheTenTheSpecNames() {
+  @Test func segmentNamesAreTheElevenTheSpecNames() {
     #expect(
-      allSegments.map(\.rawValue) == [
+      VisualCheckSegment.allCases.map(\.rawValue) == [
         "top-edge", "shoulder-left", "shoulder-right", "cutout-side-left", "cutout-side-right", "cutout-bottom",
-        "corner-top-left", "corner-top-right", "corner-bottom-right", "corner-bottom-left",
+        "cutout-ring", "corner-top-left", "corner-top-right", "corner-bottom-right", "corner-bottom-left",
       ])
   }
 
@@ -107,6 +108,18 @@ private func named(_ problems: [String], _ name: String) -> Bool { problems.cont
     // the profile the vectors name is the vector profile
     let profileFile = try Data(contentsOf: packageRoot.appendingPathComponent("vectors/profile-synthetic-seed.json"))
     #expect(try Profile.decode(JSONValue.parse([UInt8](profileFile))).digest == crisp.profileDigest)
+  }
+
+  @Test func aHolesRingCanBeMarkedAndANotchRecordHasNone() throws {
+    let seed = try syntheticProfile()
+    #expect(!allSegments.contains(.cutoutRing) && VisualCheckSegment.allCases.contains(.cutoutRing))
+    for entry in [
+      VisualCheckEntry(segment: .cutoutRing, result: .fits),
+      VisualCheckEntry(segment: .cutoutRing, result: .doesNotFit, misfit: .gap),
+    ] {
+      let record = try makeCheck(of: seed, segments: [VisualCheckEntry(segment: .topEdge, result: .fits), entry])
+      #expect(validateVisualCheck(record.json).problems == [])
+    }
   }
 
   @Test func everyVectorInTheFolderIsAccountedFor() throws {

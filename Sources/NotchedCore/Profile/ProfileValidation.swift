@@ -16,11 +16,14 @@ public let maximumContourSpacing = 0.25
 /// - the digest matches the canonical serialisation;
 /// - the contour, when there is one, is closed by its last edge, spaced at most 0.25 px, clockwise as seen on the
 ///   panel (positive area in y-down coordinates), simple (no edge crosses another), and inside the panel;
-/// - `cutout` and `panel` need schema 0.4 (`cutout-needs-schema-0.4`, `panel-needs-schema-0.4`);
-/// - a cut-out of kind `none` is refused (`cutout-none-refused`): a profile is physical geometry, and "no cut-out" is
-///   the catalogue's `expectedCutout`. Its shape is still checked, so the refusal vector fails on that alone: no
-///   contour and no coverage (`cutout-none-has-contour`), status `reported` (`cutout-none-not-reported`), and
-///   `reported` measurements alone, with no observer record or parallax (`cutout-none-evidence`);
+/// - `cutout` and `panel` need schema 0.4 (`cutout-needs-schema-0.4`, `panel-needs-schema-0.4`), and `panel.corners`
+///   schema 0.5 (`corners-need-schema-0.5`);
+/// - a cut-out of kind `none` needs schema 0.5: in an earlier schema it is refused (`cutout-none-refused`), as a profile
+///   was physical geometry only. Its shape is checked in every schema: no contour and no coverage
+///   (`cutout-none-has-contour`), status `reported` (`cutout-none-not-reported`), and `reported` measurements alone,
+///   with no observer record or parallax (`cutout-none-evidence`);
+/// - a corner's radius is at most half the panel's width and half its height, and two corners on one edge together
+///   are at most that edge's length (`corner-radius-too-large`);
 /// - a notch or hole has a contour (`contour-missing`) that meets the panel as its attachment says: a vertex on the
 ///   top edge for `top-edge`, every vertex inside the border for `interior` (`cutout-attachment-mismatch`, checked
 ///   only when the profile states a cutout);
@@ -68,6 +71,7 @@ public func semanticProblems(_ p: Profile) -> [String] {
   let w = Double(p.key.panelWidth)
   let h = Double(p.key.panelHeight)
   out += cutoutProblems(p)
+  out += cornerProblems(p)
   for (i, a) in pts.enumerated() {
     let b = pts[(i + 1) % pts.count]
     let gap = a.distance(to: b)
@@ -185,11 +189,18 @@ private func cutoutProblems(_ p: Profile) -> [String] {
     out.append(
       "panel-needs-schema-0.4: schema \(p.schema) has no panel; it needs schema \(Profile.cutoutSchemaVersion)")
   }
+  if p.panel?.corners != nil && schemaPrecedes(p.schema, Profile.cornersSchemaVersion) {
+    out.append(
+      "corners-need-schema-0.5: schema \(p.schema) has no panel corners; it needs schema \(Profile.cornersSchemaVersion)"
+    )
+  }
   let cutout = p.resolvedCutout
   if cutout.kind == .noCutout {
-    out.append(
-      "cutout-none-refused: a profile does not state a cut-out of kind none; it is physical geometry, and a model's missing cut-out is the catalogue's expectedCutout"
-    )
+    if schemaPrecedes(p.schema, Profile.cornersSchemaVersion) {
+      out.append(
+        "cutout-none-refused: schema \(p.schema) does not state a cut-out of kind none; it needs schema \(Profile.cornersSchemaVersion)"
+      )
+    }
     if !p.contour.isEmpty || !(p.coverage ?? []).isEmpty {
       out.append("cutout-none-has-contour: a cut-out of kind none has no contour and no coverage")
     }
@@ -221,6 +232,31 @@ private func cutoutProblems(_ p: Profile) -> [String] {
           "cutout-attachment-mismatch: attachment interior needs every contour vertex inside the panel's border")
       }
     }
+  }
+  return out
+}
+
+/// The rule on `panel.corners`: each radius at most half the panel's width and half its height, and the two corners on
+/// an edge together at most that edge's length.
+private func cornerProblems(_ p: Profile) -> [String] {
+  guard let c = p.panel?.corners else { return [] }
+  let w = Double(p.key.panelWidth)
+  let h = Double(p.key.panelHeight)
+  let named: [(String, PanelCorner)] = [
+    ("topLeft", c.topLeft), ("topRight", c.topRight), ("bottomLeft", c.bottomLeft), ("bottomRight", c.bottomRight),
+  ]
+  var out: [String] = []
+  for (name, corner) in named where corner.radius > w / 2 || corner.radius > h / 2 {
+    out.append(
+      "corner-radius-too-large: corner \(name) has radius \(corner.radius) px, more than half the \(p.key.panelWidth)×\(p.key.panelHeight) panel's width or height"
+    )
+  }
+  let edges: [(String, Double, Double, Double)] = [
+    ("top", c.topLeft.radius, c.topRight.radius, w), ("bottom", c.bottomLeft.radius, c.bottomRight.radius, w),
+    ("left", c.topLeft.radius, c.bottomLeft.radius, h), ("right", c.topRight.radius, c.bottomRight.radius, h),
+  ]
+  for (name, a, b, length) in edges where a + b > length {
+    out.append("corner-radius-too-large: the corners on the \(name) edge total \(a + b) px, more than its \(length) px")
   }
   return out
 }

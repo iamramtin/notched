@@ -54,6 +54,9 @@ public struct ScreenShape: Sendable, Equatable {
 
   let geometry: DisplayGeometry
   let outline: Outline?
+  /// The panel's outer corners from the profile in use, hand-fit and covered by no error; nil gives square corners, as
+  /// for the reported rectangle.
+  let corners: PanelCorners?
 
   enum Outline: Sendable, Equatable {
     case profile(Profile)
@@ -76,6 +79,7 @@ public struct ScreenShape: Sendable, Equatable {
       : mostTrusted(
         notchProfiles.filter { $0.status.isAuthoritative || (allowSeed && $0.status == .seed) }, for: key)
     if let chosen, (try? NotchContour(profile: chosen)) != nil {
+      corners = chosen.panel?.corners
       outline = .profile(chosen)
       cutout = .notch
       profileID = chosen.id
@@ -90,6 +94,11 @@ public struct ScreenShape: Sendable, Equatable {
     profileID = nil
     profileDigest = nil
     trust = .systemReported
+    // a display with no cut-out takes its corners from a profile that states it has none, when one is published
+    corners =
+      reportedNotch == nil
+      ? profiles.first { $0.key == key && $0.resolvedCutout.kind == .noCutout && $0.panel?.corners != nil }?.panel?
+        .corners : nil
     let panel = Rect<PanelPixels>(x: 0, y: 0, width: Double(geometry.panelWidth), height: Double(geometry.panelHeight))
     if let rect = reportedCutoutRectangle(notch: reportedNotch, geometry: geometry),
       let fitted = try? TopEdgeRectangle(rect, panel: panel)
@@ -167,6 +176,69 @@ public struct ScreenShape: Sendable, Equatable {
     outlinePath(outset: Double(outset)).map(polygons) ?? []
   }
 
+  /// The visible area as closed polygons in points, from the screen's top-left, y down: the panel rectangle with its
+  /// four corners rounded as the profile states them (square without a profile or corners, and for the reported
+  /// rectangle), and a notch attached to the top edge cut out of it. One clockwise loop (positive area in y down, as
+  /// `cutoutOutline`); a hole adds a second loop, counterclockwise, so the nonzero and even-odd rules both leave it
+  /// out. A screen with no cut-out is the rounded rectangle alone. Corner arcs are sampled at most 0.25 panel pixels
+  /// apart. Corner values are hand-fit: `trust` does not cover them.
+  public func visibleOutline() -> [[CGPoint]] {
+    visibleDesignPath().map(polygons) ?? []
+  }
+
+  func visibleDesignPath() -> DesignPath<DisplayPoints>? {
+    var loops = [visibleLoop()]
+    switch outline {
+    case .profile(let p) where p.resolvedCutout.kind == .hole: loops.append(p.polygon.reversed())
+    case .rectangle(let r) where r.minY > 0:
+      loops.append([
+        Point(x: r.minX, y: r.minY), Point(x: r.minX, y: r.maxY), Point(x: r.maxX, y: r.maxY),
+        Point(x: r.maxX, y: r.minY),
+      ])
+    default: break
+    }
+    return DesignPath(loops: loops).transformed(by: geometry.panelToPoints)
+  }
+
+  /// The outer loop in panel pixels: corners, then the top edge with the notch, clockwise.
+  private func visibleLoop() -> [Point<PanelPixels>] {
+    let w = panel.width
+    let h = panel.height
+    let c = corners
+    var loop: [Point<PanelPixels>] = []
+    /// Appends the curve of `corner` at `origin` (the panel corner), bending towards `dx` and `dy` (each 1 or -1, the
+    /// inward directions), in increasing or decreasing parameter order.
+    func arc(_ corner: PanelCorner?, at origin: Point<PanelPixels>, dx: Double, dy: Double, increasing: Bool) {
+      guard let corner else {
+        loop.append(origin)
+        return
+      }
+      let r = corner.radius
+      let curve = increasing ? quarterCurve(corner) : quarterCurve(corner).reversed()
+      for u in curve { loop.append(Point(x: origin.x + dx * r * (1 - u.c), y: origin.y + dy * r * (1 - u.s))) }
+    }
+    // top-left, from the left edge to the top edge
+    arc(c?.topLeft, at: Point(x: 0, y: 0), dx: 1, dy: 1, increasing: true)
+    loop += topEdgeNotch()
+    arc(c?.topRight, at: Point(x: w, y: 0), dx: -1, dy: 1, increasing: false)
+    arc(c?.bottomRight, at: Point(x: w, y: h), dx: -1, dy: -1, increasing: true)
+    arc(c?.bottomLeft, at: Point(x: 0, y: h), dx: 1, dy: -1, increasing: false)
+    return loop
+  }
+
+  /// The vertices after the top-left corner and before the top-right one: the notch merged into the top edge, in
+  /// order left to right. Empty without a notch on the top edge.
+  private func topEdgeNotch() -> [Point<PanelPixels>] {
+    switch outline {
+    case .rectangle(let r) where r.minY <= 0:
+      return [Point(x: r.minX, y: 0), Point(x: r.minX, y: r.maxY), Point(x: r.maxX, y: r.maxY), Point(x: r.maxX, y: 0)]
+    case .profile(let p) where p.resolvedCutout.kind == .notch:
+      return mergedNotch(p.polygon)
+    default:
+      return []
+    }
+  }
+
   /// The ring between the outline grown by `inner` and by `outer` points, as closed polygons in points (nonzero fill).
   /// Empty with no cut-out, or when the distances are out of range.
   public func cutoutRingOutline(inner: CGFloat, outer: CGFloat) -> [[CGPoint]] {
@@ -212,6 +284,57 @@ public struct ScreenShape: Sendable, Equatable {
     }
     return bytes
   }
+}
+
+/// The most a corner arc's vertices are apart, in panel pixels.
+private let maximumCornerSpacing = 0.25
+
+/// The unit quarter curve `c^n + s^n = 1` of `corner` (n = 2 for a circular corner) as `(c, s)` pairs, from `(1, 0)` to
+/// `(0, 1)`, with vertices at most `maximumCornerSpacing` panel pixels apart once scaled by the radius.
+private func quarterCurve(_ corner: PanelCorner) -> [(c: Double, s: Double)] {
+  let exponent: Double
+  switch corner.curve {
+  case .circular: exponent = 2
+  case .superellipse(let n): exponent = n
+  }
+  let power = 2 / exponent
+  func sample(_ count: Int) -> [(c: Double, s: Double)] {
+    (0...count).map { i in
+      let t = Double.pi / 2 * Double(i) / Double(count)
+      return (c: i == count ? 0 : pow(cos(t), power), s: i == 0 ? 0 : pow(sin(t), power))
+    }
+  }
+  var count = max(8, Int((Double.pi / 2 * corner.radius / maximumCornerSpacing).rounded(.up)))
+  var points = sample(count)
+  // the parameter is not arc length for a superellipse: refine until every gap fits
+  while count < 1 << 16 {
+    let widest = zip(points, points.dropFirst()).map { a, b in hypot(a.c - b.c, a.s - b.s) }.max() ?? 0
+    if widest * corner.radius <= maximumCornerSpacing { break }
+    count *= 2
+    points = sample(count)
+  }
+  return points
+}
+
+/// The notch of a clockwise `contour` that runs along the top edge, as the vertices to put between the top edge's two
+/// ends of the notch, left to right: the top edge's left end, the notch's own edge reversed, the right end. Empty when
+/// the contour has no run on the top edge, or the run does not run left to right.
+private func mergedNotch(_ contour: [Point<PanelPixels>]) -> [Point<PanelPixels>] {
+  let n = contour.count
+  func onTop(_ i: Int) -> Bool { contour[(i % n + n) % n].y <= 1e-9 }
+  // the longest cyclic run of vertices on the top edge
+  var best: (start: Int, length: Int)?
+  for i in 0..<n where onTop(i) && !onTop(i - 1) {
+    var length = 1
+    while length < n && onTop(i + length) { length += 1 }
+    if best == nil || length > best!.length { best = (i, length) }
+  }
+  guard let best, best.length < n else { return [] }
+  let first = contour[best.start]
+  let last = contour[(best.start + best.length - 1) % n]
+  guard first.x < last.x else { return [] }
+  let edge = (0..<(n - best.length)).map { contour[(best.start + best.length + $0) % n] }
+  return [first] + edge.reversed() + [last]
 }
 
 /// The closed polygons of `path`, cubic curves flattened to 8 segments each.

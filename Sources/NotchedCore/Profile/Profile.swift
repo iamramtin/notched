@@ -1,5 +1,5 @@
-// Profile: one display cut-out, schema 0.3 by default and 0.4 when it states a cut-out kind or panel construction (0.2
-// profiles still decode). See schema/profile.schema.json and docs/definition.md.
+// Profile: one display cut-out, schema 0.3 by default, 0.4 when it states a cut-out kind or panel construction, and 0.5
+// when it states panel corners or a cut-out of kind none (0.2 profiles still decode). See schema/profile.schema.json and docs/definition.md.
 
 /// How far a profile's geometry can be trusted. Ordered: each level implies the ones before it.
 public enum ProfileStatus: String, Sendable, CaseIterable, Comparable {
@@ -235,7 +235,7 @@ public enum CutoutKind: String, Sendable, CaseIterable {
   case notch
   /// A closed rounded opening, such as a circle or a stadium. Its attachment says where it lies.
   case hole
-  /// No opening: the profile states that the display has none, and has no contour. Written `none`; the Swift name
+  /// No opening: the profile states that the display has none, and has no contour. Valid from schema 0.5. Written `none`; the Swift name
   /// avoids `none`, which on an optional `Cutout` or `CutoutKind` would read as nil.
   case noCutout = "none"
 }
@@ -248,7 +248,8 @@ public enum CutoutAttachment: String, Sendable, CaseIterable {
   case interior
 }
 
-/// The cut-out a profile outlines. `attachment` is nil exactly when `kind` is `noCutout`. Schema 0.4.
+/// The cut-out a profile outlines. `attachment` is nil exactly when `kind` is `noCutout`. Schema 0.4; kind `none` from
+/// schema 0.5.
 public struct Cutout: Equatable, Sendable {
   public let kind: CutoutKind
   public let attachment: CutoutAttachment?
@@ -308,14 +309,57 @@ public struct PanelSubpixelLayout: Equatable, Sendable {
   }
 }
 
-/// How the panel is built. Schema 0.4.
+/// One outer corner of the panel: a curve and its radius in panel pixels. Schema 0.5.
+public struct PanelCorner: Equatable, Sendable {
+  public enum Curve: Equatable, Sendable {
+    /// A quarter circle.
+    case circular
+    /// `|x/r|^n + |y/r|^n = 1` with exponent `n`, 2 < n <= 8.
+    case superellipse(exponent: Double)
+  }
+
+  public var curve: Curve
+  /// Panel pixels, greater than 0.
+  public var radius: Double
+
+  public init(curve: Curve, radius: Double) {
+    self.curve = curve
+    self.radius = radius
+  }
+
+  public static func circular(radius: Double) -> PanelCorner { PanelCorner(curve: .circular, radius: radius) }
+
+  public static func superellipse(radius: Double, exponent: Double) -> PanelCorner {
+    PanelCorner(curve: .superellipse(exponent: exponent), radius: radius)
+  }
+}
+
+/// The panel's four outer corners. Schema 0.5. The values are hand-fit and carry no error of their own: the profile's
+/// `error` does not cover them, whatever its status.
+public struct PanelCorners: Equatable, Sendable {
+  public var topLeft: PanelCorner
+  public var topRight: PanelCorner
+  public var bottomLeft: PanelCorner
+  public var bottomRight: PanelCorner
+
+  public init(topLeft: PanelCorner, topRight: PanelCorner, bottomLeft: PanelCorner, bottomRight: PanelCorner) {
+    self.topLeft = topLeft
+    self.topRight = topRight
+    self.bottomLeft = bottomLeft
+    self.bottomRight = bottomRight
+  }
+}
+
+/// How the panel is built. Schema 0.4; `corners` from schema 0.5.
 public struct PanelConstruction: Equatable, Sendable {
   public var technology: PanelTechnology
   public var subpixelLayout: PanelSubpixelLayout?
+  public var corners: PanelCorners?
 
-  public init(technology: PanelTechnology, subpixelLayout: PanelSubpixelLayout? = nil) {
+  public init(technology: PanelTechnology, subpixelLayout: PanelSubpixelLayout? = nil, corners: PanelCorners? = nil) {
     self.technology = technology
     self.subpixelLayout = subpixelLayout
+    self.corners = corners
   }
 }
 
@@ -327,8 +371,11 @@ public struct Profile: Equatable, Sendable {
   /// The first schema version that allows `cutout` and `panel`. A profile that uses either is written in it; one that
   /// uses neither stays in `schemaVersion`.
   public static let cutoutSchemaVersion = "0.4"
+  /// The first schema version that allows `panel.corners` and a cut-out of kind `none`. A profile that uses either is
+  /// written in it.
+  public static let cornersSchemaVersion = "0.5"
   /// The schema versions `decode` accepts, oldest first.
-  public static let supportedSchemaVersions = ["0.2", "0.3", "0.4"]
+  public static let supportedSchemaVersions = ["0.2", "0.3", "0.4", "0.5"]
   /// The first schema version that allows a hand-fit measurement and a vertex without a sigma.
   public static let handFitSchemaVersion = "0.3"
   public static let definition = "orthographic-occlusion/1"
@@ -366,7 +413,13 @@ public struct Profile: Equatable, Sendable {
     instrumentVerification: InstrumentVerification = .none, cutout: Cutout? = nil, panel: PanelConstruction? = nil,
     digest: String = ""
   ) {
-    self.schema = schema ?? (cutout != nil || panel != nil ? Profile.cutoutSchemaVersion : Profile.schemaVersion)
+    if let schema {
+      self.schema = schema
+    } else if panel?.corners != nil || cutout?.kind == .noCutout {
+      self.schema = Profile.cornersSchemaVersion
+    } else {
+      self.schema = cutout != nil || panel != nil ? Profile.cutoutSchemaVersion : Profile.schemaVersion
+    }
     self.id = id
     self.key = key
     self.fingerprint = fingerprint

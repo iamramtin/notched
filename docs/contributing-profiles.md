@@ -173,8 +173,9 @@ Reduction is deterministic: the same evidence, session, and tool version give by
 - The display's model identifier, panel size, and display vendor and product numbers, as `notched identify` reports them.
 - The contour, coverage, errors, and parallax that reduction produced.
 - Measurements: method, tool version, date, and a contributor handle. A handle is letters, digits, `_` and `-`, up to 39 characters, never a real name.
-- Schema 0.4's `cutout`: the kind (`notch` or `hole`) and how it attaches to the panel. A profile of kind `none` is refused by `notched validate` (`cutout-none-refused`): a profile is physical geometry, and that a model has no cut-out is the catalogue's `expectedCutout`.
+- Schema 0.4's `cutout`: the kind (`notch` or `hole`) and how it attaches to the panel. Kind `none`, a notchless panel with no contour, is valid from schema 0.5 and refused before it (`cutout-none-refused`); the catalogue's `expectedCutout` also states that a model has no cut-out.
 - Schema 0.4's `panel`: the technology (`lcd`, `mini-led-lcd`, or `oled`) and, if known, the subpixel layout's name and whether a photo checked it. A photo is recorded by digest only; keep it outside the repository.
+- Schema 0.5's `panel.corners`: the four outer corners, each a circular or superellipse curve with a radius in panel pixels. They are hand-fit and carry no error of their own, so a profile's status does not cover them. See [`definition.md`](definition.md#panel).
 - An evidence digest: a SHA-256 over the evidence files' own digests and the session's parameters.
 
 A profile never contains a serial number, a host name, a file path, a real name, or an email address. `notched reduce` records evidence by digest only. Keep the evidence itself outside the repository.

@@ -12,20 +12,23 @@ For anyone who implements the profile format in another language, to check it ag
 | `schema-0.2/profile-synthetic-seed.json` | The same profile in schema 0.2, frozen, which still validates |
 | `schema-0.4/profile-synthetic-hole.json` | A synthetic seed profile in schema 0.4: a `hole` cut-out attached to the interior, a circular contour of radius 12 px, and an OLED panel with an unverified `rgb-stripe` layout |
 | `schema-0.4/profile-synthetic-none.json` | A refusal vector: a synthetic `reported` profile in schema 0.4 with cut-out kind `none`, no `contour` key, and an LCD panel whose layout names a photo by digest. It is well formed, and `notched validate` refuses it with `cutout-none-refused` alone; a test asserts the refusal |
+| `schema-0.5/profile-synthetic-corners.json` | A synthetic seed profile in schema 0.5: the notch of the top-level seed, a `hand-fit` measurement, an OLED panel, and four corners, a circular pair on top (radius 40 px) and a superellipse pair below (radius 56 px, exponent 4). Describes no real display |
+| `schema-0.5/profile-synthetic-none.json` | A synthetic `reported` profile in schema 0.5 with cut-out kind `none`, no `contour` key, and four circular corners of radius 40 px. It is valid: the same display in schema 0.4 is the refusal vector above. Describes no real display |
 | `reported-geometry-1/record-synthetic-native.json` | A synthetic reported-geometry record of a 3024 × 1964 panel at its native mode of 1512 × 982 pt, with a 184 × 32 pt notch: its bytes are its own canonical form, built with library version 0.3.0 |
 | `reported-geometry-1/record-synthetic-scaled.json` | The same panel in a scaled mode, 2268 × 1473 px at 1134 × 736.5 pt, with the same notch in panel pixels |
 | `shape-outline-synthetic.png` | A 1800 × 80 picture of that profile's outline in black on grey, with no colour profile, for `validate-shape --image`; macOS tests compare its decoded pixels with the picture the fixture draws, not its bytes |
 | `profile-synthetic-seed.expected.json` | That profile's digest, coverage rasters for three modes, row spans, and SVG path digest |
 | `schema-0.4/profile-synthetic-hole.expected.json` | The hole profile's digest, coverage rasters for 3024 × 1964, 1512 × 982 and 1800 × 1169, row spans, and SVG path digest |
+| `schema-0.5/profile-synthetic-corners.expected.json` | The corners profile's digest, coverage rasters for the same three modes, row spans, and SVG path digest. Corners enter none of them: those derive from the contour alone |
 
-The synthetic profiles and records describe no real display; a record's OS version and build are placeholders. Their status is `seed`, or `reported` for the `none` refusal vector. The `schema-0.4` and `reported-geometry-1` folders are separate from the top level.
+The synthetic profiles and records describe no real display; a record's OS version and build are placeholders. Their status is `seed`, or `reported` for the two `none` vectors. The `schema-0.4`, `schema-0.5`, and `reported-geometry-1` folders are separate from the top level.
 
 ## Folders as profile directories
 
 Two kinds of command read a folder named by `--profiles`, and they treat a `.json` file that is not a profile differently.
 
 - `identify`, `compare PROFILE-ID`, and the `notched-mcp` profile ids skip every `.json` file that is not a valid profile. `--profiles vectors` finds the profile `synthetic-seed` this way, and the Swift tests read the top level as a profile directory in this sense.
-- `coverage` and `release-assets` refuse a `.json` file in the folder that is not a valid profile: they exit 1 with `profile` and name the first such file. `--profiles vectors` fails on `canonical-json.json`, and `--profiles vectors/schema-0.4` fails on `profile-synthetic-hole.expected.json`.
+- `coverage` and `release-assets` refuse a `.json` file in the folder that is not a valid profile: they exit 1 with `profile` and name the first such file. `--profiles vectors` fails on `canonical-json.json`, and `--profiles vectors/schema-0.4` fails on `profile-synthetic-hole.expected.json`, and `--profiles vectors/schema-0.5` on `profile-synthetic-corners.expected.json`.
 
 The one folder here that holds only profile files is `schema-0.2`, so it works with every command: `notched release-assets --out DIR --profiles vectors/schema-0.2` writes the four files of `synthetic-seed`. To use another vector with `coverage` or `release-assets`, copy the profile file into a folder of its own.
 

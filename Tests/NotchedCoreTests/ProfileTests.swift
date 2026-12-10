@@ -667,13 +667,176 @@ extension RowMask {
     #expect(try validateProfile(none.json).problems.filter { $0.hasPrefix("/") } == [])
   }
 
+  // MARK: schema 0.5: panel corners and a notchless panel
+
+  @Test func syntheticSchema05ProfilesAreValid() throws {
+    for p in [try syntheticCornersProfile(), try syntheticNoneProfile05()] {
+      let r = try validateProfile(bytes: try p.fileBytes())
+      #expect(r.problems == [] && r.profile == p && p.schema == "0.5", "\(p.id): \(r.problems)")
+    }
+    #expect(Profile.supportedSchemaVersions == ["0.2", "0.3", "0.4", "0.5"])
+  }
+
+  /// A cut-out of kind none is valid in schema 0.5 and refused in 0.4 by name, and nothing else changes between them.
+  @Test func noneIsValidInSchema05AndRefusedInSchema04() throws {
+    let valid = try syntheticNoneProfile05()
+    #expect(try problems(valid) == [])
+    var old = valid
+    old.schema = "0.4"
+    old.panel?.corners = nil
+    let found = try problems(old)
+    #expect(found.count == 1 && found[0].hasPrefix("cutout-none-refused: "), "\(found)")
+    // the 0.5 shape rules still hold
+    var withContour = valid
+    withContour.contour = [ContourVertex(x: 1, y: 1, sigma: 0.25)]
+    #expect(named(try problems(withContour), "cutout-none-has-contour"))
+    var measured = valid
+    measured.status = .seed
+    #expect(named(try problems(measured), "cutout-none-not-reported"))
+  }
+
+  @Test func cornersNeedSchema05() throws {
+    for schema in ["0.2", "0.3", "0.4"] {
+      var p = try syntheticCornersProfile()
+      p.schema = schema
+      #expect(named(try problems(p), "corners-need-schema-0.5"), "\(schema)")
+      let r = try report(p) { _ in }
+      #expect(r.profile == nil && r.problems.contains { $0.hasPrefix("/:") }, "\(schema): \(r.problems)")
+      #expect(named(r.problems, "corners-need-schema-0.5"), "\(schema): \(r.problems)")
+    }
+    // a panel and a cut-out without corners stay valid in 0.4 and 0.5
+    for schema in ["0.4", "0.5"] {
+      var hole = try syntheticHoleProfile()
+      hole.schema = schema
+      #expect(try problems(hole) == [], "\(schema)")
+    }
+    #expect(try syntheticCornersProfile().schema == Profile.cornersSchemaVersion)
+  }
+
+  @Test func initDefaultsToSchema05ForCornersAndNone() throws {
+    let hole = try syntheticHoleProfile()
+    let corners = try #require(try syntheticCornersProfile().panel?.corners)
+    let p = Profile(
+      id: "x", key: hole.key, fingerprint: hole.fingerprint, contour: hole.contour, status: .seed, scope: .model,
+      panel: PanelConstruction(technology: .oled, corners: corners))
+    #expect(p.schema == "0.5")
+    #expect(try syntheticNoneProfile05().schema == "0.5")
+  }
+
+  /// A corner object the schema refuses, with the problem at the corner's path.
+  @Test func schemaRefusesBadCorners() throws {
+    func corner(_ curve: String, radius: Double? = 10, exponent: Double? = nil) -> JSONValue {
+      var o: [String: JSONValue] = ["curve": .string(curve)]
+      if let radius { o["radius"] = .number(radius) }
+      if let exponent { o["exponent"] = .number(exponent) }
+      return .object(o)
+    }
+    let cases: [(String, JSONValue)] = [
+      ("unknown curve", corner("squircle")),
+      ("circular with exponent", corner("circular", exponent: 4)),
+      ("superellipse without exponent", corner("superellipse")),
+      ("exponent 2", corner("superellipse", exponent: 2)),
+      ("exponent above 8", corner("superellipse", exponent: 8.5)),
+      ("zero radius", corner("circular", radius: 0)),
+      ("negative radius", corner("circular", radius: -3)),
+      ("no radius", corner("circular", radius: nil)),
+    ]
+    for (label, bad) in cases {
+      let r = try report(try syntheticCornersProfile()) {
+        var panel = $0["panel"]!.objectValue!
+        var corners = panel["corners"]!.objectValue!
+        corners["topLeft"] = bad
+        panel["corners"] = .object(corners)
+        $0["panel"] = .object(panel)
+      }
+      #expect(
+        r.profile == nil && r.problems.contains { $0.hasPrefix("/panel/corners/topLeft") }, "\(label): \(r.problems)")
+    }
+    // the boundary exponents and a small radius are fine
+    for ok in [corner("superellipse", exponent: 8), corner("superellipse", radius: 0.5, exponent: 2.001)] {
+      let r = try report(try syntheticCornersProfile()) {
+        var panel = $0["panel"]!.objectValue!
+        var corners = panel["corners"]!.objectValue!
+        corners["topLeft"] = ok
+        panel["corners"] = .object(corners)
+        $0["panel"] = .object(panel)
+      }
+      #expect(!r.problems.contains { $0.hasPrefix("/panel") }, "\(r.problems)")
+    }
+  }
+
+  @Test func schemaRefusesIncompleteOrExtraCorners() throws {
+    func edit(_ change: @escaping (inout [String: JSONValue]) -> Void) throws -> ProfileReport {
+      try report(try syntheticCornersProfile()) {
+        var panel = $0["panel"]!.objectValue!
+        var corners = panel["corners"]!.objectValue!
+        change(&corners)
+        panel["corners"] = .object(corners)
+        $0["panel"] = .object(panel)
+      }
+    }
+    let missing = try edit { $0["bottomRight"] = nil }
+    #expect(
+      missing.profile == nil && missing.problems.contains { $0.hasPrefix("/panel/corners") }, "\(missing.problems)")
+    let extra = try edit { $0["middle"] = .object(["curve": .string("circular"), "radius": .number(5)]) }
+    #expect(extra.profile == nil && !extra.ok)
+    let empty = try edit { $0 = [:] }
+    #expect(empty.profile == nil && !empty.ok)
+  }
+
+  @Test func cornerRadiusTooLarge() throws {
+    func found(_ edit: (inout PanelCorners) -> Void) throws -> [String] {
+      var p = try syntheticCornersProfile()
+      edit(&p.panel!.corners!)
+      return try problems(p)
+    }
+    // a 3024 × 1964 panel: half the height is 982
+    #expect(try found { $0.topLeft = .circular(radius: 982) } == [])
+    #expect(named(try found { $0.topLeft = .circular(radius: 983) }, "corner-radius-too-large"))
+    #expect(named(try found { $0.bottomRight = .superellipse(radius: 1500, exponent: 3) }, "corner-radius-too-large"))
+    // two corners on the left edge together longer than the edge
+    let sum = try found {
+      $0.topLeft = .circular(radius: 982)
+      $0.bottomLeft = .circular(radius: 982)
+    }
+    #expect(sum == [])
+    #expect(try problems(try syntheticCornersProfile()) == [])
+  }
+
+  @Test func cornersRoundTripThroughTheCodec() throws {
+    let p = try syntheticCornersProfile()
+    let back = try Profile.decode(try JSONValue.parse(try p.fileBytes()))
+    #expect(back == p && back.panel?.corners == p.panel?.corners)
+    #expect(try back.fileBytes() == p.fileBytes())
+    let json = try #require(p.json["panel"]?["corners"])
+    #expect(json["topLeft"] == .object(["curve": .string("circular"), "radius": .number(40)]))
+    #expect(json["bottomLeft"]?["exponent"] == .number(4))
+    // corners change the digest
+    var plain = p
+    plain.panel?.corners = nil
+    #expect(try plain.computedDigest() != p.computedDigest())
+    var bare = try syntheticHoleProfile()
+    bare.panel = PanelConstruction(technology: .oled)
+    #expect(bare.json["panel"]?["corners"] == nil)
+  }
+
+  @Test func panelDescriptionFileReadsCorners() throws {
+    let corners = try #require(try syntheticCornersProfile().panel?.corners)
+    let file = try #require(try syntheticCornersProfile().json["panel"])
+    let decoded = try PanelConstruction.decodeFile(try file.canonicalPretty())
+    #expect(decoded.corners == corners && decoded.technology == PanelTechnology.oled)
+    var bad = try #require(file.objectValue)
+    bad["corners"] = .object(["topLeft": .object(["curve": .string("circular"), "radius": .number(5)])])
+    #expect(throws: NotchedError.self) { try PanelConstruction.decodeFile(try JSONValue.object(bad).canonicalPretty()) }
+  }
+
   @Test func schemaAcceptsEverySupportedVersionAndRefusesOthers() throws {
     let plain = try syntheticProfile()
-    for v in ["0.2", "0.3", "0.4"] {
+    for v in ["0.2", "0.3", "0.4", "0.5"] {
       let r = try report(plain) { $0["schema"] = .string(v) }
       #expect(!r.problems.contains { $0.hasPrefix("/schema") }, "\(v): \(r.problems)")
     }
-    let bad = try report(plain) { $0["schema"] = .string("0.5") }
+    let bad = try report(plain) { $0["schema"] = .string("0.6") }
     #expect(bad.problems.contains { $0.hasPrefix("/schema") })
   }
 

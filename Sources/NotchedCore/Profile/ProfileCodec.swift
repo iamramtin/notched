@@ -219,6 +219,7 @@ extension PanelConstruction {
       }
       o["subpixelLayout"] = .object(l)
     }
+    if let corners { o["corners"] = corners.json }
     return .object(o)
   }
 
@@ -248,7 +249,7 @@ extension PanelConstruction {
   }
 
   /// Reads a panel description file: exactly the `panel` block of a profile (`technology`, and optionally
-  /// `subpixelLayout` with `name`, `verification`, and `photoDigest`). A file that is not JSON, names a key the block
+  /// `subpixelLayout` with `name`, `verification`, and `photoDigest`, and `corners`). A file that is not JSON, names a key the block
   /// does not have, or does not satisfy the schema's `panel` definition (a layout name outside lowercase letters, digits
   /// and hyphens, a photo digest that is not `sha256:` and 64 lowercase hex digits) is a `.file` error.
   public static func decodeFile(_ bytes: [UInt8]) throws -> PanelConstruction {
@@ -256,7 +257,7 @@ extension PanelConstruction {
     let v: JSONValue
     do { v = try JSONValue.parse(bytes) } catch { throw fail("not JSON") }
     guard let top = v.objectValue else { throw fail("not a JSON object") }
-    if let key = top.keys.sorted().first(where: { !["technology", "subpixelLayout"].contains($0) }) {
+    if let key = top.keys.sorted().first(where: { !["technology", "subpixelLayout", "corners"].contains($0) }) {
       throw fail("unknown key \(key)")
     }
     if let layout = top["subpixelLayout"] {
@@ -279,7 +280,9 @@ extension PanelConstruction {
     guard let technology = v["technology"]?.stringValue.flatMap(PanelTechnology.init(rawValue:)) else {
       throw fail("has an unknown technology")
     }
-    guard let l = v["subpixelLayout"] else { return PanelConstruction(technology: technology) }
+    var corners: PanelCorners?
+    if let c = v["corners"] { corners = try PanelCorners.decode(c) }
+    guard let l = v["subpixelLayout"] else { return PanelConstruction(technology: technology, corners: corners) }
     guard let name = l["name"]?.stringValue else { throw fail("subpixel layout has no name") }
     let verification: SubpixelVerification
     switch l["verification"]?.stringValue {
@@ -294,7 +297,49 @@ extension PanelConstruction {
     default: throw fail("subpixel layout has an unknown verification")
     }
     return PanelConstruction(
-      technology: technology, subpixelLayout: PanelSubpixelLayout(name: name, verification: verification))
+      technology: technology, subpixelLayout: PanelSubpixelLayout(name: name, verification: verification),
+      corners: corners)
+  }
+}
+
+extension PanelCorner {
+  var json: JSONValue {
+    switch curve {
+    case .circular: return .object(["curve": .string("circular"), "radius": .number(radius)])
+    case .superellipse(let exponent):
+      return .object(["curve": .string("superellipse"), "radius": .number(radius), "exponent": .number(exponent)])
+    }
+  }
+
+  static func decode(_ v: JSONValue?, _ name: String) throws -> PanelCorner {
+    func fail(_ what: String) -> NotchedError { NotchedError(.profile, "profile: panel corner \(name) \(what)") }
+    guard let radius = v?["radius"]?.doubleValue else { throw fail("has no radius") }
+    switch v?["curve"]?.stringValue {
+    case "circular":
+      guard v?["exponent"] == nil else { throw fail("is circular and has an exponent") }
+      return .circular(radius: radius)
+    case "superellipse":
+      guard let exponent = v?["exponent"]?.doubleValue else { throw fail("is a superellipse without an exponent") }
+      return .superellipse(radius: radius, exponent: exponent)
+    default: throw fail("has an unknown curve")
+    }
+  }
+}
+
+extension PanelCorners {
+  var json: JSONValue {
+    .object([
+      "topLeft": topLeft.json, "topRight": topRight.json, "bottomLeft": bottomLeft.json,
+      "bottomRight": bottomRight.json,
+    ])
+  }
+
+  static func decode(_ v: JSONValue) throws -> PanelCorners {
+    PanelCorners(
+      topLeft: try PanelCorner.decode(v["topLeft"], "topLeft"),
+      topRight: try PanelCorner.decode(v["topRight"], "topRight"),
+      bottomLeft: try PanelCorner.decode(v["bottomLeft"], "bottomLeft"),
+      bottomRight: try PanelCorner.decode(v["bottomRight"], "bottomRight"))
   }
 }
 

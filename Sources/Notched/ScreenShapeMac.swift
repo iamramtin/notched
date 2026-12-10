@@ -71,6 +71,12 @@
       cgPath(outlinePath(outset: Double(outset)))
     }
 
+    /// The visible area as a path in points, from the screen's top-left, y down: `visibleOutline()` as a `CGPath`. Fill
+    /// it with the nonzero rule.
+    public func visiblePath() -> CGPath {
+      cgPath(visibleDesignPath())
+    }
+
     /// The band between the outline grown by `inner` and by `outer` points (inner < outer): a stroke around the
     /// cut-out. Fill it with the nonzero rule. Empty with no cut-out, or when the distances are out of range.
     public func notchRing(inner: CGFloat, outer: CGFloat) -> CGPath {

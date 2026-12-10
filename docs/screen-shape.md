@@ -33,6 +33,7 @@ public struct ScreenShape: Sendable, Equatable {
   public func notchPath(outset: CGFloat = 0) -> CGPath
   public func notchRing(inner: CGFloat, outer: CGFloat) -> CGPath
   public func cutoutLayer(outset: CGFloat = 0) -> CAShapeLayer
+  public func visiblePath() -> CGPath         // the visible area; see visibleOutline()
   public var cutoutRect: CGRect { get }        // AppKit global coordinates, for a window frame
 
   // screenshots, in pixels
@@ -45,6 +46,7 @@ public struct ScreenShape: Sendable, Equatable {
   public func cutoutOutline(outset: CGFloat = 0) -> [[CGPoint]]
   public func cutoutRingOutline(inner: CGFloat, outer: CGFloat) -> [[CGPoint]]
   public func coverageAlpha(width: Int, height: Int) -> [UInt8]
+  public func visibleOutline() -> [[CGPoint]]   // the visible area: panel with rounded corners, notch cut out
 }
 extension ScreenShape { public var swiftUIShape: some Shape { get } }
 ```
@@ -65,9 +67,9 @@ extension ScreenShape { public var swiftUIShape: some Shape { get } }
 | 2 | A Mac without a notch | `cutout: .none` with empty geometry, for a screen that reports no notch. `model(_:)` answers it once `none` profiles exist (schema 0.5) |
 | 3 | Should `trust` carry the profile digest | Yes, as `profileDigest`, beside `profileID` |
 | 4 | `@MainActor` | `init(for:)`, `builtIn`, and `changes` read the screens, so are main-actor. `model(_:)` and the geometry are nonisolated |
-| 5 | Linux | `model(_:)`, `cutoutOutline`, `cutoutRingOutline`, `cutoutRect`, and `coverageAlpha` work on Linux. `CGPath`, `CGImage`, `NSScreen`, and layers exist on macOS only, so `notchPath`, `coverage(for:)`, `applied(to:)`, `init(for:)`, `changes`, and `cutoutLayer` are macOS only |
+| 5 | Linux | `model(_:)`, `cutoutOutline`, `cutoutRingOutline`, `visibleOutline`, `cutoutRect`, and `coverageAlpha` work on Linux. `CGPath`, `CGImage`, `NSScreen`, and layers exist on macOS only, so `notchPath`, `visiblePath`, `coverage(for:)`, `applied(to:)`, `init(for:)`, `changes`, and `cutoutLayer` are macOS only |
 | 6 | Several built-in panels at different modes | `changes` emits on every screen change. The geometry is computed from the mode each time, not cached |
-| 7 | Corners | Not yet: `visibleOutline()` arrives with the corner work (#40) and schema 0.5 |
+| 7 | Corners | Done (#40, schema 0.5): `visibleOutline()` returns the visible area, the panel rectangle with its four corners rounded as the chosen profile's `panel.corners` state them, and a top-edge notch cut out of its top edge. One clockwise loop; a hole adds a counterclockwise one. Without a profile or without corners, and for the reported rectangle, the corners are square. A screen with no cut-out takes its corners from a published `none` profile for its key. Corner values are hand-fit: `trust` does not cover them. macOS adds `visiblePath()` |
 | 8 | Narrowing the other public types | Not in 0.5.0: Mimeo builds on `NotchedCore` and `NotchedMac`. The per-module products stay, with no stability promise |
 | 9 | Module name | `Notched`, in `Sources/Notched`. The command line's module is `NotchedCLI`, since a module `notched` would share a build folder with `Notched` on a case-insensitive disk; the executable is still `notched` |
 | 10 | An outset that cannot be made | Empty geometry, never an error: the calls cannot fail |

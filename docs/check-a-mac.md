@@ -15,7 +15,7 @@ Good for: The outline falls back to the rectangle macOS reports, which has squar
 Next: Make a profile: docs/check-a-mac.md
 ```
 
-The output is from a MacBook Air 15-inch (M3); it exits 4 because no profile matches. `notched identify` lists every display and any published profile, and `notched report` prints what macOS reports in full:
+The output is from a MacBook Air 15-inch (M3); it exits 4 because no profile matches. A Mac the catalogue states has no cut-out has nothing to profile: `doctor` says `none`, `measured`, and exits 0. `notched identify` lists every display and any published profile, and `notched report` prints what macOS reports in full:
 
 ```sh
 notched report

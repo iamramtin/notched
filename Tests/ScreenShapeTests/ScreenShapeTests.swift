@@ -130,6 +130,42 @@ private func close(_ a: CGRect, _ b: CGRect, _ tolerance: CGFloat = 1e-6) -> Boo
     #expect(!scaled.cutoutOutline().isEmpty)
   }
 
+  private func catalogue(_ expected: CutoutKind?) -> ModelCatalogue {
+    let source = ModelCatalogue.Source(
+      id: "s1", publisher: "P", title: "T", dated: nil, read: "2026-12-01", supports: "x", url: "https://example.com")
+    return ModelCatalogue(
+      sources: [source],
+      models: [
+        ModelCatalogue.Model(
+          modelIdentifier: "Test1,1", name: "One", identifierSources: ["s1"],
+          expectedCutout: expected.map { .init(kind: $0, sources: ["s1"]) })
+      ])
+  }
+
+  @Test func aModelTheCatalogueStatesHasNoCutoutIsNoneAndMeasured() {
+    let shape = ScreenShape(
+      key: key, geometry: geometry, reportedNotch: nil, profiles: [], allowSeed: true, catalogue: catalogue(.noCutout))
+    #expect(shape.cutout == .none && shape.trust == .measured(errorPixels: 0))
+    #expect(!shape.hasCutout && shape.safeAreaTop == 0)
+    #expect(shape.profileID == nil && shape.cutoutOutline().isEmpty)
+  }
+
+  @Test func noStatementKeepsNoCutoutSystemReported() {
+    for expected in [nil, CutoutKind.notch] {
+      let shape = ScreenShape(
+        key: key, geometry: geometry, reportedNotch: nil, profiles: [], allowSeed: true, catalogue: catalogue(expected))
+      #expect(shape.cutout == .none && shape.trust == .systemReported && shape.safeAreaTop == 0)
+    }
+  }
+
+  @Test func aReportedNotchBeatsTheCatalogueAndHasASafeArea() {
+    let shape = ScreenShape(
+      key: key, geometry: geometry, reportedNotch: reported, profiles: [], allowSeed: true,
+      catalogue: catalogue(.noCutout))
+    #expect(shape.hasCutout && shape.trust == .systemReported)
+    #expect(close(shape.safeAreaTop, 32))
+  }
+
   @Test func anUnknownModelIsNil() {
     #expect(ScreenShape.model("Nope1,1") == nil)
   }

@@ -271,7 +271,9 @@ private func schemaFileText() throws -> String {
   /// Only the catalogue code, its bundle accessor, the coverage operation, and the models and validate commands name
   /// the catalogue types: no code that composites, selects, designs, or fits an outline reads a catalogue, so an
   /// expected kind cannot reach geometry. The two files that also hold export, design, and compare are scanned with
-  /// those declarations cut out, and the apps are scanned whole.
+  /// those declarations cut out, and the apps are scanned whole. One exception, by decision (#82): a catalogue's
+  /// `none` statement may answer that a screen has no cut-out (`noCutoutSources(for:)`), which leaves the geometry
+  /// empty, so the three files that carry that answer are listed, and they may never name `expectedCutout`.
   @Test func catalogueStaysOutOfGeometry() throws {
     let words = ["ModelCatalogue", "BundledCatalogue", "ModelCoverage", "modelCoverage(", "modelCatalogue(bytes:"]
     let wholeFiles: Set<String> = ["NotchedCore/Catalogue", "NotchedProfiles/BundledCatalogue.swift"]
@@ -280,6 +282,9 @@ private func schemaFileText() throws -> String {
       "NotchedCLI/NotchedCommand.swift": [
         ("struct Validate: ParsableCommand", "}"), ("struct ModelsOptions: ParsableArguments", "}"),
       ],
+    ]
+    let noCutoutAnswer: Set<String> = [
+      "Notched/ScreenShape.swift", "NotchedTools/Doctor.swift", "NotchedTools/Operations.swift",
     ]
     var scanned = 0
     var offenders: [String] = []
@@ -297,6 +302,12 @@ private func schemaFileText() throws -> String {
         let result = cuttingOut(declarations, from: text)
         #expect(result.cut == declarations.count, "\(relative): a declaration to cut out was not found")
         text = result.rest
+      }
+      if noCutoutAnswer.contains(relative) {
+        // allowed to read the catalogue for a no-cut-out statement only
+        #expect(!text.contains("expectedCutout"), "\(relative) reads the expected kind")
+        scanned += 1
+        continue
       }
       scan(text, named: relative)
     }

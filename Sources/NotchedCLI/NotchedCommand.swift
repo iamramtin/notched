@@ -138,20 +138,24 @@ struct Doctor: ParsableCommand {
     abstract: "Say which profile applies to this Mac, what its status is good for, and the one next step.",
     discussion: """
       Prints this Mac (model, panel, macOS), the most trusted profile for the built-in display and its status in \
-      plain words, what that status is good for, and one next step. Exits 0 when a profile matches and 4 when none \
-      does; the report is printed either way. --record reads a reported-geometry record file instead of this Mac's own \
+      plain words, what that status is good for, and one next step. Exits 0 when a profile matches or the catalogue \
+      states the model has no cut-out (then the report says `none`, `measured`), and 4 otherwise; the report is \
+      printed either way. --record reads a reported-geometry record file instead of this Mac's own \
       display, so the command also runs where macOS is not available.
       """)
 
   @Option(help: "A reported-geometry record file; the built-in display's record when omitted (macOS).") var record:
     String?
   @Option(help: "A directory of profiles to match against, besides the published ones.") var profiles: String?
+  @Option(help: "A catalogue file; the published catalogue when omitted.") var catalogue: String?
   @Flag(help: "Print JSON.") var json = false
 
   func run() throws {
     let r =
       try record.map(Operations.loadRecord) ?? MainActor.assumeIsolated { try Operations.reportedGeometryRecord() }
-    let report = Operations.doctor(record: r, profiles: Operations.profiles(in: profiles.map { [$0] } ?? []))
+    let report = Operations.doctor(
+      record: r, profiles: Operations.profiles(in: profiles.map { [$0] } ?? []),
+      catalogue: try Operations.catalogue(atPath: catalogue))
     if json { printJSON(report.json) } else { print(report.text) }
     if report.exitStatus != 0 { terminate(report.exitStatus) }
   }

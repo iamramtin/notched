@@ -10,6 +10,8 @@ Notched is 0.x: a minor release may break callers, and each break is listed unde
 
 - **`ScreenShape` and the `Notched` product.** One product and one call: a screen's cut-out in points with `trust` on every value, never nil for a real screen. `ScreenShape(for:)`, `builtIn`, and `changes` on macOS; `model(_:mode:)`, outlines, and coverage on Linux too. See `docs/screen-shape.md`.
 
+- **A profile id or path, or neither, on every profile command.** `show`, `export`, `design`, and `validate-shape` take an id as `compare` does, and all five use the built-in display's best profile when none is given, naming it (id, digest, status) on standard error. `--profiles DIR` joins them. `show` and `compare` with no argument no longer exit 2.
+
 - **Documentation.** A DocC catalog for `Notched`, and `.spi.yml` so the Swift Package Index builds it.
 
 ### Deprecated

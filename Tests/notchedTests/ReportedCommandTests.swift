@@ -117,8 +117,8 @@ private func scratch() throws -> URL {
     #expect(display.status == 1 && displayDoc["error"] == .string("display"))
     // an unreadable record
     #expect(try run(["compare", seedVector, "--record", dir.appendingPathComponent("none.json").path]).status == 1)
-    // missing argument
-    #expect(try run(["compare"]).status == 2)
+    // no argument: this display's best profile, so a failure is the display's or the profile's, not usage
+    #expect(try run(["compare", "--record", noNotch.path]).status != 2)
   }
 
   // MARK: validate

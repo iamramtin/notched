@@ -10,13 +10,9 @@ Notched is 0.x: a minor release may break callers, and each break is listed unde
 
 - **`ScreenShape` and the `Notched` product.** One product and one call: a screen's cut-out in points with `trust` on every value, never nil for a real screen. `ScreenShape(for:)`, `builtIn`, and `changes` on macOS; `model(_:mode:)`, outlines, and coverage on Linux too. See `docs/screen-shape.md`.
 
-<<<<<<< HEAD
 - **Schema 0.5.** `panel.corners` states the panel's four outer corners, each a circular or superellipse curve with a radius in panel pixels (`corners-need-schema-0.5`, `corner-radius-too-large`). Corners are hand-fit and carry no error of their own. A cut-out of kind `none`, a notchless panel with no contour, is valid in schema 0.5 and still refused in 0.4 and earlier (`cutout-none-refused`). New synthetic vectors are under `vectors/schema-0.5/`. Library: `PanelCorners`, `PanelCorner`, and `PanelConstruction.corners`.
 - **`ScreenShape.visibleOutline()`.** The visible area in points: the panel with its corners rounded as the profile states them and a top-edge notch cut out. On macOS, `visiblePath()` gives it as a `CGPath`. No published profile states corners yet.
-||||||| 174b6c3
-=======
 - **A profile id or path, or neither, on every profile command.** `show`, `export`, `design`, and `validate-shape` take an id as `compare` does, and all five use the built-in display's best profile when none is given, naming it (id, digest, status) on standard error. `--profiles DIR` joins them. `show` and `compare` with no argument no longer exit 2.
->>>>>>> origin/main
 
 - **Documentation.** A DocC catalog for `Notched`, and `.spi.yml` so the Swift Package Index builds it.
 

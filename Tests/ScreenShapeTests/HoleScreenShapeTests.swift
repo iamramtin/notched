@@ -154,7 +154,11 @@ let holeScreenCases = [
 
   @Test func aHoleDoesNotReplaceANotchProfileThatTheDisplayReports() throws {
     let notch = try loadProfile(atPath: packageRoot.appendingPathComponent("vectors/profile-synthetic-seed.json").path)
-    let hole = try holeVector("island")
+    // the island on the notch's key, so that both profiles are candidates and the order of trust is what decides
+    var island = try holeVector("island")
+    island.key = notch.key
+    let hole = try island.sealed()
+    #expect(hole.key == notch.key && hole.id != notch.id)
     // the most trusted wins; both are seeds, and a profile of another key is not a candidate
     let shape = ScreenShape(
       key: notch.key, geometry: geometry, reportedNotch: Rect(x: 664, y: 0, width: 184, height: 32),

@@ -125,7 +125,6 @@ enum IslandRig {
       #expect(c.distance(to: Point(x: 1512, y: 18)) < 0.3 && abs(l - 50) < 0.3 && abs(r - 18) < 0.3, "\(c) \(l) \(r)")
     }
     let p95 = percentile95(errors) ?? .nan
-    print("ISLAND vertices", total, "within 1.96 sigma", Double(inside) / Double(total), "p95", p95)
     #expect(Double(inside) / Double(total) >= 0.9, "\(inside) of \(total) within 1.96 sigma")
     #expect(p95 <= 0.55, "p95 \(p95) px")
   }

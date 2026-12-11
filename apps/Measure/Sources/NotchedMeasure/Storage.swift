@@ -61,10 +61,12 @@ enum Storage {
     return try PanelConstruction.decodeFile([UInt8](data))
   }
 
-  /// Saves the seed, keeping the one it replaces as `<display>.previous.json`, one generation deep.
-  static func saveSeed(_ p: Profile) throws {
+  /// Saves the seed to the file of `kind`, the notch's by default, keeping the one it replaces as
+  /// `<display>.previous.json`, one generation deep. A probe's hole seed passes `.hole`, so it never replaces the
+  /// display's notch seed.
+  static func saveSeed(_ p: Profile, kind: CutoutKind = .notch) throws {
     try ensure()
-    try writeKeepingPrevious(try p.fileBytes(), to: seedURL(p.key))
+    try writeKeepingPrevious(try p.fileBytes(), to: seedURL(p.key, kind: kind))
   }
 
   /// Keeps a probe's answers beside the seeds, as `<display>.probe.json`, replacing the last probe's.

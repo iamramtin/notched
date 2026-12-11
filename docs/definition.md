@@ -1,6 +1,6 @@
 # Definition
 
-For anyone who writes, reviews, or implements the profile format: the reference for what a profile measures, its coordinates, and its error figures. A Notched profile describes a display cut-out as **orthographic occlusion in panel pixels**: the set of points on the panel's pixel plane that the cut-out hides when viewed straight on, perpendicular to the panel. Schema 0.3 names this definition `orthographic-occlusion/1`. Schema 0.2 profiles stay valid; 0.3 adds the `hand-fit` method and a vertex `sigma` that may be null; 0.4 adds `cutout` and `panel`. Profiles that need neither stay in schema 0.3, which is the schema the tools write by default, and still validate. A profile that uses `cutout` or `panel` is written in schema 0.4.
+For anyone who writes, reviews, or implements the profile format: the reference for what a profile measures, its coordinates, and its error figures. A Notched profile describes a display cut-out as **orthographic occlusion in panel pixels**: the set of points on the panel's pixel plane that the cut-out hides when viewed straight on, perpendicular to the panel. Schema 0.3 names this definition `orthographic-occlusion/1`. Schema 0.2 profiles stay valid; 0.3 adds the `hand-fit` method and a vertex `sigma` that may be null; 0.4 adds `cutout` and `panel`; 0.5 adds `panel.corners` and makes a cut-out of kind `none` valid. Profiles that need none of these stay in schema 0.3, which is the schema the tools write by default, and still validate. A profile that uses `cutout` or `panel` is written in schema 0.4, and one that uses `panel.corners` or kind `none` in schema 0.5.
 
 ## Coordinates
 
@@ -104,11 +104,11 @@ Schema 0.4's optional `cutout` says what the contour outlines and how it meets t
 | --- | --- | --- |
 | `notch` | `top-edge` or `interior` | An opening with a flat lower edge and shoulders |
 | `hole` | `top-edge` or `interior` | A closed rounded opening, such as a circle or a stadium |
-| `none` | absent | No opening: the display has no cut-out. The schema accepts it and `notched validate` refuses it (`cutout-none-refused`) |
+| `none` | absent | No opening: a notchless panel. Valid from schema 0.5; in schema 0.4 and earlier `notched validate` refuses it (`cutout-none-refused`) |
 
 A profile without `cutout` is a notch attached to the top edge, as every profile before schema 0.4 is. The absence is never filled in when writing: such a profile stays byte for byte as it was, and its digest does not change.
 
-A profile is physical geometry, so a profile of kind `none` is refused: `notched validate` reports `cutout-none-refused`, and the loaders, `notched show`, `get_profile`, and every tool that reads a profile file refuse it as invalid. That a model has no cut-out is stated by the catalogue's `expectedCutout` with a source, or by a record whose auxiliary areas are null. The refusal vector [`vectors/schema-0.4/profile-synthetic-none.json`](../vectors/schema-0.4/profile-synthetic-none.json) is a well-formed none profile (no `contour` key, no `coverage`, status `reported`, only `reported` measurements, `observer` and `parallax` null), so the refusal is its only problem. Where a none profile is decoded without being loaded, coverage, row spans, SVG paths, designs, and shape validation refuse it with a `profile` error.
+A profile of kind `none` states that the display has no opening, so its panel can still carry `corners`. It is valid from schema 0.5. Its shape is fixed: no `contour` key, no `coverage`, status `reported`, only `reported` measurements, and `observer` and `parallax` null (`cutout-none-has-contour`, `cutout-none-not-reported`, `cutout-none-evidence`). In schema 0.4 and earlier the same profile is refused with `cutout-none-refused` alone, and the loaders, `notched show`, `get_profile`, and every tool that reads a profile file refuse it as invalid. The vectors [`schema-0.4/profile-synthetic-none.json`](../vectors/schema-0.4/profile-synthetic-none.json) (refused) and [`schema-0.5/profile-synthetic-none.json`](../vectors/schema-0.5/profile-synthetic-none.json) (valid) are synthetic and describe no real display. That a model has no cut-out is also stated by the catalogue's `expectedCutout` with a source, or by a record whose auxiliary areas are null. A none profile has no contour, so coverage, row spans, SVG paths, designs, and shape validation refuse it with a `profile` error.
 
 A notch or hole has a contour, and the contour agrees with `attachment` when `cutout` is present: `top-edge` has a vertex on the panel's top edge (y = 0), and `interior` has every vertex strictly inside the panel's border.
 
@@ -122,6 +122,10 @@ Schema 0.4's optional `panel` states how the panel is built:
 - `subpixelLayout`, optional: `name`, a lowercase name such as `rgb-stripe`, and `verification`.
   - `none`: the layout is stated and not checked, and there is no `photoDigest`.
   - `photo`: the layout was checked against a photo of the panel, and `photoDigest` is the photo's SHA-256 (`sha256:` and 64 hex digits). The photo stays outside the repository.
+
+- `corners`, optional, schema 0.5: the panel's four outer corners, `topLeft`, `topRight`, `bottomLeft`, and `bottomRight`, all four stated. Each is `{"curve": "circular", "radius": R}` or `{"curve": "superellipse", "radius": R, "exponent": N}`, with `R` in panel pixels greater than 0 and `N` greater than 2 and at most 8; a circular corner has no `exponent`. A superellipse corner is `|x/R|^N + |y/R|^N = 1` in the quarter between its two edges. A radius is at most half the panel's width and half its height, and two corners on one edge together at most that edge's length (`corner-radius-too-large`).
+
+Corners carry no error of their own. They are hand-fit values until a measured corner method exists: `error` and `status` do not cover them, whatever the profile's status, and a consumer treats them as `seed`. The validator does not refuse a corner on a profile above `seed`.
 
 `subpixelLayout` here is a statement in the profile. It is separate from the stripe model the observer method uses to plan its measurements.
 
@@ -221,7 +225,7 @@ A failure exits 1 for `file` (an unreadable or invalid catalogue, record, or fol
 
 ## Problems the schema cannot express
 
-The schema also requires a `contour` unless the cutout kind is `none`, and allows `cutout` and `panel` only in schema 0.4. A document that breaks one of these fails the schema, and `notched validate` then lists the named problem below, when the document still decodes, ahead of the schema violation.
+The schema also requires a `contour` unless the cutout kind is `none`, allows `cutout` and `panel` only in schema 0.4 or 0.5, and `panel.corners` only in schema 0.5. A document that breaks one of these fails the schema, and `notched validate` then lists the named problem below, when the document still decodes, ahead of the schema violation.
 
 Besides the schema, `notched validate` reports these named problems, each as `name: sentence`:
 
@@ -229,7 +233,9 @@ Besides the schema, `notched validate` reports these named problems, each as `na
 | --- | --- |
 | `cutout-needs-schema-0.4` | `cutout` in a profile of schema 0.2 or 0.3 |
 | `panel-needs-schema-0.4` | `panel` in a profile of schema 0.2 or 0.3 |
-| `cutout-none-refused` | kind `none`, whatever else the profile states |
+| `corners-need-schema-0.5` | `panel.corners` in a profile of schema 0.2, 0.3, or 0.4 |
+| `cutout-none-refused` | kind `none` in a profile of schema 0.2, 0.3, or 0.4, whatever else it states |
+| `corner-radius-too-large` | a corner radius above half the panel's width or height, or two corners on one edge together longer than the edge |
 | `cutout-none-has-contour` | kind `none` with a contour or coverage |
 | `cutout-none-not-reported` | kind `none` with a status other than `reported` |
 | `cutout-none-evidence` | kind `none` without measurements, with a method other than `reported`, or with `observer` or `parallax` set |
@@ -241,7 +247,7 @@ Besides the schema, `notched validate` reports these named problems, each as `na
 
 ## Shapes each tool handles
 
-A notch is the cut-out of kind `notch`, attached to the top edge. A hole is a closed contour inside the panel, `cutout` kind `hole` with attachment `interior`. A cut-out of kind `none` is refused by validation, so no tool below derives from one.
+A notch is the cut-out of kind `notch`, attached to the top edge. A hole is a closed contour inside the panel, `cutout` kind `hole` with attachment `interior`. A cut-out of kind `none` has no contour, so no tool below derives from one.
 
 | Tool | Notch on the top edge | Hole |
 | --- | --- | --- |
@@ -310,7 +316,7 @@ Profiles are stored in a canonical JSON form, so the same profile always has the
 - Three-decimal output is the IEEE 754 binary64 product `x × 1000`, computed in binary64 and rounded half away from zero to an integer m, then written as m / 1000 with three decimal places. Negative zero is written as `0.000`. Rounding the product, not the decimal value of x, matters at ties: 1.0005 is stored as 1.000499999999999989…, but its product rounds to exactly 1000.5, so it is written `1.001`; 2.675 is stored as 2.674999999999999822…, its product rounds to exactly 2675, and it is written `2.675`.
 - Outside a profile, in JSON with no schema, the text decides: a number without a fraction or exponent is an integer.
 - Strings escape only `"`, `\`, and control characters (as `\b`, `\f`, `\n`, `\r`, `\t`, or `\u00XX`).
-- `cutout` and `panel` are written only when the profile has them, and `photoDigest` only when `verification` is `photo`. `contour` is written for every profile except a `none` cut-out with no contour.
+- `cutout` and `panel` are written only when the profile has them, and `photoDigest` only when `verification` is `photo`. `contour` is written for every profile except a `none` cut-out with no contour. `corners` is written only when stated, with `exponent` only for a `superellipse`.
 - Files are pretty-printed: two-space indentation, one key per line, and any array or object holding only scalars on one line.
 
 `digest` is `sha256:` followed by the SHA-256 of the compact form (no whitespace) of the profile without its `digest` field. `vectors/` holds cases for checking another implementation.
@@ -369,7 +375,7 @@ The files are flat, one set per profile, named by the profile's id:
 | `<id>.digests.json` | The profile's id, digest, schema, status, and `authoritative`, and for each other file its kind, `bytes` (the size), and SHA-256, and for the outline and the picture their derivation (the profile's own entry has none) |
 | `SHA256SUMS` | One line `<hex>  <file>` per file except itself, sorted by file name bytes: `shasum -a 256 -c SHA256SUMS` in the folder checks every file |
 
-The digests file is in the canonical pretty form, in format `notched-release-digests/1`. Its keys are `assets`, `format`, `omitted`, and `profile`. `profile` has `authoritative`, `digest`, `id`, `schema`, and `status`. Each `assets` entry, in file name order and without the digests file and `SHA256SUMS`, has `bytes`, `file`, `kind` (`profile`, `outline-svg`, or `coverage-png`), and `sha256`, and the outline and the picture also have `derivation`. Each `sha256` is the hash of the file's bytes; `profile.digest` is the profile's own content digest, which is a different value. A profile of cut-out kind `none` is refused, so no release set holds one and `omitted` is empty.
+The digests file is in the canonical pretty form, in format `notched-release-digests/1`. Its keys are `assets`, `format`, `omitted`, and `profile`. `profile` has `authoritative`, `digest`, `id`, `schema`, and `status`. Each `assets` entry, in file name order and without the digests file and `SHA256SUMS`, has `bytes`, `file`, `kind` (`profile`, `outline-svg`, or `coverage-png`), and `sha256`, and the outline and the picture also have `derivation`. Each `sha256` is the hash of the file's bytes; `profile.digest` is the profile's own content digest, which is a different value. A profile of cut-out kind `none` has no outline to release, so no release set holds one and `omitted` is empty.
 
 The same profile files give the same bytes on every run. The `.svg` and `.digests.json` files record the library version in their derivation, so a set made by another version differs in those files and in `SHA256SUMS`. The coverage PNG is written by Notched's own encoder (one fixed-Huffman deflate block, no ancillary chunks), so its bytes do not depend on the platform's image library. The coverage is computed in floating point, so a PNG byte could differ between platforms only where a value falls on a rounding edge of 1/255; a test in the suite pins the seed's PNG digest on every platform that runs it.
 

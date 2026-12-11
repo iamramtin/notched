@@ -292,6 +292,30 @@ private let polygons: [(name: String, points: [(Double, Double)], bounds: PixelR
     #expect(p.status == .reported && p.cutout == Cutout.noOpening && p.contour.isEmpty)
   }
 
+  /// A synthetic notch seed in schema 0.5 with four corners: a circular pair and a superellipse pair.
+  @Test func cornersProfile() throws {
+    let p = try syntheticCornersProfile()
+    try checkProfileVector(p, folder: "schema-0.5", name: "profile-synthetic-corners.json")
+    #expect(p.schema == "0.5" && p.status == .seed && p.panel?.corners?.bottomLeft.radius == 56)
+    try check(
+      "schema-0.5/profile-synthetic-corners.expected.json",
+      try derivedVector(
+        p, file: "schema-0.5/profile-synthetic-corners.json",
+        modes: [
+          DisplayMode(width: 3024, height: 1964), DisplayMode(width: 1512, height: 982),
+          DisplayMode(width: 1800, height: 1169),
+        ]))
+  }
+
+  /// A valid notchless display in schema 0.5: no `contour` key, four circular corners. The same display in schema 0.4
+  /// is the refusal vector.
+  @Test func noneProfileIsValidInSchema05() throws {
+    let p = try syntheticNoneProfile05()
+    try checkProfileVector(p, folder: "schema-0.5", name: "profile-synthetic-none.json")
+    #expect(!String(decoding: try p.fileBytes(), as: UTF8.self).contains("\"contour\""))
+    #expect(p.schema == "0.5" && p.status == .reported && p.cutout == Cutout.noOpening && p.contour.isEmpty)
+  }
+
   /// Every profile vector, in every folder, validates (the none vector is refused by name) and none claims measured
   /// or better.
   @Test func everyVectorProfileValidates() throws {
@@ -300,6 +324,8 @@ private let polygons: [(name: String, points: [(Double, Double)], bounds: PixelR
     #expect(names.contains("schema-0.2/profile-synthetic-seed.json"))
     #expect(names.contains("schema-0.4/profile-synthetic-hole.json"))
     #expect(names.contains("schema-0.4/profile-synthetic-none.json"))
+    #expect(names.contains("schema-0.5/profile-synthetic-none.json"))
+    #expect(names.contains("schema-0.5/profile-synthetic-corners.json"))
     for name in names {
       let report = try validateProfile(bytes: [UInt8](try Data(contentsOf: vectorDir.appendingPathComponent(name))))
       if name == "schema-0.4/profile-synthetic-none.json" {

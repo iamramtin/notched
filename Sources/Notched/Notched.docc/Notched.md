@@ -45,6 +45,8 @@ Geometry is in points from the screen's top-left, y down. Pixels appear only in 
 - ``ScreenShape/swiftUIShape``
 - ``ScreenShape/cutoutOutline(outset:)``
 - ``ScreenShape/cutoutRingOutline(inner:outer:)``
+- ``ScreenShape/visibleOutline()``
+- ``ScreenShape/visiblePath()``
 
 ### Screenshots
 

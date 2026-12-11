@@ -62,6 +62,43 @@ func syntheticNoneProfile(id: String = "synthetic-none") throws -> Profile {
   ).sealed()
 }
 
+/// A synthetic notch seed in schema 0.5 with four hand-fit corners: a circular pair on top (radius 40 px) and a
+/// superellipse pair below (radius 56 px, exponent 4). Not a measurement of any device.
+func syntheticCornersProfile(id: String = "synthetic-corners") throws -> Profile {
+  let notch = try syntheticProfile()
+  return try Profile(
+    id: id,
+    key: ProfileKey(
+      modelIdentifier: "Test4,1", panelWidth: 3024, panelHeight: 1964, displayVendor: 1552, displayProduct: 41230),
+    fingerprint: notch.fingerprint, contour: notch.contour, status: .seed, scope: .model,
+    measurements: [Measurement(method: .handFit, version: "0.0.0", date: "2026-11-03", contributor: "test")],
+    panel: PanelConstruction(
+      technology: .oled, subpixelLayout: PanelSubpixelLayout(name: "rgb-stripe", verification: .none),
+      corners: PanelCorners(
+        topLeft: .circular(radius: 40), topRight: .circular(radius: 40),
+        bottomLeft: .superellipse(radius: 56, exponent: 4), bottomRight: .superellipse(radius: 56, exponent: 4)))
+  ).sealed()
+}
+
+/// A synthetic notchless display in schema 0.5: no contour, one `reported` measurement, four circular corners of
+/// radius 40 px. Not a measurement of any device.
+func syntheticNoneProfile05(id: String = "synthetic-none") throws -> Profile {
+  try Profile(
+    id: id,
+    key: ProfileKey(
+      modelIdentifier: "Test3,1", panelWidth: 3024, panelHeight: 1964, displayVendor: 1552, displayProduct: 41229),
+    fingerprint: Fingerprint(reportedNotch: nil, scale: 2),
+    contour: [], status: .reported, scope: .model,
+    measurements: [Measurement(method: .reported, version: "0.0.0", date: "2026-11-03", contributor: "test")],
+    cutout: Cutout.noOpening,
+    panel: PanelConstruction(
+      technology: .lcd,
+      corners: PanelCorners(
+        topLeft: .circular(radius: 40), topRight: .circular(radius: 40), bottomLeft: .circular(radius: 40),
+        bottomRight: .circular(radius: 40)))
+  ).sealed()
+}
+
 /// The package's root directory.
 let packageRoot = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
   .deletingLastPathComponent()

@@ -1,0 +1,30 @@
+{
+  "alignment": "none",
+  "cutout": {"kind": "none"},
+  "definition": "orthographic-occlusion/1",
+  "digest": "sha256:a7d973e3cdc87d02059c7ac536c337301bb2c80f2ab512e176babf6ae9f1d324",
+  "error": {"contourMax95Corner": null, "contourMax95Straight": null, "coverageRMS": null},
+  "evidenceDigest": null,
+  "fingerprint": {"reportedNotch": null, "scale": 2.000},
+  "id": "synthetic-none",
+  "instrumentVerification": "none",
+  "key": {"displayProduct": 41229, "displayVendor": 1552, "modelIdentifier": "Test3,1", "panelHeight": 1964, "panelWidth": 3024},
+  "measurements": [
+    {"contributor": "test", "date": "2026-11-03", "method": "reported", "version": "0.0.0"}
+  ],
+  "observer": null,
+  "panel": {
+    "corners": {
+      "bottomLeft": {"curve": "circular", "radius": 40.000},
+      "bottomRight": {"curve": "circular", "radius": 40.000},
+      "topLeft": {"curve": "circular", "radius": 40.000},
+      "topRight": {"curve": "circular", "radius": 40.000}
+    },
+    "technology": "lcd"
+  },
+  "parallax": null,
+  "schema": "0.5",
+  "scope": "model",
+  "status": "reported",
+  "units": {"length": "panel-px", "parallax": "mm"}
+}

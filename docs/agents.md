@@ -98,7 +98,7 @@ The server speaks MCP protocol versions 2025-11-25, 2025-06-18, 2025-03-26, and 
 
 A `validate_shape` result with the shape outside the tolerance is not a failure: `isError` is `false`, `ok` is `true`, and `within` is `false`. An argument of the wrong JSON type, null included, is a usage error naming it and the type expected (`offset must be a number`; the types are `string`, `number`, `integer`, `boolean`, `array`, and `object`), checked before anything else, so on Linux it comes before the macOS message for `image`. An integer is a number, and a whole decimal such as `2.0` is an integer. An absent argument takes its default; unknown arguments are ignored.
 
-A profile whose cut-out kind is `none` is refused: a file path fails every tool that takes a profile with error `profile` and the problem `cutout-none-refused`, and an id does not match any profile.
+A profile whose cut-out kind is `none` is refused in schema 0.4 and earlier: a file path fails every tool that takes a profile with error `profile` and the problem `cutout-none-refused`, and an id does not match any profile. In schema 0.5 it is valid, has no contour, and every tool that needs geometry fails with error `profile`.
 
 | Tool | Arguments |
 | --- | --- |

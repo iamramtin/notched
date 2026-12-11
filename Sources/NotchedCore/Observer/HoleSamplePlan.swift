@@ -83,7 +83,7 @@ private struct Place {
 ///   panel border, is narrower than `holeMinimumSize` px either way, has more curvature runs than the point cap can
 ///   cover, or leaves no room for calibration.
 func holeSamplePlan(
-  contour: [Point<PanelPixels>], panelWidth: Int, panelHeight: Int, counts: PlanCounts
+  contour: [Point<PanelPixels>], panelWidth: Int, panelHeight: Int, counts: PlanCounts, onTopEdge: Bool = false
 ) throws -> [SamplePoint] {
   guard signedArea(contour) > 0 else {
     throw NotchedError(
@@ -94,7 +94,9 @@ func holeSamplePlan(
   let ys = stations.map(\.y)
   let (left, right, top, bottom) = (xs.min()!, xs.max()!, ys.min()!, ys.max()!)
   let margin = holeBorderMargin
-  let nearest = min(left, top, Double(panelWidth) - right, Double(panelHeight) - bottom)
+  // a hole on the top edge lies on that border by definition: its run along the edge is not measured, and the other
+  // three borders keep their margin
+  let nearest = min(left, onTopEdge ? .infinity : top, Double(panelWidth) - right, Double(panelHeight) - bottom)
   guard nearest >= margin else {
     throw NotchedError(
       .profile,
@@ -110,8 +112,17 @@ func holeSamplePlan(
         right - left, bottom - top, holeMinimumSize))
   }
   let normals = outwardNormals(stations, span: 5)
+  if onTopEdge {
+    do { _ = try splitAtTopEdge(stations, tolerance: 0.05) } catch let e as NotchedError {
+      throw NotchedError(
+        .profile, "a hole seed's contour meets the panel's top edge, but not in one run along it: \(e.message)")
+    }
+  }
   let shape = try ContourCurvature(stations, topTolerance: 0.05)
   let runs = holeRuns(stations, normals: normals, shape: shape)
+  guard !runs.isEmpty else {
+    throw NotchedError(.profile, "the hole's contour has no stretch off the panel's top edge")
+  }
 
   func place(_ scale: Double) -> [[Place]] { runs.map { holePlaces($0, counts: counts, scale: scale) } }
   func total(_ places: [[Place]]) -> Int { places.reduce(0) { $0 + $1.reduce(0) { $0 + ($1.vernier ? 2 : 1) } } }
@@ -128,6 +139,13 @@ func holeSamplePlan(
   }
 
   func q(_ p: Point<PanelPixels>) -> Point<PanelPixels> { Point(x: quantised(p.x), y: quantised(p.y)) }
+  // the matching reference spot lies 10 px outward; on a hole on the top edge, where that would be off the panel, it
+  // lies 10 px to the side instead
+  func referenceSpot(_ p: Point<PanelPixels>, _ n: Vector<PanelPixels>) -> Point<PanelPixels> {
+    var r = p + n * 10
+    if onTopEdge, r.y < 4 { r = Point(x: p.x + (n.dx < 0 ? -10 : 10), y: max(4, p.y)) }
+    return q(r)
+  }
   let gap = 3 + VernierWindow.half
   let centre = Point<PanelPixels>(x: (left + right) / 2, y: (top + bottom) / 2)
   var counter: [ContourSegment: Int] = [:]
@@ -161,14 +179,14 @@ func holeSamplePlan(
         plan.append(
           SamplePoint(
             id: "M-\(segment.rawValue)-\(k)", task: .matching, segment: segment, point: p, normal: n,
-            reference: q(p + n * 10)))
+            reference: referenceSpot(p, n)))
       } else {
         let segment = holeSegment(facing: n, arc: run.curved)
         counter[segment, default: 0] += 1
         plan.append(
           SamplePoint(
             id: "M-\(segment.rawValue)-\(counter[segment]!)", task: .matching, segment: segment, point: p, normal: n,
-            reference: q(p + n * 10)))
+            reference: referenceSpot(p, n)))
       }
     }
   }
@@ -204,7 +222,9 @@ private func holeRuns(_ stations: [Point<PanelPixels>], normals: [Vector<PanelPi
   var groups: [[Int]] = []
   for k in 0..<n {
     let i = (first + k) % n
-    if let last = groups.last?.last, names[last] == names[i] {
+    // a station with no segment lies on the panel's top edge, on a hole that meets it: not part of any run
+    if names[i].isEmpty { continue }
+    if let last = groups.last?.last, names[last] == names[i], (i + n - 1) % n == last {
       groups[groups.count - 1].append(i)
     } else {
       groups.append([i])

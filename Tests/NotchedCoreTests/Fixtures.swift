@@ -102,3 +102,70 @@ func syntheticNoneProfile05(id: String = "synthetic-none") throws -> Profile {
 /// The package's root directory.
 let packageRoot = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
   .deletingLastPathComponent()
+
+/// A circle of radius `radius` about (`cx`, `cy`), clockwise on the panel, about 0.2 px between vertices.
+private func circleContour(cx: Double, cy: Double, radius: Double) -> [ContourVertex] {
+  let count = Int((2 * Double.pi * radius / 0.2).rounded())
+  return (0..<count).map { i in
+    let t = 2 * Double.pi * Double(i) / Double(count)
+    return ContourVertex(x: cx + radius * cos(t), y: cy + radius * sin(t), sigma: 0.25)
+  }
+}
+
+/// A horizontal stadium touching the top edge, clockwise on the panel from the left end of its top side, about 0.2 px
+/// between vertices: half length `halfLength`, radius `radius`, centre (`cx`, `radius`), so its top side lies on y = 0.
+func topEdgeStadiumContour(cx: Double, halfLength: Double, radius: Double) -> [ContourVertex] {
+  let cy = radius
+  let straight = Int((2 * halfLength / 0.2).rounded())
+  let arc = Int((Double.pi * radius / 0.2).rounded())
+  var out: [ContourVertex] = []
+  for i in 0..<straight {
+    out.append(ContourVertex(x: cx - halfLength + 2 * halfLength * Double(i) / Double(straight), y: 0, sigma: 0.25))
+  }
+  for i in 0..<arc {
+    let t = -Double.pi / 2 + Double.pi * Double(i) / Double(arc)
+    out.append(ContourVertex(x: cx + halfLength + radius * cos(t), y: cy + radius * sin(t), sigma: 0.25))
+  }
+  for i in 0..<straight {
+    out.append(
+      ContourVertex(x: cx + halfLength - 2 * halfLength * Double(i) / Double(straight), y: 2 * radius, sigma: 0.25))
+  }
+  for i in 0..<arc {
+    let t = Double.pi / 2 + Double.pi * Double(i) / Double(arc)
+    out.append(ContourVertex(x: cx - halfLength + radius * cos(t), y: cy + radius * sin(t), sigma: 0.25))
+  }
+  return out
+}
+
+/// A synthetic island-style cut-out in schema 0.5: a stadium 100 px long between its round ends and 36 px tall, centred
+/// on x = 1512 with its top side on the panel's top edge: kind `hole`, attachment `top-edge`. Not a measurement of any
+/// device.
+func syntheticIslandProfile(id: String = "synthetic-island") throws -> Profile {
+  try Profile(
+    schema: Profile.cornersSchemaVersion, id: id,
+    key: ProfileKey(
+      modelIdentifier: "Test5,1", panelWidth: 3024, panelHeight: 1964, displayVendor: 1552, displayProduct: 41231),
+    fingerprint: Fingerprint(reportedNotch: nil, scale: 2),
+    contour: topEdgeStadiumContour(cx: 1512, halfLength: 50, radius: 18), status: .seed, scope: .model,
+    measurements: [Measurement(method: .probe, version: "0.0.0", date: "2026-11-03", contributor: "test")],
+    cutout: .hole(.topEdge),
+    panel: PanelConstruction(
+      technology: .oled, subpixelLayout: PanelSubpixelLayout(name: "rgb-stripe", verification: .none))
+  ).sealed()
+}
+
+/// A synthetic hole-punch cut-out in schema 0.5: a circle of radius 14 px centred at (1480, 36), inside the panel:
+/// kind `hole`, attachment `interior`. Not a measurement of any device.
+func syntheticHolePunchProfile(id: String = "synthetic-hole-punch") throws -> Profile {
+  try Profile(
+    schema: Profile.cornersSchemaVersion, id: id,
+    key: ProfileKey(
+      modelIdentifier: "Test6,1", panelWidth: 3024, panelHeight: 1964, displayVendor: 1552, displayProduct: 41232),
+    fingerprint: Fingerprint(reportedNotch: nil, scale: 2),
+    contour: circleContour(cx: 1480, cy: 36, radius: 14), status: .seed, scope: .model,
+    measurements: [Measurement(method: .probe, version: "0.0.0", date: "2026-11-03", contributor: "test")],
+    cutout: .hole(.interior),
+    panel: PanelConstruction(
+      technology: .oled, subpixelLayout: PanelSubpixelLayout(name: "rgb-stripe", verification: .none))
+  ).sealed()
+}

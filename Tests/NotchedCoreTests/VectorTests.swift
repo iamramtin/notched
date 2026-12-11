@@ -282,6 +282,46 @@ private let polygons: [(name: String, points: [(Double, Double)], bounds: PixelR
     #expect(rows.first?.row == 28 && rows.last?.row == 51 && rows.count == 24)
   }
 
+  /// A synthetic island-style cut-out in schema 0.5: a stadium on the top edge, kind `hole`, attachment `top-edge`.
+  @Test func islandProfile() throws {
+    let p = try syntheticIslandProfile()
+    try checkProfileVector(p, folder: "schema-0.5", name: "profile-synthetic-island.json")
+    #expect(p.schema == "0.5" && p.cutout == .hole(.topEdge) && p.status == .seed)
+    let modes = [
+      DisplayMode(width: 3024, height: 1964), DisplayMode(width: 1512, height: 982),
+      DisplayMode(width: 1800, height: 1169),
+    ]
+    try check(
+      "schema-0.5/profile-synthetic-island.expected.json",
+      try derivedVector(p, file: "schema-0.5/profile-synthetic-island.json", modes: modes))
+    // native coverage adds up to the stadium's area, 100 × 36 plus a circle of radius 18, within the contour's chords
+    let native = try coverageRaster(p, mode: modes[0])
+    let area = 100 * 36 + Double.pi * 18 * 18
+    #expect(abs(native.values.reduce(0, +) - area) < 0.5)
+    // one run in each of rows 0 to 35, the first from the top edge
+    let rows = try rowSpans(p).rows
+    #expect(rows.first?.row == 0 && rows.last?.row == 35 && rows.count == 36)
+    #expect(rows[0].left < 1462 && rows[0].right > 1562)
+  }
+
+  /// A synthetic hole-punch cut-out in schema 0.5: a circle inside the panel, kind `hole`, attachment `interior`.
+  @Test func holePunchProfile() throws {
+    let p = try syntheticHolePunchProfile()
+    try checkProfileVector(p, folder: "schema-0.5", name: "profile-synthetic-hole-punch.json")
+    #expect(p.schema == "0.5" && p.cutout == .hole(.interior) && p.status == .seed)
+    let modes = [
+      DisplayMode(width: 3024, height: 1964), DisplayMode(width: 1512, height: 982),
+      DisplayMode(width: 1800, height: 1169),
+    ]
+    try check(
+      "schema-0.5/profile-synthetic-hole-punch.expected.json",
+      try derivedVector(p, file: "schema-0.5/profile-synthetic-hole-punch.json", modes: modes))
+    let native = try coverageRaster(p, mode: modes[0])
+    #expect(abs(native.values.reduce(0, +) - Double.pi * 14 * 14) < 0.5)
+    let rows = try rowSpans(p).rows
+    #expect(rows.first?.row == 22 && rows.last?.row == 49 && rows.count == 28)
+  }
+
   /// A refusal vector: a synthetic display with no cut-out in schema 0.4, no `contour` key at all. Validation refuses
   /// it by name and that is its only problem.
   @Test func noneProfile() throws {
@@ -326,6 +366,8 @@ private let polygons: [(name: String, points: [(Double, Double)], bounds: PixelR
     #expect(names.contains("schema-0.4/profile-synthetic-none.json"))
     #expect(names.contains("schema-0.5/profile-synthetic-none.json"))
     #expect(names.contains("schema-0.5/profile-synthetic-corners.json"))
+    #expect(names.contains("schema-0.5/profile-synthetic-island.json"))
+    #expect(names.contains("schema-0.5/profile-synthetic-hole-punch.json"))
     for name in names {
       let report = try validateProfile(bytes: [UInt8](try Data(contentsOf: vectorDir.appendingPathComponent(name))))
       if name == "schema-0.4/profile-synthetic-none.json" {

@@ -41,7 +41,11 @@ public struct ProbeUnresolved: Equatable, Sendable {
 
 /// The rows to probe by default: spot checks on straight rows (0, 16, 32, 47), and every row from four rows above the
 /// first row whose edges differ from row 0 to the last row. The bottom edge is always probed.
-public func defaultProbeRows(_ mask: RowMask) -> [Int] {
+///
+/// A hole on the top edge (`kind` `.hole`) has no straight rows: its edges change from row 0 down, widening and then
+/// narrowing, so every row is probed.
+public func defaultProbeRows(_ mask: RowMask, kind: CutoutKind = .notch) -> [Int] {
+  if kind == .hole { return Array(mask.rows.indices) }
   guard let top = mask.rows.first, top.count >= 2 else { return [] }
   var rows = Set([0, 16, 32, 47].filter { $0 < mask.rows.count })
   if let change = mask.rows.firstIndex(where: { $0.count >= 2 && ($0[0] != top[0] || $0[1] != top[1]) }) {
@@ -184,9 +188,9 @@ public struct Probe: Sendable {
 
   /// Why the finished result can't seed a session: the refusal above, or `seedProblems` checked against the rows
   /// this probe placed. Empty when it can.
-  public func seedProblems(updated: String) -> [String] {
+  public func seedProblems(updated: String, kind: CutoutKind = .notch) -> [String] {
     if let r = refusal { return [r] }
-    return NotchedCore.seedProblems(result(updated: updated), placed: (placedLeft, placedRight))
+    return NotchedCore.seedProblems(result(updated: updated), placed: (placedLeft, placedRight), kind: kind)
   }
 
   /// Questions answered so far, and a rough count of those still to come (about 6 per edge).
@@ -321,11 +325,14 @@ public func seedOutliers(
 /// Why a mask can't seed an observer session, or an empty list: rows that stand out from their neighbours (only
 /// among rows a probe placed, when `placed` is given), or a contour the sample plan can't place its points on (a
 /// corner or the bottom missing).
-public func seedProblems(_ mask: RowMask, placed: (left: Set<Int>, right: Set<Int>)? = nil) -> [String] {
+public func seedProblems(_ mask: RowMask, placed: (left: Set<Int>, right: Set<Int>)? = nil, kind: CutoutKind = .notch)
+  -> [String]
+{
   var problems = seedOutliers(mask, placed: placed)
   do {
     let (contour, _) = try mask.rowContour(spacing: 0.2)
-    _ = try samplePlan(contour: contour, panelWidth: mask.panelWidth, panelHeight: mask.panelHeight)
+    _ = try samplePlan(
+      contour: contour, panelWidth: mask.panelWidth, panelHeight: mask.panelHeight, seedKind: kind)
   } catch let e as NotchedError {
     problems.append(e.message)
   } catch {

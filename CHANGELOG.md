@@ -19,6 +19,10 @@ Notched is 0.x: a minor release may break callers, and each break is listed unde
 
 - **Documentation.** A DocC catalog for `Notched`, and `.spi.yml` so the Swift Package Index builds it.
 
+- **Holes on the top edge and inside the panel in every tool.** Two schema 0.5 vectors, `profile-synthetic-island.json` (an island-style stadium on the top edge, kind `hole`, attachment `top-edge`) and `profile-synthetic-hole-punch.json` (a circle inside the panel), with their expected files. Every row of "Shapes each tool handles" in `docs/definition.md` is now checked against them. The cells that remain "no" say why: NotchFit keeps its box clear of every panel edge, and a row mask cannot hold an interior hole.
+- **Probe and sample plan for a hole on the top edge.** `defaultProbeRows(_:kind:)` and `Probe.seedProblems(updated:kind:)` take `.hole`, which probes every row and checks the result with the hole plan; `seedProfile(from:...cutout:)` states the kind. `samplePlan(seedKind: .hole)` plans a contour that runs along the top edge as a hole whose run along the edge is left out, and the observer reduction states attachment `top-edge` for it. Tested on simulated answers and sessions only; the Measure app's probe is still a notch's.
+- **`ScreenShape` for a hole.** A published or seed profile of kind `hole` is the screen's shape (`cutout == .hole`), whether or not macOS reports a notch rectangle. A hole on the top edge is merged into the top edge in `visibleOutline()` and gives `safeAreaTop`; a hole inside the panel is a second, counterclockwise loop.
+
 ### Deprecated
 
 - **`Notch`.** Use `ScreenShape`; `Notch` is removed at 1.0.
@@ -26,6 +30,8 @@ Notched is 0.x: a minor release may break callers, and each break is listed unde
 ### Changed
 
 Each change below alters what an existing caller sees.
+- **A hole on the top edge is its own region in `design`.** `NotchContour` no longer continues the region of a hole above the panel when the hole's cut-out kind is `hole` and it lies on the top edge, so an inward offset shrinks it on every side and past its inscribed radius is refused, as for a hole inside the panel. `fitHole` fits such a hole on its whole contour, and `fitModel` refuses a hole's contour. `notched design --fit` follows the cut-out kind, not only whether the contour meets the edge.
+- **`samplePlan(seedKind: .hole)` on a contour that meets the top edge.** It was refused by name; it is now planned as a hole on the edge, and refused only when the contour touches the edge at one point instead of running along it.
 - **Seeds folder.** `~/Library/Application Support/Notched Measure/seeds` is now `~/Library/Application Support/Notched/seeds`, for Notched Measure, NotchFit, and `Notch.builtIn`. The old folder moves there once, on first use, unless the new one already exists. Library: `measureSeedsDirectory(applicationSupport:)` is now `seedsDirectory(applicationSupport:)`, and `SeedsFolder` holds the paths and the move. Announced for 0.4.1 so that dependents can follow in the same cycle.
 - **`coverage` is `models`.** `notched models` is the model table; `coverage` stays as a hidden alias for one release.
 - **`notched mcp`.** Runs the MCP server; `notched-mcp` stays as an alias.

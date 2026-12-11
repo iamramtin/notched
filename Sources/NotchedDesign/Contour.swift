@@ -23,14 +23,18 @@ public struct NotchContour: Sendable {
   public let curve: [Point<PanelPixels>]
   /// Whether the spline is periodic: the contour does not touch the panel's top edge.
   public var isClosed: Bool { topEdge == nil }
+  /// Whether `region` is the contour alone, closed on itself: the contour does not touch the top edge, or the cut-out
+  /// is a hole, whose region is not continued above the panel.
+  var isClosedRegion: Bool { topEdge == nil || profile.resolvedCutout.kind == .hole }
   /// The curve's lowest and highest y, px. On a contour that meets the top edge the lower bound is 0.
   public var verticalExtent: ClosedRange<Double> {
     let ys = curve.map(\.y)
     return (ys.min() ?? 0)...(ys.max() ?? 0)
   }
-  /// The region the design operations work on: the cut-out, continued `extensionHeight` px above the panel's top
-  /// edge, since the housing continues there. Inner offsets therefore run up to the panel's edge. Results are clipped
-  /// to the panel.
+  /// The region the design operations work on: a notch, continued `extensionHeight` px above the panel's top edge,
+  /// since the housing continues there, so inner offsets run up to the panel's edge. A hole is its own closed region,
+  /// also when it lies on the top edge (attachment `top-edge`): an inner offset shrinks it on every side. Results are
+  /// clipped to the panel.
   public let region: Loop<PanelPixels>
   public let extensionHeight: Double
   /// The length scale the spline averages over, px: features shorter than it are attenuated by half or more.
@@ -74,7 +78,7 @@ public struct NotchContour: Sendable {
     topEdge = top
     curve = shape.curve
     var region = shape.curve
-    if let top {
+    if let top, profile.resolvedCutout.kind != .hole {
       region.append(Point(x: top.lowerBound, y: -extensionHeight))
       region.append(Point(x: top.upperBound, y: -extensionHeight))
     }

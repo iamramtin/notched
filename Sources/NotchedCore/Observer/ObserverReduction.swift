@@ -1006,7 +1006,9 @@ public func reduceObserverLogs(
     id: "check", key: key, fingerprint: first.header.fingerprint, contour: vertices, status: .seed, scope: .device,
     alignment: first.header.alignment
   ).sealed()
-  let isHole = startIsHole(first.header.start)
+  // a hole is closed and clear of the top edge, or lies on it: then its plan has hole classes, a notch's none
+  let closedHole = startIsHole(first.header.start)
+  let isHole = closedHole || first.header.plan.contains { $0.segment.isHole }
   if !isHole {
     var monotonic = true
     var rowSigma: [Int: Double] = [:]
@@ -1116,7 +1118,8 @@ public func reduceObserverLogs(
       error: ProfileError(
         contourMax95Straight: percentile95(straight) ?? 0, contourMax95Corner: percentile95(curved) ?? 0),
       measurements: measurements, evidenceDigest: evidence, observer: summary, alignment: first.header.alignment,
-      instrumentVerification: .none, cutout: isHole ? .hole(.interior) : nil, panel: panel
+      instrumentVerification: .none, cutout: closedHole ? .hole(.interior) : (isHole ? .hole(.topEdge) : nil),
+      panel: panel
     ).sealed()
     profile = probe
   }

@@ -51,6 +51,11 @@ enum Shapes {
 
   static func contour(_ c: [Point<PanelPixels>]) throws -> NotchContour { try NotchContour(profile: profile(c)) }
 
+  /// A top-edge hole's contour: a schema 0.4 profile with cut-out kind hole, attachment top-edge.
+  static func islandContour(_ points: [Point<PanelPixels>]) throws -> NotchContour {
+    try NotchContour(profile: profile(points, cutout: .hole(.topEdge)))
+  }
+
   /// A hole's contour: a schema 0.4 profile with an interior hole cut-out.
   static func holeContour(_ points: [Point<PanelPixels>]) throws -> NotchContour {
     try NotchContour(profile: profile(points, cutout: .hole(.interior)))
@@ -81,6 +86,10 @@ enum Shapes {
   static let noisyCircle = noisy(circleHole, seed: 11)
   /// `tiltedStadium` with 0.05 px of noise along the normal (seed 12).
   static let noisyStadium = noisy(tiltedStadium, seed: 12)
+  /// An island-style stadium on the top edge: half length 50, radius 18, centre (1512, 18), so its top side lies on
+  /// y = 0.
+  static let islandModel = HoleModel.stadium(centre: Point(x: 1512, y: 18), halfLength: 50, radius: 18, angle: 0)
+  static let islandHole: [Point<PanelPixels>] = try! islandModel.outline(step: 0.2)
   /// A circle of radius 12 at (1512, 14): its top, 2 px below the panel's edge, leaves no room above at clearance 4.
   static let highHole: [Point<PanelPixels>] = try! HoleModel.circle(centre: Point(x: 1512, y: 14), radius: 12)
     .outline(step: 0.2)

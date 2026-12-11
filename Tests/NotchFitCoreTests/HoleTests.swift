@@ -160,6 +160,27 @@ struct HoleBoxSize: CustomTestStringConvertible {
     #expect(HoleFit.start(from: try syntheticSeed()) == nil)
   }
 
+  private func vector05(_ name: String) throws -> Profile {
+    let url = packageRoot.appendingPathComponent("vectors/schema-0.5/profile-synthetic-\(name).json")
+    return try #require(try validateProfile(bytes: [UInt8](try Data(contentsOf: url))).profile)
+  }
+
+  @Test func theHolePunchVectorStartsAtItsBox() throws {
+    let f = try #require(HoleFit.start(from: try vector05("hole-punch")))
+    #expect(f.left == 1466 && f.top == 22 && f.width == 28 && f.height == 28 && f.circle)
+  }
+
+  /// NotchFit places holes inside the panel only: its box keeps one pixel clear of every edge, so a hole on the top
+  /// edge (the island vector) is no start, and a box moved to the edge stops one pixel short of it.
+  @Test func aHoleOnTheTopEdgeIsNotAStartAndTheBoxStaysOffTheEdge() throws {
+    let island = try vector05("island")
+    #expect(island.resolvedCutout == .hole(.topEdge) && HoleFit.start(from: island) == nil)
+    var f = hole(1450, 20, 100, 36)
+    f.setTop(0)
+    #expect(f.top == 1)
+    #expect(try holeProfile(f).resolvedCutout == .hole(.interior))
+  }
+
   @Test func aBoxOutsideTheLimitsIsNotAStart() throws {
     var seed = try vector()
     seed.contour = seed.contour.map { ContourVertex(x: $0.x - 1500, y: $0.y, sigma: nil) }  // touches the border

@@ -38,16 +38,15 @@ struct EdgeCaseCard: View {
   let edge: EdgeCase
   var openSettings: () -> Void = {}
   var close: () -> Void = {}
-  static let width = 400.0
+  static let width = 448.0
 
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
-      Text(edge.tag.uppercased()).font(.system(size: 9, weight: .semibold)).tracking(0.8)
-        .foregroundStyle(Palette.gold)
-      Text(edge.title).font(.system(size: 15, weight: .semibold))
-      Text(edge.body).font(.system(size: 12)).foregroundStyle(Palette.secondary).fixedSize(
+      TagPill(text: edge.tag)
+      Text(edge.title).font(.system(size: 14, weight: .semibold))
+      Text(edge.body).font(.system(size: 13)).fixedSize(
         horizontal: false, vertical: true)
-      Text(edge.note).font(.system(size: 11)).foregroundStyle(Palette.secondary).fixedSize(
+      Text(edge.note).font(.system(size: 12)).foregroundStyle(Palette.secondary).fixedSize(
         horizontal: false, vertical: true)
       HStack(spacing: 8) {
         if edge.opensDisplaySettings {
@@ -61,21 +60,34 @@ struct EdgeCaseCard: View {
         }.buttonStyle(CardButtonStyle(primary: !edge.opensDisplaySettings))
       }
     }
-    .foregroundStyle(Color.white)
+    .foregroundStyle(Palette.paper)
     .padding(16)
     .frame(width: Self.width, alignment: .leading)
     .fitCard()
   }
 }
 
+/// A card's button: 28 pt high, corners 10; amber with ink text when primary.
 struct CardButtonStyle: ButtonStyle {
   var primary = false
   func makeBody(configuration: Configuration) -> some View {
-    configuration.label.font(.system(size: 12, weight: .semibold))
-      .foregroundStyle(primary ? Color.black : Color.white)
-      .padding(.horizontal, 10).padding(.vertical, 5)
-      .background(Capsule().fill(primary ? Palette.ring : Color.white.opacity(0.14)))
+    configuration.label.font(.system(size: 13, weight: .semibold))
+      .foregroundStyle(primary ? Palette.ink : Palette.paper)
+      .padding(.horizontal, 12).frame(height: 28)
+      .background(
+        RoundedRectangle(cornerRadius: 10, style: .continuous).fill(primary ? Palette.gold : Color.white.opacity(0.14))
+      )
       .opacity(configuration.isPressed ? 0.7 : 1)
+  }
+}
+
+/// A tag: amber at 25% with text #f7c78a.
+struct TagPill: View {
+  let text: String
+  var body: some View {
+    Text(text).font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.tagText)
+      .padding(.horizontal, 8).padding(.vertical, 2)
+      .background(Capsule().fill(Palette.gold.opacity(0.25)))
   }
 }
 
@@ -104,54 +116,36 @@ struct ToastCard: View {
   var openMeasure: () -> Void = {}
   var showInFinder: () -> Void = {}
   var close: () -> Void = {}
-  static let width = 300.0
+  static let width = 448.0
 
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
-      VStack(alignment: .leading, spacing: 3) {
-        Text(toast.title).font(.system(size: 12.5, weight: .semibold)).padding(.trailing, 18)
-        HStack(spacing: 6) {
-          Text(toast.tag).font(.system(size: 10.5, weight: .semibold)).foregroundStyle(
-            Color(red: 0.70, green: 0.43, blue: 0.07)
-          )
-          .padding(.horizontal, 6).padding(.vertical, 1)
-          .background(Capsule().fill(Palette.gold.opacity(0.18)))
-          Text(toast.detail).font(.system(size: 11.5)).foregroundStyle(.secondary).monospacedDigit()
+      VStack(alignment: .leading, spacing: 6) {
+        Text(toast.title).font(.system(size: 14, weight: .semibold)).padding(.trailing, 24)
+        HStack(spacing: 8) {
+          TagPill(text: toast.tag)
+          Text(toast.detail).font(.system(size: 12)).foregroundStyle(Palette.secondary).monospacedDigit()
         }
       }
-      Text(toast.note).font(.system(size: 11.5)).foregroundStyle(.secondary)
+      Text(toast.note).font(.system(size: 12)).foregroundStyle(Palette.secondary)
         .fixedSize(horizontal: false, vertical: true)
-      HStack(spacing: 6) {
+      HStack(spacing: 8) {
         if !toast.hole {
-          Button("Open in Notched Measure", action: openMeasure).buttonStyle(ToastButtonStyle(primary: true))
+          Button("Open in Notched Measure", action: openMeasure).buttonStyle(CardButtonStyle(primary: true))
         }
-        Button("Show in Finder", action: showInFinder).buttonStyle(ToastButtonStyle(primary: toast.hole))
+        Button("Show in Finder", action: showInFinder).buttonStyle(CardButtonStyle(primary: toast.hole))
       }
     }
-    .padding(EdgeInsets(top: 12, leading: 12, bottom: 14, trailing: 12))
+    .foregroundStyle(Palette.paper)
+    .padding(16)
     .frame(width: Self.width, alignment: .leading)
-    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.regularMaterial))
-    .overlay(
-      RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.gray.opacity(0.25), lineWidth: 0.5)
-    )
+    .fitCard()
     .overlay(alignment: .topTrailing) {
       Button(action: close) {
-        Image(systemName: "xmark").font(.system(size: 8, weight: .bold)).foregroundStyle(.secondary)
-          .frame(width: 18, height: 18).background(Circle().fill(Color.gray.opacity(0.18)))
+        Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(Palette.secondary)
+          .frame(width: 20, height: 20).background(Circle().fill(Color.white.opacity(0.14)))
       }
-      .buttonStyle(.plain).padding(6).accessibilityLabel("Close")
+      .buttonStyle(.plain).padding(10).accessibilityLabel("Close")
     }
-    .shadow(color: .black.opacity(0.25), radius: 12, y: 4)
-  }
-}
-
-struct ToastButtonStyle: ButtonStyle {
-  var primary: Bool
-  func makeBody(configuration: Configuration) -> some View {
-    configuration.label.font(.system(size: 11.5, weight: .medium))
-      .foregroundStyle(primary ? Color.black : Color.primary)
-      .padding(.horizontal, 9).padding(.vertical, 4)
-      .background(Capsule().fill(primary ? Palette.gold : Color.gray.opacity(0.2)))
-      .opacity(configuration.isPressed ? 0.7 : 1)
   }
 }

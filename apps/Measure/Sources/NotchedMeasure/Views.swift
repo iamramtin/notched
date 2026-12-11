@@ -67,6 +67,7 @@ struct ContentView: View {
       InspectorTab(model: model).tabItem { Text("Inspector") }
     }
     .padding()
+    .measureLook()
     .onAppear { DispatchQueue.main.async { AppDelegate.bringToFront() } }
     .alert(
       model.message ?? "", isPresented: Binding(get: { model.message != nil }, set: { if !$0 { model.message = nil } })
@@ -132,7 +133,7 @@ struct MeasureTab: View {
           )
         }
         HStack {
-          Button("Run probe") { model.startProbe() }.disabled(!model.ready || model.seedKind == .hole)
+          Button("Run probe") { model.startProbe() }.primaryAction().disabled(!model.ready || model.seedKind == .hole)
           Button("Probe from a row-mask file…") {
             if let url = askMaskFile(model, action: "Probe") { model.startProbe(from: url) }
           }.disabled(!model.ready || model.seedKind == .hole)
@@ -151,7 +152,7 @@ struct MeasureTab: View {
           } else if model.reducing {
             ProgressView("Updating the estimate")
           }
-          Button("Continue with block \(next)") { model.continueSession() }
+          Button("Continue with block \(next)") { model.continueSession() }.primaryAction()
         case .measuring:
           Text("A session is running on the built-in display.")
         case .probing:
@@ -165,6 +166,7 @@ struct MeasureTab: View {
               : "About 90 minutes in eight blocks of about 11 minutes, in a dark room, one eye open, about 50 cm from the screen."
           )
           Button("Start a session") { model.startSession() }
+            .primaryAction()
             .disabled(!model.sessionNeeds.isEmpty)
           if !model.sessionNeeds.isEmpty {
             Text("To start a session: \(model.sessionNeeds.joined(separator: "; ")).").font(.caption)
@@ -202,7 +204,8 @@ struct ReportTab: View {
         .frame(minWidth: 200)
       VStack(alignment: .leading, spacing: 8) {
         HStack {
-          Button("Reduce selected") { model.reduceSelected() }.disabled(model.selected.isEmpty || model.reducing)
+          Button("Reduce selected") { model.reduceSelected() }.primaryAction().disabled(
+            model.selected.isEmpty || model.reducing)
           Button("Export logs…") { model.exportLogs() }.disabled(model.selected.isEmpty)
           if model.reducing { ProgressView().controlSize(.small) }
         }

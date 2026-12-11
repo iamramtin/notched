@@ -15,6 +15,8 @@ Notched is 0.x: a minor release may break callers, and each break is listed unde
 
 - **No cut-out is an answer.** `ScreenShape.hasCutout` and `safeAreaTop` (0 with no cut-out), so placement needs no special case. A model the catalogue states has no cut-out (`expectedCutout` kind `none`) is `cutout: none` with trust `measured`, from `ScreenShape` and `model(_:)`; with nothing stated it stays `systemReported`. `notched doctor` and its JSON gain `cutout` (`kind`, `trust`, `sources`) and `safeAreaTop`, exit 0 for such a model (4 stays for a Mac with a cut-out and no profile, or no statement), and take `--catalogue FILE`. `identify --json` and the MCP `list_displays` gain `cutout` per display.
 
+- **A profile id or path, or neither, on every profile command.** `show`, `export`, `design`, and `validate-shape` take an id as `compare` does, and all five use the built-in display's best profile when none is given, naming it (id, digest, status) on standard error. `--profiles DIR` joins them. `show` and `compare` with no argument no longer exit 2.
+
 - **Documentation.** A DocC catalog for `Notched`, and `.spi.yml` so the Swift Package Index builds it.
 
 ### Deprecated

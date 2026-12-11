@@ -29,12 +29,11 @@ Every result that comes from a profile carries its `status` and `authoritative` 
 
 ### Profile id or file path
 
-Only `compare` takes either a profile id or a file path. The other commands that take a profile need a file path, and an id fails with `notched: cannot read ID` and exit 1.
+`compare`, `show`, `export`, `design`, and `validate-shape` take a profile id or a file path, and the argument is optional: without one, the command uses the built-in display's most trusted profile (macOS; elsewhere a `display` error, exit 1). A file path wins over an id. Unless `--json`, a profile the command chose or found by id is named on standard error as `profile: ID  DIGEST  status STATUS`; standard output is unchanged. `--profiles DIR` adds a folder to search for ids. `validate` takes files only.
 
 | Command | Takes |
 | --- | --- |
-| `compare` | A profile file path, or the id of a published profile or one in `--profiles DIR` |
-| `show`, `export`, `design`, `validate-shape` | One profile file path |
+| `compare`, `show`, `export`, `design`, `validate-shape` | A profile file path, or the id of a published profile or one in `--profiles DIR`; none means the built-in display's best profile |
 | `validate` | One or more files: profiles, reported-geometry records, or model catalogues |
 | `reduce`, `target` | Evidence files (`reduce`) or a camera session file (`target`) |
 | `identify`, `models`, `release-assets` | No profile argument. `--profiles DIR` names folders of profile files besides the published ones |

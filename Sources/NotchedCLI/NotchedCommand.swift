@@ -110,6 +110,24 @@ func loadValidProfile(_ path: String) throws -> Profile { try Operations.loadPro
 
 func statusJSON(_ p: Profile) -> [String: JSONValue] { Operations.status(p) }
 
+/// The profile a command works on: `reference` as a file path or an id among the published profiles and those in
+/// `directory`; with no reference, this display's most trusted profile (macOS). Unless `json`, a profile the command
+/// chose or found by id is named on standard error: id, digest, status.
+func chosenProfile(_ reference: String?, directory: String?, json: Bool) throws -> Profile {
+  let directories = directory.map { [$0] } ?? []
+  let p: Profile
+  if let reference {
+    p = try Operations.resolveProfile(reference, directories: directories)
+    if FileManager.default.fileExists(atPath: reference) { return p }
+  } else {
+    p = try Operations.builtInProfile(directories: directories)
+  }
+  if !json {
+    FileHandle.standardError.write(Data("profile: \(p.id)  \(p.digest)  status \(p.status.rawValue)\n".utf8))
+  }
+  return p
+}
+
 struct Identify: ParsableCommand {
   static let configuration = CommandConfiguration(
     abstract: "List the displays: model, panel, vendor, product, the notch macOS reports, and any matching profile.")
@@ -164,11 +182,12 @@ struct Doctor: ParsableCommand {
 struct Show: ParsableCommand {
   static let configuration = CommandConfiguration(abstract: "Summarise a profile: key, status, errors, and shape.")
 
-  @Argument(help: "A profile file.") var profile: String
+  @Argument(help: "A profile file or id; this display's best profile when omitted (macOS).") var profile: String?
+  @Option(help: "A directory of profiles to find PROFILE's id in, besides the published ones.") var profiles: String?
   @Flag(help: "Print JSON.") var json = false
 
   func run() throws {
-    let p = try loadValidProfile(profile)
+    let p = try chosenProfile(profile, directory: profiles, json: json)
     if json {
       printJSON(Operations.describe(p))
       return
@@ -325,13 +344,13 @@ struct Compare: ParsableCommand {
       record must be for the same panel key.
       """)
 
-  @Argument(help: "A profile file, or the id of a published profile or one in --profiles.") var profile: String
+  @Argument(help: "A profile file or id; this display's best profile when omitted (macOS).") var profile: String?
   @Option(help: "A reported-geometry record file; the built-in display's record when omitted.") var record: String?
   @Option(help: "A directory of profiles to find PROFILE's id in, besides the published ones.") var profiles: String?
   @Flag(help: "Print JSON.") var json = false
 
   func run() throws {
-    let p = try Operations.resolveProfile(profile, directories: profiles.map { [$0] } ?? [])
+    let p = try chosenProfile(profile, directory: profiles, json: json)
     let r =
       try record.map(Operations.loadRecord) ?? MainActor.assumeIsolated { try Operations.reportedGeometryRecord() }
     let comparison = try ReportedComparison(profile: p, record: r)
@@ -567,7 +586,8 @@ struct Export: ParsableCommand {
     case points
   }
 
-  @Argument(help: "A profile file.") var profile: String
+  @Argument(help: "A profile file or id; this display's best profile when omitted (macOS).") var profile: String?
+  @Option(help: "A directory of profiles to find PROFILE's id in, besides the published ones.") var profiles: String?
   @Option(help: "coverage, coverage-png, rows, svg, svg-path, or points.") var format: Format
   @Option(
     help:
@@ -583,7 +603,7 @@ struct Export: ParsableCommand {
     if offset != nil, [.coverage, .coveragePNG, .rows].contains(format) {
       throw NotchedError(.usage, "--offset applies to svg, svg-path, and points, not \(format.rawValue)")
     }
-    let p = try loadValidProfile(profile)
+    let p = try chosenProfile(profile, directory: profiles, json: json)
     switch format {
     case .coverage, .coveragePNG:
       var m: DisplayMode?
@@ -817,7 +837,8 @@ struct ValidateShape: ParsableCommand {
       a picture is the square [i, i+1) × [j, j+1) of --space, its top-left at that space's origin.
       """)
 
-  @Argument(help: "A profile file.") var profile: String
+  @Argument(help: "A profile file or id; this display's best profile when omitted (macOS).") var profile: String?
+  @Option(help: "A directory of profiles to find PROFILE's id in, besides the published ones.") var profiles: String?
   @Option(help: "An SVG file whose first path is the shape.") var shape: String?
   @Option(help: "SVG path data.") var path: String?
   @Option(help: "A picture of the shape (macOS): the outline of its ink is the shape.") var image: String?
@@ -836,7 +857,7 @@ struct ValidateShape: ParsableCommand {
   func run() throws {
     // first, so that --image gives the same answer on Linux whatever else is wrong
     if image != nil, !Operations.canReadImages { throw NotchedError(.usage, Operations.imageNeedsMacOS) }
-    let p = try loadValidProfile(profile)
+    let p = try chosenProfile(profile, directory: profiles, json: json)
     guard let sp = Operations.Space(rawValue: space) else {
       throw NotchedError(.usage, "spaces are panel-px, framebuffer-px, display-pt, and global-pt")
     }
@@ -903,7 +924,8 @@ struct Design: ParsableCommand {
       status; a seed stays a seed.
       """)
 
-  @Argument(help: "A profile file.") var profile: String
+  @Argument(help: "A profile file or id; this display's best profile when omitted (macOS).") var profile: String?
+  @Option(help: "A directory of profiles to find PROFILE's id in, besides the published ones.") var profiles: String?
   @Option(help: "Offsets in px, comma separated; negative shrinks.") var offsets = "-4,4,8,16,32"
   @Option(help: "A ring between two offsets: INNER,OUTER.") var ring: String?
   @Option(help: "A disc to join to the cut-out: X,Y,RADIUS in panel px.") var disc: String?
@@ -923,7 +945,7 @@ struct Design: ParsableCommand {
   }
 
   func run() throws {
-    let p = try loadValidProfile(profile)
+    let p = try chosenProfile(profile, directory: profiles, json: json)
     let c = try NotchContour(profile: p)
     let distances = try numbers(offsets, "offsets")
     let polygon = try c.offsets(distances, method: .polygon)

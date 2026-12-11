@@ -105,7 +105,10 @@ public struct ScreenShape: Sendable, Equatable {
     profileDigest = stated?.digest
     trust = knownNone ? .measured(errorPixels: 0) : .systemReported
     // a display with no cut-out takes its corners from a profile that states it has none, when one is published
-    corners = stated?.panel?.corners
+    corners =
+      reportedNotch == nil
+      ? profiles.first { $0.key == key && $0.resolvedCutout.kind == .noCutout && $0.panel?.corners != nil }?.panel?
+        .corners : nil
     let panel = Rect<PanelPixels>(x: 0, y: 0, width: Double(geometry.panelWidth), height: Double(geometry.panelHeight))
     if let rect = reportedCutoutRectangle(notch: reportedNotch, geometry: geometry),
       let fitted = try? TopEdgeRectangle(rect, panel: panel)

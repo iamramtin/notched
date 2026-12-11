@@ -73,13 +73,13 @@ private func scratch() throws -> URL {
     #expect(result.stdout == Notched.version + "\n")
   }
 
-  @Test(arguments: [["--nope"], ["show"], ["export", "x", "--format", "png"]])
+  @Test(arguments: [["--nope"], ["show", "a", "b"], ["export", "x", "--format", "png"]])
   func usageErrorsExitTwo(_ args: [String]) throws {
     #expect(try runCLI(args).status == 2)
   }
 
   @Test func usageErrorAsJSON() throws {
-    let r = try runCLI(["show", "--json"])
+    let r = try runCLI(["show", "a", "b", "--json"])
     #expect(r.status == 2)
     let v = try JSONValue.parse(r.stdout)
     #expect(v["ok"] == .bool(false) && v["error"] == .string("usage"))
@@ -1652,5 +1652,49 @@ private func readFileBytes(_ path: String) throws -> [UInt8] {
     #expect(
       none.stderr.contains("no profile file or id no-such-profile among the published profiles"), "\(none.stderr)")
     #expect(!none.stderr.contains("no directories"), "\(none.stderr)")
+  }
+}
+
+/// Every profile argument takes an id or a path; no argument means this display's best profile.
+@Suite struct ProfileArgumentTests {
+  private let vectors = packageRoot.appendingPathComponent("vectors").path
+  private let seed = packageRoot.appendingPathComponent("vectors/profile-synthetic-seed.json").path
+
+  @Test func idAndPathGiveTheSameAnswer() throws {
+    for command in [["show"], ["design", "--offsets", "4"], ["validate-shape", "--path", "M0 0"]] {
+      let byPath = try runCLI(command.prefix(1) + [seed] + command.dropFirst() + ["--json"])
+      let byID = try runCLI(
+        command.prefix(1) + ["synthetic-seed", "--profiles", vectors] + command.dropFirst() + ["--json"])
+      #expect(byPath.status == byID.status, "\(command): \(byID.stderr)")
+      #expect(byPath.stdout == byID.stdout, "\(command)")
+    }
+    let byPath = try runCLI(["export", seed, "--format", "svg-path"])
+    let byID = try runCLI(["export", "synthetic-seed", "--profiles", vectors, "--format", "svg-path"])
+    #expect(byPath.status == 0 && byPath.stdout == byID.stdout, "\(byID.stderr)")
+  }
+
+  @Test func anIdIsNamedOnStandardErrorNotOutput() throws {
+    let run = try runCLI(["show", "synthetic-seed", "--profiles", vectors])
+    #expect(run.status == 0, "\(run.stderr)")
+    #expect(run.stderr.contains("profile: synthetic-seed  "), "\(run.stderr)")
+    #expect(run.stderr.contains("status seed"), "\(run.stderr)")
+    #expect(!run.stdout.contains("profile: synthetic-seed  "))
+    let named = try runCLI(["show", seed])
+    #expect(named.stderr.isEmpty, "\(named.stderr)")
+  }
+
+  @Test func noArgumentIsNeverAUsageError() throws {
+    let run = try runCLI(["show", "--json"])
+    #if canImport(NotchedMac)
+      // a Mac with a profile answers; one without, or with no built-in display, fails as profile or display
+      let doc = try JSONValue.parse(run.stdout)
+      if run.status == 0 {
+        #expect(doc["id"] != nil, "\(run.stdout)")
+      } else {
+        #expect(run.status == 1 && ["profile", "display"].contains(doc["error"]?.stringValue ?? ""), "\(run.stdout)")
+      }
+    #else
+      #expect(run.status == 1 && run.stdout.contains("give a profile"), "\(run.stdout)")
+    #endif
   }
 }

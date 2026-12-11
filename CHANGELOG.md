@@ -12,6 +12,9 @@ Notched is 0.x: a minor release may break callers, and each break is listed unde
 
 - **Schema 0.5.** `panel.corners` states the panel's four outer corners, each a circular or superellipse curve with a radius in panel pixels (`corners-need-schema-0.5`, `corner-radius-too-large`). Corners are hand-fit and carry no error of their own. A cut-out of kind `none`, a notchless panel with no contour, is valid in schema 0.5 and still refused in 0.4 and earlier (`cutout-none-refused`). New synthetic vectors are under `vectors/schema-0.5/`. Library: `PanelCorners`, `PanelCorner`, and `PanelConstruction.corners`.
 - **`ScreenShape.visibleOutline()`.** The visible area in points: the panel with its corners rounded as the profile states them and a top-edge notch cut out. On macOS, `visiblePath()` gives it as a `CGPath`. No published profile states corners yet.
+
+- **No cut-out is an answer.** `ScreenShape.hasCutout` and `safeAreaTop` (0 with no cut-out), so placement needs no special case. A model the catalogue states has no cut-out (`expectedCutout` kind `none`) is `cutout: none` with trust `measured`, from `ScreenShape` and `model(_:)`; with nothing stated it stays `systemReported`. `notched doctor` and its JSON gain `cutout` (`kind`, `trust`, `sources`) and `safeAreaTop`, exit 0 for such a model (4 stays for a Mac with a cut-out and no profile, or no statement), and take `--catalogue FILE`. `identify --json` and the MCP `list_displays` gain `cutout` per display.
+
 - **A profile id or path, or neither, on every profile command.** `show`, `export`, `design`, and `validate-shape` take an id as `compare` does, and all five use the built-in display's best profile when none is given, naming it (id, digest, status) on standard error. `--profiles DIR` joins them. `show` and `compare` with no argument no longer exit 2.
 
 - **Documentation.** A DocC catalog for `Notched`, and `.spi.yml` so the Swift Package Index builds it.

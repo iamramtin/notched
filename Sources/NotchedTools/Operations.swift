@@ -198,14 +198,21 @@ public enum Operations {
     }
 
     /// Each display of `facts` with the `profiles` for it, most trusted first: `identify --json` and `list_displays`.
-    public static func displays(_ facts: [DisplayFacts], profiles: [Profile]) throws -> JSONValue {
+    public static func displays(
+      _ facts: [DisplayFacts], profiles: [Profile], catalogue: ModelCatalogue? = BundledCatalogue.catalogue
+    ) throws -> JSONValue {
       guard !facts.isEmpty else { throw NotchedError(.display, "no active displays") }
       let items: [JSONValue] = facts.map { d in
         var o = d.json.objectValue!
+        let matches = matchingProfiles(for: d.key, in: profiles)
         o["profiles"] = .array(
-          matchingProfiles(for: d.key, in: profiles).map {
+          matches.map {
             .object(["id": .string($0.id), "digest": .string($0.digest)].merging(status($0)) { a, _ in a })
           })
+        o["cutout"] =
+          CutoutAnswer(
+            key: d.key, reportsCutout: d.fingerprint.reportedNotch != nil, profile: matches.first, catalogue: catalogue
+          ).json
         return .object(o)
       }
       return .object(["ok": .bool(true), "displays": .array(items)])
@@ -224,7 +231,12 @@ public enum Operations {
         }
         let matches = matchingProfiles(for: d.key, in: profiles)
         for m in matches { line += "\n  profile \(profileLine(m))" }
-        if matches.isEmpty {
+        let cutout = CutoutAnswer(
+          key: k, reportsCutout: d.fingerprint.reportedNotch != nil, profile: matches.first,
+          catalogue: BundledCatalogue.catalogue)
+        if matches.isEmpty && cutout.isKnownNone {
+          line += "\n  no cut-out (\(cutout.trust)); nothing to profile"
+        } else if matches.isEmpty {
           line +=
             "\n  no published profile for \(k.modelIdentifier); outline falls back to the reported rectangle. Make one: docs/check-a-mac.md"
         }

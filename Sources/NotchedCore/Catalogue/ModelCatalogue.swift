@@ -101,6 +101,13 @@ public struct ModelCatalogue: Equatable, Sendable {
 
   /// The model for `identifier`; nil when it is not catalogued.
   public func model(_ identifier: String) -> Model? { models.first { $0.modelIdentifier == identifier } }
+
+  /// The ids of the sources that state `identifier` has no cut-out; nil unless the model is catalogued with an
+  /// expected cut-out of kind `none`. Documentary: a display that reports a cut-out is never overruled by it.
+  public func noCutoutSources(for identifier: String) -> [String]? {
+    guard let expected = model(identifier)?.expectedCutout, expected.kind == .noCutout else { return nil }
+    return expected.sources
+  }
 }
 
 // MARK: JSON

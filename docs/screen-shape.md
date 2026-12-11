@@ -28,6 +28,8 @@ public struct ScreenShape: Sendable, Equatable {
   public let profileID: String?
   public let profileDigest: String?
   public let size: CGSize                     // the screen in points
+  public var hasCutout: Bool { get }           // cutout != .none
+  public var safeAreaTop: CGFloat { get }      // points under the top edge the cut-out takes; 0 with none
 
   // geometry in points, local to the screen's top-left; empty when cutout == .none
   public func notchPath(outset: CGFloat = 0) -> CGPath
@@ -64,7 +66,7 @@ extension ScreenShape { public var swiftUIShape: some Shape { get } }
 | # | Question | Decision |
 |---|---|---|
 | 1 | `model(_:)` by model identifier alone; the profile key also needs the display vendor and product | The most trusted published profile for the model gives the key. With none the result is nil: without a screen there is no reported rectangle, and the model catalogue stays out of geometry (a test holds that boundary) |
-| 2 | A Mac without a notch | `cutout: .none` with empty geometry, for a screen that reports no notch. `model(_:)` answers it once `none` profiles exist (schema 0.5) |
+| 2 | A Mac without a notch | `cutout: .none` with empty geometry, `hasCutout` false, and `safeAreaTop` 0, so placement needs no special case. `trust` is `measured` when a published `none` profile or the model catalogue's `expectedCutout: none` states the model has none, and `systemReported` when nothing does (an external display, an unlisted Mac). `model(_:)` answers a catalogued no-cut-out model from the catalogue's panel. A display that reports a cut-out is never overruled by the catalogue |
 | 3 | Should `trust` carry the profile digest | Yes, as `profileDigest`, beside `profileID` |
 | 4 | `@MainActor` | `init(for:)`, `builtIn`, and `changes` read the screens, so are main-actor. `model(_:)` and the geometry are nonisolated |
 | 5 | Linux | `model(_:)`, `cutoutOutline`, `cutoutRingOutline`, `visibleOutline`, `cutoutRect`, and `coverageAlpha` work on Linux. `CGPath`, `CGImage`, `NSScreen`, and layers exist on macOS only, so `notchPath`, `visiblePath`, `coverage(for:)`, `applied(to:)`, `init(for:)`, `changes`, and `cutoutLayer` are macOS only |

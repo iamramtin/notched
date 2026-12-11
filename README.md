@@ -19,7 +19,7 @@ swift build -c release
 .build/release/notched doctor
 ```
 
-`doctor` names this Mac, its profile, what that profile is good for, and the next step; it exits 4 when no profile matches. Requires macOS 13 and Swift 6.0 (Xcode 16 or its Command Line Tools). [Install](docs/install.md) puts `notched` on the `PATH` or uses the release archive.
+`doctor` names this Mac, its profile, what that profile is good for, and the next step; it exits 4 when no profile matches, and 0 for a model the catalogue states has no cut-out. Requires macOS 13 and Swift 6.0 (Xcode 16 or its Command Line Tools). [Install](docs/install.md) puts `notched` on the `PATH` or uses the release archive.
 
 ## In a Swift app
 

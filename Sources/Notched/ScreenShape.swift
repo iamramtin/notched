@@ -10,7 +10,9 @@ import NotchedProfiles
 ///
 /// Never nil for a real screen: without a profile the outline is the rectangle macOS reports, labelled
 /// `systemReported`, and a screen with no cut-out has `cutout == .none` and empty geometry. Geometry is in points, from
-/// the screen's top-left corner, y down; pixels appear only in the screenshot calls.
+/// the screen's top-left corner, y down; pixels appear only in the screenshot calls. A no-cut-out answer is `measured`
+/// when a published profile or the model catalogue states the model has none, and `systemReported` when nothing does
+/// (an external display, an unlisted Mac).
 public struct ScreenShape: Sendable, Equatable {
   /// What the screen has cut out of it.
   public enum Cutout: String, Sendable {
@@ -68,7 +70,7 @@ public struct ScreenShape: Sendable, Equatable {
   /// `reportedNotch` gives; no cut-out when the display reports none.
   package init(
     key: ProfileKey, geometry: DisplayGeometry, reportedNotch: Rect<DisplayPoints>?, profiles: [Profile],
-    allowSeed: Bool
+    allowSeed: Bool, catalogue: ModelCatalogue? = BundledCatalogue.catalogue
   ) {
     self.geometry = geometry
     size = CGSize(width: geometry.pointWidth, height: geometry.pointHeight)
@@ -91,9 +93,17 @@ public struct ScreenShape: Sendable, Equatable {
           errorPixels: max(chosen.error.contourMax95Straight ?? 0, chosen.error.contourMax95Corner ?? 0))
       return
     }
-    profileID = nil
-    profileDigest = nil
-    trust = .systemReported
+    // A display that reports no cut-out is known to have none when a published profile or the catalogue says so: that is
+    // an answer (`measured`, no error to state), where a display nobody has stated anything about stays `systemReported`.
+    let stated =
+      reportedNotch == nil
+      ? profiles.first { $0.key == key && $0.resolvedCutout.kind == .noCutout }
+      : nil
+    let knownNone =
+      stated != nil || (reportedNotch == nil && catalogue?.noCutoutSources(for: key.modelIdentifier) != nil)
+    profileID = stated?.id
+    profileDigest = stated?.digest
+    trust = knownNone ? .measured(errorPixels: 0) : .systemReported
     // a display with no cut-out takes its corners from a profile that states it has none, when one is published
     corners =
       reportedNotch == nil
@@ -119,7 +129,17 @@ public struct ScreenShape: Sendable, Equatable {
   public static func model(_ id: String, mode: CGSize? = nil, allowSeed: Bool = true) -> ScreenShape? {
     let profiles = BundledProfiles.all.filter { $0.key.modelIdentifier == id && $0.resolvedCutout.kind == .notch }
     let usable = profiles.filter { $0.status.isAuthoritative || (allowSeed && $0.status == .seed) }
-    guard let best = mostTrusted(usable) else { return nil }
+    guard let best = mostTrusted(usable) else {
+      // a catalogued model with no cut-out has the answer without a profile: `none`, `measured`
+      guard let catalogue = BundledCatalogue.catalogue, catalogue.noCutoutSources(for: id) != nil,
+        let panel = catalogue.model(id)?.panel
+      else { return nil }
+      let key = ProfileKey(
+        modelIdentifier: id, panelWidth: panel.width, panelHeight: panel.height, displayVendor: 0, displayProduct: 0)
+      return ScreenShape(
+        key: key, geometry: modelGeometry(panelWidth: panel.width, panelHeight: panel.height, mode: mode),
+        reportedNotch: nil, profiles: [], allowSeed: allowSeed, catalogue: catalogue)
+    }
     let geometry = modelGeometry(panelWidth: best.key.panelWidth, panelHeight: best.key.panelHeight, mode: mode)
     return ScreenShape(
       key: best.key, geometry: geometry, reportedNotch: best.fingerprint.reportedNotch, profiles: usable,
@@ -132,6 +152,18 @@ public struct ScreenShape: Sendable, Equatable {
     return DisplayGeometry(
       panelWidth: panelWidth, panelHeight: panelHeight, framebufferWidth: width, framebufferHeight: height,
       pointWidth: Double(width) / 2, pointHeight: Double(height) / 2)
+  }
+
+  /// Whether the screen has a cut-out: `cutout != .none`. Placement code needs no special case for a screen without
+  /// one, because `safeAreaTop` is 0 there.
+  public var hasCutout: Bool { cutout != .none }
+
+  /// The height in points, from the top edge, that the cut-out takes out of the screen: the safe area under the top
+  /// edge. 0 with no cut-out and for a hole that does not touch the top edge. For a notch it is the outline's bottom
+  /// edge, which is the top inset macOS reports when no profile refines it.
+  public var safeAreaTop: CGFloat {
+    guard let bounds = outlinePath(outset: 0)?.bounds, bounds.y <= 1e-6 else { return 0 }
+    return CGFloat(bounds.maxY)
   }
 
   /// Panel pixels per point, horizontally.

@@ -219,8 +219,8 @@ public struct ScreenShape: Sendable, Equatable {
   /// four corners rounded as the profile states them (square without a profile or corners, and for the reported
   /// rectangle), and a notch, or a hole on the top edge, cut out of it. One clockwise loop (positive area in y down,
   /// as `cutoutOutline`); a hole inside the panel adds a second loop, counterclockwise, so the nonzero and even-odd
-  /// rules both leave it out. A screen with no cut-out is the rounded rectangle alone. Corner arcs are sampled at most 0.25 panel pixels
-  /// apart. Corner values are hand-fit: `trust` does not cover them.
+  /// rules both leave it out. A screen with no cut-out is the rounded rectangle alone. Corner arcs are sampled at most
+  /// 0.25 panel pixels apart. Corner values are hand-fit: `trust` does not cover them.
   public func visibleOutline() -> [[CGPoint]] {
     visibleDesignPath().map(polygons) ?? []
   }
@@ -228,7 +228,7 @@ public struct ScreenShape: Sendable, Equatable {
   func visibleDesignPath() -> DesignPath<DisplayPoints>? {
     var loops = [visibleLoop()]
     switch outline {
-    case .profile(let p) where p.resolvedCutout == .hole(.interior): loops.append(p.polygon.reversed())
+    case .profile(let p) where p.resolvedCutout.attachment == .interior: loops.append(p.polygon.reversed())
     case .rectangle(let r) where r.minY > 0:
       loops.append([
         Point(x: r.minX, y: r.minY), Point(x: r.minX, y: r.maxY), Point(x: r.maxX, y: r.maxY),

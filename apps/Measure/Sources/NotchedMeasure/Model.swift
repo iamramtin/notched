@@ -448,8 +448,8 @@ func makeProbe(start: RowMask, kind: CutoutKind) -> Probe {
   Probe(start: start, rows: defaultProbeRows(start, kind: kind))
 }
 
-/// What a finished probe makes: the reasons it cannot seed a session, or the seed profile, stating a hole on the top edge
-/// when `kind` is a hole and a notch otherwise.
+/// What a finished probe makes: the reasons it cannot seed a session, or the seed profile, stating a hole on the top
+/// edge when `kind` is a hole and a notch otherwise.
 enum ProbeSeedOutcome {
   case problems([String])
   case seed(Profile)

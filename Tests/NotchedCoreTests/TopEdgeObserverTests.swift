@@ -125,15 +125,20 @@ enum IslandRig {
       #expect(c.distance(to: Point(x: 1512, y: 18)) < 0.3 && abs(l - 50) < 0.3 && abs(r - 18) < 0.3, "\(c) \(l) \(r)")
     }
     let p95 = percentile95(errors) ?? .nan
-    #expect(Double(inside) / Double(total) >= 0.9, "\(inside) of \(total) within 1.96 sigma")
-    #expect(p95 <= 0.55, "p95 \(p95) px")
+    // the figures in docs/definition.md: 99% of 3,159 vertices within 1.96 sigma, 95th percentile 0.23 px
+    #expect(total == 3159)
+    #expect(Double(inside) / Double(total) >= 0.99, "\(inside) of \(total) within 1.96 sigma")
+    #expect(p95 <= 0.23, "p95 \(p95) px")
   }
 
   @Test func twoSessionsTestTaskAgreementOnTheBottomStraight() throws {
     let r = try reduceObserverLogs(Array(IslandRig.sessions.prefix(2)))
     let agreement = r.checks.filter { $0.name.hasPrefix("task-agreement") }
     #expect(agreement.count == 2 && agreement.allSatisfy { $0.passed }, "\(agreement)")
-    #expect(r.eligibleStatus == .measured || r.eligibleStatus == .corroborated)
+    // the p values in docs/definition.md: 0.683 and 0.066, the second close to the 0.05 limit
+    #expect(
+      agreement.contains { $0.detail.contains("p 0.683") } && agreement.contains { $0.detail.contains("p 0.066") })
+    #expect(r.eligibleStatus == .corroborated)
   }
 
   @Test func reductionIsDeterministic() throws {

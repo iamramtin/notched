@@ -152,17 +152,29 @@ let holeScreenCases = [
     #expect(c.attachment == .topEdge ? firstRow.allSatisfy { $0 > 128 } : firstRow.allSatisfy { $0 == 0 })
   }
 
-  @Test func aHoleDoesNotReplaceANotchProfileThatTheDisplayReports() throws {
+  @Test func aNotchAndAHoleOnOneKeyAreBothCandidatesAndTheNotchIsPickedByTrustOrder() throws {
     let notch = try loadProfile(atPath: packageRoot.appendingPathComponent("vectors/profile-synthetic-seed.json").path)
     // the island on the notch's key, so that both profiles are candidates and the order of trust is what decides
     var island = try holeVector("island")
     island.key = notch.key
     let hole = try island.sealed()
     #expect(hole.key == notch.key && hole.id != notch.id)
-    // the most trusted wins; both are seeds, and a profile of another key is not a candidate
+    // both are seeds, so the notch is chosen by the date tie-break of the most trusted, not by a rule favouring notches
     let shape = ScreenShape(
       key: notch.key, geometry: geometry, reportedNotch: Rect(x: 664, y: 0, width: 184, height: 32),
       profiles: [notch, hole], allowSeed: true)
     #expect(shape.cutout == .notch && shape.profileID == notch.id)
+  }
+
+  @Test func aNotchOfAttachmentInteriorIsASecondLoopLikeAnyInteriorCutout() throws {
+    var p = try holeVector("hole-punch")
+    p.cutout = .notch(.interior)
+    let shape = ScreenShape(
+      key: p.key, geometry: geometry, reportedNotch: Rect(x: 733, y: 11, width: 14, height: 14),
+      profiles: [try p.sealed()], allowSeed: true)
+    #expect(shape.cutout == .notch)
+    let loops = shape.visibleOutline()
+    #expect(loops.count == 2)
+    #expect(area(loops[1]) < 0)
   }
 }

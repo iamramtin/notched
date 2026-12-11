@@ -81,7 +81,7 @@ Results are in panel pixels (`Point<PanelPixels>`). Points, vectors, rectangles,
 
 ## The contour
 
-`NotchContour` splits the contour at its run along the panel's top edge. The rest, from the run's right end round to its left, is the curve the spline follows. A contour that does not meet the top edge, a hole, is closed (`isClosed`): the spline is periodic and the whole contour is the curve. `verticalExtent` is the curve's lowest and highest y; on a notch the lower bound is 0.
+`NotchContour` splits the contour at its run along the panel's top edge. The rest, from the run's right end round to its left, is the curve the spline follows. A contour that does not meet the top edge, a hole inside the panel, is closed (`isClosed`): the spline is periodic and the whole contour is the curve. A hole on the top edge (attachment `top-edge`, such as an island-style stadium) is split like a notch, so `isClosed` is false, but its region is not continued above the panel. `verticalExtent` is the curve's lowest and highest y; on a notch the lower bound is 0.
 
 - **Spline.** The curve resampled every 0.25 px or less, smoothed by penalised least squares on second differences (a discrete smoothing spline), then interpolated by a cubic spline. `smoothing` (default 6 px) is the length scale averaged over: features shorter than it are attenuated by half or more. `residual` gives the RMS and largest distance from the contour's vertices to the spline; the largest sits where curvature jumps, at the ends of a radius.
 - **Differential geometry.** `point(at:)`, `tangent(at:)`, `normal(at:)` (pointing out of the cut-out), `curvature(at:)` (positive where convex), and `arcLength(from:to:)`. The parameter is the arc length of the contour's own polyline.
@@ -89,9 +89,9 @@ Results are in panel pixels (`Point<PanelPixels>`). Points, vectors, rectangles,
 
 ## The region
 
-The housing continues above the panel, so the operations work on the cut-out continued 64 px above the top edge (`extensionHeight`) and clip results to the panel. Inner offsets therefore run up to the panel's edge instead of closing below it, and must stay smaller than the extension. A hole is not continued: its region is the contour itself.
+The housing continues above the panel, so the operations work on the cut-out continued 64 px above the top edge (`extensionHeight`) and clip results to the panel. Inner offsets therefore run up to the panel's edge instead of closing below it, and must stay smaller than the extension. A hole is not continued, on the top edge or inside the panel: its region is the contour itself, so an inward offset of a stadium on the top edge is a smaller stadium whose top lies below the edge.
 
-An inward offset of a hole must stay under the hole's inscribed radius, the radius of the largest circle inside it (just under 12 px for `vectors/schema-0.4/profile-synthetic-hole.json`, which the message prints as 11.999). At or past it the offset contour would vanish or turn inside out, so `offset`, `offsets` and `ring` throw a `usage` error naming the offset and the cut-out, and `notched design --offsets=-20` on that profile exits 2 with the same message. The check covers every closed contour and no top-edge one, whose inward offsets are limited by the extension above. The radius found is never above the true radius.
+An inward offset of a hole must stay under the hole's inscribed radius, the radius of the largest circle inside it (just under 12 px for `vectors/schema-0.4/profile-synthetic-hole.json`, which the message prints as 11.999). At or past it the offset contour would vanish or turn inside out, so `offset`, `offsets` and `ring` throw a `usage` error naming the offset and the cut-out, and `notched design --offsets=-20` on that profile exits 2 with the same message. The check covers every closed region (a hole, wherever it lies) and no notch, whose inward offsets are limited by the extension above. The radius found is never above the true radius.
 
 ## Offsets
 
@@ -134,7 +134,7 @@ Fits describe a contour; nothing in the library derives geometry from one, and t
 - `fitModel(.twoRadius)`: the same with circular corners: a corner radius and a shoulder radius.
 - `fitBezier(tolerance:)`: cubic Béziers by Schneider's method, split at segment boundaries with the spline's tangents there, so the curves join smoothly.
 
-- `fitHole(.circle)` and `fitHole(.stadium)`: for a closed contour, a `HoleModel` (see Hole shapes) by least squares of the distance from the contour's vertices to the model, searched by simplex from the vertices' mean (circle) or the area centroid and principal axis (stadium). The result is a `HoleModelFit` with the `model`, `maxDeviation`, `rms` and `derivation`. A stadium whose half-length comes out under `HoleModel.outlineTolerance` (0.001 px) is reported as a circle, and its angle lies in (-pi/2, pi/2]. The fitted radius is at least 0.5 px. `fitHole` on a contour that meets the top edge, and `fitModel` on a closed one, throw a `profile` error; `fitBezier` works on both.
+- `fitHole(.circle)` and `fitHole(.stadium)`: for a closed contour, a `HoleModel` (see Hole shapes) by least squares of the distance from the contour's vertices to the model, searched by simplex from the vertices' mean (circle) or the area centroid and principal axis (stadium). The result is a `HoleModelFit` with the `model`, `maxDeviation`, `rms` and `derivation`. A stadium whose half-length comes out under `HoleModel.outlineTolerance` (0.001 px) is reported as a circle, and its angle lies in (-pi/2, pi/2]. The fitted radius is at least 0.5 px. `fitHole` on a notch's contour, and `fitModel` on a closed contour or a hole's, throw a `profile` error; a hole on the top edge is fitted on its whole contour, the run along the edge included. `fitBezier` works on all of them.
 
 Each reports `maxDeviation`, the symmetric Hausdorff distance to the contour off the top edge (for a hole fit, to the whole contour).
 

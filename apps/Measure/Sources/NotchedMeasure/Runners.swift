@@ -14,6 +14,7 @@ final class ProbeRunner: PanelInput {
 
   private var probe: Probe
   private let start: RowMask
+  private let kind: CutoutKind
   private var panel: PanelWindow!
   private let done: @MainActor (Probe?) -> Void
   private var stage = Stage.intro
@@ -24,11 +25,12 @@ final class ProbeRunner: PanelInput {
   private var blink: Timer?
 
   init(
-    screen: NSScreen, space: LinearDisplaySpace, start: RowMask,
+    screen: NSScreen, space: LinearDisplaySpace, start: RowMask, kind: CutoutKind = .notch,
     done: @escaping @MainActor (Probe?) -> Void
   ) {
     self.start = start
-    probe = Probe(start: start, rows: defaultProbeRows(start))
+    self.kind = kind
+    probe = makeProbe(start: start, kind: kind)
     self.done = done
     panel = PanelWindow(screen: screen, space: space, input: self)
   }
@@ -146,7 +148,7 @@ final class ProbeRunner: PanelInput {
       probe.unresolved.isEmpty
       ? ""
       : "\nCould not place: " + probe.unresolved.map { "row \($0.row + 1) \($0.side.rawValue)" }.joined(separator: ", ")
-    let problems = probe.seedProblems(updated: today())
+    let problems = probe.seedProblems(updated: today(), kind: kind)
     if !problems.isEmpty {
       note +=
         "\n\nThis can't be a seed: " + problems.joined(separator: "; ")

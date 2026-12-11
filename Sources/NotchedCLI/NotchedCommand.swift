@@ -962,8 +962,9 @@ struct Design: ParsableCommand {
       union = try c.smoothUnion(with: Disc(centre: Point(x: d[0], y: d[1]), radius: d[2]), radius: blend)
     }
     let rects = try c.freeRectangles(clearance: clearance)
-    let models = fit && !c.isClosed ? try ModelFit.Kind.allCases.map { try c.fitModel($0) } : []
-    let holes = fit && c.isClosed ? try HoleModelFit.Kind.allCases.map { try c.fitHole($0) } : []
+    let isHole = c.isClosed || c.profile.resolvedCutout.kind == .hole
+    let models = fit && !isHole ? try ModelFit.Kind.allCases.map { try c.fitModel($0) } : []
+    let holes = fit && isHole ? try HoleModelFit.Kind.allCases.map { try c.fitHole($0) } : []
     let bezier = fit ? try c.fitBezier() : nil
 
     if let svg { try writeOutput(Array(try preview(c, polygon, ringShape, union, rects, bezier).utf8), to: svg) }

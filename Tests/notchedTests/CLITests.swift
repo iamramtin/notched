@@ -672,6 +672,22 @@ private let holeVector = packageRoot.appendingPathComponent("vectors/schema-0.4/
     #expect(!text.contains("fit superellipse") && text.contains("fit bezier:"))
   }
 
+  @Test func designFitsAHoleToTheIslandOnTheTopEdge() throws {
+    let island = packageRoot.appendingPathComponent("vectors/schema-0.5/profile-synthetic-island.json").path
+    let r = try runCLI(["design", island, "--json", "--fit"])
+    #expect(r.status == 0, "\(r.stderr)")
+    let fits = try #require(try JSONValue.parse(r.stdout)["fits"]?.arrayValue)
+    // a hole's fits, not a notch's (a notch fit has no circle and no stadium)
+    let kinds = fits.compactMap { $0["kind"]?.stringValue }
+    #expect(kinds.contains("stadium") && kinds.contains("circle") && !kinds.contains("superellipse"), "\(kinds)")
+    let stadium = try #require(fits.first { $0["kind"]?.stringValue == "stadium" }?["model"])
+    // the vector's stadium: centre (1512, 18), half length 50, radius 18
+    #expect(abs((stadium["halfLength"]?.doubleValue ?? 0) - 50) < 0.3)
+    #expect(abs((stadium["radius"]?.doubleValue ?? 0) - 18) < 0.3)
+    let text = try runCLI(["design", island, "--fit"]).stdout
+    #expect(text.contains("fit stadium:") && !text.contains("fit superellipse"))
+  }
+
   @Test func designTextAndPreviewOnAHole() throws {
     let dir = try scratch()
     defer { try? FileManager.default.removeItem(at: dir) }

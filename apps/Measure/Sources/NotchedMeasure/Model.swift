@@ -26,6 +26,10 @@ final class AppModel {
   var seedKind = CutoutKind.notch {
     didSet { if seedKind != oldValue { refresh() } }
   }
+  /// The kind of cut-out the probe measures. Read once at launch from the environment variable
+  /// `NOTCHED_MEASURE_PROBE_KIND` (`hole` for a hole on the top edge); every other value, and no value, is a notch.
+  /// Not a control: the app cannot tell what the display has.
+  let probeKind: CutoutKind
   /// The kinds of seed saved for the display.
   var availableSeedKinds: [CutoutKind] = []
   var logs: [URL] = []
@@ -67,11 +71,17 @@ final class AppModel {
   private var targetViewer: TargetViewer?
   private var sessionLog: URL?
 
-  init() {
+  init(environment: [String: String] = ProcessInfo.processInfo.environment) {
+    probeKind = Self.probeKind(environment: environment)
     glass = UserDefaults.standard.string(forKey: "glass").flatMap(CoverGlass.init(rawValue:))
     handle = UserDefaults.standard.string(forKey: "handle") ?? ""
     maskFilePath = UserDefaults.standard.string(forKey: "maskFilePath") ?? ""
     refresh()
+  }
+
+  /// The probe's cut-out kind named by the environment: `hole` is a hole on the top edge, anything else a notch.
+  nonisolated static func probeKind(environment: [String: String]) -> CutoutKind {
+    environment["NOTCHED_MEASURE_PROBE_KIND"] == "hole" ? .hole : .notch
   }
 
   /// What a session still needs before it can start, as the Measure tab lists it; empty when it can start.
@@ -162,7 +172,7 @@ final class AppModel {
     }
     start.model = f.key.modelIdentifier
     activity = .probing
-    probeRunner = ProbeRunner(screen: screen, space: space, start: start) { [weak self] probe in
+    probeRunner = ProbeRunner(screen: screen, space: space, start: start, kind: probeKind) { [weak self] probe in
       guard let self else { return }
       self.activity = .idle
       self.probeRunner = nil
@@ -172,25 +182,31 @@ final class AppModel {
       }
       let answers = try? Storage.saveProbeRecord(probe.record(date: today()), key: f.key)
       let kept = answers.map { "\n\nThe answers are in \($0.lastPathComponent), beside the seeds." } ?? ""
-      let result = probe.result(updated: today())
-      let problems = probe.seedProblems(updated: today())
-      guard problems.isEmpty else {
+      let contributor = self.handleValid ? self.handle : "observer"
+      let outcome: ProbeSeedOutcome
+      do {
+        outcome = try probeSeedOutcome(
+          probe, kind: self.probeKind, key: f.key, fingerprint: f.fingerprint, contributor: contributor, date: today())
+      } catch {
+        self.message = "The probe result is not a valid seed: \(error)"
+        return
+      }
+      switch outcome {
+      case .problems(let problems):
         self.message =
           "No seed saved: " + problems.joined(separator: "; ")
           + ".\n\nProbe again, or use Probe from a row-mask file to start from a closer outline." + kept
-        return
-      }
-      do {
-        let p = try seedProfile(
-          from: result, key: f.key, fingerprint: f.fingerprint, method: .probe,
-          contributor: self.handleValid ? self.handle : "observer", date: today())
-        try Storage.saveSeed(p)
-        self.seed = p
-        self.message =
-          "Seed saved: \(probe.placed) of \(probe.edgeCount) edges placed"
-          + (probe.unresolved.isEmpty ? "." : "; \(probe.unresolved.count) kept their start value.") + kept
-      } catch {
-        self.message = "The probe result is not a valid seed: \(error)"
+      case .seed(let p):
+        do {
+          try Storage.saveSeed(p, kind: self.probeKind)
+          // a hole seed has a file of its own: the notch seed in use stays, and the picker offers the hole
+          if self.seedKind == self.probeKind { self.seed = p } else { self.refresh() }
+          self.message =
+            "Seed saved: \(probe.placed) of \(probe.edgeCount) edges placed"
+            + (probe.unresolved.isEmpty ? "." : "; \(probe.unresolved.count) kept their start value.") + kept
+        } catch {
+          self.message = "The probe result is not a valid seed: \(error)"
+        }
       }
     }
     probeRunner?.begin()
@@ -425,4 +441,27 @@ final class AppModel {
       message = "Not a profile: \(error)"
     }
   }
+}
+
+/// A probe over `start` for a cut-out of `kind`: a hole on the top edge probes every row.
+func makeProbe(start: RowMask, kind: CutoutKind) -> Probe {
+  Probe(start: start, rows: defaultProbeRows(start, kind: kind))
+}
+
+/// What a finished probe makes: the reasons it cannot seed a session, or the seed profile, stating a hole on the top
+/// edge when `kind` is a hole and a notch otherwise.
+enum ProbeSeedOutcome {
+  case problems([String])
+  case seed(Profile)
+}
+
+func probeSeedOutcome(
+  _ probe: Probe, kind: CutoutKind, key: ProfileKey, fingerprint: Fingerprint, contributor: String, date: String
+) throws -> ProbeSeedOutcome {
+  let problems = probe.seedProblems(updated: date, kind: kind)
+  guard problems.isEmpty else { return .problems(problems) }
+  return .seed(
+    try seedProfile(
+      from: probe.result(updated: date), key: key, fingerprint: fingerprint, method: .probe, contributor: contributor,
+      date: date, cutout: kind == .hole ? .hole(.topEdge) : nil))
 }

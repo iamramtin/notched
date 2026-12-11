@@ -65,25 +65,30 @@ public struct ScreenShape: Sendable, Equatable {
     case rectangle(Rect<PanelPixels>)
   }
 
-  /// The shape of a display with `key` in the mode `geometry`: the most trusted notch profile among `profiles` for
-  /// that key at `measured` or better, a seed when `allowSeed` and no measured profile exists, else the rectangle
-  /// `reportedNotch` gives; no cut-out when the display reports none.
+  /// The shape of a display with `key` in the mode `geometry`: the most trusted notch or hole profile among `profiles`
+  /// for that key at `measured` or better, a seed when `allowSeed` and no measured profile exists, else the rectangle
+  /// `reportedNotch` gives; no cut-out when the display reports none. A notch profile is used only when the display
+  /// reports a notch; a hole, on the top edge or inside the panel, is used whether or not macOS reports a rectangle
+  /// for it.
   package init(
     key: ProfileKey, geometry: DisplayGeometry, reportedNotch: Rect<DisplayPoints>?, profiles: [Profile],
     allowSeed: Bool, catalogue: ModelCatalogue? = BundledCatalogue.catalogue
   ) {
     self.geometry = geometry
     size = CGSize(width: geometry.pointWidth, height: geometry.pointHeight)
-    let notchProfiles = profiles.filter { $0.resolvedCutout.kind == .notch }
-    let chosen =
-      reportedNotch == nil
-      ? nil
-      : mostTrusted(
-        notchProfiles.filter { $0.status.isAuthoritative || (allowSeed && $0.status == .seed) }, for: key)
+    let outlined = profiles.filter {
+      switch $0.resolvedCutout.kind {
+      case .notch: reportedNotch != nil
+      case .hole: true
+      case .noCutout: false
+      }
+    }
+    let chosen = mostTrusted(
+      outlined.filter { $0.status.isAuthoritative || (allowSeed && $0.status == .seed) }, for: key)
     if let chosen, (try? NotchContour(profile: chosen)) != nil {
       corners = chosen.panel?.corners
       outline = .profile(chosen)
-      cutout = .notch
+      cutout = chosen.resolvedCutout.kind == .hole ? .hole : .notch
       profileID = chosen.id
       profileDigest = chosen.digest
       trust =
@@ -127,7 +132,9 @@ public struct ScreenShape: Sendable, Equatable {
   /// Nil when no published profile outlines the model's cut-out: without a screen there is no reported rectangle to
   /// fall back to. The model catalogue is not read: it lists models and panels, never geometry.
   public static func model(_ id: String, mode: CGSize? = nil, allowSeed: Bool = true) -> ScreenShape? {
-    let profiles = BundledProfiles.all.filter { $0.key.modelIdentifier == id && $0.resolvedCutout.kind == .notch }
+    let profiles = BundledProfiles.all.filter {
+      $0.key.modelIdentifier == id && [.notch, .hole].contains($0.resolvedCutout.kind)
+    }
     let usable = profiles.filter { $0.status.isAuthoritative || (allowSeed && $0.status == .seed) }
     guard let best = mostTrusted(usable) else {
       // a catalogued model with no cut-out has the answer without a profile: `none`, `measured`
@@ -160,7 +167,7 @@ public struct ScreenShape: Sendable, Equatable {
 
   /// The height in points, from the top edge, that the cut-out takes out of the screen: the safe area under the top
   /// edge. 0 with no cut-out and for a hole that does not touch the top edge. For a notch it is the outline's bottom
-  /// edge, which is the top inset macOS reports when no profile refines it.
+  /// edge, which is the top inset macOS reports when no profile refines it; for a hole on the top edge, too.
   public var safeAreaTop: CGFloat {
     guard let bounds = outlinePath(outset: 0)?.bounds, bounds.y <= 1e-6 else { return 0 }
     return CGFloat(bounds.maxY)
@@ -210,10 +217,10 @@ public struct ScreenShape: Sendable, Equatable {
 
   /// The visible area as closed polygons in points, from the screen's top-left, y down: the panel rectangle with its
   /// four corners rounded as the profile states them (square without a profile or corners, and for the reported
-  /// rectangle), and a notch attached to the top edge cut out of it. One clockwise loop (positive area in y down, as
-  /// `cutoutOutline`); a hole adds a second loop, counterclockwise, so the nonzero and even-odd rules both leave it
-  /// out. A screen with no cut-out is the rounded rectangle alone. Corner arcs are sampled at most 0.25 panel pixels
-  /// apart. Corner values are hand-fit: `trust` does not cover them.
+  /// rectangle), and a notch, or a hole on the top edge, cut out of it. One clockwise loop (positive area in y down,
+  /// as `cutoutOutline`); a hole inside the panel adds a second loop, counterclockwise, so the nonzero and even-odd
+  /// rules both leave it out. A screen with no cut-out is the rounded rectangle alone. Corner arcs are sampled at most
+  /// 0.25 panel pixels apart. Corner values are hand-fit: `trust` does not cover them.
   public func visibleOutline() -> [[CGPoint]] {
     visibleDesignPath().map(polygons) ?? []
   }
@@ -221,7 +228,7 @@ public struct ScreenShape: Sendable, Equatable {
   func visibleDesignPath() -> DesignPath<DisplayPoints>? {
     var loops = [visibleLoop()]
     switch outline {
-    case .profile(let p) where p.resolvedCutout.kind == .hole: loops.append(p.polygon.reversed())
+    case .profile(let p) where p.resolvedCutout.attachment == .interior: loops.append(p.polygon.reversed())
     case .rectangle(let r) where r.minY > 0:
       loops.append([
         Point(x: r.minX, y: r.minY), Point(x: r.minX, y: r.maxY), Point(x: r.maxX, y: r.maxY),
@@ -258,13 +265,13 @@ public struct ScreenShape: Sendable, Equatable {
     return loop
   }
 
-  /// The vertices after the top-left corner and before the top-right one: the notch merged into the top edge, in
-  /// order left to right. Empty without a notch on the top edge.
+  /// The vertices after the top-left corner and before the top-right one: the cut-out merged into the top edge, in
+  /// order left to right: a notch, or a hole of attachment `top-edge`. Empty without one on the top edge.
   private func topEdgeNotch() -> [Point<PanelPixels>] {
     switch outline {
     case .rectangle(let r) where r.minY <= 0:
       return [Point(x: r.minX, y: 0), Point(x: r.minX, y: r.maxY), Point(x: r.maxX, y: r.maxY), Point(x: r.maxX, y: 0)]
-    case .profile(let p) where p.resolvedCutout.kind == .notch:
+    case .profile(let p) where p.resolvedCutout.attachment == .topEdge:
       return mergedNotch(p.polygon)
     default:
       return []

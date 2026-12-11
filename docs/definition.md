@@ -247,22 +247,25 @@ Besides the schema, `notched validate` reports these named problems, each as `na
 
 ## Shapes each tool handles
 
-A notch is the cut-out of kind `notch`, attached to the top edge. A hole is a closed contour inside the panel, `cutout` kind `hole` with attachment `interior`. A cut-out of kind `none` has no contour, so no tool below derives from one.
+A notch is the cut-out of kind `notch`, attached to the top edge. A hole is a closed contour, `cutout` kind `hole`: a top-edge hole (attachment `top-edge`) lies on the panel's top edge along a run of vertices at y = 0, as an island-style stadium does, and an interior hole (attachment `interior`) lies inside the panel, as a hole-punch circle does. A cut-out of kind `none` has no contour, so no tool below derives from one. The columns are checked against the synthetic vectors `schema-0.5/profile-synthetic-island.json` (a stadium 136 px long and 36 px tall, its top side on the edge) and `schema-0.5/profile-synthetic-hole-punch.json` (a circle of radius 14 px); every "yes" below has a test or a command run on them, and a cell that says why a tool cannot is the only kind of gap.
 
-| Tool | Notch on the top edge | Hole |
-| --- | --- | --- |
-| `validate`, `show`, `export` (coverage, svg-path), `coverageRaster`, `svgPath` | yes | yes |
-| `export --format rows`, `rowSpans` | yes | when each row is one run |
-| `design` offsets and rings | yes | yes |
-| `design` free rectangles | yes: left, right, and below | yes: above, beside, and below, each `clearance` px away |
-| `design --fit` | yes, one corner radius and one shoulder radius for both sides | yes: a circle and a stadium, and Bézier curves; the notch models refuse it |
-| NotchFit | yes, sides mirrored about the panel's centre or set apart | yes, a circle or a stadium; not checked on real hardware |
-| Notched Measure probe | yes | no: the probe works row by row from the top edge |
-| Notched Measure sample plan, `reduce` (observer) | yes; not assumed mirrored, symmetry is only reported | yes: matching round the whole contour, vernier on straight edges along a panel axis; tested on simulated sessions only, not on a display with a hole |
-| `validate-shape` | yes | yes |
-| `transform` | points only | points only |
+| Tool | Notch on the top edge | Hole on the top edge (island-style stadium) | Hole inside the panel (hole-punch circle) |
+| --- | --- | --- | --- |
+| `validate`, `show`, `export` (coverage, svg-path), `coverageRaster`, `svgPath` | yes | yes | yes |
+| `export --format rows`, `rowSpans` | yes | yes: one run in every row | yes: one run in every row; a contour that crosses a row in more than one run is refused for either hole |
+| `design` offsets and rings | yes | yes: the hole is its own region, not continued above the panel, so an inward offset is a smaller stadium | yes |
+| `design` free rectangles | yes: left, right, and below | yes: left, right, and below; none above, since the hole touches the edge | yes: above, beside, and below, each `clearance` px away |
+| `design --fit` | yes, one corner radius and one shoulder radius for both sides | yes: a stadium (a circle misses it by tens of px, and the output says so) and Bézier curves; the notch models refuse it | yes: a circle and a stadium, and Bézier curves; the notch models refuse it |
+| NotchFit | yes, sides mirrored about the panel's centre or set apart | no: the box keeps one pixel clear of every panel edge, so it cannot lie on the top edge, a top-edge hole seed is not loaded, and a hole fit it saves is always `interior` | yes, a circle or a stadium; not checked on real hardware |
+| Notched Measure probe | yes | yes, on simulated answers only: `Probe` with `defaultProbeRows(_, kind: .hole)` probes every row and `seedProblems(kind: .hole)` checks the result as a hole's; the app's probe takes that kind from the environment variable `NOTCHED_MEASURE_PROBE_KIND=hole` (a notch otherwise) and saves a hole seed to its own `.hole.json` file, with no control in the window and not tried on a display | no: a row mask has one non-empty span per row from the top edge and refuses a row with none, so it cannot hold a shape that starts below the edge; NotchFit seeds an interior hole |
+| Notched Measure sample plan, `reduce` (observer) | yes; not assumed mirrored, symmetry is only reported | yes: the plan leaves the run along the edge out, holds a bottom straight with vernier and a matching twin, and the reduction states `top-edge`; tested on simulated sessions only, not on a display with a hole | yes: matching round the whole contour, vernier on straight edges along a panel axis; tested on simulated sessions only, not on a display with a hole |
+| `ScreenShape` (outline, ring, visible outline, coverage, mask, layer, screenshot) | yes | yes: merged into the top edge in `visibleOutline`, and gives `safeAreaTop` | yes: a second, counterclockwise loop in `visibleOutline`; `safeAreaTop` is 0 |
+| `validate-shape` | yes | yes | yes |
+| `transform` | points only | points only: it takes points, not a profile, so no shape matters | points only: likewise |
 
-A hole measured by the observer method reaches `measured` at most when it has no straight edge along a panel axis (a circle has none): `task-agreement` needs a vernier point and its matching twin, which only such an edge has, so the profile is never `corroborated`. A stadium's straight edges along an axis carry both tasks, so `task-agreement` is tested on them; two simulated stadium sessions on two dates pass it and reduce to `measured`. In these seeded sessions the first session's fatigue check fails (a block's lapse rate of 0.106 against a limit of 0.1); the figure belongs to these sessions, not to stadiums in general. No simulated pair has reached `corroborated`.
+The sample plan takes a contour on the top edge for a notch's unless the seed's kind is `hole`: a stadium has no sides, so the notch plan refuses it by name. A hole on the top edge reached from the observer by `reduce` has a bottom straight as its only edge along a panel axis, so its `task-agreement` pairs are the vernier points of that straight and their matching twins, and its width and centre, which come from vertical pairs, are not stated. In seeded simulated sessions of the synthetic island (start 1 to 2 px off, observer as under Expected precision, eye 50 cm over its centre), 99% of the 3,159 vertices off the edge lay within 1.96 sigma of the truth and the 95th percentile of their error was 0.23 px; two sessions on two dates passed `task-agreement` (p 0.683 and 0.066) and the evidence reached `corroborated` before the held-at-`seed` rule for simulated logs; a stadium fitted to the measured contour lay within 0.3 px of the truth in centre, half length, and radius. Session 2's p of 0.066 is close to the 0.05 limit: the figure belongs to these sessions.
+
+A hole measured by the observer method reaches `measured` at most when it has no straight edge along a panel axis (a circle has none): `task-agreement` needs a vernier point and its matching twin, which only such an edge has, so the profile is never `corroborated`. A stadium's straight edges along an axis carry both tasks, so `task-agreement` is tested on them; two simulated stadium sessions on two dates pass it and reduce to `measured`. In these seeded sessions the first session's fatigue check fails (a block's lapse rate of 0.106 against a limit of 0.1); the figure belongs to these sessions, not to stadiums in general. No simulated pair of an interior hole has reached `corroborated`.
 
 ## Instrument verification
 

@@ -178,18 +178,19 @@ import Testing
     #expect(notch.contains { $0.segment == .sideLeft } && !notch.contains { $0.segment.isHole })
   }
 
-  /// A seed's kind and its contour's geometry must agree: a notch seed off the top edge and a hole seed on it (or
-  /// within 0.05 px of it) are refused by name, not planned as the other kind; agreeing pairs plan as before.
+  /// A seed's kind and its contour's geometry must agree: a notch seed off the top edge is refused by name, not planned
+  /// as a hole; a hole seed on the top edge (or within 0.05 px of it) is planned as a hole on the edge when its contour
+  /// runs along it, and refused by name when it only touches it; agreeing pairs plan as before.
   @Test func theSeedKindMustMatchTheGeometry() throws {
     let hole = HoleRig.outline(HoleRig.circleTruth)
     let notchOnTop = ObserverRig.start
     #expect {
       try samplePlan(contour: hole, panelWidth: 3024, panelHeight: 1964, seedKind: .notch)
     } throws: { ($0 as? NotchedError)?.message.contains("a notch seed's contour does not meet") == true }
-    #expect {
-      try samplePlan(contour: notchOnTop, panelWidth: 3024, panelHeight: 1964, seedKind: .hole)
-    } throws: { ($0 as? NotchedError)?.message.contains("a hole seed's contour meets") == true }
-    // a hole seed with a vertex 0.04 px below the top edge meets it within tolerance
+    // a hole seed that runs along the top edge is a hole on the edge: planned as a hole, none of it as a notch
+    let onEdge = try samplePlan(contour: notchOnTop, panelWidth: 3024, panelHeight: 1964, seedKind: .hole)
+    #expect(onEdge.filter { !$0.task.isCalibration }.allSatisfy { $0.segment.isHole })
+    // a hole seed with a vertex 0.04 px below the top edge only touches it, at one point
     var nearTop = hole
     nearTop[0] = Point(x: nearTop[0].x, y: 0.04)
     #expect {

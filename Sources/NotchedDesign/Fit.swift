@@ -139,8 +139,14 @@ public struct BezierFit: Sendable {
 
 extension NotchContour {
   /// The superellipse model closest to the contour by least squares, or the two-radius model (exponent fixed at 2).
+  ///
+  /// - Throws: a `profile` error when the contour does not meet the top edge, or the profile's cut-out is a hole, which
+  ///   has its own models (`fitHole`).
   public func fitModel(_ kind: ModelFit.Kind) throws -> ModelFit {
     guard let top = topEdge else { throw NotchedError(.profile, "the model needs a contour that meets the top edge") }
+    guard profile.resolvedCutout.kind != .hole else {
+      throw NotchedError(.profile, "the model needs a notch; a hole's contour has its own models")
+    }
     let corners = segments.filter { $0.kind == .corner }
     let shoulders = segments.filter { $0.kind == .shoulder }
     let sides = segments.filter { $0.kind == .side }
@@ -208,13 +214,16 @@ extension NotchContour {
   /// The circle starts from the vertices' mean and their mean distance to it. The stadium starts from the contour's
   /// area centroid and principal axis. Simplex search refines both.
   ///
-  /// - Throws: a `profile` error when the contour meets the panel's top edge, which no hole does, or when no model
-  ///   fits.
+  /// A hole that touches the panel's top edge (attachment `top-edge`) is fitted on its whole contour, the run along
+  /// the edge included.
+  ///
+  /// - Throws: a `profile` error when the contour meets the panel's top edge and the profile's cut-out is not a hole,
+  ///   or when no model fits.
   public func fitHole(_ kind: HoleModelFit.Kind) throws -> HoleModelFit {
-    guard isClosed else {
+    guard isClosed || profile.resolvedCutout.kind == .hole else {
       throw NotchedError(.profile, "a hole model needs a closed contour that does not meet the top edge")
     }
-    let data = curve
+    let data = isClosed ? curve : profile.polygon
     let n = Double(data.count)
     let mx = data.reduce(0) { $0 + $1.x } / n
     let my = data.reduce(0) { $0 + $1.y } / n
@@ -259,7 +268,7 @@ extension NotchContour {
     }
     let outline = try fitted.outline()
     return HoleModelFit(
-      kind: kind, model: fitted, maxDeviation: hausdorff([outline], [curve], closed: true), rms: best.f.squareRoot(),
+      kind: kind, model: fitted, maxDeviation: hausdorff([outline], [data], closed: true), rms: best.f.squareRoot(),
       status: status, derivation: derivation("fit-\(kind.rawValue)/1", ["model": fitted.json]))
   }
 

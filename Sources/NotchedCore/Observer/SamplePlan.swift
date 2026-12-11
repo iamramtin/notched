@@ -43,8 +43,9 @@ func planSegment(_ s: CurveSegment) -> ContourSegment? {
 }
 
 /// The sample plan for `contour` (closed, clockwise on screen) on a panel `panelWidth`×`panelHeight`. A contour that
-/// does not meet the panel's top edge is a hole's, and `holeSamplePlan` plans it; the rest is for a notch, whose top
-/// edge lies on the panel's border:
+/// does not meet the panel's top edge is a hole's, and `holeSamplePlan` plans it, and so is a contour that does meet
+/// it when `seedKind` is `.hole` (a hole on the top edge, attachment `top-edge`: its run along the edge is not
+/// measured); the rest is for a notch, whose top edge lies on the panel's border:
 /// - each side: `perSide` points, by vernier and by matching;
 /// - the bottom: `bottomVernierPerEnd` points within `bottomVernierReach` px of each corner, by vernier and by
 ///   matching, and `bottomMiddle` points across the rest, by matching;
@@ -54,8 +55,7 @@ func planSegment(_ s: CurveSegment) -> ContourSegment? {
 ///   stripe boundary (sides) or a pixel boundary (bottom), the stripe phase cycling; and three M0 points, visible
 ///   fractions near 1/4, 1/2, and 3/4, two with edges across the stripes and one along them.
 /// Points are spread evenly by arc length within each segment. With `seedKind`, a contour whose geometry disagrees
-/// with it (a notch that does not meet the top edge, a hole that does) is refused by name instead of planned as the
-/// other kind.
+/// with it (a notch seed that does not meet the top edge) is refused by name instead of planned as the other kind.
 public func samplePlan(
   contour: [Point<PanelPixels>], panelWidth: Int, panelHeight: Int, counts: PlanCounts = PlanCounts(),
   seedKind: CutoutKind? = nil
@@ -65,16 +65,17 @@ public func samplePlan(
   }
   let spacing = 0.2
   let stations = resampleClosed(contour, spacing: spacing)
-  let isHole = !meetsTopEdge(stations)
-  if let seedKind, (seedKind == .hole) != isHole {
+  let touchesTop = meetsTopEdge(stations)
+  if seedKind == .notch && !touchesTop {
     throw NotchedError(
       .profile,
-      isHole
-        ? "a notch seed's contour does not meet the panel's top edge: it is a hole's, so it cannot be a notch seed"
-        : "a hole seed's contour meets the panel's top edge: it is a notch's, so it cannot be a hole seed")
+      "a notch seed's contour does not meet the panel's top edge: it is a hole's, so it cannot be a notch seed")
   }
-  if isHole {
-    return try holeSamplePlan(contour: contour, panelWidth: panelWidth, panelHeight: panelHeight, counts: counts)
+  // a hole on the top edge is planned as a hole, but only when the seed says it is one: a contour that meets the
+  // edge is a notch's otherwise
+  if !touchesTop || seedKind == .hole {
+    return try holeSamplePlan(
+      contour: contour, panelWidth: panelWidth, panelHeight: panelHeight, counts: counts, onTopEdge: touchesTop)
   }
   let normals = outwardNormals(stations, span: 5)
   let shape = try ContourCurvature(stations, topTolerance: 0.05)

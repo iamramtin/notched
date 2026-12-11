@@ -73,7 +73,7 @@ extension NotchContour {
   /// Throws `usage` for an inward offset of a contour that is closed (a hole) at or past its inscribed radius, where
   /// the offset contour would vanish or turn inside out.
   func requireInteriorOffsets(_ distances: [Double]) throws {
-    guard isClosed, let deepest = distances.min(), deepest < 0 else { return }
+    guard isClosedRegion, let deepest = distances.min(), deepest < 0 else { return }
     let radius = inscribedRadius
     guard -deepest < radius else {
       throw NotchedError(

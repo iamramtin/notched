@@ -4,10 +4,10 @@ For maintainers and the owner. Audit of `main` at `b88fe16` (0.5.0 unreleased, l
 
 | Rule | Verdict | Issue |
 | --- | --- | --- |
-| 1. Stands alone, cut-out optional | differs (the mechanism holds; no catalogued model states `none`) | none yet: to be filed |
+| 1. Stands alone, cut-out optional | differs (the mechanism holds; no catalogued model states `none`, and an unstated no-cut-out Mac exits 4) | issue filed after this PR; number to be added here |
 | 2. Four ways in, one name | differs | [#83](https://github.com/iamramtin/notched/issues/83) |
 | 3. Local only | holds | - |
-| 4. Measured, never guessed | holds for every outline; two results that are not outlines carry no label | - |
+| 4. Measured, never guessed | holds for every outline; differs for two results that carry no label | issue filed after this PR; number to be added here |
 
 ## Rule 1: stands alone, cut-out optional
 
@@ -25,7 +25,7 @@ With no statement in the catalogue, the same record is `{"kind":"none","sources"
 
 Swift, `swift test -c release --filter 'noReportedNotchIsNoCutout|aModelTheCatalogueStatesHasNoCutout|noStatementKeepsNoCutout|NoCutoutAnswerTests'`: 6 tests pass. They cover `ScreenShape` and `Operations.doctor`: `none` with `measured` and exit 0 when stated, `systemReported` when not, and a reported cut-out never overruled by the catalogue.
 
-**Differs on data.** The published catalogue has no model with `expectedCutout` `none`, and no published profile is of kind `none`. A real Mac with no cut-out, such as the MacBook Air (M1, 2020), gets `none` with `sources: []` and trust `systemReported`, not `measured` with its source as rule 1 states. `docs/coverage.md` shows the Air row as `not sourced`. The fix is data: a cited source for each catalogued model without a cut-out. No open issue covers it ([#15](https://github.com/iamramtin/notched/issues/15) is about exit-status docs only).
+**Differs on data and on exit status.** The published catalogue has no model with `expectedCutout` `none`, and no published profile is of kind `none`. A real Mac with no cut-out, such as the MacBook Air (M1, 2020), gets `none` with `sources: []` and trust `systemReported`, not `measured` with its source as rule 1 states. `docs/coverage.md` shows the Air row as `not sourced`. The fix is data: a cited source for each catalogued model without a cut-out. A no-cut-out Mac with no profile and no catalogue statement is also answered as a failure: `Operations.doctor` exits 4 and says "Make a profile" (`Sources/NotchedTools/Doctor.swift`, `exitStatus` and `next`), where rule 1 says it is never a failure. The issue to be filed names both. No open issue covers it ([#15](https://github.com/iamramtin/notched/issues/15) is about exit-status docs only).
 
 ## Rule 2: four ways in, one name
 
@@ -57,4 +57,4 @@ The test lives on the unmerged branch `origin/feat/api-one-name-83` (PR [#114](h
 | CLI | `models` | each model's best profile `status` |
 | Swift | `ScreenShape` | `trust` on every value (`systemReported`, `seed`, `measured(errorPixels:)`), non-optional |
 
-**Not labelled, and not outlines.** `report` and `get_reported_geometry` return a record of what macOS reports, with no `trust` field; the text says "what macOS says, never the real outline". `transform` returns converted points with no `status`. Neither is a geometry answer, so neither breaks the rule, but a client that reads every result for a label finds none on these two.
+**Differs: not labelled.** The target's done-when asks for a trust label on every result, so these two are recorded as differs; the rule's own wording ("every outline") would exempt them, and the owner may decide that instead. `report` and `get_reported_geometry` return a record of what macOS reports, with no `trust` field; the text says "what macOS says, never the real outline". `transform` returns converted points with no `status`. Neither is an outline, but a client that reads every result for a label finds none on these two.

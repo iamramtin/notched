@@ -160,6 +160,38 @@ private func expectSame(
     #expect(tight["within"] != loose["within"])
   }
 
+  /// A framebuffer at half the panel's size: the same outline is half as large in `framebuffer-px`, so the space and the
+  /// geometry change the document. `transform --display` has no case here: it needs a live display id, which no
+  /// deterministic test has.
+  @Test func validateShapeInFramebufferSpaceIsValidateShape() throws {
+    let geometryText = "3024x1964,1512x982,1512x982"
+    let geometry = try Operations.geometry(
+      from: try JSONValue.parse(
+        #"{"panelWidth":3024,"panelHeight":1964,"framebufferWidth":1512,"framebufferHeight":982,"pointWidth":1512,"pointHeight":982}"#
+      ))
+    // the seed outline's box, halved
+    let shape = "M664 0 L848 0 L848 32 L664 32 Z"
+    let operation = try Operations.validateShape(
+      profile, shape: shape, tolerance: 0.5, space: .framebuffer, geometry: geometry)
+    let line = try runCLI([
+      "validate-shape", seedVector, "--path", shape, "--tolerance", "0.5", "--space", "framebuffer-px", "--geometry",
+      geometryText, "--json",
+    ])
+    let t = try callTool(
+      "validate_shape",
+      #"{"profile":"\#(seedVector)","svg_or_path":"\#(shape)","tolerance":0.5,"space":"framebuffer-px","geometry":\#(try canonical(Operations.geometryJSON(geometry)))}"#
+    )
+    let expected = try canonical(operation)
+    #expect(line.status == (operation["within"] == .bool(true) ? 0 : 1), "\(line.stderr)")
+    #expect(!t.isError)
+    #expect(try canonical(try JSONValue.parse(line.stdout)) == expected)
+    #expect(try canonical(t.structured) == expected)
+    #expect(line.stdout == t.text + [10])
+    // the same shape read as panel pixels is a different document, or the case proves nothing
+    let asPanel = try Operations.validateShape(profile, shape: shape, tolerance: 0.5)
+    #expect(try canonical(asPanel) != expected)
+  }
+
   #if canImport(NotchedMac)
     @Test func validateShapeFromAPictureIsValidateShapeImage() throws {
       let operation = try Operations.validateShape(

@@ -29,7 +29,7 @@ var targets: [Target] = [
   .testTarget(name: "NotchedDesignTests", dependencies: ["NotchedCore", "NotchedDesign", "NotchedTestSupport"]),
   .testTarget(name: "NotchedProfilesTests", dependencies: ["NotchedCore", "NotchedProfiles"]),
   .testTarget(name: "NotchFitCoreTests", dependencies: ["NotchedCore", "NotchedDesign", "NotchFitCore"]),
-  .testTarget(name: "notchedTests", dependencies: ["NotchedCLI", "notched-mcp", "NotchedCore", "NotchedDesign", "NotchedTestSupport"]),
+  .testTarget(name: "notchedTests", dependencies: ["NotchedCLI", "notched-mcp", "NotchedCore", "NotchedDesign", "NotchedTools", "NotchedTestSupport"]),
 ]
 
 var cliDependencies: [Target.Dependency] = [

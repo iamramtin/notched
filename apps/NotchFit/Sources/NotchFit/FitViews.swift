@@ -4,25 +4,26 @@ import NotchFitCore
 import NotchedCore
 import SwiftUI
 
+/// The HUD's names for the design tokens in docs/design/tokens.json.
 enum Palette {
-  /// Amber, #e8962e: the primary button, selection, and measurement lines (Mimeo's token; the name stays).
-  static let gold = Color(.sRGB, red: 0xe8 / 255, green: 0x96 / 255, blue: 0x2e / 255)
-  /// The dots' colour, #f6c27a.
-  static let ring = Color(.sRGB, red: 0xf6 / 255, green: 0xc2 / 255, blue: 0x7a / 255)
-  /// The HUD surface, #1c1a17.
-  static let card = Color(.sRGB, red: 0x1c / 255, green: 0x1a / 255, blue: 0x17 / 255)
-  /// Paper, #fbfaf7: text on the HUD.
-  static let paper = Color(.sRGB, red: 0xfb / 255, green: 0xfa / 255, blue: 0xf7 / 255)
-  /// Ink, #1c1a17: text on paper and on amber.
-  static let ink = card
-  /// The HUD's border, white at 16%.
-  static let hairline = Color.white.opacity(0.16)
-  static let secondary = paper.opacity(0.62)
-  /// A tag's text on its amber fill, #f7c78a.
-  static let tagText = Color(.sRGB, red: 0xf7 / 255, green: 0xc7 / 255, blue: 0x8a / 255)
+  /// Amber: the primary button, selection, and measurement lines (Mimeo's token; the name stays).
+  static let gold = Token.gold
+  /// The dots' colour.
+  static let ring = Token.ring
+  /// The HUD surface.
+  static let card = Token.card
+  /// Paper: text on the HUD.
+  static let paper = Token.paper
+  /// Ink: text on paper and on amber.
+  static let ink = Token.card
+  /// The HUD's border.
+  static let hairline = Token.hairline
+  static let secondary = Token.secondary
+  /// A tag's text on its amber fill.
+  static let tagText = Token.tagText
   /// A card's corner radius floating under the menu bar; 26 is for a card hanging from the notch.
-  static let cardCorner = 22.0
-  static let slack = Color(.sRGB, red: 0x55 / 255, green: 0x55 / 255, blue: 0x5c / 255)
+  static let cardCorner = Token.Radius.card
+  static let slack = Token.slack
 }
 
 /// The dark card every fitting screen sits on.
@@ -34,7 +35,7 @@ struct CardBackground: ViewModifier {
         RoundedRectangle(cornerRadius: Palette.cardCorner, style: .continuous)
           .strokeBorder(Palette.hairline, lineWidth: 1)
       )
-      .shadow(color: .black.opacity(0.35), radius: 14, y: 6)
+      .shadow(color: Token.shadow, radius: 14, y: 6)
       .environment(\.colorScheme, .dark)
   }
 }
@@ -50,17 +51,18 @@ struct StageStrip: View {
       ForEach(stages, id: \.number) { s in
         HStack(spacing: 5) {
           ZStack {
-            Circle().fill(s.state == .current ? Palette.gold : Color.white.opacity(s.state == .done ? 0.28 : 0.1))
+            Circle().fill(s.state == .current ? Palette.gold : (s.state == .done ? Token.doneFill : Token.chipFill))
             if s.state == .done {
-              Image(systemName: "checkmark").font(.system(size: 7, weight: .bold)).foregroundStyle(.white)
+              Image(systemName: "checkmark").font(.system(size: Token.Size.glyph, weight: .bold)).foregroundStyle(
+                Token.onAccent)
             } else {
-              Text("\(s.number)").font(.system(size: 9, weight: .bold))
+              Text("\(s.number)").font(.system(size: Token.Size.tag, weight: .bold))
                 .foregroundStyle(s.state == .current ? Palette.ink : Palette.secondary)
             }
           }
           .frame(width: 16, height: 16)
-          Text(s.title).font(.system(size: 11, weight: s.state == .current ? .semibold : .regular))
-            .foregroundStyle(s.state == .current ? Color.white : Palette.secondary)
+          Text(s.title).font(.system(size: Token.Size.label, weight: s.state == .current ? .semibold : .regular))
+            .foregroundStyle(s.state == .current ? Token.onAccent : Palette.secondary)
         }
         if s.number < stages.count { Spacer(minLength: 2) }
       }
@@ -71,9 +73,9 @@ struct StageStrip: View {
 struct KeyCap: View {
   let keys: String
   var body: some View {
-    Text(keys).font(.system(size: 11, weight: .semibold, design: .rounded)).foregroundStyle(Palette.paper)
+    Text(keys).font(.system(size: Token.Size.label, weight: .semibold, design: .rounded)).foregroundStyle(Palette.paper)
       .padding(.horizontal, 6).frame(minWidth: 18, minHeight: 18, maxHeight: 18)
-      .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.white.opacity(0.14)))
+      .background(RoundedRectangle(cornerRadius: Token.Radius.keycap, style: .continuous).fill(Token.controlFill))
   }
 }
 
@@ -86,36 +88,38 @@ struct HUDCard: View {
       StageStrip(stages: hud.stages)
       Divider().overlay(Palette.hairline)
       VStack(alignment: .leading, spacing: 3) {
-        Text("TARGET").font(.system(size: 9, weight: .semibold)).tracking(0.8).foregroundStyle(Palette.secondary)
+        Text("TARGET").font(.system(size: Token.Size.tag, weight: .semibold)).tracking(0.8).foregroundStyle(
+          Palette.secondary)
         HStack(alignment: .firstTextBaseline) {
-          Text(hud.target).font(.system(size: 14, weight: .semibold))
+          Text(hud.target).font(.system(size: Token.Size.title, weight: .semibold))
           Spacer()
-          Text(hud.value).font(.system(size: 20, weight: .bold, design: .rounded)).monospacedDigit()
+          Text(hud.value).font(.system(size: Token.Size.figure, weight: .bold, design: .rounded)).monospacedDigit()
             .foregroundStyle(Palette.gold)
         }
-        Text(hud.detail).font(.system(size: 12)).foregroundStyle(Palette.secondary).monospacedDigit()
+        Text(hud.detail).font(.system(size: Token.Size.body)).foregroundStyle(Palette.secondary).monospacedDigit()
           .fixedSize(horizontal: false, vertical: true)
       }
       HStack(spacing: 6) {
         ForEach(Array(hud.chips.enumerated()), id: \.offset) { _, chip in
-          Text(chip.title).font(.system(size: 11, weight: chip.selected ? .semibold : .regular))
+          Text(chip.title).font(.system(size: Token.Size.label, weight: chip.selected ? .semibold : .regular))
             .foregroundStyle(chip.selected ? Palette.ink : Palette.secondary)
             .padding(.horizontal, 8).padding(.vertical, 2)
-            .background(Capsule().fill(chip.selected ? Palette.ring : Color.white.opacity(0.1)))
+            .background(Capsule().fill(chip.selected ? Palette.ring : Token.chipFill))
         }
         Spacer()
-        Text(hud.step).font(.system(size: 11, weight: .medium)).foregroundStyle(Palette.paper).monospacedDigit()
+        Text(hud.step).font(.system(size: Token.Size.label, weight: .medium)).foregroundStyle(Palette.paper)
+          .monospacedDigit()
       }
-      Text(hud.pointerHint).font(.system(size: 12)).foregroundStyle(Palette.secondary)
+      Text(hud.pointerHint).font(.system(size: Token.Size.body)).foregroundStyle(Palette.secondary)
         .fixedSize(horizontal: false, vertical: true)
       FlowKeys(keys: hud.keys)
       if let notice = hud.notice {
-        Text(notice).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Palette.tagText)
+        Text(notice).font(.system(size: Token.Size.notice, weight: .semibold)).foregroundStyle(Palette.tagText)
           .fixedSize(horizontal: false, vertical: true)
           .padding(8).frame(maxWidth: .infinity, alignment: .leading)
-          .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Palette.gold.opacity(0.25)))
+          .background(RoundedRectangle(cornerRadius: Token.Radius.control, style: .continuous).fill(Token.noticeFill))
       }
-      Text(hud.caption).font(.system(size: 12)).foregroundStyle(Palette.secondary)
+      Text(hud.caption).font(.system(size: Token.Size.body)).foregroundStyle(Palette.secondary)
     }
     .foregroundStyle(Palette.paper)
     .padding(16)
@@ -133,7 +137,7 @@ struct FlowKeys: View {
       ForEach(Array(keys.enumerated()), id: \.offset) { _, k in
         HStack(spacing: 5) {
           KeyCap(keys: k.keys)
-          Text(k.action).font(.system(size: 12)).foregroundStyle(Palette.secondary)
+          Text(k.action).font(.system(size: Token.Size.body)).foregroundStyle(Palette.secondary)
         }
       }
     }
@@ -172,10 +176,10 @@ struct OutlinePreview: View {
       centre.move(to: p(fit.centre, -4))
       centre.addLine(to: p(fit.centre, fit.depth + 6))
       context.stroke(
-        centre, with: .color(Palette.gold.opacity(0.8)), style: StrokeStyle(lineWidth: 0.75, dash: [3, 3]))
+        centre, with: .color(Token.centreLine), style: StrokeStyle(lineWidth: 0.75, dash: [3, 3]))
     }
     .frame(width: size.width, height: size.height)
-    .background(RoundedRectangle(cornerRadius: 8).fill(Color.black))
+    .background(RoundedRectangle(cornerRadius: Token.Radius.preview).fill(Token.stage))
   }
 }
 
@@ -204,7 +208,7 @@ struct HolePreview: View {
       }
     }
     .frame(width: size.width, height: size.height)
-    .background(RoundedRectangle(cornerRadius: 8).fill(Color.black))
+    .background(RoundedRectangle(cornerRadius: Token.Radius.preview).fill(Token.stage))
   }
 }
 
@@ -218,13 +222,13 @@ struct ReviewCard: View {
       StageStrip(stages: session.hud.stages)
       Divider().overlay(Palette.hairline)
       HStack {
-        Text("Review outline").font(.system(size: 14, weight: .semibold))
+        Text("Review outline").font(.system(size: Token.Size.title, weight: .semibold))
         Spacer()
         Text(session.kind == .hole ? "Hole file · Hand fit" : "Seed · Hand fit").font(
-          .system(size: 12, weight: .semibold)
+          .system(size: Token.Size.body, weight: .semibold)
         ).foregroundStyle(Palette.ring)
       }
-      Text(context.display).font(.system(size: 12)).foregroundStyle(Palette.secondary)
+      Text(context.display).font(.system(size: Token.Size.body)).foregroundStyle(Palette.secondary)
       HStack {
         Spacer()
         if session.kind == .hole { HolePreview(hole: session.hole) } else { OutlinePreview(fit: session.fit) }
@@ -233,37 +237,41 @@ struct ReviewCard: View {
       VStack(spacing: 5) {
         ForEach(Array(session.reviewRows.enumerated()), id: \.offset) { _, row in
           HStack(alignment: .firstTextBaseline) {
-            Text(row.label).font(.system(size: 12)).foregroundStyle(Palette.secondary).frame(
+            Text(row.label).font(.system(size: Token.Size.body)).foregroundStyle(Palette.secondary).frame(
               width: 96, alignment: .leading)
-            Text(row.value).font(.system(size: 12.5, weight: .semibold)).monospacedDigit().frame(
+            Text(row.value).font(.system(size: Token.Size.row, weight: .semibold)).monospacedDigit().frame(
               width: 84, alignment: .leading)
-            Text(row.detail).font(.system(size: 12)).foregroundStyle(Palette.secondary)
+            Text(row.detail).font(.system(size: Token.Size.body)).foregroundStyle(Palette.secondary)
               .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
           }
         }
       }
       VStack(alignment: .leading, spacing: 3) {
-        Text("Saves to").font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.secondary)
-        Text(session.kind == .hole ? context.holePath : context.seedPath).font(.system(size: 12, design: .monospaced))
-          .fixedSize(horizontal: false, vertical: true)
+        Text("Saves to").font(.system(size: Token.Size.body, weight: .semibold)).foregroundStyle(Palette.secondary)
+        Text(session.kind == .hole ? context.holePath : context.seedPath).font(
+          .system(size: Token.Size.body, design: .monospaced)
+        )
+        .fixedSize(horizontal: false, vertical: true)
         if session.kind == .hole {
           if session.replacesHoleFile {
             Text("A hole file already there is copied to \(context.holePreviousName) first, after a second ⏎.")
-              .font(.system(size: 12)).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
+              .font(.system(size: Token.Size.body)).foregroundStyle(Palette.secondary).fixedSize(
+                horizontal: false, vertical: true)
           }
         } else if session.replacesSeed {
           Text("A seed already there is copied to \(context.previousName) first, after a second ⏎.")
-            .font(.system(size: 12)).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
+            .font(.system(size: Token.Size.body)).foregroundStyle(Palette.secondary).fixedSize(
+              horizontal: false, vertical: true)
         }
       }
-      Text(session.reviewStatusLine).font(.system(size: 12)).foregroundStyle(Palette.secondary)
+      Text(session.reviewStatusLine).font(.system(size: Token.Size.body)).foregroundStyle(Palette.secondary)
         .fixedSize(horizontal: false, vertical: true)
       if let notice = session.hud.notice {
-        Text(notice).font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.tagText)
+        Text(notice).font(.system(size: Token.Size.body, weight: .semibold)).foregroundStyle(Palette.tagText)
           .fixedSize(horizontal: false, vertical: true)
           .padding(8).frame(maxWidth: .infinity, alignment: .leading)
-          .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Palette.gold.opacity(0.25)))
+          .background(RoundedRectangle(cornerRadius: Token.Radius.control, style: .continuous).fill(Token.noticeFill))
       }
       FlowKeys(
         keys: (session.kind == .hole

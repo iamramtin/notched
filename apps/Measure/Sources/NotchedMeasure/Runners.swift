@@ -83,7 +83,7 @@ final class ProbeRunner: PanelInput {
   }
 
   /// A mid-bright amber, easy to tell from the white dot and drawn outside the stimulus, so it adds no light to it.
-  static let pointerColor = CGColor(srgbRed: 0.85, green: 0.55, blue: 0.1, alpha: 1)
+  static let pointerColor = Token.pointerCG
 
   /// A line 40 px long and 4 px thick, 8 px from the pixel on the side away from the notch: left of a left edge,
   /// right of a right edge, below the bottom edge.

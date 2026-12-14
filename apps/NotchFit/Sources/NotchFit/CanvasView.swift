@@ -61,7 +61,7 @@ final class CanvasView: NSView {
         // a bar 4 × 12 pt along the outline, centred `gap` pt from it
         l.path = CGPath(
           roundedRect: CGRect(x: -2, y: -6, width: 4, height: 12), cornerWidth: 2, cornerHeight: 2, transform: nil)
-        l.fillColor = CGColor(srgbRed: 0xe8 / 255, green: 0x96 / 255, blue: 0x2e / 255, alpha: 1)
+        l.fillColor = Token.goldCG
         l.position = centre
         // the bar's long side is the tangent, so it turns by the outward direction's angle
         l.setAffineTransform(CGAffineTransform(rotationAngle: CGFloat(atan2(m.outward.dy, m.outward.dx))))

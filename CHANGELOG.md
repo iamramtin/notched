@@ -8,6 +8,7 @@ Notched is 0.x: a minor release may break callers, and each break is listed unde
 
 ### Added
 
+- **Design tokens and rules.** `docs/design/tokens.json` holds every colour, radius, and type size NotchFit and Notched Measure use; `scripts/gen-tokens.py` writes them into each app, and `docs/design/rules.md` numbers the house rules (R1 on). A test fails a colour literal outside the generated file and a token no app uses. No visible change.
 - **`ScreenShape` and the `Notched` product.** One product and one call: a screen's cut-out in points with `trust` on every value, never nil for a real screen. `ScreenShape(for:)`, `builtIn`, and `changes` on macOS; `model(_:mode:)`, outlines, and coverage on Linux too. See `docs/screen-shape.md`.
 
 - **Schema 0.5.** `panel.corners` states the panel's four outer corners, each a circular or superellipse curve with a radius in panel pixels (`corners-need-schema-0.5`, `corner-radius-too-large`). Corners are hand-fit and carry no error of their own. A cut-out of kind `none`, a notchless panel with no contour, is valid in schema 0.5 and still refused in 0.4 and earlier (`cutout-none-refused`). New synthetic vectors are under `vectors/schema-0.5/`. Library: `PanelCorners`, `PanelCorner`, and `PanelConstruction.corners`.

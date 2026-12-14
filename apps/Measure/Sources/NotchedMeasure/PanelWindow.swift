@@ -86,7 +86,7 @@ final class PanelWindow {
     window.setFrame(screen.frame, display: false)
     window.level = .screenSaver
     window.isOpaque = true
-    window.backgroundColor = .black
+    window.backgroundColor = NSColor(Token.stage)
     window.colorSpace = NSColorSpace(cgColorSpace: space.screen)
     window.isReleasedWhenClosed = false
     window.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary]

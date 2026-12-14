@@ -28,6 +28,38 @@ jobs:
       - name: Shell syntax
         run: for f in scripts/*.sh apps/*/scripts/*.sh; do sh -n "$f"; done
 
+  commits:
+    name: Commit messages and attribution
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      # go-template is private: the token (a secret holding read access to it) fetches the pinned scripts.
+      GH_TOKEN: ${{ secrets.GO_TEMPLATE_READ_TOKEN }}
+      # The pin moves by pull request. Replaced by the managed files once the repository adopts the Swift standard.
+      PIN: 837bfa82a1e08f14b10536386e0709cb5c431757
+      SUMS: |
+        ab45c75f5ebff8cecf22fa7c20b553f7407785b9b0b777fe73b1d601969817eb  scripts/check-commits.sh
+        3a5dc3ad9c75644bef07e7cc47abd230ec6269df8d37a3153b9a01a407f5c6f7  scripts/check-attribution.sh
+        0201ac0e15103520341009d16eca1a4f7a7f5b2cea422f52dd78964267907888  scripts/git-hooks/commit-msg
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Download the pinned scripts and verify their sha256
+        run: |
+          set -eu
+          mkdir -p scripts/git-hooks
+          printf '%s\n' "$SUMS" | while read -r _ f; do
+            gh api "repos/iamramtin/go-template/contents/$f?ref=$PIN" -H 'Accept: application/vnd.github.raw' > "$f"
+          done
+          printf '%s\n' "$SUMS" | sha256sum -c -
+      - name: Commit messages
+        run: sh scripts/check-commits.sh "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}"
+      - name: Attribution in added lines
+        run: sh scripts/check-attribution.sh --diff "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}"
+
   linux:
     name: Linux (Core, Design, Profiles, CLI)
     runs-on: ubuntu-latest

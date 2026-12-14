@@ -111,8 +111,9 @@ private func session() -> FitSession {
     let image = try render(HUDCard(hud: s.hud))
     #expect(image.width == Int((HUDCard.width + 40) * 2))
     let height = Double(image.height) / 2 - 40
-    #expect(height > 150 && height < 330, "\(s.stage) card is \(height) pt tall")
+    #expect(height > 150 && height < 420, "\(s.stage) card is \(height) pt tall")
     #expect(FitLayout(geometry: geometry).hudTop(bottom: s.shapeBottom) + height <= FitLayout.height)
+    try snapshot(image, "notchfit-hud-hole-\(s.stage).png")
   }
 
   @Test @MainActor func theHoleReviewCardFitsTheWindow() throws {
@@ -129,6 +130,7 @@ private func session() -> FitSession {
     let height = Double(image.height) / 2 - 40
     #expect(height > 250, "\(height) pt: rows and preview are drawn")
     #expect(FitLayout(geometry: geometry).hudTop(bottom: s.shapeBottom) + height <= FitLayout.height, "\(height) pt")
+    try snapshot(image, "notchfit-review-hole.png")
   }
 
   @Test @MainActor func theHolePreviewDrawsTheDots() throws {

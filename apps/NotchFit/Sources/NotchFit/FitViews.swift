@@ -43,6 +43,22 @@ extension View {
   func fitCard() -> some View { modifier(CardBackground()) }
 }
 
+/// The goal sentence and one line per misfit, the same in the HUD and the Review card.
+struct GoalLines: View {
+  let goal: String
+  let misfits: [String]
+  var body: some View {
+    VStack(alignment: .leading, spacing: 3) {
+      Text(goal).font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.paper)
+        .fixedSize(horizontal: false, vertical: true)
+      ForEach(Array(misfits.enumerated()), id: \.offset) { _, line in
+        Text(line).font(.system(size: 12)).foregroundStyle(Palette.secondary)
+          .fixedSize(horizontal: false, vertical: true)
+      }
+    }
+  }
+}
+
 struct StageStrip: View {
   let stages: [StageStep]
   var body: some View {
@@ -61,6 +77,7 @@ struct StageStrip: View {
           .frame(width: 16, height: 16)
           Text(s.title).font(.system(size: 11, weight: s.state == .current ? .semibold : .regular))
             .foregroundStyle(s.state == .current ? Color.white : Palette.secondary)
+            .lineLimit(1).fixedSize(horizontal: true, vertical: false)
         }
         if s.number < stages.count { Spacer(minLength: 2) }
       }
@@ -106,6 +123,7 @@ struct HUDCard: View {
         Spacer()
         Text(hud.step).font(.system(size: 11, weight: .medium)).foregroundStyle(Palette.paper).monospacedDigit()
       }
+      GoalLines(goal: hud.goal, misfits: hud.misfits)
       Text(hud.pointerHint).font(.system(size: 12)).foregroundStyle(Palette.secondary)
         .fixedSize(horizontal: false, vertical: true)
       FlowKeys(keys: hud.keys)
@@ -115,7 +133,7 @@ struct HUDCard: View {
           .padding(8).frame(maxWidth: .infinity, alignment: .leading)
           .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Palette.gold.opacity(0.25)))
       }
-      Text(hud.caption).font(.system(size: 12)).foregroundStyle(Palette.secondary)
+      if !hud.caption.isEmpty { Text(hud.caption).font(.system(size: 12)).foregroundStyle(Palette.secondary) }
     }
     .foregroundStyle(Palette.paper)
     .padding(16)
@@ -140,12 +158,12 @@ struct FlowKeys: View {
   }
 }
 
-/// The whole outline at 2.5 times its size on the screen: the housing's silhouette in grey, the dots, and the centre
+/// The whole outline at 1.8 times its size on the screen: the housing's silhouette in grey, the dots, and the centre
 /// line it mirrors about.
 struct OutlinePreview: View {
   let fit: HandFit
-  /// Points per panel pixel: 2.5 times a panel pixel's 0.5 pt.
-  static let pointsPerPixel = 1.25
+  /// Points per panel pixel: 1.8 times a panel pixel's 0.5 pt.
+  static let pointsPerPixel = 0.9
   /// The most the picture may be wide, in points; a wider notch is drawn smaller to fit.
   static let maximumWidth = 480.0
 
@@ -257,8 +275,12 @@ struct ReviewCard: View {
             .font(.system(size: 12)).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
         }
       }
-      Text(session.reviewStatusLine).font(.system(size: 12)).foregroundStyle(Palette.secondary)
-        .fixedSize(horizontal: false, vertical: true)
+      GoalLines(goal: session.hud.goal, misfits: session.hud.misfits)
+      VStack(alignment: .leading, spacing: 3) {
+        Text(session.reviewStatusLine).font(.system(size: 12)).foregroundStyle(Palette.secondary)
+          .fixedSize(horizontal: false, vertical: true)
+        Text(session.hud.caption).font(.system(size: 12)).foregroundStyle(Palette.secondary)
+      }
       if let notice = session.hud.notice {
         Text(notice).font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.tagText)
           .fixedSize(horizontal: false, vertical: true)

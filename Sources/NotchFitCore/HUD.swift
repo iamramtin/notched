@@ -51,13 +51,17 @@ public struct HUDContent: Equatable, Sendable {
   public var step: String
   public var pointerHint: String
   public var keys: [KeyHint]
-  /// Always shown: what a hand fit is worth.
+  /// One sentence saying what a correct fit looks like in this stage.
+  public var goal: String
+  /// One line per misfit, saying which key fixes it. Empty on Review, which fits nothing.
+  public var misfits: [String]
+  /// What a hand fit is worth: set on the Review stage, where saving happens, and empty elsewhere.
   public var caption: String
   /// A question the user must answer with a key, or nil.
   public var notice: String?
 }
 
-/// The caption every stage carries.
+/// The caption the Review stage carries.
 public let trustCaption = "hand fit, saves as a seed, below measured"
 
 private func px(_ v: Double) -> String { "\(Int(v)) px" }
@@ -75,7 +79,7 @@ extension FitSession {
     }
     var content = HUDContent(
       stages: stages, target: "", value: "", detail: "", chips: [], step: "1 px", pointerHint: "", keys: [],
-      caption: trustCaption, notice: nil)
+      goal: "", misfits: [], caption: stage == .review ? trustCaption : "", notice: nil)
     if kind == .hole { return holeHUD(content) }
     let f = fit
     let apart = f.sides == .apart
@@ -84,10 +88,28 @@ extension FitSession {
     switch stage {
     case .box:
       content.keys = [
-        KeyHint(keys: "← →", action: "width"), KeyHint(keys: "↑ ↓", action: "depth"),
+        KeyHint(keys: "← →", action: apart ? "edge left / right" : "narrow / widen"),
+        KeyHint(keys: "↑ ↓", action: "shallower / deeper"),
         KeyHint(keys: "⇧", action: "4 px"), KeyHint(keys: "⏎", action: "lock"), KeyHint(keys: "⌫", action: "reset"),
         KeyHint(keys: "B", action: "blink"), KeyHint(keys: "esc", action: "cancel"),
       ]
+      content.goal = "Goal: every orange mark visible and touching the black notch."
+      let out = side == .left ? "←" : "→"
+      let `in` = side == .left ? "→" : "←"
+      content.misfits =
+        (apart
+          ? [
+            "A mark disappears at the \(sideName)'s edge: move it out (\(out)).",
+            "A gap between mark and black at the \(sideName)'s edge: move it in (\(`in`)).",
+          ]
+          : [
+            "A mark disappears: widen (→).",
+            "A gap between mark and black: narrow (←).",
+          ])
+        + [
+          "A mark under the notch disappears: deeper (↓).",
+          "A gap under the black: shallower (↑).",
+        ]
       if target == .depth {
         content.target = "Depth"
         content.value = px(f.depth)
@@ -120,12 +142,23 @@ extension FitSession {
       }
     case .corners:
       content.keys = [
-        KeyHint(keys: "← →", action: f.circular ? "radius" : "radius x"),
-        KeyHint(keys: "↑ ↓", action: f.circular ? "radius" : "radius y"),
+        KeyHint(keys: "← →", action: f.circular ? "smaller / larger" : "narrower / wider"),
+        KeyHint(keys: "↑ ↓", action: f.circular ? "smaller / larger" : "shorter / taller"),
         KeyHint(keys: "E", action: f.circular ? "elliptical" : "circular"), KeyHint(keys: "⇧", action: "4 px"),
         KeyHint(keys: "⏎", action: "lock"), KeyHint(keys: "⌫", action: "back"), KeyHint(keys: "B", action: "blink"),
         KeyHint(keys: "esc", action: "cancel"),
       ]
+      content.goal = "Goal: every orange mark visible and touching the black round each lower corner."
+      content.misfits =
+        f.circular
+        ? [
+          "A mark disappears in the corner: smaller radius (← or ↑).",
+          "A gap between mark and black in the corner: larger radius (→ or ↓).",
+        ]
+        : [
+          "A mark disappears in the corner: narrower (←) or shorter (↑).",
+          "A gap between mark and black in the corner: wider (→) or taller (↓).",
+        ]
       content.target = apart ? "Lower corner, \(sideName)" : "Lower corners, both"
       content.value = "\(Int(own.cornerX)) × \(Int(own.cornerY)) px"
       content.detail = f.circular ? "circular · radius x and y linked" : "elliptical · radius x and y apart"
@@ -135,8 +168,14 @@ extension FitSession {
       ]
     case .shoulders:
       content.keys = [
-        KeyHint(keys: "← →", action: "radius"), KeyHint(keys: "⇧", action: "4 px"), KeyHint(keys: "⏎", action: "lock"),
-        KeyHint(keys: "⌫", action: "back"), KeyHint(keys: "B", action: "blink"), KeyHint(keys: "esc", action: "cancel"),
+        KeyHint(keys: "← →", action: "smaller / larger"), KeyHint(keys: "⇧", action: "4 px"),
+        KeyHint(keys: "⏎", action: "lock"), KeyHint(keys: "⌫", action: "back"), KeyHint(keys: "B", action: "blink"),
+        KeyHint(keys: "esc", action: "cancel"),
+      ]
+      content.goal = "Goal: every orange mark visible and touching the black where the notch meets the top edge."
+      content.misfits = [
+        "A mark disappears near the top: larger radius (→).",
+        "A gap between mark and black near the top: smaller radius (←).",
       ]
       content.target = apart ? "Shoulder, \(sideName)" : "Shoulders, both"
       content.value = px(own.shoulder)
@@ -148,6 +187,7 @@ extension FitSession {
       content.chips = [HUDChip(title: "Quarter-round", selected: true)]
     case .review:
       content.target = "Review"
+      content.goal = "Goal: the values match the fit you saw; then save."
       content.keys = [
         KeyHint(keys: "⏎", action: "save"), KeyHint(keys: "D", action: "detail"), KeyHint(keys: "⌫", action: "back"),
         KeyHint(keys: "esc", action: "cancel"),
@@ -159,11 +199,16 @@ extension FitSession {
       content.value = squareness(f.exponent)
       content.detail =
         f.exponent == HandFit.roundExponent ? "round, as a circle or ellipse" : "squarer corners, the same radii"
+      content.goal = "Goal: every orange mark visible and touching the black round each corner, between the radii."
+      content.misfits = [
+        "A mark disappears at the corner's diagonal: squarer (→).",
+        "A gap between mark and black at the corner's diagonal: rounder (←).",
+      ]
       content.step = "0.1"
       content.pointerHint = "Keys only · makes the corners meet the sides and the bottom more squarely"
       content.chips = [HUDChip(title: "Squareness", selected: true)]
       content.keys = [
-        KeyHint(keys: "← →", action: "squareness"), KeyHint(keys: "⇧", action: "0.5"),
+        KeyHint(keys: "← →", action: "rounder / squarer"), KeyHint(keys: "⇧", action: "0.5"),
         KeyHint(keys: "⏎", action: "review"),
         KeyHint(keys: "⌫", action: "review"), KeyHint(keys: "B", action: "blink"),
         KeyHint(keys: "esc", action: "cancel"),
@@ -214,8 +259,13 @@ extension FitSession {
         HUDChip(title: "Place", selected: true),
         HUDChip(title: "Size \(Int(h.width)) × \(Int(h.height))", selected: false),
       ]
+      content.goal = "Goal: every orange mark visible and touching the black hole."
+      content.misfits = [
+        "Marks disappear on one side and a gap opens on the other: move towards the side that disappears (← → ↑ ↓).",
+        "Marks disappear all round or a gap all round: go to Size (⏎).",
+      ]
       content.keys = [
-        KeyHint(keys: "← → ↑ ↓", action: "move"), KeyHint(keys: "⇧", action: "4 px"),
+        KeyHint(keys: "← → ↑ ↓", action: "move left / right / up / down"), KeyHint(keys: "⇧", action: "4 px"),
         KeyHint(keys: "⏎", action: "lock"),
         KeyHint(keys: "⌫", action: "reset"), KeyHint(keys: "H", action: "notch"), KeyHint(keys: "B", action: "blink"),
         KeyHint(keys: "esc", action: "cancel"),
@@ -226,17 +276,23 @@ extension FitSession {
       content.value = "\(Int(h.width)) × \(Int(h.height)) px"
       content.detail = shape
       content.pointerHint = "Pointer near an edge · drag sets that edge, keys refine"
+      content.goal = "Goal: every orange mark visible and touching the black hole, all round."
+      content.misfits = [
+        "A mark disappears: widen (→) or heighten (↓).",
+        "A gap between mark and black: narrow (←) or shorten (↑).",
+      ]
       content.chips = [
         HUDChip(title: "Circle", selected: h.circle), HUDChip(title: "Stadium", selected: !h.circle),
       ]
       content.keys = [
-        KeyHint(keys: "← →", action: "width"), KeyHint(keys: "↑ ↓", action: "height"),
+        KeyHint(keys: "← →", action: "narrow / widen"), KeyHint(keys: "↑ ↓", action: "shorten / heighten"),
         KeyHint(keys: "E", action: h.circle ? "stadium" : "circle"), KeyHint(keys: "⇧", action: "4 px"),
         KeyHint(keys: "⏎", action: "lock"), KeyHint(keys: "⌫", action: "back"), KeyHint(keys: "B", action: "blink"),
         KeyHint(keys: "esc", action: "cancel"),
       ]
     default:
       content.target = "Review"
+      content.goal = "Goal: the values match the fit you saw; then save."
       content.keys = [
         KeyHint(keys: "⏎", action: "save"), KeyHint(keys: "⌫", action: "back"), KeyHint(keys: "esc", action: "cancel"),
       ]

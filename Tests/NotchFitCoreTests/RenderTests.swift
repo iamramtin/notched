@@ -74,8 +74,44 @@ import Testing
     #expect(h.target == "Width, both sides" && h.value == "370 px" && h.step == "1 px a side")
     #expect(h.detail == "start: reported width, recentred · edges 1327 and 1697")
     #expect(h.stages.map(\.state) == [.current, .upcoming, .upcoming, .upcoming, .upcoming])
-    #expect(h.caption == "hand fit, saves as a seed, below measured")
-    #expect(h.keys.first == KeyHint(keys: "← →", action: "width"))
+    #expect(h.caption.isEmpty)
+    #expect(h.keys.first == KeyHint(keys: "← →", action: "narrow / widen"))
+  }
+
+  /// A session at each stage of both fits: Box to Detail, then Place, Size, and Review of a hole.
+  private func everyStage() -> [FitSession] {
+    var out: [FitSession] = []
+    var s = session()
+    for _ in 0..<4 {
+      out.append(s)
+      _ = s.press(.lock)
+    }
+    _ = s.press(.refine)
+    out.append(s)
+    var hole = session()
+    _ = hole.press(.mode)
+    for _ in 0..<3 {
+      out.append(hole)
+      _ = hole.press(.lock)
+    }
+    return out
+  }
+
+  @Test func theTrustCaptionIsOnReviewOnly() {
+    for s in everyStage() {
+      #expect(s.hud.caption == (s.stage == .review ? "hand fit, saves as a seed, below measured" : ""), "\(s.stage)")
+    }
+  }
+
+  @Test func everyStageHasAGoalAndAFixPerMisfit() {
+    let stages = everyStage()
+    #expect(Set(stages.map(\.stage)) == Set(Stage.allCases))
+    for s in stages {
+      let h = s.hud
+      #expect(h.goal.hasPrefix("Goal: ") && h.goal.hasSuffix("."), "\(s.stage): \(h.goal)")
+      #expect(h.misfits.isEmpty == (s.stage == .review), "\(s.stage)")
+      for line in h.misfits { #expect(line.contains("("), "\(s.stage): \(line)") }
+    }
   }
 
   @Test func theHUDShowsTheEdgeNotTheDotColumn() {
@@ -205,5 +241,40 @@ import Testing
     let start = try #require(HandFit.start(from: seed))
     #expect(start.left == 1328 && start.right == 1696 && start.depth == 64)
     #expect(abs(start.cornerX - 20) <= 1 && abs(start.shoulder - 6) <= 1)
+  }
+}
+
+@Suite struct GoalDocsTests {
+  private func doc(_ name: String) throws -> String {
+    let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+      .deletingLastPathComponent()
+    return try String(contentsOf: root.appendingPathComponent("docs/\(name)"), encoding: .utf8)
+  }
+
+  @Test func theDocsUseTheHUDsGoalSentencesAndFixes() throws {
+    let measuring = try doc("measuring.md")
+    let checking = try doc("checking.md")
+    let start = HandFit.start(
+      panelWidth: 3024, panelHeight: 1964, reported: Rect(x: 665, y: 0, width: 185, height: 32), scale: 2)
+    var notch = FitSession(reported: Rect(x: 1330, y: 0, width: 370, height: 64), start: start, replacesSeed: true)
+    var hole = notch
+    _ = hole.press(.mode)
+    var huds: [HUDContent] = []
+    for _ in 0..<4 {
+      huds.append(notch.hud)
+      _ = notch.press(.lock)
+    }
+    _ = notch.press(.refine)
+    huds.append(notch.hud)
+    for _ in 0..<2 {
+      huds.append(hole.hud)
+      _ = hole.press(.lock)
+    }
+    for h in huds {
+      for text in [h.goal] + h.misfits { #expect(measuring.contains(text), "measuring.md lacks: \(text)") }
+    }
+    for h in huds.prefix(4) {
+      #expect(checking.contains(h.goal), "checking.md lacks: \(h.goal)")
+    }
   }
 }

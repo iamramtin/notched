@@ -77,8 +77,69 @@ struct KeyCap: View {
   }
 }
 
+/// The key a button stands for: pressing it does what the key does.
+func fitKey(for hint: KeyHint) -> FitKey {
+  switch hint.keys {
+  case "R": return .startOver
+  case "esc": return .escape
+  case "⏎": return .lock
+  default: return .other
+  }
+}
+
+/// The frames of the buttons, in the window's content space, so the window lets a click on one through to it.
+struct ButtonFramesKey: PreferenceKey {
+  static let defaultValue: [CGRect] = []
+  static func reduce(value: inout [CGRect], nextValue: () -> [CGRect]) { value += nextValue() }
+}
+
+/// The buttons on their own row, bottom right, with their keys; the rightmost is the primary one.
+struct ActionRow: View {
+  let actions: [KeyHint]
+  var perform: (FitKey) -> Void = { _ in }
+
+  var body: some View {
+    HStack(spacing: 8) {
+      Spacer(minLength: 0)
+      ForEach(Array(actions.enumerated()), id: \.offset) { index, hint in
+        Button(action: { perform(fitKey(for: hint)) }) {
+          HStack(spacing: 5) {
+            Text(hint.action)
+            KeyCap(keys: hint.keys)
+          }
+        }
+        .buttonStyle(CardButtonStyle(primary: index == actions.count - 1))
+        .background(
+          GeometryReader { proxy in
+            Color.clear.preference(key: ButtonFramesKey.self, value: [proxy.frame(in: .named("fit"))])
+          })
+      }
+    }
+  }
+}
+
+/// What Esc opens: the question, and Start over, Quit, and Keep fitting.
+struct QuitCard: View {
+  var perform: (FitKey) -> Void = { _ in }
+  static let width = HUDCard.width
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 10) {
+      Text(FitSession.quitQuestion).font(.system(size: 14, weight: .semibold))
+      Text(FitSession.quitNote).font(.system(size: 12)).foregroundStyle(Palette.secondary)
+        .fixedSize(horizontal: false, vertical: true)
+      ActionRow(actions: FitSession.quitActions, perform: perform)
+    }
+    .foregroundStyle(Palette.paper)
+    .padding(16)
+    .frame(width: Self.width, alignment: .leading)
+    .fitCard()
+  }
+}
+
 struct HUDCard: View {
   let hud: HUDContent
+  var perform: (FitKey) -> Void = { _ in }
   static let width = 448.0
 
   var body: some View {
@@ -116,6 +177,7 @@ struct HUDCard: View {
           .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Palette.gold.opacity(0.25)))
       }
       Text(hud.caption).font(.system(size: 12)).foregroundStyle(Palette.secondary)
+      ActionRow(actions: hud.actions, perform: perform)
     }
     .foregroundStyle(Palette.paper)
     .padding(16)
@@ -211,6 +273,7 @@ struct HolePreview: View {
 struct ReviewCard: View {
   let session: FitSession
   let context: ReviewContext
+  var perform: (FitKey) -> Void = { _ in }
   static let width = 520.0
 
   var body: some View {
@@ -269,13 +332,14 @@ struct ReviewCard: View {
         keys: (session.kind == .hole
           ? []
           : [KeyHint(keys: "D", action: "Detail")]) + [
-            KeyHint(keys: "⌫", action: "Back"), KeyHint(keys: "esc", action: "Cancel"),
+            KeyHint(keys: "⌫", action: "Back"),
             KeyHint(
               keys: "⏎",
               action: session.kind == .hole
                 ? (session.confirmingReplace ? "Replace hole file" : "Save hole file")
                 : (session.confirmingReplace ? "Replace seed" : "Save seed")),
           ])
+      ActionRow(actions: FitSession.actions, perform: perform)
     }
     .foregroundStyle(Palette.paper)
     .padding(16)
@@ -294,10 +358,12 @@ struct FitRootView: View {
     ZStack(alignment: .top) {
       Color.clear
       Group {
-        if session.stage == .review {
-          ReviewCard(session: session, context: model.review)
+        if session.confirmingCancel {
+          QuitCard(perform: model.perform)
+        } else if session.stage == .review {
+          ReviewCard(session: session, context: model.review, perform: model.perform)
         } else {
-          HUDCard(hud: session.hud)
+          HUDCard(hud: session.hud, perform: model.perform)
         }
       }
       .opacity(model.arrowHeld ? 0.4 : 1)
@@ -305,5 +371,9 @@ struct FitRootView: View {
       .padding(.top, layout.hudTop(bottom: session.shapeBottom))
     }
     .frame(width: FitLayout.width, height: FitLayout.height, alignment: .top)
+    .coordinateSpace(name: "fit")
+    .onPreferenceChange(ButtonFramesKey.self) { frames in
+      MainActor.assumeIsolated { model.buttonFrames = frames }
+    }
   }
 }

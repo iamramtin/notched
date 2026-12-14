@@ -63,7 +63,7 @@ A real pair never gives zeros: the rectangle has square corners, and a hand fit 
 
 | Tool | Gives | Effort |
 |---|---|---|
-| NotchFit | A `seed`: a dotted outline set against the housing by hand | Minutes; a signed local build ([`checking.md`](checking.md#build-notchfit)) |
+| NotchFit | A `seed`: a dotted outline set against the housing by hand | Minutes; a signed local build ([`checking.md`](checking.md#build-notchfit)); Start over (R) and Quit (Esc) are on every card ([controls](checking.md#on-a-mac-with-no-profile-yet)) |
 | Notched Measure | A `measured` profile with 95% bounds | One session of about 90 minutes in a dark room, plus one close-up photo of the subpixels ([`measuring.md`](measuring.md)) |
 
 NotchHalo, in [`Examples/`](../Examples), draws a ring round the notch from a profile or seed, so a misfit shows: a hidden dot means the outline is too small there, a gap means too big. [`checking.md`](checking.md#on-a-mac-with-no-profile-yet) walks through a hand fit to the ring. [`contributing-profiles.md`](contributing-profiles.md) sends the result.

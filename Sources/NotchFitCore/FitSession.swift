@@ -10,7 +10,10 @@ public enum FitKey: Equatable, Sendable {
   case lock
   /// Backspace: back one stage; in Box, reset the box.
   case back
+  /// Esc: opens the quit card; on the card, quits.
   case escape
+  /// R: discard the fit in memory and begin again at the first stage.
+  case startOver
   /// D: in Review, refine the corners' squareness.
   case refine
   /// E: circular or elliptical corners.
@@ -67,7 +70,7 @@ public struct FitSession: Equatable, Sendable {
   public let seedUnread: Bool
   /// Whether the start is the fit the saved seed describes, not the reported box recentred.
   public let startedFromSeed: Bool
-  /// Esc was pressed once: the next Esc closes, any other key resumes.
+  /// The quit card is open: Esc quits, R starts over, Return keeps fitting, and every other key waits.
   public private(set) var confirmingCancel = false
   /// Return was pressed once in Review with a seed to replace: the next Return saves.
   public private(set) var confirmingReplace = false
@@ -131,8 +134,12 @@ public struct FitSession: Equatable, Sendable {
   /// Applies a key press. Returns what the window must do besides redrawing.
   public mutating func press(_ key: FitKey, shift: Bool = false) -> FitEvent {
     if confirmingCancel {
-      if key == .escape { return .close }
-      confirmingCancel = false
+      switch key {
+      case .escape: return .close
+      case .startOver: startOver()
+      case .lock: confirmingCancel = false
+      default: break
+      }
       return .none
     }
     if key != .lock { confirmingReplace = false }
@@ -140,6 +147,8 @@ public struct FitSession: Equatable, Sendable {
     switch key {
     case .escape:
       confirmingCancel = true
+    case .startOver:
+      startOver()
     case .blink:
       blinking.toggle()
     case .mode:
@@ -172,6 +181,21 @@ public struct FitSession: Equatable, Sendable {
       break
     }
     return .none
+  }
+
+  /// Discards every value set since the start and returns to the first stage of a notch fit. What the session was
+  /// made from (the reported box, the starts, and the seed facts) is kept, so nothing is asked again.
+  public mutating func startOver() {
+    fit = start
+    stage = .box
+    target = .width
+    kind = .notch
+    hole = holeStart
+    holeTarget = .move
+    side = .right
+    confirmingCancel = false
+    confirmingReplace = false
+    blinking = false
   }
 
   private mutating func lock() -> FitEvent {

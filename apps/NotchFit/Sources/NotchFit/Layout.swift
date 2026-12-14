@@ -8,7 +8,7 @@ import NotchedMac
 struct FitLayout {
   /// The window's size in points: room for the apron, the HUD under it, and the Review card.
   static let width = 540.0
-  static let height = 640.0
+  static let height = 690.0
   /// How tall the picture of the apron and dots is, in points, from the top edge.
   static let bandHeight = 100.0
   /// From the apron's lower edge to the HUD, in points.

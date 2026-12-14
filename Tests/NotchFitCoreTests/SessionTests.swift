@@ -171,13 +171,73 @@ private func point(_ x: Double, _ y: Double) -> Point<PanelPixels> { Point(x: x,
     #expect(s.press(.up) == .none && s.fit.shoulder == 0)  // no vertical key in this stage
   }
 
-  @Test func escapeAsksThenClosesAndAnyOtherKeyResumes() {
+  @Test func escapeOpensTheCardAndASecondEscapeQuits() {
     var s = session()
     #expect(s.press(.escape) == .none && s.confirmingCancel)
-    #expect(s.press(.left) == .none && !s.confirmingCancel)
-    #expect(s.fit.width == 370, "the resuming key does nothing else")
-    _ = s.press(.escape)
     #expect(s.press(.escape) == .close)
+  }
+
+  @Test func theCardIgnoresEveryKeyButItsThree() {
+    var s = session()
+    _ = s.press(.escape)
+    for key in [FitKey.left, .right, .up, .down, .back, .blink, .mode, .sides, .other] {
+      #expect(s.press(key) == .none && s.confirmingCancel, "\(key)")
+    }
+    #expect(s.fit.width == 370 && !s.blinking, "nothing moved behind the card")
+  }
+
+  @Test func returnOnTheCardKeepsFitting() {
+    var s = session()
+    _ = s.press(.lock)
+    _ = s.press(.left)
+    _ = s.press(.escape)
+    #expect(s.press(.lock) == .none && !s.confirmingCancel)
+    #expect(s.stage == .corners, "Return closed the card and did not lock the stage")
+    #expect(s.press(.escape) == .none && s.confirmingCancel, "Esc asks again")
+  }
+
+  @Test func rOnTheCardStartsOver() {
+    var s = session()
+    _ = s.press(.left)
+    _ = s.press(.lock)
+    _ = s.press(.blink)
+    _ = s.press(.escape)
+    #expect(s.press(.startOver) == .none)
+    #expect(!s.confirmingCancel && s.stage == .box && s.fit == s.start && !s.blinking)
+    #expect(s.press(.escape) == .none && s.confirmingCancel, "Esc asks again after starting over")
+  }
+
+  @Test func escapeThenEachKeyFromEveryStage() {
+    for (name, make) in stagedSessions() {
+      var s = make()
+      #expect(s.press(.escape) == .none && s.confirmingCancel, "\(name)")
+      #expect(s.press(.escape) == .close, "\(name): Esc Esc quits")
+      s = make()
+      _ = s.press(.escape)
+      _ = s.press(.lock)
+      #expect(!s.confirmingCancel && s.stage == make().stage, "\(name): Esc Return keeps the stage")
+      _ = s.press(.escape)
+      #expect(s.press(.startOver) == .none && s.stage == .box && s.kind == .notch && !s.confirmingCancel, "\(name)")
+    }
+  }
+
+  @Test func startOverKeepsWhatTheSessionWasMadeFromAndDiscardsTheFit() {
+    var s = session(replaces: true)
+    _ = s.press(.left)
+    _ = s.press(.lock)
+    _ = s.press(.right, shift: true)
+    _ = s.press(.mode)
+    _ = s.press(.startOver)
+    #expect(s.fit == s.start && s.stage == .box && s.kind == .notch && s.hole == s.holeStart)
+    #expect(s.replacesSeed && s.reported == session(replaces: true).reported, "the seed facts stay")
+    #expect(s.press(.left) == .none && s.fit.width == 370 - 2, "the fit is live again")
+  }
+
+  @Test func startOverWithoutTheCardIsImmediateAndNeverSaves() {
+    for (name, make) in stagedSessions() {
+      var s = make()
+      #expect(s.press(.startOver) == .none && s.stage == .box && s.kind == .notch, "\(name)")
+    }
   }
 
   @Test func returnInReviewSaves() {
@@ -342,4 +402,23 @@ private func point(_ x: Double, _ y: Double) -> Point<PanelPixels> { Point(x: x,
     let theirs = NotchModel(left: 1328, right: 1696, depth: 64, cornerRadius: 20, exponent: 3, shoulderRadius: 8)
     #expect(abs(signedArea(square.shape.contour()) - signedArea(Array(theirs.outline))) < 0.5)
   }
+}
+
+/// A session in each stage of a notch fit and a hole fit, made afresh by each closure.
+private func stagedSessions() -> [(String, () -> FitSession)] {
+  func after(_ keys: [FitKey]) -> () -> FitSession {
+    {
+      let start = HandFit.start(
+        panelWidth: 3024, panelHeight: 1964, reported: Rect(x: 665, y: 0, width: 185, height: 32), scale: 2)
+      var s = FitSession(
+        reported: Rect(x: 1330, y: 0, width: 370, height: 64), start: start, replacesSeed: true)
+      for k in keys { _ = s.press(k) }
+      return s
+    }
+  }
+  return [
+    ("box", after([])), ("corners", after([.lock])), ("shoulders", after([.lock, .lock])),
+    ("review", after([.lock, .lock, .lock])), ("detail", after([.lock, .lock, .lock, .refine])),
+    ("place", after([.mode])), ("size", after([.mode, .lock])), ("hole review", after([.mode, .lock, .lock])),
+  ]
 }

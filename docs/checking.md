@@ -98,7 +98,7 @@ SEEDS=$(mktemp -d)
 open apps/NotchFit/build/NotchFit.app --args --seeds "$SEEDS"
 ```
 
-It starts at the rectangle macOS reports. Press ← until the dots touch the housing, then judge the fit. Esc asks before closing, and a second Esc closes it without saving. Then draw the ring from the saved seed, or from a published seed with `--allow-seed`:
+It starts at the rectangle macOS reports. Press ← until the dots touch the housing, then judge the fit. Every stage and the review screen carry two buttons at the bottom right of the card, Start over (R) and Quit (Esc). Esc, or Quit, opens a card, "Quit without saving?", with Start over (R), Keep fitting (Return), and Quit (Esc): a second Esc quits with nothing saved, R discards the fit in memory and returns to the first stage of a notch fit, and Return closes the card; the other keys wait. ⌘Q and the app menu's Quit quit in every stage, with nothing saved. A seed or hole file already saved is never lost or replaced by quitting or starting over, and starting over keeps the handle and asks nothing again. Then draw the ring from the saved seed, or from a published seed with `--allow-seed`:
 
 ```sh
 swift run -c release --package-path Examples NotchHalo --profiles "$SEEDS" --allow-seed

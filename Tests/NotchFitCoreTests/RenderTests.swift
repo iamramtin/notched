@@ -116,10 +116,8 @@ import Testing
 
   @Test func noticesAskTheirQuestions() {
     var s = session()
-    _ = s.press(.escape)
-    #expect(s.hud.notice?.contains("esc again closes") == true)
-    _ = s.press(.other)
     #expect(s.hud.notice == nil)
+    #expect(s.hud.actions == FitSession.actions)
     for _ in 0..<4 { _ = s.press(.lock) }
     #expect(s.hud.notice?.contains("replaces it") == true)
   }

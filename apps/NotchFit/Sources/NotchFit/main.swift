@@ -6,6 +6,8 @@ import AppKit
 
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
+
+app.mainMenu = makeMainMenu()
 let controller = AppController(arguments: Array(CommandLine.arguments.dropFirst()))
 controller.start()
 app.run()

@@ -28,7 +28,7 @@ Notched is a library and a set of tool interfaces that other apps depend on, so 
 
 ## Plan
 
-Eight issues cover it.
+Eight issues cover it. [The verdict against the four rules](../verdicts/target-1.0.md) records where `main` stands.
 
 | Issue | What | Milestone | Level |
 | --- | --- | --- | --- |

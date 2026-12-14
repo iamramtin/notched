@@ -7,9 +7,9 @@
 
 # Notched
 
-The real outline of a MacBook's notch, in pixels, with a stated error. macOS reports only a rectangle. Notched publishes measured outlines as data, plus a Swift library, a command line, and an MCP server to use them.
+The geometry source for the top edge of a Mac's display: whether the display has a cut-out (a notch, a hole, or none), the cut-out's outline in pixels, and the panel's rounded corners. macOS reports only a rectangle and no corners. Each answer states its error and how far it can be trusted (`systemReported`, `seed`, or `measured`). Notched publishes outlines as data, plus a Swift library, a command line, and an MCP server to use them.
 
-> **Status: 0.4.** One outline is published: a hand fit (a *seed*) of the MacBook Pro 14-inch (M5) panel, 3024 × 1964. Other Macs fall back to the rectangle macOS reports, and every result says which of the two it is. [Coverage by model](docs/coverage.md).
+> **Status: 0.4.0 is the latest tag; main is 0.5.0 in progress.** One outline is published: a hand fit (a *seed*) of the MacBook Pro 14-inch (M5) panel, 3024 × 1964. No published profile states panel corners yet, and no catalogued model is stated to have no cut-out. Schema 0.5 (panel corners, `none` profiles), `ScreenShape`, and holes on the top edge or inside the panel are built and tested on synthetic vectors. Other Macs fall back to the rectangle macOS reports, and every result says which it is. [Coverage by model](docs/coverage.md).
 
 ## Quick start
 
@@ -56,6 +56,7 @@ Notched needs no Screen Recording permission and makes no network requests.
 | [Check a Mac](docs/check-a-mac.md) | This Mac's notch, its profile, and making one |
 | [Contribute a profile](docs/contributing-profiles.md) | Measure a panel and send the result |
 | [Definition](docs/definition.md) | Schema, status ladder, error terms |
+| [Target and verdict](docs/product/README.md) | Where Notched is going, and the audit against it |
 
 [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 

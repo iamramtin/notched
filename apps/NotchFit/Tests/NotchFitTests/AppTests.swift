@@ -70,17 +70,17 @@ private func session(replaces: Bool = false, unread: Bool = false) -> FitSession
     #expect(layout.widthPixels == 1080 && layout.originX == 972)
     #expect(Double(layout.originX) + Double(layout.widthPixels) / 2 == 1512)
     let frame = layout.frame
-    #expect(frame.width == 540 && frame.height == 640 && frame.midX == 756)
+    #expect(frame.width == 540 && frame.height == 690 && frame.midX == 756)
     #expect(frame.maxY == 982, "its top edge is the display's")
   }
 
   @Test func windowPointsMapToPanelPixels() {
-    // the window's top-left in AppKit points is (0, 640); a point 100 pt in and 30 pt down
-    let p = layout.panelPoint(fromWindow: CGPoint(x: 100, y: 640 - 30))
+    // the window's top-left in AppKit points is (0, 690); a point 100 pt in and 30 pt down
+    let p = layout.panelPoint(fromWindow: CGPoint(x: 100, y: 690 - 30))
     #expect(p == Point(x: 972 + 200, y: 60))
     #expect(layout.windowPoint(fromPanel: p) == CGPoint(x: 100, y: 30))
     // the centre line is the window's middle
-    #expect(layout.panelPoint(fromWindow: CGPoint(x: 270, y: 640)).x == 1512)
+    #expect(layout.panelPoint(fromWindow: CGPoint(x: 270, y: 690)).x == 1512)
   }
 
   @Test func theHUDStartsTenPointsUnderTheApron() {
@@ -161,17 +161,26 @@ private func session(replaces: Bool = false, unread: Bool = false) -> FitSession
     // 380 pt wide at 2×, plus the 20 pt of padding each side
     #expect(image.width == Int((HUDCard.width + 40) * 2))
     let height = Double(image.height) / 2 - 40
-    #expect(height > 150 && height < 330, "\(stage) card is \(height) pt tall")
+    #expect(height > 150 && height < 380, "\(stage) card is \(height) pt tall")
     let layout = FitLayout(geometry: display().geometry)
     #expect(layout.hudTop(for: s.fit) + height <= FitLayout.height)
     // the dark card fills its middle, and the padding around it is clear
-    let mid = try pixel(image, image.width / 2, image.height / 2)
+    let mid = try pixel(image, 56, image.height / 2)
     #expect(mid[3] > 200 && mid[0] < 80, "card fill \(mid)")
     #expect(try pixel(image, 4, 4)[3] == 0)
     // the value, in gold, and the selected chip, in the dots' colour, both drawn
     #expect(try count(image, near: [0xe8, 0x96, 0x2e]) > 100)
     #expect(try count(image, near: [0xf6, 0xc2, 0x7a]) > 100)
     try snapshot(image, "notchfit-hud-\(stage)\(unread ? "-unread" : "").png")
+  }
+
+  @Test @MainActor func theQuitCardFitsAndDrawsItsThreeButtons() throws {
+    let image = try render(QuitCard())
+    #expect(image.width == Int((QuitCard.width + 40) * 2))
+    #expect(Double(image.height) / 2 - 40 < 160)
+    // the primary button, Keep fitting, is drawn in amber
+    #expect(try count(image, near: [0xe8, 0x96, 0x2e]) > 500)
+    try snapshot(image, "notchfit-quit-card.png")
   }
 
   @Test @MainActor func theReviewCardFitsTheWindow() throws {

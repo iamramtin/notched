@@ -55,6 +55,8 @@ public struct HUDContent: Equatable, Sendable {
   public var caption: String
   /// A question the user must answer with a key, or nil.
   public var notice: String?
+  /// The buttons on their own row, bottom right, the rightmost last.
+  public var actions: [KeyHint] = FitSession.actions
 }
 
 /// The caption every stage carries.
@@ -65,6 +67,17 @@ private func px(_ v: Double) -> String { "\(Int(v)) px" }
 private func squareness(_ e: Double) -> String { String(format: "%.1f", e) }
 
 extension FitSession {
+  /// The controls every stage and the check carry: Start over (R) and Quit (Esc, which asks first).
+  public static let actions = [KeyHint(keys: "R", action: "Start over"), KeyHint(keys: "esc", action: "Quit")]
+
+  /// The quit card Esc opens: its question, and its buttons with their keys, the primary rightmost.
+  public static let quitQuestion = "Quit without saving?"
+  public static let quitNote = "Nothing is saved. A seed or hole file already saved stays as it is."
+  public static let quitActions = [
+    KeyHint(keys: "R", action: "Start over"), KeyHint(keys: "esc", action: "Quit"),
+    KeyHint(keys: "⏎", action: "Keep fitting"),
+  ]
+
   public var hud: HUDContent {
     let sequence = Stage.sequence(for: kind)
     let position = sequence.firstIndex(of: stage) ?? 0
@@ -86,7 +99,7 @@ extension FitSession {
       content.keys = [
         KeyHint(keys: "← →", action: "width"), KeyHint(keys: "↑ ↓", action: "depth"),
         KeyHint(keys: "⇧", action: "4 px"), KeyHint(keys: "⏎", action: "lock"), KeyHint(keys: "⌫", action: "reset"),
-        KeyHint(keys: "B", action: "blink"), KeyHint(keys: "esc", action: "cancel"),
+        KeyHint(keys: "B", action: "blink"),
       ]
       if target == .depth {
         content.target = "Depth"
@@ -124,7 +137,6 @@ extension FitSession {
         KeyHint(keys: "↑ ↓", action: f.circular ? "radius" : "radius y"),
         KeyHint(keys: "E", action: f.circular ? "elliptical" : "circular"), KeyHint(keys: "⇧", action: "4 px"),
         KeyHint(keys: "⏎", action: "lock"), KeyHint(keys: "⌫", action: "back"), KeyHint(keys: "B", action: "blink"),
-        KeyHint(keys: "esc", action: "cancel"),
       ]
       content.target = apart ? "Lower corner, \(sideName)" : "Lower corners, both"
       content.value = "\(Int(own.cornerX)) × \(Int(own.cornerY)) px"
@@ -136,7 +148,7 @@ extension FitSession {
     case .shoulders:
       content.keys = [
         KeyHint(keys: "← →", action: "radius"), KeyHint(keys: "⇧", action: "4 px"), KeyHint(keys: "⏎", action: "lock"),
-        KeyHint(keys: "⌫", action: "back"), KeyHint(keys: "B", action: "blink"), KeyHint(keys: "esc", action: "cancel"),
+        KeyHint(keys: "⌫", action: "back"), KeyHint(keys: "B", action: "blink"),
       ]
       content.target = apart ? "Shoulder, \(sideName)" : "Shoulders, both"
       content.value = px(own.shoulder)
@@ -150,7 +162,6 @@ extension FitSession {
       content.target = "Review"
       content.keys = [
         KeyHint(keys: "⏎", action: "save"), KeyHint(keys: "D", action: "detail"), KeyHint(keys: "⌫", action: "back"),
-        KeyHint(keys: "esc", action: "cancel"),
       ]
     case .place, .size:
       break
@@ -166,7 +177,6 @@ extension FitSession {
         KeyHint(keys: "← →", action: "squareness"), KeyHint(keys: "⇧", action: "0.5"),
         KeyHint(keys: "⏎", action: "review"),
         KeyHint(keys: "⌫", action: "review"), KeyHint(keys: "B", action: "blink"),
-        KeyHint(keys: "esc", action: "cancel"),
       ]
     }
     if stage == .box {
@@ -185,9 +195,7 @@ extension FitSession {
         content.keys.append(KeyHint(keys: "S", action: "sides apart"))
       }
     }
-    if confirmingCancel {
-      content.notice = "Close without saving? esc again closes · any other key resumes"
-    } else if confirmingReplace {
+    if confirmingReplace {
       content.notice =
         "A seed for this display is saved. ⏎ again replaces it; the old one is kept as the previous seed."
     }
@@ -218,7 +226,6 @@ extension FitSession {
         KeyHint(keys: "← → ↑ ↓", action: "move"), KeyHint(keys: "⇧", action: "4 px"),
         KeyHint(keys: "⏎", action: "lock"),
         KeyHint(keys: "⌫", action: "reset"), KeyHint(keys: "H", action: "notch"), KeyHint(keys: "B", action: "blink"),
-        KeyHint(keys: "esc", action: "cancel"),
       ]
     case .size:
       let height = holeTarget == .edge(.bottom)
@@ -233,17 +240,14 @@ extension FitSession {
         KeyHint(keys: "← →", action: "width"), KeyHint(keys: "↑ ↓", action: "height"),
         KeyHint(keys: "E", action: h.circle ? "stadium" : "circle"), KeyHint(keys: "⇧", action: "4 px"),
         KeyHint(keys: "⏎", action: "lock"), KeyHint(keys: "⌫", action: "back"), KeyHint(keys: "B", action: "blink"),
-        KeyHint(keys: "esc", action: "cancel"),
       ]
     default:
       content.target = "Review"
       content.keys = [
-        KeyHint(keys: "⏎", action: "save"), KeyHint(keys: "⌫", action: "back"), KeyHint(keys: "esc", action: "cancel"),
+        KeyHint(keys: "⏎", action: "save"), KeyHint(keys: "⌫", action: "back"),
       ]
     }
-    if confirmingCancel {
-      content.notice = "Close without saving? esc again closes · any other key resumes"
-    } else if confirmingReplace {
+    if confirmingReplace {
       content.notice =
         "A hole fit for this display is saved. ⏎ again replaces it; the old one is kept as the previous file. It is not the display's seed."
     }

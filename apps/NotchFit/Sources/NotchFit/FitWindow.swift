@@ -68,6 +68,7 @@ final class FitWindowController {
     root.addSubview(hosting)
     window.contentView = root
     window.setFrame(layout.frame, display: true)
+    model.perform = { [weak self] key in self?.apply(key, shift: false) }
     cancellable = model.objectWillChange.sink { [weak self] in
       // the change lands after this notification, so redraw on the next turn
       DispatchQueue.main.async { self?.redraw() }
@@ -118,6 +119,14 @@ final class FitWindowController {
 
   /// Whether the event was taken.
   func handle(_ event: NSEvent) -> Bool {
+    if [.leftMouseDown, .leftMouseDragged, .leftMouseUp, .mouseMoved].contains(event.type) {
+      // a click on a button goes through to it; while the quit card is open the pointer sets nothing
+      let p = event.locationInWindow
+      if model.buttonFrames.contains(where: { $0.contains(CGPoint(x: p.x, y: FitLayout.height - p.y)) }) {
+        return false
+      }
+      if model.session.confirmingCancel { return true }
+    }
     switch event.type {
     case .keyDown:
       guard !event.modifierFlags.contains(.command) else { return false }
@@ -162,6 +171,7 @@ final class FitWindowController {
       case "d": return .refine
       case "s": return .sides
       case "h": return .mode
+      case "r": return .startOver
       default: return .other
       }
     }

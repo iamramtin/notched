@@ -6,6 +6,33 @@ The command line is the vendor-neutral path: any tool that can run a program and
 
 Every result that comes from a profile carries its `status` and `authoritative` flag. Only `measured` or better may be presented as the real outline; a `seed` stays a seed through every operation.
 
+## Operations
+
+Each surface names an operation in its own idiom, and the table is the mapping: Swift `camelCase` (`Operations.*` in `NotchedTools`), a command line verb, and an MCP `snake_case` tool; no surface is renamed or aliased to match another. The JSON shape is the same on every surface that has the operation, and `SurfaceParityTests` runs the Swift call, the command, and the tool on `vectors/profile-synthetic-seed.json` and compares the three documents' values.
+
+| Swift call | Command | MCP tool | JSON shape | Surfaces |
+| --- | --- | --- | --- | --- |
+| `Operations.displays(profileDirectories:)` | `identify --json` | `list_displays` | `{"displays", "ok"}`, one entry per display with its `cutout` and matching profiles | All three; macOS only |
+| `Operations.describe(_:)` | `show --json` | `get_profile` | Profile summary: key, status, error figures, shape, methods, `cutout`, `panel` | All three |
+| `Operations.coverage(_:mode:)` | `export --format coverage [--mode WxH]` | `get_coverage` | `{"bounds", "values", "resolution", "native"}` with the derivation and status; indented on the command line, compact on the tool, same values | All three |
+| `Operations.path(_:format:offset:)` | `export --format svg\|svg-path\|points [--offset=PX] --json` | `export_path` | `{"format", "offset", "data", "maxDeviation"}` with the derivation and status | All three |
+| `Operations.transform(_:from:to:geometry:)` | `transform --json` | `transform` | `{"from", "to", "geometry", "points"}` | All three |
+| `Operations.validateShape(_:shape:tolerance:space:geometry:)`, and the `image:` and `imageFile:` forms | `validate-shape --json` | `validate_shape` | `{"within", "maxDeviation", "segments", "tolerance", ...}` with the profile's status; a picture adds `traced` | All three; `--image` and `image` need macOS |
+| `Operations.reportedGeometry()` | `report --json` | `get_reported_geometry` | `{"ok", "record"}` | All three; macOS only |
+| `Operations.coveragePNG(_:mode:)` | `export --format coverage-png` | none | Greyscale PNG bytes; `--json` gives `{"bytes", "sha256"}` | Swift and command line: a binary file for a pipe or a disk, not a document for a client to read |
+| `Operations.rows(_:)` | `export --format rows` | none | `{"rows", ...}`, one span per panel row, with the derivation and status | Swift and command line: the row list is for checking a measurement by hand |
+| `ReleaseAssets.build(_:)` and `check(_:)` (in `NotchedTools`) | `release-assets` | none | Files in a folder; `--json` gives a summary | Swift and command line: writes files, a release step that no client runs |
+| `Operations.modelCoverage(...)` | `models` (earlier name `coverage`) | none | `{"models", "uncatalogued", ...}` | Swift and command line: documentary, for maintainers; no client decides on it |
+| `Operations.compare(_:record:)` | `compare` | none | Per-edge figures of a profile against a record | Swift and command line: a check of a record, with no verdict to hand a client |
+| `validateProfile(bytes:)` (in `NotchedCore`) | `validate` | none | `{"files", "ok"}` | Swift and command line: a contributor's check of files |
+| `Operations.doctor(...)` | `doctor` | none | `{"cutout", "goodFor", "model", "next", "ok", "os", "panel", "profile", "reportedRectangle", "safeAreaTop"}` | Swift and command line: guidance for a person at a terminal |
+| `NotchContour` and the `NotchedDesign` functions | `design` | none | The segments, offsets, ring, union, clearance, and fits | Swift and command line: design work, not a lookup; `export_path` gives the outline |
+| `reduceObserverLogs(_:panel:)` and `reduceSession(_:startProfile:load:)` (in `NotchedCore`) | `reduce` | none | A profile file, and a summary | Swift and command line: it reads evidence files and writes a profile, a measurement step |
+| `targetLayout(...)` and the frame drawing (in `NotchedCore`) | `target` | none | PNG files | Swift and command line: draws pictures for a camera session |
+| `serveMCP(profileDirectories:)` | `mcp` | the server itself | none | Starts the MCP server |
+
+The command line also has `report --out FILE`, which writes the record's file, and the hidden `coverage`, the earlier name of `models`.
+
 ## Command line
 
 | MCP tool | Command | Result |

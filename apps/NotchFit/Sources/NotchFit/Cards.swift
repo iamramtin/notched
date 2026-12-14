@@ -43,10 +43,10 @@ struct EdgeCaseCard: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
       TagPill(text: edge.tag)
-      Text(edge.title).font(.system(size: 14, weight: .semibold))
-      Text(edge.body).font(.system(size: 13)).fixedSize(
+      Text(edge.title).font(.system(size: Token.Size.title, weight: .semibold))
+      Text(edge.body).font(.system(size: Token.Size.control)).fixedSize(
         horizontal: false, vertical: true)
-      Text(edge.note).font(.system(size: 12)).foregroundStyle(Palette.secondary).fixedSize(
+      Text(edge.note).font(.system(size: Token.Size.body)).foregroundStyle(Palette.secondary).fixedSize(
         horizontal: false, vertical: true)
       HStack(spacing: 8) {
         if edge.opensDisplaySettings {
@@ -71,11 +71,12 @@ struct EdgeCaseCard: View {
 struct CardButtonStyle: ButtonStyle {
   var primary = false
   func makeBody(configuration: Configuration) -> some View {
-    configuration.label.font(.system(size: 13, weight: .semibold))
+    configuration.label.font(.system(size: Token.Size.control, weight: .semibold))
       .foregroundStyle(primary ? Palette.ink : Palette.paper)
       .padding(.horizontal, 12).frame(height: 28)
       .background(
-        RoundedRectangle(cornerRadius: 10, style: .continuous).fill(primary ? Palette.gold : Color.white.opacity(0.14))
+        RoundedRectangle(cornerRadius: Token.Radius.control, style: .continuous).fill(
+          primary ? Palette.gold : Token.controlFill)
       )
       .opacity(configuration.isPressed ? 0.7 : 1)
   }
@@ -85,9 +86,9 @@ struct CardButtonStyle: ButtonStyle {
 struct TagPill: View {
   let text: String
   var body: some View {
-    Text(text).font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.tagText)
+    Text(text).font(.system(size: Token.Size.body, weight: .semibold)).foregroundStyle(Palette.tagText)
       .padding(.horizontal, 8).padding(.vertical, 2)
-      .background(Capsule().fill(Palette.gold.opacity(0.25)))
+      .background(Capsule().fill(Token.noticeFill))
   }
 }
 
@@ -121,13 +122,13 @@ struct ToastCard: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
       VStack(alignment: .leading, spacing: 6) {
-        Text(toast.title).font(.system(size: 14, weight: .semibold)).padding(.trailing, 24)
+        Text(toast.title).font(.system(size: Token.Size.title, weight: .semibold)).padding(.trailing, 24)
         HStack(spacing: 8) {
           TagPill(text: toast.tag)
-          Text(toast.detail).font(.system(size: 12)).foregroundStyle(Palette.secondary).monospacedDigit()
+          Text(toast.detail).font(.system(size: Token.Size.body)).foregroundStyle(Palette.secondary).monospacedDigit()
         }
       }
-      Text(toast.note).font(.system(size: 12)).foregroundStyle(Palette.secondary)
+      Text(toast.note).font(.system(size: Token.Size.body)).foregroundStyle(Palette.secondary)
         .fixedSize(horizontal: false, vertical: true)
       HStack(spacing: 8) {
         if !toast.hole {
@@ -142,8 +143,8 @@ struct ToastCard: View {
     .fitCard()
     .overlay(alignment: .topTrailing) {
       Button(action: close) {
-        Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(Palette.secondary)
-          .frame(width: 20, height: 20).background(Circle().fill(Color.white.opacity(0.14)))
+        Image(systemName: "xmark").font(.system(size: Token.Size.tag, weight: .bold)).foregroundStyle(Palette.secondary)
+          .frame(width: 20, height: 20).background(Circle().fill(Token.controlFill))
       }
       .buttonStyle(.plain).padding(10).accessibilityLabel("Close")
     }
